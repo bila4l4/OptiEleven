@@ -1898,7 +1898,7 @@ try {
             $card = [Windows.Controls.Border]::new(); $card.Style = $window.FindResource('RuleRow'); $card.Padding = '0'; $card.Tag = $t.Id
             $stack = [Windows.Controls.StackPanel]::new()
             $outer = New-Cols @('3', '*')
-            $mark = [Windows.Controls.Border]::new(); $mark.SetResourceReference($BgProp, 'Accent'); $mark.Visibility = 'Hidden'; $mark.Margin = '0,14,0,14'; $mark.CornerRadius = 2
+            $mark = [Windows.Controls.Border]::new(); $mark.SetResourceReference($BgProp, "Cat-$($t.Cat)"); $mark.Visibility = 'Hidden'; $mark.Margin = '0,14,0,14'; $mark.CornerRadius = 2
             [void](Add-At $outer $mark 0)
             $grid = New-Cols @('44', '*', 'Auto', 'Auto', 'Auto'); $grid.Margin = '10,12,10,12'; $grid.Background = [Windows.Media.Brushes]::Transparent; $grid.Cursor = 'Hand'; $grid.Tag = $t.Id
             $icon = if ($TweakIcons.ContainsKey($t.Id)) { $TweakIcons[$t.Id] } else { 'gear-six' }
@@ -1981,7 +1981,7 @@ try {
     function Select-Row($row) {
         if ($script:Selected -and $script:Selected -ne $row) { $script:Selected.Card.ClearValue([Windows.Controls.Border]::BorderBrushProperty) }
         $script:Selected = $row
-        if ($row) { $row.Card.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Accent') }
+        if ($row) { $row.Card.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, "Cat-$($row.Tweak.Cat)") }
         Show-Detail $row
     }    function Show-Detail($row) {
         $d = $ui.Detail; $d.Children.Clear()

@@ -113,7 +113,7 @@ function New-HomePage {
         $pg = $Pages[$k]
         $b = New-Btn ''; $b.MinHeight = 36; $b.Padding = '14,0'; $b.Margin = '4'; $b.Tag = $k
         $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
-        $ic = New-BtnIcon $pg.Icon 16; $ic.Margin = '0,0,8,0'; [void]$sp.Children.Add($ic)
+        $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink' }); $ic.Margin = '0,0,8,0'; [void]$sp.Children.Add($ic)
         $tl = [Windows.Controls.TextBlock]::new(); $tl.Text = T $pg.Label; $tl.VerticalAlignment = 'Center'; [void]$sp.Children.Add($tl)
         $b.Content = $sp
         $b.Add_Click({ param($s) Select-NavKey ([string]$s.Tag) })
@@ -129,6 +129,7 @@ function New-HomePage {
 
 # the ring's center shows the score, or the segment under the mouse (and that segment gets thicker)
 function Set-RingHover([int]$Index) {
+    $script:RingHoverAt = $Index
     for ($i = 0; $i -lt $script:RingSeg.Count; $i++) {
         $t = if ($i -eq $Index) { $RingThick + 6 } else { $RingThick }
         $script:RingSeg[$i].Track.StrokeThickness = $t; $script:RingSeg[$i].Fill.StrokeThickness = $t
@@ -179,7 +180,6 @@ function Update-HomeStats {
                                elseif ($script:RingScore -ge 80) { T 'Tu PC está en buena forma.' }
                                elseif ($script:RingScore -ge 50) { T 'Tu PC está bien, pero hay cosas que mejorar.' }
                                else { T 'Tu PC puede ir bastante mejor.' }
-    $script:RingOf.Text = '/100'
     $script:RingLegend.Children.Clear()
     for ($i = 0; $i -lt $RingParts.Count; $i++) {
         $f = $script:RingVals[$RingParts[$i].Id].F
@@ -197,6 +197,7 @@ function Update-HomeStats {
         $it.Add_MouseLeftButtonUp({ param($s) Select-NavKey $RingParts[[int]$s.Tag].Go })
         [void]$script:RingLegend.Children.Add($it)
     }
+    Set-RingHover $(if ($null -ne $script:RingHoverAt) { $script:RingHoverAt } else { -1 })   # a refresh while hovering keeps that segment's detail
     Start-RingAnimation
 }
 
@@ -235,7 +236,7 @@ function Invoke-HomeFreeUp {
 function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Button, [scriptblock]$Action, [switch]$Primary) {
     $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
     $g = New-Cols @('40', '*', 'Auto')
-    [void](Add-At $g (New-IconWell $Icon 28) 0)
+    [void](Add-At $g (New-IconWell $Icon 32 'Accent') 0)
     $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
     [void]$tx.Children.Add((New-Text $Title 14 'Ink'))
     if ($Sub) { [void]$tx.Children.Add((New-Text $Sub 12 'Ink2')) }
@@ -259,7 +260,7 @@ function Update-HomeView {
     $ui.PageDesc.Text = "$env:COMPUTERNAME  ·  $os  ·  " + (T $(if ($script:IsAdmin) { 'Administrador' } else { 'Sin permisos de administrador' }))
     $ui.PageDesc.Visibility = 'Visible'
     $script:HomeStartup = @(try { Get-StartupEntries | Where-Object Enabled } catch { })
-    foreach ($s in $script:RingSeg) { $s.Now = 0.0 }; $script:RingShown = 0
+    foreach ($s in $script:RingSeg) { $s.Now = 0.0 }; $script:RingShown = 0; $script:RingHoverAt = -1
     Update-HomeStats
 
     $script:HomeInfo.Children.Clear()
