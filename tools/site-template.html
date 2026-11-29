@@ -169,6 +169,9 @@
   .install-steps li::before { content: counter(st); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--p-surface); font: 500 13px/1 var(--font-text); }
   #install .frame { aspect-ratio: auto; height: min(708px, calc(100svh - 192px)); } #install .frame__img { object-fit: cover; object-position: 0 0; }
   .close__word { font-size: calc(min(100vw - 2 * var(--gut), 1280px) / 4.75); flex-shrink: 0; line-height: 1.05; overflow: visible; }
+  /* laptop screens shorter than 900px (1366x768, 1536x864): the content of a section is taller than one screen there,
+     so each section grows to hold it instead of running into the next one */
+  @media (min-width: 640px) and (max-height: 899px) { main > section:not(.hero), footer.closing { height: auto; min-height: calc(var(--h, 1) * 100svh); } }
   @media (max-width: 639px) { .nav__bar .lang { display: none; } #tools .panel { --p-h: 184px; } .mock { inset: 16px 16px auto 16px; padding: 12px; } .ring-mock svg { width: 150px; height: 150px; } .apps-grid span:nth-child(n+5) { display: none; } }
   @media (min-width: 1024px) and (max-width: 1279px) { #tools .panel { --p-h: 276px; } }
   @media (min-width: 640px) and (max-width: 1023px) { .hist__row { padding: 20px 0; } }
@@ -548,4 +551,5 @@
 <!-- Below is the same run.ps1: this page is HTML and PowerShell at once.
      To PowerShell, all the HTML above sits inside one block comment. #>
 {{SCRIPT}}
-<# --></div></body></html> #>
+<# --></div></body></html><!-- the PowerShell comment closes on the next line; to a browser this comment runs to the end
+#>
