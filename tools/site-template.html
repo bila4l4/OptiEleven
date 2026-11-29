@@ -1,124 +1,551 @@
 <# <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="soft" data-ground="sage" data-buttons="tonal" data-motion>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OptiEleven</title>
-<meta name="description" content="OptiEleven: your Windows 11, in one place. Download it or open it with one PowerShell command.">
-<link rel="icon" href="logo.png">
+<!-- the page opens with the two characters PowerShell needs; drop that text before the first paint -->
+<script>(function(){var n=document.body&&document.body.firstChild;if(n&&n.nodeType===3)n.remove()})()</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OptiEleven: a free Windows 11 tune-up you can undo</title>
+<meta name="description" content="Free up memory, clean the disk and set 60 privacy and performance tweaks from one open-source panel. Every change is listed and can be undone.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OptiEleven: a free Windows 11 tune-up you can undo">
+<meta property="og:description" content="One open-source panel for memory, disk space, privacy, performance, apps and repairs on Windows 11.">
+<meta property="og:image" content="https://optieleven.app/share.jpg">
+<meta property="og:url" content="https://optieleven.app/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#f7f9f8">
+<link rel="canonical" href="https://optieleven.app/">
+<!-- the leading text puts these tags in <body>; browsers read the tab icon and theme colour from <head>, so move them there -->
+<script>document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="canonical"], meta[name="theme-color"], meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]').forEach(function(e){document.head.appendChild(e)})</script>
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
 <style>
-  /* Web de descarga: el logo, una frase, el comando para copiar, el botón de descarga y una captura. Mismo verde azulado que la app. */
-  :root { --bg: #f6f7f7; --card: #ffffff; --ink: #1a1c1c; --ink2: #4b5150; --muted: #6b7271; --line: #e1e4e3; --accent: #0d7a72; --accent-ink: #ffffff; --accent-soft: #e2f1ef; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #1b1d1d; --card: #232626; --ink: #edf0ef; --ink2: #c3c9c7; --muted: #959d9b; --line: #323736; --accent: #4cc3b6; --accent-ink: #04211e; --accent-soft: #19302d; } }
-  * { box-sizing: border-box; }
-  html { background: var(--bg); }
-  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 0; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-  main { font-size: 16px; line-height: 1.55; max-width: 960px; margin: 0 auto; padding: 40px 16px 64px; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .brand { display: flex; align-items: center; gap: 12px; font: 600 20px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
-  .brand img { width: 36px; height: 36px; border-radius: 8px; }
-  .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card); }
-  .lang button { border: 0; background: transparent; color: var(--ink2); font: 600 13px "Segoe UI", system-ui, sans-serif; padding: 6px 12px; cursor: pointer; }
-  .lang button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-  h1 { font: 600 44px/1.1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; margin: 56px 0 0; letter-spacing: -0.01em; }
-  .lede { font-size: 20px; color: var(--ink2); margin: 14px 0 32px; max-width: 620px; }
-  .label { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
-  .cmd { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; max-width: 620px; }
-  .cmd code { flex: 1; padding: 14px 16px; font: 600 16px/1.4 "Cascadia Mono", Consolas, monospace; color: var(--ink); overflow-x: auto; white-space: nowrap; }
-  .cmd button { border: 0; border-left: 1px solid var(--line); background: var(--card); color: var(--accent); font: 600 14px "Segoe UI", system-ui, sans-serif; padding: 0 20px; cursor: pointer; }
-  .cmd button:hover { background: var(--accent-soft); }
-  .hint { color: var(--muted); font-size: 14px; margin: 10px 0 0; max-width: 620px; }
-  .or { display: flex; align-items: center; gap: 12px; max-width: 620px; color: var(--muted); font-size: 13px; margin: 24px 0; }
-  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; border-radius: 6px; padding: 11px 18px; font-weight: 600; font-size: 15px; border: 1px solid var(--line); color: var(--ink); background: var(--card); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .btn:hover { border-color: var(--accent); }
-  .req { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
-  picture img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); display: block; margin-top: 48px; }
-  ul { padding-left: 20px; color: var(--ink2); max-width: 680px; margin: 28px 0 0; }
-  li { margin: 6px 0; }
-  footer { color: var(--muted); font-size: 13px; margin-top: 40px; }
-  footer a { color: var(--muted); }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (max-width: 600px) { h1 { font-size: 34px; margin-top: 40px; } .lede { font-size: 18px; } .cmd { flex-direction: column; } .cmd button { border-left: 0; border-top: 1px solid var(--line); padding: 12px; } }
+:root {
+  --p-bg: #f7f9f8; --p-surface: #ecf1ef; --p-ink: #17201f; --p-muted: #4a5251;
+  --p-accent: #0d7a72; --p-accent-ink: #f7f9f8; --p-action: #0d7a72; --p-action-ink: #f7f9f8;
+  --p-inv-bg: #17201f; --p-inv-surface: #242d2b; --p-inv-ink: #f7f9f8; --p-inv-muted: #999f9e;
+  --p-inv-accent: #0d7a72; --p-inv-accent-ink: #f7f9f8; --p-inv-action: #0d7a72; --p-inv-action-ink: #f7f9f8;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/iris-opens/moment.js">
+<!-- page CSS: only what sits inside a visual (the OptiEleven window and the card mocks), the logo and the language switch -->
+<style>
+  .ic { width: 1em; height: 1em; fill: currentColor; flex: none; }
+  .nav__logo img { width: 28px; height: 28px; }
+  .lang { display: inline-flex; border: 1px solid var(--line, rgb(23 32 31 / .14)); border-radius: var(--r-sm); overflow: hidden; }
+  .lang button { min-width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); font: 500 13px/1 var(--font-text); cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--p-surface); color: var(--ink); }
+  .h1-logo { display: inline-block; width: .82em; height: .82em; vertical-align: -.08em; margin-right: .12em; }
+
+  /* the OptiEleven window, drawn like the app (Windows 11 look: Segoe UI, Mica grey, colour per category) */
+  .ow { --c-priv: #2e6bb5; --c-perf: #b3541e; --c-clean: #2f8a3e; --c-inst: #4f6bb0; --c-net: #b07d00; --c-rep: #a8466f; --c-sys: #7048c2; --c-acc: #0d7a72;
+        background: #f3f3f3; color: #1a1c1c; border-radius: 10px; overflow: hidden; font: 400 13px/1.35 "Segoe UI Variable Text", "Segoe UI", var(--font-text);
+        box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 30px 70px -30px rgb(0 0 0 / .45); text-align: left; }
+  .ow__bar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; font-size: 12px; color: #4b5150; }
+  .ow__bar img { width: 16px; height: 16px; } .ow__bar .sp { flex: 1; } .ow__caps { width: 120px; height: 12px; }
+  .ow__body { display: grid; grid-template-columns: 196px 1fr; min-height: 400px; }
+  .ow__side { padding: 6px 8px; display: grid; align-content: start; gap: 2px; }
+  .ow__nav { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: 4px; color: #1a1c1c; position: relative; }
+  .ow__nav .ic { font-size: 16px; }
+  .ow__nav.is-on { background: rgb(0 0 0 / .045); font-weight: 600; }
+  .ow__nav.is-on::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--c-acc); }
+  .ow__main { background: #f9f9f9; border: 1px solid rgb(0 0 0 / .06); border-right: 0; border-bottom: 0; border-top-left-radius: 8px; padding: 22px 24px; display: grid; align-content: start; gap: 6px; }
+  .ow__title { display: flex; align-items: center; gap: 12px; font: 600 22px/1.2 "Segoe UI Variable Display", "Segoe UI", var(--font-text); margin-bottom: 10px; }
+  .ow__well { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; flex: none; }
+  .ow__well .ic { font-size: 17px; }
+  .ow__row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 12px; padding: 10px 14px; background: #fff; border: 1px solid rgb(0 0 0 / .07); border-radius: 5px; }
+  .ow__row b { display: block; font-weight: 400; font-size: 13.5px; } .ow__row small { display: block; color: #5d6362; font-size: 12px; }
+  .ow__row .ow__well { width: 30px; height: 30px; border-radius: 8px; }
+  .ow__row .ow__well .ic { font-size: 15px; }
+  .sw { position: relative; width: 40px; height: 20px; border-radius: 10px; border: 1px solid #616161; background: #fff; }
+  .sw::after { content: ""; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #3d3d3d; }
+  .sw__on { position: absolute; inset: -1px; border-radius: 10px; background: var(--c-acc); }
+  .sw__on::after { content: ""; position: absolute; right: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .ow__pending { justify-self: end; display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 8px 8px 8px 14px; border-radius: 6px; background: #fff; border: 1px solid rgb(0 0 0 / .07); }
+  .ow__pending span { font-weight: 600; } .ow__pending em { font-style: normal; padding: 6px 14px; border-radius: 4px; background: var(--c-acc); color: #fff; font-weight: 600; }
+  .t-priv { color: var(--c-priv); background: rgb(46 107 181 / .14); } .t-perf { color: var(--c-perf); background: rgb(179 84 30 / .14); }
+  .t-clean { color: var(--c-clean); background: rgb(47 138 62 / .14); } .t-inst { color: var(--c-inst); background: rgb(79 107 176 / .14); }
+  .t-net { color: var(--c-net); background: rgb(176 125 0 / .14); } .t-rep { color: var(--c-rep); background: rgb(168 70 111 / .14); }
+  .t-sys { color: var(--c-sys); background: rgb(112 72 194 / .14); } .t-acc { color: var(--c-acc); background: rgb(13 122 114 / .12); }
+  .ic-only { background: none !important; }
+  .hero__window { background: radial-gradient(120% 60% at 70% 118%, #3f7a6c 0 40%, transparent 41%), radial-gradient(90% 50% at 10% 108%, #2f6b5c 0 42%, transparent 43%), radial-gradient(80% 40% at 60% 92%, #9fc4bd 0 40%, transparent 41%), linear-gradient(#5f9fb7, #b2d6d6 70%, #d3e4df); }
+  @media (max-width: 639px) { .ow__side { display: none; } .ow__body { grid-template-columns: 1fr; } .ow__main { border-radius: 0; padding: 16px; } .ow__row small { display: none; } }
+
+  /* app frame: the tweak list beside the open tweak, as the app shows it */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: #f9f9f9; border: 1px solid rgb(0 0 0 / .09); border-radius: var(--r-lg); box-shadow: 0 24px 60px -36px rgb(0 0 0 / .35); font: 400 13px/1.4 "Segoe UI Variable Text", "Segoe UI", var(--font-text); color: #1a1c1c; }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: 18px; display: grid; align-content: start; gap: 6px; }
+  .app > .app__pane + .app__pane { border-left: 1px solid rgb(0 0 0 / .08); padding: 22px 26px; gap: 10px; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, #f9f9f9); pointer-events: none; }
+  .app .ow__row.is-sel { border-color: var(--c-priv); box-shadow: inset 3px 0 0 var(--c-priv); }
+  .chip { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .chip--safe { background: #dff3e4; color: #1d6b31; } .chip--rec { background: #ebebeb; color: #4b5150; }
+  .od__head { display: flex; align-items: center; gap: 12px; font: 600 18px/1.25 "Segoe UI Variable Display", "Segoe UI", var(--font-text); }
+  .od__text { color: #4b5150; font-size: 13.5px; max-width: 60ch; }
+  .od__chg { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 14px; font-size: 12.5px; border-top: 1px solid rgb(0 0 0 / .08); }
+  .od__chg > * { padding: 7px 0; border-bottom: 1px solid rgb(0 0 0 / .06); }
+  .od__chg code { font: 400 12px/1.4 var(--font-mono); color: #1a1c1c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .od__chg .was { color: #8a908f; } .od__chg .now { color: #0d7a72; font-weight: 600; }
+  .od__chg .hd { color: #6b7271; font-weight: 600; font-size: 12px; }
+  .od__note { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 6px; background: #ececec; color: #2b3130; }
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app > .app__pane--list { max-height: 252px; } .app > .app__pane--list::after { display: none; }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid rgb(0 0 0 / .08); }
+  }
+  @media (max-width: 639px) { .app.ui { grid-template-rows: minmax(0, 1fr); } .app > .app__pane--list { display: none; } .od__chg .was { display: none; } .od__chg { grid-template-columns: minmax(0, 1fr) auto; } .od__chg code { white-space: normal; overflow-wrap: anywhere; } }
+
+  /* card mocks */
+  #tools .panel { --p-h: 312px; background: #e9efed; }
+  .mock { position: absolute; inset: 32px 28px auto 28px; background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 18px 40px -24px rgb(0 0 0 / .3); padding: 16px; font: 400 13px/1.4 "Segoe UI Variable Text", "Segoe UI", var(--font-text); color: #1a1c1c; }
+  .ring-mock { display: grid; grid-template-columns: 200px minmax(0, 220px); justify-content: center; gap: 36px; align-items: center; inset: 32px 40px 32px 40px; padding: 0 28px; }
+  .ring-mock svg { width: 200px; height: 200px; }
+  .ring-mock circle { fill: none; stroke-width: 14; stroke-linecap: round; }
+  .ring-mock .trk { stroke: #e3e6e5; }
+  .ring-mock .seg { stroke-dasharray: var(--len) 999; transition: stroke-dasharray .9s cubic-bezier(.2, .7, .2, 1); }
+  .card:hover .ring-mock .seg { animation: ring-draw 1.1s cubic-bezier(.2, .7, .2, 1); }
+  @keyframes ring-draw { from { stroke-dasharray: 0 999; } }
+  .ring-mock .score { font: 600 40px/1 "Segoe UI Variable Display", "Segoe UI", var(--font-text); text-anchor: middle; fill: #1a1c1c; }
+  .ring-mock .of { font-size: 12px; fill: #6b7271; text-anchor: middle; }
+  .legend { display: grid; gap: 10px; font-size: 14px; }
+  .legend div { display: flex; align-items: center; gap: 10px; } .legend i { width: 9px; height: 9px; border-radius: 50%; }
+  .legend b { margin-left: auto; font-weight: 600; }
+  .mock-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgb(0 0 0 / .06); }
+  .mock-row:last-child { border-bottom: 0; } .mock-row b { font-weight: 600; margin-left: auto; } .mock-row .ic { font-size: 16px; }
+  .mock-btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 14px; border-radius: 4px; background: #0d7a72; color: #fff; font-weight: 600; }
+  .apps-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .apps-grid span { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border-radius: 8px; border: 1px solid rgb(0 0 0 / .07); font-size: 12px; position: relative; }
+  .apps-grid span.is-on { border-color: #0d7a72; background: #f1f8f7; }
+  .apps-grid img { width: 30px; height: 30px; }
+  .dns { display: grid; gap: 8px; }
+  .dns span { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; border: 1px solid rgb(0 0 0 / .08); }
+  .dns span.is-on { border-color: #0d7a72; box-shadow: inset 3px 0 0 #0d7a72; } .dns code { margin-left: auto; font: 400 12px var(--font-mono); color: #4b5150; }
+  .dns .ic { font-size: 18px; }
+  .term { bottom: 32px; background: #0c0c0c; color: #cccccc; font: 400 12px/1.7 var(--font-mono); }
+  .term .ok { color: #16c60c; } .term .dim { color: #767676; }
+
+  /* history list and install command */
+  .hist { background: #fff; border-radius: var(--r-lg); box-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 24px 60px -36px rgb(0 0 0 / .3); padding: 8px 24px; font: 400 14px/1.4 "Segoe UI Variable Text", "Segoe UI", var(--font-text); color: #1a1c1c; }
+  .hist__row { display: grid; grid-template-columns: 34px 1fr auto; gap: 14px; align-items: center; padding: 18px 0; border-bottom: 1px solid rgb(0 0 0 / .07); }
+  .hist__row:last-child { border-bottom: 0; } .hist__row small { display: block; color: #5d6362; font-size: 13px; }
+  .hist__row .ow__well { width: 34px; height: 34px; } .hist__undo { padding: 6px 12px; border-radius: 4px; border: 1px solid rgb(0 0 0 / .14); font-size: 13px; font-weight: 600; }
+  .hist__day { padding: 14px 0 2px; font-size: 13px; font-weight: 600; color: #5d6362; }
+  @media (max-width: 1279px) { .cmd { flex-direction: column; } .cmd button { min-height: 48px; border-left: 0 !important; border-top: 1px solid rgb(255 255 255 / .12) !important; } .ring-mock { grid-template-columns: 140px minmax(0, 1fr); gap: 20px; padding: 0 8px; inset: 24px; } .ring-mock svg { width: 140px; height: 140px; } .legend { font-size: 13px; } }
+  .cmd { display: flex; align-items: stretch; border-radius: var(--r-md); overflow: hidden; background: #17201f; color: #f7f9f8; margin-top: var(--s-6); }
+  .cmd code { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 18px; font: 500 17px/1.4 var(--font-mono); white-space: nowrap; overflow-x: auto; min-height: 56px; }
+  .cmd code .ic { color: #7fd6cb; font-size: 18px; }
+  .cmd button { min-width: 112px; border: 0; border-left: 1px solid rgb(255 255 255 / .12); background: transparent; color: #f7f9f8; font: 500 15px/1 var(--font-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .cmd button:hover { background: rgb(255 255 255 / .08); }
+  .repo { display: grid; grid-template-columns: 40px 1fr; gap: 6px 14px; align-items: center; margin-top: var(--s-6); padding: var(--s-5); border-radius: var(--r-lg); background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .08); color: var(--ink); text-decoration: none; transition: transform .2s var(--ease, ease), box-shadow .2s var(--ease, ease); }
+  .repo:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(0 0 0 / .1), 0 16px 32px -20px rgb(0 0 0 / .35); }
+  .repo__gh { font-size: 40px; color: #181717; } .repo b { display: block; font-weight: 500; } .repo small { display: block; color: var(--muted); font-size: 14px; }
+  .repo__tags { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; } .repo__tags span { padding: 2px 8px; border-radius: 99px; background: var(--p-surface); font-size: 13px; }
+  .lang button:hover { color: var(--ink); background: rgb(23 32 31 / .05); }
+  .install-steps { margin: var(--s-6) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-3); counter-reset: st; }
+  .install-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; counter-increment: st; }
+  .install-steps li::before { content: counter(st); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--p-surface); font: 500 13px/1 var(--font-text); }
+  #install .frame { aspect-ratio: auto; height: min(708px, calc(100svh - 192px)); } #install .frame__img { object-fit: cover; object-position: 0 0; }
+  .close__word { font-size: calc(min(100vw - 2 * var(--gut), 1280px) / 4.75); flex-shrink: 0; line-height: 1.05; overflow: visible; }
+  @media (max-width: 639px) { .nav__bar .lang { display: none; } #tools .panel { --p-h: 184px; } .mock { inset: 16px 16px auto 16px; padding: 12px; } .ring-mock svg { width: 150px; height: 150px; } .apps-grid span:nth-child(n+5) { display: none; } }
+  @media (min-width: 1024px) and (max-width: 1279px) { #tools .panel { --p-h: 276px; } }
+  @media (min-width: 640px) and (max-width: 1023px) { .hist__row { padding: 20px 0; } }
+  @media (max-width: 1023px) { #install .frame { height: auto; aspect-ratio: 4 / 3; } }
+  @media (max-width: 639px) { .cmd { flex-direction: column; } .cmd code { min-height: 52px; font-size: 15px; } .cmd button { min-height: 48px; border-left: 0; border-top: 1px solid rgb(255 255 255 / .12); } .ring-mock { grid-template-columns: 1fr; justify-items: center; inset: 16px; } .ring-mock .legend { display: none; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <div class="brand"><img src="logo.png" alt="">OptiEleven</div>
-    <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="es" aria-pressed="false">ES</button></div>
-  </header>
-
-  <h1 data-t="title">Your Windows 11, in one place.</h1>
-  <p class="lede" data-t="lede">Clean up, free memory, tune privacy and performance, install apps and repair Windows. Every change can be undone.</p>
-
-  <p class="label" data-t="cmdLabel">Open it with PowerShell</p>
-  <div class="cmd"><code id="cmd">{{COMMAND}}</code><button id="copy" type="button" data-t="copy">Copy</button></div>
-  <p class="hint" data-t="hint">Right-click Start, open Terminal, paste it and press Enter. It downloads the latest version, checks it and opens the panel.</p>
-
-  <div class="or" data-t="or">or</div>
-
-  <div class="actions">
-    <a class="btn primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip" data-t="download">Download OptiEleven</a>
-    <a class="btn" href="https://github.com/bila4l4/OptiEleven" data-t="source">Source code</a>
+<!-- type: software (a free Windows 11 app)
+     deal: hero centred, nav nav-centre, close close-word, footer footer-statement, rhythm surface-pairs, buttons tonal,
+     mark: the client's own logo, ground sage, palette from the client's teal (#0d7a72, the app's accent), type geist
+     effect: painterly-landscape in the hero frame; moment: iris-opens on the History section (surface band)
+     This page is also run.ps1: everything above the hidden div is inside one PowerShell comment, so the
+     two characters that close a PowerShell comment never appear in the HTML. -->
+{{ICONS}}
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top" data-t="skip">Skip to content</a>
+    <a class="nav__logo" href="#top"><img src="logo.svg" alt="" width="28" height="28">OptiEleven</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#tweaks" data-t="nTweaks">Tweaks</a></div>
+      <div class="nav__item"><a class="nav__link" href="#tools" data-t="nTools">Tools</a></div>
+      <div class="nav__item"><a class="nav__link" href="#history" data-t="nHistory">History</a></div>
+      <div class="nav__item"><a class="nav__link" href="#install" data-t="nInstall">Install</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq" data-t="nFaq">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="es" aria-pressed="false">ES</button></div>
+      <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip" data-t="download">Download OptiEleven</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </div>
-  <p class="req" data-t="req">Windows 11 · Free and open source (MIT) · Unzip it and open OptiEleven.</p>
+</header>
 
-  <picture>
-    <source srcset="screenshots/home-dark.png" media="(prefers-color-scheme: dark)">
-    <img src="screenshots/home-light.png" width="1256" height="728" alt="OptiEleven home: a PC health ring with privacy, performance, space and startup, and a Free up memory button" data-t-alt="shotAlt">
-  </picture>
+<main id="top">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="https://github.com/bila4l4/OptiEleven/blob/main/CHANGELOG.md"><span data-t="pill1">OptiEleven 2.0 is out</span><span class="muted" data-t="pill2">Read the changelog</span></a>
+        <h1 id="hero-h" data-t="h1">Windows 11 tune-up you can undo</h1>
+        <p class="hero__lead" data-t="lead">Free up memory, clean the disk and set 60 privacy and performance tweaks from one panel. Each tweak shows its exact change first, and History undoes it later.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip"><span data-t="download">Download OptiEleven</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+          <a class="btn btn--secondary" href="#install" data-t="cmdBtn">Get the one-line install</a>
+        </div>
+      </div>
+      <div class="hero__window" data-fx="painterly-landscape" data-fx-seed="11" role="img" aria-label="The OptiEleven window on its Privacy page, with three tweaks switched on and waiting to be applied" data-t-label="winLabel">
+        <div class="ly-piece ow" aria-hidden="true">
+          <div class="ow__bar"><img src="logo.svg" alt="" width="16" height="16"><span>OptiEleven</span><span class="sp"></span><svg class="ow__caps" viewBox="0 0 120 12" aria-hidden="true"><path d="M8 6h10M52 1.5h9v9h-9zM98 1.5l9 9M107 1.5l-9 9" fill="none" stroke="#5d6362" stroke-width="1"/></svg></div>
+          <div class="ow__body">
+            <div class="ow__side">
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-acc)"><use href="#i-house-line"/></svg>Home</span>
+              <span class="ow__nav"><svg class="ic" style="color:#7a5a2e"><use href="#i-clock-counter-clockwise"/></svg>History</span>
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-perf)"><use href="#i-gauge"/></svg>Optimize</span>
+              <span class="ow__nav is-on"><svg class="ic" style="color:var(--c-priv)"><use href="#i-shield-check"/></svg>Privacy</span>
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-clean)"><use href="#i-broom"/></svg>Clean up</span>
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-inst)"><use href="#i-download-simple"/></svg>Install</span>
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-net)"><use href="#i-wifi-high"/></svg>Network</span>
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-rep)"><use href="#i-wrench"/></svg>Repair</span>
+              <span class="ow__nav"><svg class="ic" style="color:var(--c-sys)"><use href="#i-laptop"/></svg>System</span>
+            </div>
+            <div class="ow__main" data-ly-steps="900">
+              <div class="ow__title"><span class="ow__well t-priv"><svg class="ic"><use href="#i-shield-check"/></svg></span>Privacy</div>
+              <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-sliders-horizontal"/></svg></span><span><b>Minimal telemetry</b><small>The minimum your Windows edition allows.</small></span><span class="sw"><i class="sw__on" data-step></i></span></div>
+              <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-megaphone"/></svg></span><span><b>No ads or suggestions</b><small>No ads and no apps installed without asking.</small></span><span class="sw"><i class="sw__on" data-step></i></span></div>
+              <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-eye-slash"/></svg></span><span><b>No Copilot or Recall</b><small>Turns off the AI built into Windows.</small></span><span class="sw"><i class="sw__on" data-step></i></span></div>
+              <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-clock-counter-clockwise"/></svg></span><span><b>Activity history off</b><small>Windows stops logging what you open.</small></span><span class="sw"></span></div>
+              <div class="ow__pending" data-step><span>3 pending</span><em>Apply changes</em></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
 
-  <ul>
-    <li data-t="f1">A health score for your PC, and one button to free memory and temp files.</li>
-    <li data-t="f2">60 tweaks for privacy, performance and games, each one with what it changes.</li>
-    <li data-t="f3">History of every change with its date, and undo for each one.</li>
-    <li data-t="f4">Cleanup, disk space, app installer, network, repairs and a game session mode.</li>
-  </ul>
+  <section class="section" id="tweaks" aria-labelledby="tweaks-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="tweaks-h" data-t="twH">Every tweak shows its change before you apply it</h2>
+        <div class="span-6 start-7 stack-4">
+          <p class="muted" data-t="twP">Open a tweak and the panel lists each registry value, service and task it touches, with the value now and the value after. The Recommended preset turns on the safe set in one click.</p>
+          <a class="link" href="https://github.com/bila4l4/OptiEleven#is-it-safe" data-t="twLink">Read how changes are kept safe</a>
+        </div>
+      </div>
+      <div class="ui app fill" role="img" aria-label="The Privacy tweaks beside the open tweak No Copilot or Recall, with the nine registry values and one service it changes" data-t-label="appLabel">
+        <div class="app__pane app__pane--list">
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-sliders-horizontal"/></svg></span><span><b>Minimal telemetry</b><small>The minimum your Windows edition allows.</small></span><span class="sw"><i class="sw__on"></i></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-megaphone"/></svg></span><span><b>No ads or suggestions</b><small>No ads and no apps installed without asking.</small></span><span class="sw"><i class="sw__on"></i></span></div>
+          <div class="ow__row is-sel"><span class="ow__well t-priv"><svg class="ic"><use href="#i-eye-slash"/></svg></span><span><b>No Copilot or Recall</b><small>Turns off the AI built into Windows.</small></span><span class="sw"></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-clock-counter-clockwise"/></svg></span><span><b>Activity history off</b><small>Windows stops logging what you open.</small></span><span class="sw"></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-magnifying-glass"/></svg></span><span><b>No Bing in Start</b><small>Start search only searches your PC.</small></span><span class="sw"></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-file-text"/></svg></span><span><b>Widgets off</b><small>Removes the news panel and its process.</small></span><span class="sw"></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-warning-octagon"/></svg></span><span><b>Telemetry services off</b><small>DiagTrack, error reporting and inventory.</small></span><span class="sw"></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-lock-simple"/></svg></span><span><b>Private typing and voice</b><small>Windows stops learning from what you type.</small></span><span class="sw"></span></div>
+          <div class="ow__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-globe"/></svg></span><span><b>Quieter Edge</b><small>No preloading, shopping or Copilot sidebar.</small></span><span class="sw"></span></div>
+        </div>
+        <div class="app__pane app__pane--open">
+          <div class="od__head"><span class="ow__well t-priv"><svg class="ic"><use href="#i-eye-slash"/></svg></span>No Copilot or Recall</div>
+          <p class="od__text">Turns off Copilot, Recall, Click to Do, the AI in Paint and Notepad, and the AI service that starts with Windows (WSAIFabricSvc).</p>
+          <div><span class="chip chip--safe">Safe</span> <span class="chip chip--rec">In Recommended</span></div>
+          <div class="od__chg">
+            <span class="hd">Change</span><span class="hd">Now</span><span class="hd">After</span>
+            <code>HKCU\…\WindowsCopilot\TurnOffWindowsCopilot</code><span class="was">not set</span><span class="now">1</span>
+            <code>HKLM\…\WindowsCopilot\TurnOffWindowsCopilot</code><span class="was">not set</span><span class="now">1</span>
+            <code>HKLM\…\WindowsAI\DisableAIDataAnalysis</code><span class="was">not set</span><span class="now">1</span>
+            <code>HKLM\…\WindowsAI\AllowRecallEnablement</code><span class="was">not set</span><span class="now">0</span>
+            <code>HKCU\…\WindowsAI\DisableClickToDo</code><span class="was">not set</span><span class="now">1</span>
+            <code>HKLM\…\WindowsNotepad\DisableAIFeatures</code><span class="was">not set</span><span class="now">1</span>
+            <code>HKLM\…\Policies\Paint\DisableCocreator</code><span class="was">not set</span><span class="now">1</span>
+            <code>Service WSAIFabricSvc, startup</code><span class="was">Automatic</span><span class="now">Manual</span>
+          </div>
+          <div class="od__note"><svg class="ic"><use href="#i-arrow-counter-clockwise"/></svg>When applied, the original state is saved so you can revert it any time.</div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <footer><span data-t="foot">Not affiliated with Microsoft.</span> · <a href="https://github.com/bila4l4/OptiEleven/blob/main/run.ps1" data-t="script">Read the install script</a></footer>
+  <section class="section g2" id="tools" aria-labelledby="tools-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="tools-h"><span data-t="toolsH1">The PC chores in one panel.</span> <span class="muted" data-t="toolsH2">Memory, apps, network and repairs, without hunting through Settings.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6">
+            <h3 data-t="c1h">Scores your PC from 0 to 100</h3>
+            <p data-t="c1p">Home splits the score into privacy, performance, space and startup. Click a part and its page opens.</p>
+            <div class="panel">
+              <div class="mock ring-mock" role="img" aria-label="A health ring at 72 out of 100: privacy 83, performance 58, space 91, startup 56" data-t-label="ringLabel">
+                <svg viewBox="0 0 200 200" aria-hidden="true">
+                  <g transform="rotate(-90 100 100)">
+                    <circle class="trk" cx="100" cy="100" r="80" stroke-dasharray="110 15.66" stroke-dashoffset="-4"/>
+                    <circle class="seg" cx="100" cy="100" r="80" style="--len:91.5;stroke:#2e6bb5" stroke-dashoffset="-4"/>
+                    <circle class="seg" cx="100" cy="100" r="80" style="--len:63.8;stroke:#b3541e" stroke-dashoffset="-129.66"/>
+                    <circle class="seg" cx="100" cy="100" r="80" style="--len:100.1;stroke:#2f8a3e" stroke-dashoffset="-255.32"/>
+                    <circle class="seg" cx="100" cy="100" r="80" style="--len:61.6;stroke:#0d7a72" stroke-dashoffset="-380.98"/>
+                  </g>
+                  <text class="score" x="100" y="108">72</text><text class="of" x="100" y="130">/100</text>
+                </svg>
+                <div class="legend">
+                  <div><i style="background:#2e6bb5"></i>Privacy<b>83 %</b></div>
+                  <div><i style="background:#b3541e"></i>Performance<b>58 %</b></div>
+                  <div><i style="background:#2f8a3e"></i>Space<b>91 %</b></div>
+                  <div><i style="background:#0d7a72"></i>Startup<b>56 %</b></div>
+                </div>
+              </div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6">
+            <h3 data-t="c2h">Frees memory in one click</h3>
+            <p data-t="c2p">Trims RAM, empties temp files and flushes the DNS cache. No tweak changes.</p>
+            <div class="panel">
+              <div class="mock">
+                <div class="mock-row"><svg class="ic" style="color:#0d7a72"><use href="#i-lightning"/></svg>RAM freed<b>1.4 GB</b></div>
+                <div class="mock-row"><svg class="ic" style="color:#2f8a3e"><use href="#i-broom"/></svg>Temp files<b>812 MB</b></div>
+                <div class="mock-row"><svg class="ic" style="color:#b07d00"><use href="#i-wifi-high"/></svg>DNS cache<b>Flushed</b></div>
+                <span class="mock-btn"><svg class="ic"><use href="#i-lightning"/></svg>Free up memory</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3 data-t="c3h">Installs over 100 apps</h3>
+          <p data-t="c3p">Pick them with their real logos and winget installs them, or update all at once.</p>
+          <div class="panel">
+            <div class="mock">
+              <div class="apps-grid">
+                <span class="is-on"><img src="apps/valve.steam.png" alt="" width="30" height="30" loading="lazy">Steam</span>
+                <span class="is-on"><img src="apps/discord.discord.png" alt="" width="30" height="30" loading="lazy">Discord</span>
+                <span><img src="apps/mozilla.firefox.png" alt="" width="30" height="30" loading="lazy">Firefox</span>
+                <span><img src="apps/spotify.spotify.png" alt="" width="30" height="30" loading="lazy">Spotify</span>
+                <span class="is-on"><img src="apps/microsoft.visualstudiocode.png" alt="" width="30" height="30" loading="lazy">VS Code</span>
+                <span><img src="apps/obsproject.obsstudio.png" alt="" width="30" height="30" loading="lazy">OBS</span>
+                <span><img src="apps/videolan.vlc.png" alt="" width="30" height="30" loading="lazy">VLC</span>
+                <span><img src="apps/7zip.7zip.png" alt="" width="30" height="30" loading="lazy">7-Zip</span>
+              </div>
+              <span class="mock-btn"><svg class="ic"><use href="#i-download-simple"/></svg>Install 3 apps</span>
+            </div>
+          </div>
+        </article>
+       <article class="card card--row card--open span-6">
+          <h3 data-t="c5h">Repairs Windows and the network</h3>
+          <p data-t="c5p">DISM and SFC, disk check, DNS in one click, network, Windows Update and Store resets.</p>
+          <div class="panel">
+            <div class="mock term" role="img" aria-label="DISM and SFC finishing a repair" data-t-label="termLabel">
+              <div><span class="dim">&gt;</span> DISM /Online /Cleanup-Image /RestoreHealth</div>
+              <div class="ok">The restore operation completed successfully.</div>
+              <div><span class="dim">&gt;</span> sfc /scannow</div>
+              <div>Verification 100% complete.</div>
+              <div class="ok">Windows Resource Protection found corrupt files and repaired them.</div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="history" style="--hm: 2" aria-labelledby="history-h" data-moment="iris-opens" data-moment-opts='{"from": "base"}'>
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="history-h" data-t="hiH">History undoes any change, even months later</h2>
+          <p data-t="hiP">The first time a tweak is applied, OptiEleven saves the original values in a folder only administrators can write to. History lists every change with its date and an Undo button.</p>
+          <p class="muted" data-t="hiP2">Before applying, the panel also offers a Windows restore point.</p>
+          <a class="link" href="https://github.com/bila4l4/OptiEleven/blob/main/SECURITY.md" data-t="hiLink">Read the security policy</a>
+        </div>
+        <div class="span-6 start-7">
+          <div class="hist" role="img" aria-label="The History page: changes from 27 November, 12 October and 3 September, the tweaks with an Undo button" data-t-label="histLabel">
+            <div class="hist__day">27 November</div>
+            <div class="hist__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-shield-check"/></svg></span><span>Applied 3 privacy tweaks<small>Minimal telemetry, No ads or suggestions, No Copilot or Recall</small></span><span class="hist__undo">Undo</span></div>
+            <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-lightning"/></svg></span><span>Freed memory<small>1.4 GB of RAM and 812 MB of disk</small></span><span></span></div>
+            <div class="hist__row"><span class="ow__well t-inst"><svg class="ic"><use href="#i-download-simple"/></svg></span><span>Installed 3 apps<small>Steam, Discord, Visual Studio Code</small></span><span></span></div>
+            <div class="hist__day">12 October</div>
+            <div class="hist__row"><span class="ow__well t-perf"><svg class="ic"><use href="#i-game-controller"/></svg></span><span>Mouse acceleration off<small>Game settings · 3 registry values</small></span><span class="hist__undo">Undo</span></div>
+            <div class="hist__row"><span class="ow__well t-sys"><svg class="ic"><use href="#i-sliders-horizontal"/></svg></span><span>Classic context menu<small>Interface · 1 registry key</small></span><span class="hist__undo">Undo</span></div>
+            <div class="hist__day">3 September</div>
+            <div class="hist__row"><span class="ow__well t-perf"><svg class="ic"><use href="#i-gauge"/></svg></span><span>Ultimate Performance plan<small>Performance · power plan</small></span><span class="hist__undo">Undo</span></div>
+            <div class="hist__row"><span class="ow__well t-clean"><svg class="ic"><use href="#i-broom"/></svg></span><span>Cleaned up 4.2 GB<small>Temp files, update leftovers, crash dumps</small></span><span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5">
+          <h2 id="install-h" data-t="inH">One PowerShell line installs OptiEleven</h2>
+          <ol class="install-steps">
+            <li data-t="in1">Right-click Start and open Terminal.</li>
+            <li data-t="in2">Paste the line below and press Enter.</li>
+            <li data-t="in3">It downloads the latest release, checks its SHA256 and opens the panel.</li>
+          </ol>
+          <div class="cmd"><code id="cmd"><svg class="ic"><use href="#i-terminal-window"/></svg>{{COMMAND}}</code><button id="copy" type="button"><svg class="ic"><use href="#i-copy"/></svg><span data-t="copy">Copy</span></button></div>
+          <p class="t-small muted" style="margin-top: var(--s-4)" data-t="inReq">Windows 11 22H2 or later. Without administrator rights it opens read-only.</p>
+          <p style="margin-top: var(--s-3)"><a class="link" href="https://github.com/bila4l4/OptiEleven/releases/latest" data-t="inZip">Get the zip from GitHub Releases</a></p>
+        </div>
+        <div class="span-6 start-7">
+          <div class="frame frame--photo">
+            <img class="frame__img" src="screenshots/home-light.png" width="1241" height="691" alt="OptiEleven's Home page: a health ring with privacy, performance, space and startup, and the Free up memory button" data-t-alt="shotAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" style="--hm: 2" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h" data-t="fqH">Questions</h2>
+          <p class="muted" data-t="fqP">Something else? Open an issue on GitHub and it gets an answer there.</p>
+          <a class="link" href="https://github.com/bila4l4/OptiEleven/issues/new/choose" data-t="fqLink">Open an issue</a>
+          <a class="repo" href="https://github.com/bila4l4/OptiEleven"><svg class="ic repo__gh" aria-hidden="true"><use href="#i-brand-github"/></svg><span><b>bila4l4/OptiEleven</b><small data-t="repoSub">Source, releases and issues on GitHub</small></span><span class="repo__tags"><span>PowerShell</span><span>WPF</span><span>MIT</span></span></a>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3 data-t="q1">Is OptiEleven free?</h3><p data-t="a1">Yes. It is open source under the MIT licence, with no account, ads or paid tier.</p></div>
+          <div class="faq__item"><h3 data-t="q2">Why does Windows warn about the download?</h3><p data-t="a2">Releases are not code-signed yet, so SmartScreen may ask before it runs. The install line checks each file against the release's SHA256 list.</p></div>
+          <div class="faq__item"><h3 data-t="q3">Does OptiEleven send any data?</h3><p data-t="a3">No. It has no telemetry of its own. It only goes online to download releases, apps you pick and the speed test.</p></div>
+          <div class="faq__item"><h3 data-t="q4">Can I read the OptiEleven code first?</h3><p data-t="a4">Yes. The scripts sit in plain text next to the exe, and the install script is on GitHub.</p></div>
+          <div class="faq__item"><h3 data-t="q5">How do I uninstall OptiEleven?</h3><p data-t="a5">Undo the tweaks you want back from History, then delete the OptiEleven folders in AppData and ProgramData.</p></div>
+          <div class="faq__item"><h3 data-t="q6">Which Windows versions does OptiEleven support?</h3><p data-t="a6">Windows 11 22H2 or later. PowerShell 5.1 and .NET already come with Windows, so nothing else is installed.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
+
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head--split">
+        <div><h2 id="close-h" data-t="clH">Download OptiEleven for Windows 11</h2><p class="t-lead" data-t="clP">Free and open source. English and Spanish, light and dark.</p></div>
+        <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip"><span data-t="download">Download OptiEleven</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <p class="close__word" aria-hidden="true">OptiEleven</p>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top"><img src="logo.svg" alt="" width="28" height="28" loading="lazy">OptiEleven</a>
+          <p class="footer__lede" data-t="ftLede">A free, open-source panel to clean, tune and repair Windows 11.</p>
+        </div>
+        <div class="span-2 footer__col"><h3 data-t="ftApp">App</h3><ul><li><a href="#tweaks" data-t="nTweaks">Tweaks</a></li><li><a href="#tools" data-t="nTools">Tools</a></li><li><a href="#history" data-t="nHistory">History</a></li><li><a href="#install" data-t="nInstall">Install</a></li></ul></div>
+        <div class="span-2 footer__col"><h3 data-t="ftProject">Project</h3><ul><li><a href="https://github.com/bila4l4/OptiEleven" data-t="ftSource">Source code</a></li><li><a href="https://github.com/bila4l4/OptiEleven/releases" data-t="ftReleases">Releases</a></li><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/CHANGELOG.md" data-t="ftChangelog">Changelog</a></li></ul></div>
+        <div class="span-2 footer__col"><h3 data-t="ftHelp">Help</h3><ul><li><a href="#faq" data-t="nFaq">Questions</a></li><li><a href="https://github.com/bila4l4/OptiEleven/issues/new/choose" data-t="ftBug">Report a bug</a></li><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/run.ps1" data-t="ftScript">Install script</a></li></ul></div>
+        <div class="span-2 footer__col"><h3 data-t="ftSafety">Safety</h3><ul><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/SECURITY.md" data-t="ftSecurity">Security policy</a></li><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/LICENSE" data-t="ftLicence">MIT licence</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 OptiEleven &nbsp; <span data-t="ftMs">Not affiliated with Microsoft.</span></span>
+        <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="es" aria-pressed="false">ES</button></div>
+        <span class="credits" data-t="ftCredits">Icons: Phosphor (MIT) and Simple Icons. Product names and logos are trademarks of their owners.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<nav class="actionbar" aria-label="Quick actions">
+  <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip" data-t="download">Download OptiEleven</a>
+</nav>
+
 <script>
   var T = {
     es: {
-      title: 'Tu Windows 11, en un solo sitio.',
-      lede: 'Limpia, libera memoria, ajusta la privacidad y el rendimiento, instala apps y repara Windows. Todo se puede deshacer.',
-      cmdLabel: 'Ábrelo con PowerShell', copy: 'Copiar', copied: 'Copiado',
-      hint: 'Clic derecho en Inicio, abre Terminal, pégalo y pulsa Enter. Descarga la última versión, la comprueba y abre el panel.',
-      or: 'o', download: 'Descargar OptiEleven', source: 'Código fuente',
-      req: 'Windows 11 · Gratis y de código abierto (MIT) · Descomprímelo y abre OptiEleven.',
-      shotAlt: 'Inicio de OptiEleven: un anillo con la salud del PC (privacidad, rendimiento, espacio y arranque) y el botón Liberar memoria',
-      f1: 'Una nota de salud para tu PC y un botón para liberar memoria y temporales.',
-      f2: '60 ajustes de privacidad, rendimiento y juegos, cada uno con lo que cambia.',
-      f3: 'Historial de cada cambio con su fecha, y deshacer para cada uno.',
-      f4: 'Limpieza, espacio en disco, instalador de apps, red, reparaciones y un modo para jugar.',
-      foot: 'No está afiliado a Microsoft.', script: 'Leer el script de instalación'
+      skip: 'Saltar al contenido', nTweaks: 'Ajustes', nTools: 'Herramientas', nHistory: 'Historial', nInstall: 'Instalar', nFaq: 'Preguntas',
+      download: 'Descargar OptiEleven', pill1: 'Ya está aquí OptiEleven 2.0', pill2: 'Leer los cambios',
+      h1: 'Puesta a punto de Windows 11 que puedes deshacer',
+      lead: 'Libera memoria, limpia el disco y aplica 60 ajustes de privacidad y rendimiento desde un solo panel. Cada ajuste enseña su cambio exacto antes, y el Historial lo deshace después.',
+      cmdBtn: 'Ver la instalación en una línea',
+      winLabel: 'La ventana de OptiEleven en Privacidad, con tres ajustes activados esperando a aplicarse',
+      twH: 'Cada ajuste enseña su cambio antes de aplicarlo',
+      twP: 'Abre un ajuste y el panel lista cada valor del registro, servicio y tarea que toca, con el valor de ahora y el de después. El perfil Recomendado activa los seguros de un clic.',
+      twLink: 'Cómo se protegen los cambios', appLabel: 'Los ajustes de Privacidad junto al ajuste abierto Sin Copilot ni Recall, con los nueve valores del registro y el servicio que cambia',
+      toolsH1: 'Las tareas del PC en un solo panel.', toolsH2: 'Memoria, apps, red y reparaciones, sin buscar por Configuración.',
+      c1h: 'Puntúa tu PC de 0 a 100', c1p: 'Inicio divide la nota en privacidad, rendimiento, espacio y arranque. Pulsa una parte y se abre su página.',
+      ringLabel: 'Un anillo de salud en 72 sobre 100: privacidad 83, rendimiento 58, espacio 91, arranque 56',
+      c2h: 'Libera memoria de un clic', c2p: 'Recorta la RAM, vacía los temporales y limpia la caché DNS. No cambia ningún ajuste.',
+      c3h: 'Instala más de 100 apps', c3p: 'Elígelas con sus logos reales y winget las instala, o actualízalas todas a la vez.',
+      c5h: 'Repara Windows y la red', c5p: 'DISM y SFC, revisión del disco, DNS de un clic y reinicio de red, de Windows Update y de la Store.',
+      termLabel: 'DISM y SFC terminando una reparación',
+      hiH: 'El Historial deshace cualquier cambio, incluso meses después',
+      hiP: 'La primera vez que se aplica un ajuste, OptiEleven guarda los valores originales en una carpeta que solo pueden escribir los administradores. El Historial lista cada cambio con su fecha y un botón Deshacer.',
+      hiP2: 'Antes de aplicar, el panel también ofrece un punto de restauración de Windows.', hiLink: 'Leer la política de seguridad',
+      histLabel: 'La página Historial: cambios del 27 de noviembre, el 12 de octubre y el 3 de septiembre, los ajustes con un botón Deshacer',
+      inH: 'Una línea de PowerShell instala OptiEleven', in1: 'Clic derecho en Inicio y abre Terminal.', in2: 'Pega la línea de abajo y pulsa Enter.',
+      in3: 'Descarga la última versión, comprueba su SHA256 y abre el panel.', copy: 'Copiar', copied: 'Copiado',
+      inReq: 'Windows 11 22H2 o posterior. Sin permisos de administrador se abre en modo lectura.', inZip: 'Descarga el zip desde GitHub Releases',
+      shotAlt: 'La página Inicio de OptiEleven: un anillo de salud con privacidad, rendimiento, espacio y arranque, y el botón Liberar memoria',
+      fqH: 'Preguntas', fqP: '¿Algo más? Abre un issue en GitHub y se responde allí.', fqLink: 'Abrir un issue', repoSub: 'Código, versiones e issues en GitHub',
+      q1: '¿OptiEleven es gratis?', a1: 'Sí. Es de código abierto con licencia MIT, sin cuenta, anuncios ni versión de pago.',
+      q2: '¿Por qué avisa Windows al descargarlo?', a2: 'Las versiones aún no están firmadas, así que SmartScreen puede preguntar antes de abrirlo. La línea de instalación comprueba cada archivo con la lista SHA256 de la versión.',
+      q3: '¿OptiEleven envía algún dato?', a3: 'No. No tiene telemetría propia. Solo se conecta para descargar versiones, las apps que elijas y la prueba de velocidad.',
+      q4: '¿Puedo leer el código de OptiEleven antes?', a4: 'Sí. Los scripts están en texto plano junto al exe, y el script de instalación está en GitHub.',
+      q5: '¿Cómo desinstalo OptiEleven?', q6: '¿Qué versiones de Windows admite OptiEleven?', a6: 'Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows, así que no se instala nada más.', a5: 'Deshaz desde el Historial los ajustes que quieras recuperar y borra las carpetas OptiEleven de AppData y ProgramData.',
+      clH: 'Descarga OptiEleven para Windows 11', clP: 'Gratis y de código abierto. En inglés y español, claro y oscuro.',
+      ftLede: 'Un panel gratis y de código abierto para limpiar, ajustar y reparar Windows 11.', ftApp: 'App', ftProject: 'Proyecto', ftSource: 'Código fuente',
+      ftReleases: 'Versiones', ftChangelog: 'Cambios', ftHelp: 'Ayuda', ftBug: 'Informar de un error', ftScript: 'Script de instalación', ftSafety: 'Seguridad',
+      ftSecurity: 'Política de seguridad', ftLicence: 'Licencia MIT', ftMs: 'No está afiliado a Microsoft.',
+      ftCredits: 'Iconos: Phosphor (MIT) y Simple Icons. Los nombres y logos de productos son marcas de sus dueños.'
     },
-    en: { copy: 'Copy', copied: 'Copied' }
+    en: {}
   };
   var lang = 'en';
-  document.querySelectorAll('[data-t]').forEach(function (el) { T.en[el.dataset.t] = el.textContent; });
+  document.querySelectorAll('[data-t]').forEach(function (el) { T.en[el.dataset.t] = el.innerHTML; });
   document.querySelectorAll('[data-t-alt]').forEach(function (el) { T.en[el.dataset.tAlt] = el.alt; });
+  document.querySelectorAll('[data-t-label]').forEach(function (el) { T.en[el.dataset.tLabel] = el.getAttribute('aria-label'); });
+  T.en.copied = 'Copied';
+  var meta = { en: [document.title, document.querySelector('meta[name=description]').content],
+               es: ['OptiEleven: puesta a punto gratis de Windows 11 que puedes deshacer', 'Libera memoria, limpia el disco y aplica 60 ajustes de privacidad y rendimiento desde un panel de código abierto. Cada cambio queda listado y se puede deshacer.'] };
   function setLang(l) {
     lang = l; document.documentElement.lang = l;
-    document.querySelectorAll('[data-t]').forEach(function (el) { var v = T[l][el.dataset.t]; if (v) el.textContent = v; });
+    document.querySelectorAll('[data-t]').forEach(function (el) { var v = T[l][el.dataset.t]; if (v) el.innerHTML = v; });
     document.querySelectorAll('[data-t-alt]').forEach(function (el) { var v = T[l][el.dataset.tAlt]; if (v) el.alt = v; });
+    document.querySelectorAll('[data-t-label]').forEach(function (el) { var v = T[l][el.dataset.tLabel]; if (v) el.setAttribute('aria-label', v); });
+    document.title = meta[l][0]; document.querySelector('meta[name=description]').content = meta[l][1];
     document.querySelectorAll('.lang button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === l)); });
     try { localStorage.setItem('lang', l); } catch (e) {}
   }
   document.querySelectorAll('.lang button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.lang); }); });
   var saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
-  setLang(saved === 'es' ? 'es' : 'en');   // inglés siempre, salvo que el visitante haya elegido ES
+  if (saved === 'es') setLang('es');   // English unless the visitor picked ES
   document.getElementById('copy').addEventListener('click', function () {
-    var b = this, text = document.getElementById('cmd').textContent;
-    function done() { b.textContent = T[lang].copied; setTimeout(function () { b.textContent = T[lang].copy; }, 1500); }
+    var b = this, label = b.querySelector('span'), text = document.getElementById('cmd').textContent.trim();
+    function done() { label.textContent = T[lang].copied; setTimeout(function () { label.textContent = T[lang].copy || 'Copy'; }, 1500); }
     if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, function () {}); }
   });
 </script>
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
 <div hidden>
-<!-- Lo de abajo es el mismo run.ps1: esta página es a la vez HTML y PowerShell.
-     Para PowerShell, todo el HTML de arriba está dentro de un comentario de bloque. #>
+<!-- Below is the same run.ps1: this page is HTML and PowerShell at once.
+     To PowerShell, all the HTML above sits inside one block comment. #>
 {{SCRIPT}}
 <# --></div></body></html> #>

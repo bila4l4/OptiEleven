@@ -7,8 +7,9 @@ $root = Split-Path $PSScriptRoot -Parent
 $script = [IO.File]::ReadAllText((Join-Path $root 'run.ps1'))
 $tpl = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'site-template.html'))
 if ($script.Contains('#>')) { throw 'run.ps1 no puede contener "#>": cerraría el comentario de la página.' }
-$html = $tpl.Replace('{{COMMAND}}', $Command).Replace('{{SCRIPT}}', $script.TrimEnd())
-if ($tpl.Substring(2, $tpl.IndexOf('<div hidden>') - 2).Contains('#>')) { throw 'La parte HTML no puede contener "#>".' }
+$icons = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'site-icons.svg'))   # the app's own Phosphor and Simple Icons paths
+$html = $tpl.Replace('{{ICONS}}', $icons).Replace('{{COMMAND}}', $Command).Replace('{{SCRIPT}}', $script.TrimEnd())
+if ($html.Substring(2, $html.IndexOf('<div hidden>') - 2).Contains('#>')) { throw 'La parte HTML no puede contener "#>".' }
 $out = Join-Path $root 'docs\index.html'
 [IO.File]::WriteAllText($out, $html, (New-Object Text.UTF8Encoding $false))
 $errs = $null; [void][Management.Automation.Language.Parser]::ParseInput($html, [ref]$null, [ref]$errs)
