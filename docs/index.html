@@ -169,11 +169,14 @@
   .install-steps li::before { content: counter(st); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--p-surface); font: 500 13px/1 var(--font-text); }
   #install .frame { aspect-ratio: auto; height: min(708px, calc(100svh - 192px)); } #install .frame__img { object-fit: cover; object-position: 0 0; }
   .close__word { font-size: calc(min(100vw - 2 * var(--gut), 1280px) / 4.75); flex-shrink: 0; line-height: 1.05; overflow: visible; padding-bottom: .16em; }
-  /* a section (and the footer, with its wordmark) grows to hold its content when a screen is too short for it,
-     instead of letting the next block run over it */
-  @media (min-width: 640px) { footer.closing { height: auto !important; min-height: 100svh; } footer.closing > .wrap { grid-template-rows: auto auto; height: auto !important; min-height: calc(100svh - var(--padt) - var(--padb) - var(--bar, 0px)); } footer.closing > .wrap > .closing__cta { min-height: auto; } }
-  @media (min-width: 640px) and (max-height: 899px) { main > section:not(.hero) { height: auto; min-height: calc(var(--h, 1) * 100svh); } }
-  @media (max-width: 639px) { .nav__bar .lang { display: none; } #tools .panel { --p-h: 184px; } .mock { inset: 16px 16px auto 16px; padding: 12px; } .ring-mock svg { width: 150px; height: 150px; } .apps-grid span:nth-child(n+5) { display: none; } }
+  /* the kit lets a section grow past its screen (rather than overlap the next) only from 640 to 1279px wide; text
+     wraps into more lines on wide screens too, so the same rule applies from 1280 up */
+  @media (min-width: 1280px) {
+    main > section:not(.hero), footer.closing { height: auto; min-height: calc(var(--h, 1) * 100svh); display: flex; flex-direction: column; }
+    main > section:not(.hero) > .wrap, footer.closing > .wrap { flex: 1 0 auto; height: auto; min-height: 0; }
+  }
+  @media (max-width: 1279px) { .nav__bar .lang { display: none; } }   /* the five words and Download fill the bar there; EN/ES stays in the footer */
+  @media (max-width: 639px) { #tools .panel { --p-h: 184px; } .mock { inset: 16px 16px auto 16px; padding: 12px; } .ring-mock svg { width: 150px; height: 150px; } .apps-grid span:nth-child(n+5) { display: none; } }
   @media (min-width: 1024px) and (max-width: 1279px) { #tools .panel { --p-h: 276px; } }
   @media (min-width: 640px) and (max-width: 1023px) { .hist__row { padding: 20px 0; } }
   @media (max-width: 1023px) { #install .frame { height: auto; aspect-ratio: 4 / 3; } }
