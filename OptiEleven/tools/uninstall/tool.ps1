@@ -1,0 +1,304 @@
+﻿# "Uninstaller" module: list of programs -> their own uninstaller -> scan of what is left -> remove with a copy.
+# The search and the removal are in engine.ps1; this file is only the window. Everything slow runs in the background.
+
+. (Join-Path $PSScriptRoot 'engine.ps1')
+$script:UnEngine = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'engine.ps1'), [Text.Encoding]::UTF8)
+$script:UnBackups = Join-Path $script:Secure 'uninstall'
+
+$UnLevels = [ordered]@{
+    safe     = @{ Name = 'Seguros'; Desc = 'Están en la carpeta del programa o apuntan a ella.'; Bg = 'GreenSoft'; Fg = 'Green' }
+    moderate = @{ Name = 'Moderados'; Desc = 'Se llaman igual que el programa. Suelen ser sus datos y ajustes: míralos antes.'; Bg = 'AmberSoft'; Fg = 'Amber' }
+    advanced = @{ Name = 'Avanzados'; Desc = 'Nombre parecido o del mismo fabricante. Pueden ser de otro programa: marca solo lo que reconozcas.'; Bg = 'Paper3'; Fg = 'Red' }
+}
+$UnWhy = @{
+    dir = 'Carpeta del programa'; prefetch = 'Rastro de ejecución (Prefetch)'; name = 'Se llama como el programa'; publisher = 'Del mismo fabricante'; similar = 'Nombre parecido'
+    shortcut = 'Acceso directo'; service = 'Servicio'; task = 'Tarea programada'; entry = 'Su entrada en la lista de programas'; run = 'Arranque con Windows'; apppath = 'Ruta de la app'
+    firewall = 'Regla del firewall'; com = 'Componente registrado'; filetype = 'Tipo de archivo o enlace'
+}
+$UnStep = @{ files = 'Buscando carpetas y archivos...'; shortcuts = 'Buscando accesos directos...'; services = 'Buscando servicios y tareas...'; registry = 'Buscando en el registro...'; sizes = 'Midiendo...' }
+
+function New-UninstallPage {
+    $root = [Windows.Controls.StackPanel]::new()
+    $script:UnMsg = [Windows.Controls.StackPanel]::new(); [void]$root.Children.Add($script:UnMsg)
+    $script:UnListView = [Windows.Controls.StackPanel]::new()
+    $script:UnDetail = [Windows.Controls.StackPanel]::new(); $script:UnDetail.Visibility = 'Collapsed'
+    $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,0,0,12'
+    $script:UnSearch = [Windows.Controls.TextBox]::new(); $script:UnSearch.Style = $window.FindResource('Field'); $script:UnSearch.Height = 36; $script:UnSearch.Margin = '0,0,12,0'
+    $script:UnSearch.ToolTip = T 'Buscar un programa'; [Windows.Automation.AutomationProperties]::SetName($script:UnSearch, (T 'Buscar un programa'))
+    $script:UnSearch.Add_TextChanged({ Update-UninstallFilter })
+    [void](Add-At $bar $script:UnSearch 0)
+    $si = New-Icon 'magnifying-glass' 14 'Muted'; $si.HorizontalAlignment = 'Left'; $si.Margin = '12,0,0,0'; $si.IsHitTestVisible = $false; [void](Add-At $bar $si 0)
+    $re = New-Btn 'Volver a leer'; $re.Add_Click({ Read-UninstallList }); [void](Add-At $bar $re 1)
+    $script:UnCount = New-Text '' 13 'Muted'; $script:UnCount.Margin = '2,0,0,10'
+    $script:UnRowsBox = [Windows.Controls.StackPanel]::new()
+    $script:UnCopies = [Windows.Controls.StackPanel]::new()
+    foreach ($x in $bar, $script:UnCount, $script:UnRowsBox, $script:UnCopies) { [void]$script:UnListView.Children.Add($x) }
+    foreach ($x in $script:UnListView, $script:UnDetail) { [void]$root.Children.Add($x) }
+    $script:UnRows = @(); $script:UnLoaded = $false
+    $root
+}
+function Update-UninstallPage { if (-not $script:UnLoaded) { $script:UnLoaded = $true; Read-UninstallList }; Update-UninstallCopies }
+
+# ---------- list
+function Read-UninstallList {
+    if ($script:UnReading) { return }
+    $script:UnReading = $true
+    $script:UnCount.Text = T 'Leyendo los programas instalados...'
+    Start-Bg -Work { param($A) . ([scriptblock]::Create($A.Engine)); Get-InstalledPrograms } -ArgList @(@{ Engine = $script:UnEngine }) -Done {
+        param($r)
+        $script:UnReading = $false
+        $script:UnAll = @($r | Where-Object { $_ })
+        $script:UnRowsBox.Children.Clear(); $script:UnRows = @()
+        # the rows are added a few per turn so the window never stops
+        $script:UnQueue = [Collections.Queue]::new(@($script:UnAll | Where-Object { -not $_.Hidden } | Sort-Object Name))
+        Add-UninstallRows
+    }
+}
+function Add-UninstallRows {
+    $n = 0
+    while ($script:UnQueue.Count -and $n -lt 6) {
+        $n++; $app = $script:UnQueue.Dequeue()
+        $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
+        $g = New-Cols @('46', '*', 'Auto', 'Auto')
+        $ic = if ($app.Icon) { Get-ExeIcon $app.Icon 28 }
+        if ($ic) { $ic.HorizontalAlignment = 'Left'; $ic.VerticalAlignment = 'Center'; [void](Add-At $g $ic 0) } else { $w = New-IconWell 'package' 32 'Cat-Interfaz'; $w.HorizontalAlignment = 'Left'; [void](Add-At $g $w 0) }
+        $sp = [Windows.Controls.StackPanel]::new(); $sp.VerticalAlignment = 'Center'
+        $nm = [Windows.Controls.TextBlock]::new(); $nm.Text = $app.Name; $nm.FontSize = 14.5; $nm.TextTrimming = 'CharacterEllipsis'; $nm.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Ink'); [void]$sp.Children.Add($nm)
+        $meta = @($app.Publisher, $app.Version, $(if ($app.Date) { $app.Date.ToString('d') })) | Where-Object { $_ }
+        $mt = New-Text ($meta -join '  ·  ') 12.5 'Muted'; $mt.TextWrapping = 'NoWrap'; $mt.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($mt)
+        [void](Add-At $g $sp 1)
+        if ($app.Size) { $sz = New-Text (Format-Size $app.Size) 13 'Ink2'; $sz.VerticalAlignment = 'Center'; $sz.Margin = '14,0,0,0'; [void](Add-At $g $sz 2) }
+        $b = New-Btn 'Desinstalar'; $b.Margin = '16,0,0,0'; $b.VerticalAlignment = 'Center'; $b.Tag = $app; $b.Add_Click({ param($s) Open-UninstallDetail $s.Tag })
+        [Windows.Automation.AutomationProperties]::SetName($b, "$(T 'Desinstalar') $($app.Name)")
+        [void](Add-At $g $b 3)
+        $row.Child = $g
+        [void]$script:UnRowsBox.Children.Add($row); $script:UnRows += @{ Row = $row; App = $app }
+    }
+    Update-UninstallFilter
+    if ($script:UnQueue.Count) { [void]$window.Dispatcher.BeginInvoke([Action] { Add-UninstallRows }, [System.Windows.Threading.DispatcherPriority]::Background) }
+}
+function Update-UninstallFilter {
+    $q = $script:UnSearch.Text.Trim(); $n = 0
+    foreach ($r in $script:UnRows) {
+        $show = (-not $q) -or $r.App.Name.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $r.App.Publisher.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        $r.Row.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }; if ($show) { $n++ }
+    }
+    $script:UnCount.Text = T $(if ($n -eq 1) { '1 programa' } else { "$n programas" })
+}
+
+# ---------- one program: 1) its uninstaller 2) what is left
+function Open-UninstallDetail($App) {
+    $script:UnApp = $App; $script:UnFacts = $null; $script:UnItems = @()
+    $d = $script:UnDetail; $d.Children.Clear(); $script:UnMsg.Children.Clear()
+    $script:UnListView.Visibility = 'Collapsed'; $d.Visibility = 'Visible'
+    $back = New-Btn 'Volver a la lista'; $back.HorizontalAlignment = 'Left'; $back.Margin = '0,0,0,14'; $back.Add_Click({ Close-UninstallDetail }); [void]$d.Children.Add($back)
+    $h = New-Cols @('58', '*')
+    $ic = if ($App.Icon) { Get-ExeIcon $App.Icon 40 }
+    if (-not $ic) { $ic = New-IconWell 'package' 40 'Cat-Interfaz' }
+    $ic.HorizontalAlignment = 'Left'; $ic.VerticalAlignment = 'Center'; [void](Add-At $h $ic 0)
+    $sp = [Windows.Controls.StackPanel]::new()
+    $nm = [Windows.Controls.TextBlock]::new(); $nm.Text = $App.Name; $nm.FontSize = 20; $nm.FontWeight = 'SemiBold'; $nm.TextWrapping = 'Wrap'; $nm.FontFamily = $window.FindResource('Display'); $nm.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Ink'); [void]$sp.Children.Add($nm)
+    [void]$sp.Children.Add((New-Text ((@($App.Publisher, $App.Version) | Where-Object { $_ }) -join '  ·  ') 13 'Muted'))
+    if ($App.Dir) { $mono = New-Mono $App.Dir 12 'Muted'; $mono.Margin = '0,3,0,0'; $mono.TextWrapping = 'Wrap'; [void]$sp.Children.Add($mono) }
+    [void](Add-At $h $sp 1); [void]$d.Children.Add($h)
+    $warn = [Windows.Controls.StackPanel]::new(); $warn.Margin = '0,12,0,0'; [void]$d.Children.Add($warn)
+    if ($App.Name -match '(?i)redistributable|runtime|\.NET|\bSDK\b|\bCLR\b|WebView2|driver|controlador') { [void]$warn.Children.Add((New-InfoBar 'warning-octagon' 'Otros programas pueden necesitar este componente. No lo quites si no sabes para qué es.' 'warn')) }
+    if (-not $script:IsAdmin) { [void]$warn.Children.Add((New-InfoBar 'lock-simple' 'Sin administrador puedes buscar restos, pero no borrarlos.' 'warn' 'Reiniciar como admin' { Restart-AsAdmin })) }
+
+    $script:UnRunBtn = New-Btn 'Desinstalar' -Primary; $script:UnScanBtn = New-Btn 'Buscar restos'
+    $script:UnRunBtn.IsEnabled = $false; $script:UnScanBtn.IsEnabled = $false
+    $script:UnRunBtn.Add_Click({ Invoke-UninstallRun }); $script:UnScanBtn.Add_Click({ Invoke-UninstallScan })
+    $canRun = [bool](Split-UninstallCommand $App.Uninstall)
+    $i = 0
+    foreach ($s in @('1. Desinstálalo', $(if ($canRun) { 'Se abre el desinstalador del propio programa. Sigue sus pasos.' } else { 'Este programa no tiene desinstalador: pasa al paso 2 para quitarlo a la fuerza.' }), $script:UnRunBtn), @('2. Busca lo que ha dejado', 'Carpetas, registro, servicios, tareas, accesos directos y reglas del firewall.', $script:UnScanBtn)) {
+        $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow'); if ($i -eq 0) { $row.Margin = '0,8,0,4' }
+        $g = New-Cols @('*', 'Auto'); $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
+        [void]$tx.Children.Add((New-Text $s[0] 14.5 'Ink' 'SemiBold')); [void]$tx.Children.Add((New-Text $s[1] 13 'Muted'))
+        [void](Add-At $g $tx 0); $s[2].Margin = '16,0,0,0'; $s[2].MinWidth = 130; $s[2].VerticalAlignment = 'Center'; [void](Add-At $g $s[2] 1)
+        $row.Child = $g; [void]$d.Children.Add($row); $i++
+    }
+    $script:UnStatus = New-Text '' 13.5 'Ink2'; $script:UnStatus.Margin = '2,10,0,6'; [void]$d.Children.Add($script:UnStatus)
+    $script:UnResults = [Windows.Controls.StackPanel]::new(); [void]$d.Children.Add($script:UnResults)
+    # its folder and its .exe names are read now: after uninstalling they are gone
+    Start-Bg -Work { param($A) . ([scriptblock]::Create($A.Engine)); Get-ProgramFacts $A.App $A.All } -ArgList @(@{ Engine = $script:UnEngine; App = $App; All = $script:UnAll }) -Done {
+        param($r)
+        $script:UnFacts = $r | Select-Object -First 1
+        if (-not $script:UnFacts) { $script:UnStatus.Text = T 'No se pudo leer este programa.'; return }
+        $script:UnRunBtn.IsEnabled = [bool](Split-UninstallCommand $script:UnApp.Uninstall); $script:UnScanBtn.IsEnabled = $true
+    }
+}
+function Close-UninstallDetail {
+    $script:UnDetail.Visibility = 'Collapsed'; $script:UnListView.Visibility = 'Visible'
+    Read-UninstallList; Update-UninstallCopies
+}
+
+function Invoke-UninstallRun {
+    if ($script:Busy) { return }
+    $app = $script:UnApp
+    $msg = (T '¿Desinstalar este programa?') + "`n`n$($app.Name)`n`n" + (T 'Se va a ejecutar:') + "`n$($app.Uninstall)"
+    if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
+    Write-Log "Desinstalando: $($app.Name)"
+    $script:UnWork = Show-Working (T 'Desinstalando') (T 'Sigue los pasos del desinstalador del programa. Cuando termine, se buscan los restos.')
+    Set-Busy $true
+    Start-Bg -Work { param($A) . ([scriptblock]::Create($A.Engine)); Start-ProgramUninstaller $A.App $A.Admin; 'ok' } -ArgList @(@{ Engine = $script:UnEngine; App = $app; Admin = $script:IsAdmin }) -Done {
+        param($r)
+        Close-Working $script:UnWork; Set-Busy $false
+        if (@($r)[-1] -ne 'ok') { $script:UnStatus.Text = T 'No se pudo abrir el desinstalador. Puedes buscar los restos y quitarlo a la fuerza.'; return }
+        if (Test-Path -LiteralPath $script:UnApp.Key) { $script:UnStatus.Text = T 'El programa sigue en la lista: lo has cancelado o aún no ha terminado. Cuando acabe, pulsa Buscar restos.'; return }
+        Add-History 'uninstall' 'uninstall' "Desinstalado: $($script:UnApp.Name)"
+        Invoke-UninstallScan
+    }
+}
+
+function Invoke-UninstallScan {
+    if ($script:Busy -or $script:UnScanning) { return }
+    $app = $script:UnApp
+    if ((Test-Path -LiteralPath $app.Key) -and [Windows.MessageBox]::Show($window, (T 'Este programa sigue instalado. Si borras lo que se encuentre, lo quitas a la fuerza, sin su desinstalador. ¿Buscar de todas formas?'), 'OptiEleven', 'YesNo', 'Warning') -ne 'Yes') { return }
+    $script:UnScanning = $true; $script:UnResults.Children.Clear(); $script:UnItems = @()
+    $script:UnRunBtn.IsEnabled = $false; $script:UnScanBtn.IsEnabled = $false
+    $script:UnScanFor = $app.Key
+    $load = New-Loader (T 'Buscando restos...'); $load.Margin = '0,6,0,0'; [void]$script:UnResults.Children.Add($load)
+    $P = [hashtable]::Synchronized(@{ Step = '' })
+    Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); @{ Items = @(Find-Leftovers $A.App $A.Facts $P) } } -ArgList @(@{ Engine = $script:UnEngine; App = $app; Facts = $script:UnFacts }) -Progress $P -OnTick {
+        param($P) if ($P.Step -and $script:UnApp.Key -eq $script:UnScanFor) { $script:UnStatus.Text = T $UnStep[$P.Step] }
+    } -Done {
+        param($r)
+        $script:UnScanning = $false
+        if ($script:UnApp.Key -ne $script:UnScanFor) { return }   # another program was opened meanwhile
+        $script:UnRunBtn.IsEnabled = [bool](Split-UninstallCommand $script:UnApp.Uninstall) -and (Test-Path -LiteralPath $script:UnApp.Key); $script:UnScanBtn.IsEnabled = $true
+        $script:UnResults.Children.Clear()
+        $res = $r | Select-Object -First 1
+        if (-not $res) { $script:UnStatus.Text = T 'No se pudo terminar la búsqueda.'; return }
+        $script:UnItems = @($res.Items)
+        Show-UninstallItems
+    }
+}
+
+function Show-UninstallItems {
+    $box = $script:UnResults; $box.Children.Clear(); $script:UnGroups = @()
+    $n = $script:UnItems.Count
+    if (-not $n) { $script:UnStatus.Text = T 'No queda nada de este programa.'; return }
+    $script:UnStatus.Text = T "$n restos encontrados"
+    foreach ($lv in $UnLevels.Keys) {
+        $its = @($script:UnItems | Where-Object Level -eq $lv); if (-not $its.Count) { continue }
+        $def = $UnLevels[$lv]
+        $hd = New-Cols @('Auto', '*', 'Auto'); $hd.Margin = '2,16,0,8'
+        $ch = New-Chip $def.Name $def.Bg $def.Fg; [void](Add-At $hd $ch 0)
+        $ds = New-Text $def.Desc 13 'Muted'; $ds.VerticalAlignment = 'Center'; $ds.Margin = '4,0,12,0'; [void](Add-At $hd $ds 1)
+        $all = New-Btn 'Marcar todo'; $all.Tag = $lv
+        $all.Add_Click({ param($s) $gs = @($script:UnGroups | Where-Object Level -eq $s.Tag); $on = @($gs | Where-Object { -not $_.Switch.IsChecked }).Count -gt 0; foreach ($x in $gs) { $x.Switch.IsChecked = $on }; Update-UninstallTotal })
+        [void](Add-At $hd $all 2); [void]$box.Children.Add($hd)
+        # folders one by one; long series of the same thing (100 file types) in a single row
+        $groups = foreach ($gr in $its | Group-Object { if ($_.Kind -eq 'Folder' -or $_.Why -in 'entry', 'service', 'task') { "$($_.Kind)$($_.Path)" } else { $_.Why } }) { if ($gr.Count -gt 4) { , @($gr.Group) } else { foreach ($x in $gr.Group) { , @($x) } } }
+        foreach ($gi in $groups) {
+            $gi = @($gi); $first = $gi[0]
+            $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
+            $g = New-Cols @('*', 'Auto', 'Auto'); $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
+            $title = T $UnWhy[$first.Why]; if ($gi.Count -gt 1) { $title = "$title ($($gi.Count))" }
+            [void]$tx.Children.Add((New-Text $title 14 'Ink'))
+            $label = { param($i) if ($i.Kind -eq 'RegValue') { if ($i.Why -eq 'firewall') { $i.Name } else { "$($i.Path)\$($i.Name)" } } else { $i.Path } }
+            $lines = @($gi | ForEach-Object { & $label $_ })
+            $mono = New-Mono $lines[0] 12 'Muted'; $mono.TextTrimming = 'CharacterEllipsis'; $mono.ToolTip = (@($lines | Select-Object -First 40) -join "`n"); [void]$tx.Children.Add($mono)
+            [void](Add-At $g $tx 0)
+            $size = [double]($gi | Measure-Object Size -Sum).Sum
+            if ($size) { $sz = New-Text (Format-Size $size) 13 'Ink2'; $sz.VerticalAlignment = 'Center'; $sz.Margin = '14,0,0,0'; [void](Add-At $g $sz 1) }
+            $sw = New-Switch; $sw.Margin = '16,0,0,0'; $sw.IsChecked = ($lv -eq 'safe'); $sw.Add_Click({ Update-UninstallTotal })
+            [Windows.Automation.AutomationProperties]::SetName($sw, "$title $($lines[0])")
+            [void](Add-At $g $sw 2); $row.Child = $g; [void]$box.Children.Add($row)
+            $script:UnGroups += [pscustomobject]@{ Level = $lv; Items = $gi; Switch = $sw; Size = $size }
+        }
+    }
+    $script:UnDelBtn = New-Btn '' -Primary; $script:UnDelBtn.MinHeight = 44; $script:UnDelBtn.Padding = '24,0'; $script:UnDelBtn.HorizontalAlignment = 'Left'; $script:UnDelBtn.Margin = '0,18,0,0'
+    if (-not $script:IsAdmin) { $script:UnDelBtn.ToolTip = T 'Necesita permisos de administrador'; [Windows.Controls.ToolTipService]::SetShowOnDisabled($script:UnDelBtn, $true) }
+    $script:UnDelBtn.Add_Click({ Invoke-UninstallRemove }); [void]$box.Children.Add($script:UnDelBtn)
+    $note = New-Text 'Antes de borrar se guarda una copia de todo. La puedes restaurar o borrar para siempre en la lista de programas.' 13 'Muted'; $note.Margin = '2,8,0,0'; [void]$box.Children.Add($note)
+    Update-UninstallTotal
+}
+function Get-UninstallSelected { @($script:UnGroups | Where-Object { $_.Switch.IsChecked } | ForEach-Object { $_.Items }) }
+function Update-UninstallTotal {
+    $sel = Get-UninstallSelected; $sz = [double]($sel | Measure-Object Size -Sum).Sum
+    $script:UnDelBtn.Content = T "Borrar $($sel.Count) restos ($(Format-Size $sz))"
+    $script:UnDelBtn.IsEnabled = $script:IsAdmin -and $sel.Count -gt 0 -and -not $script:Busy
+}
+
+function Invoke-UninstallRemove {
+    $sel = Get-UninstallSelected; if (-not $sel.Count -or $script:Busy) { return }
+    $by = foreach ($lv in $UnLevels.Keys) { $c = @($sel | Where-Object Level -eq $lv).Count; if ($c) { "  - $(T $UnLevels[$lv].Name): $c" } }
+    $msg = (T '¿Borrar los restos marcados?') + "`n`n$($script:UnApp.Name)`n" + ($by -join "`n") + "`n`n" + (T 'Se cierran los programas que se estén ejecutando desde esas carpetas. Se guarda una copia para restaurarlo.')
+    if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Warning') -ne 'OK') { return }
+    Set-Busy $true; $script:UnRemoved = $sel
+    $script:UnWork = Show-Working (T 'Borrando restos') (T 'Guardando la copia...')
+    $P = [hashtable]::Synchronized(@{ Index = 0; Count = 1; Current = '' })
+    Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); Remove-Leftovers $A.App $A.Items $A.Facts $A.Root $P } -ArgList @(@{ Engine = $script:UnEngine; App = $script:UnApp; Items = $sel; Facts = $script:UnFacts; Root = $script:UnBackups }) -Progress $P -OnTick {
+        param($P) if ($P.Current) { $script:UnWork.Detail.Text = $P.Current; Set-WorkingProgress $script:UnWork ($P.Index / [math]::Max(1, $P.Count)) }
+    } -Done {
+        param($r)
+        Close-Working $script:UnWork; Set-Busy $false
+        $res = $r | Select-Object -First 1
+        $script:UnMsg.Children.Clear()
+        if (-not $res) { [void]$script:UnMsg.Children.Add((New-InfoBar 'warning-octagon' 'No se pudo terminar de borrar. Lo que se llegó a mover está en la copia.' 'warn')); Invoke-UninstallScanQuiet; return }
+        $msg = "Borrados $($res.Done) restos de $($script:UnApp.Name) ($(Format-Size $res.Bytes))"
+        Write-Log $msg 'OK'
+        Add-History 'uninstall' 'leftovers' $msg -Changes @($script:UnRemoved | Select-Object -First 15 | ForEach-Object { @{ what = $_.Path; before = 'existe'; after = 'en la copia' } })
+        [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok'))
+        $f = @($res.Failed)
+        if ($f.Count) {
+            foreach ($x in $f) { Write-Log "No se pudo borrar $($x.path): $($x.error)" 'WARN' }
+            $bar = New-InfoBar 'warning-octagon' "$($f.Count) no se pudieron borrar: están en uso o protegidos. Reinicia el equipo y vuelve a buscar." 'warn'
+            $bar.ToolTip = (@($f | Select-Object -First 15 | ForEach-Object { "$($_.path)  ($($_.error))" }) -join "`n"); [void]$script:UnMsg.Children.Add($bar)
+        }
+        Invoke-UninstallScanQuiet
+    }
+}
+# after removing: shows what is left without asking again
+function Invoke-UninstallScanQuiet {
+    $gone = Get-UninstallSelected
+    $script:UnItems = @($script:UnItems | Where-Object { $x = $_; switch ($x.Kind) {
+        'RegValue' { $k = Get-Item -LiteralPath $x.Path -ErrorAction SilentlyContinue; $k -and $k.GetValueNames() -contains $x.Name }
+        'Service'  { Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$($x.Path)" }
+        'Task'     { $gone -notcontains $x }
+        default    { Test-Path -LiteralPath $x.Path } } })
+    Show-UninstallItems
+}
+
+# ---------- copies
+function Update-UninstallCopies {
+    $b = $script:UnCopies; $b.Children.Clear()
+    $list = @(Get-LeftoverBackups $script:UnBackups); if (-not $list.Count) { return }
+    [void]$b.Children.Add((New-Section 'Copias de lo borrado'))
+    foreach ($c in $list) {
+        $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
+        $g = New-Cols @('*', 'Auto', 'Auto'); $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
+        $nm = [Windows.Controls.TextBlock]::new(); $nm.Text = $c.App; $nm.FontSize = 14.5; $nm.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Ink'); [void]$tx.Children.Add($nm)
+        [void]$tx.Children.Add((New-Text "$($c.Time.ToString('g'))  ·  $(T "$($c.Items.Count) restos")  ·  $(Format-Size $c.Size)" 12.5 'Muted')); [void](Add-At $g $tx 0)
+        $r = New-Btn 'Restaurar'; $r.Margin = '12,0,8,0'; $r.Tag = $c; $r.IsEnabled = $script:IsAdmin; $r.Add_Click({ param($s) Invoke-UninstallCopy $s.Tag 'restore' }); [void](Add-At $g $r 1)
+        $x = New-Btn 'Borrar para siempre'; $x.Tag = $c; $x.IsEnabled = $script:IsAdmin; $x.Add_Click({ param($s) Invoke-UninstallCopy $s.Tag 'delete' }); [void](Add-At $g $x 2)
+        $row.Child = $g; [void]$b.Children.Add($row)
+    }
+}
+function Invoke-UninstallCopy($Copy, [string]$Act) {
+    if ($script:Busy) { return }
+    $q = if ($Act -eq 'restore') { T '¿Volver a poner todo en su sitio?' } else { T '¿Borrar esta copia para siempre? Ya no se podrá restaurar.' }
+    if ([Windows.MessageBox]::Show($window, "$q`n`n$($Copy.App)", 'OptiEleven', 'OKCancel', $(if ($Act -eq 'restore') { 'Question' } else { 'Warning' })) -ne 'OK') { return }
+    Set-Busy $true
+    $script:UnWork = Show-Working (T $(if ($Act -eq 'restore') { 'Restaurando' } else { 'Borrando la copia' })) $Copy.App
+    $script:UnCopyJob = @{ App = $Copy.App; Act = $Act }
+    Start-Bg -Work {
+        param($A) . ([scriptblock]::Create($A.Engine))
+        if ($A.Act -eq 'restore') { @{ Errors = @(Restore-Leftovers $A.Path) } } else { Remove-LeftoverBackup $A.Path $A.Root; @{ Errors = @() } }
+    } -ArgList @(@{ Engine = $script:UnEngine; Path = $Copy.Path; Root = $script:UnBackups; Act = $Act }) -Done {
+        param($r)
+        Close-Working $script:UnWork; Set-Busy $false
+        $res = $r | Select-Object -First 1; $j = $script:UnCopyJob; $errs = if ($res) { @($res.Errors) } else { @('?') }
+        $script:UnMsg.Children.Clear()
+        if ($errs.Count) {
+            foreach ($e in $errs) { Write-Log "Copia: $e" 'WARN' }
+            $bar = New-InfoBar 'warning-octagon' 'No se pudo terminar. Lo que falta sigue en la copia.' 'warn'; $bar.ToolTip = (@($errs | Select-Object -First 15) -join "`n"); [void]$script:UnMsg.Children.Add($bar)
+        }
+        else {
+            $msg = if ($j.Act -eq 'restore') { "Restaurado: $($j.App)" } else { "Copia borrada: $($j.App)" }
+            Write-Log $msg 'OK'; Add-History 'uninstall' $j.Act $msg; [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok'))
+        }
+        Read-UninstallList; Update-UninstallCopies
+    }
+}

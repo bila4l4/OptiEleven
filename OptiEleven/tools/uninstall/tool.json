@@ -1,0 +1,40 @@
+{
+    "id":  "uninstall",
+    "kind":  "tool",
+    "category":  "clean",
+    "order":  25,
+    "name":  {
+                 "es":  "Desinstalador",
+                 "en":  "Uninstaller"
+             },
+    "title":  {
+                  "es":  "Desinstalador",
+                  "en":  "Uninstaller"
+              },
+    "summary":  {
+                    "es":  "Desinstala programas y borra los restos que dejan.",
+                    "en":  "Uninstalls programs and removes what they leave behind."
+                },
+    "icon":  "trash",
+    "color": "Cat-Interfaz",
+    "view":  "New-UninstallPage",
+    "onShow":  "Update-UninstallPage",
+    "risk":  "advanced",
+    "requiresAdmin":  false,
+    "reversible":  true,
+    "undo":  {
+                 "type":  "manual",
+                 "note":  {
+                              "es":  "Los restos se guardan en una copia que se puede restaurar. El programa en sí hay que volver a instalarlo.",
+                              "en":  "Leftovers are kept in a copy you can restore. The program itself has to be installed again."
+                          }
+             },
+    "keywords":  [
+                     "desinstalar",
+                     "uninstall",
+                     "restos",
+                     "leftovers",
+                     "programas",
+                     "remove"
+                 ]
+}

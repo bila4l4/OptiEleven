@@ -70,6 +70,28 @@ $GpSource = @'
 using System;
 using System.Runtime.InteropServices;
 namespace GP {
+    // classes (COM, file types, protocols) whose command points inside a folder: "subkey<TAB>command" (Uninstaller)
+    public static class ClassScan {
+        static string Read(Microsoft.Win32.RegistryKey k, string sub) { try { using (var s = k.OpenSubKey(sub)) { return s == null ? null : s.GetValue("") as string; } } catch { return null; } }
+        static bool Has(string v, string dir) { return v != null && v.IndexOf(dir, StringComparison.OrdinalIgnoreCase) >= 0; }
+        public static System.Collections.Generic.List<string> Find(Microsoft.Win32.RegistryKey hive, string root, string dir) {
+            var r = new System.Collections.Generic.List<string>();
+            using (var c = hive.OpenSubKey(root)) {
+                if (c == null) return r;
+                foreach (var cl in new[] { "CLSID", "WOW6432Node\\CLSID" }) { try { using (var k = c.OpenSubKey(cl)) {
+                    if (k == null) continue;
+                    foreach (var g in k.GetSubKeyNames()) foreach (var srv in new[] { "InprocServer32", "LocalServer32" }) {
+                        var v = Read(k, g + "\\" + srv); if (Has(v, dir)) { r.Add(cl + "\\" + g + "\t" + v); break; } }
+                } } catch { } }
+                foreach (var pre in new[] { "", "Applications" }) { try { using (var k = c.OpenSubKey(pre)) {
+                    if (k == null) continue;
+                    foreach (var g in k.GetSubKeyNames()) { if (g.StartsWith(".")) continue;
+                        var v = Read(k, g + "\\shell\\open\\command"); if (Has(v, dir)) r.Add((pre == "" ? "" : pre + "\\") + g + "\t" + v); }
+                } } catch { } }
+            }
+            return r;
+        }
+    }
     public static class PowerOverlay {
         [DllImport("powrprof.dll")] public static extern uint PowerSetActiveOverlayScheme(Guid g);
         [DllImport("powrprof.dll")] public static extern uint PowerGetEffectiveOverlayScheme(out Guid g);
