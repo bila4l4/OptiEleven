@@ -82,7 +82,7 @@
   .ow__row .ow__well .ic { font-size: 15px; }
   .sw { position: relative; width: 40px; height: 20px; border-radius: 10px; border: 1px solid #616161; background: #fff; }
   .sw::after { content: ""; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #3d3d3d; }
-  .sw__on { position: absolute; inset: -1px; border-radius: 10px; background: var(--c-acc); }
+  .sw__on { position: absolute; z-index: 1; inset: -1px; border-radius: 10px; background: var(--c-acc); }
   .sw__on::after { content: ""; position: absolute; right: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
   .ow__pending { justify-self: end; display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 8px 8px 8px 14px; border-radius: 6px; background: #fff; border: 1px solid rgb(0 0 0 / .07); }
   .ow__pending span { font-weight: 600; } .ow__pending em { font-style: normal; padding: 6px 14px; border-radius: 4px; background: var(--c-acc); color: #fff; font-weight: 600; }
@@ -101,7 +101,7 @@
   .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, #f9f9f9); pointer-events: none; }
   .app .ow__row.is-sel { border-color: var(--c-priv); box-shadow: inset 3px 0 0 var(--c-priv); }
   .chip { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
-  .chip--safe { background: #dff3e4; color: #1d6b31; } .chip--rec { background: #ebebeb; color: #4b5150; }
+  .chip--safe { background: #dff3e4; color: #1d6b31; } .chip--mod { background: #fff4ce; color: #7a4800; } .chip--rec { background: #ebebeb; color: #4b5150; }
   .od__head { display: flex; align-items: center; gap: 12px; font: 600 18px/1.25 "Segoe UI Variable Display", "Segoe UI", var(--font-text); }
   .od__text { color: #4b5150; font-size: 13.5px; max-width: 60ch; }
   .od__chg { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 14px; font-size: 12.5px; border-top: 1px solid rgb(0 0 0 / .08); }
@@ -216,7 +216,7 @@
   <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
-        <a class="pill" href="https://github.com/bila4l4/OptiEleven/blob/main/CHANGELOG.md"><span data-t="pill1">OptiEleven 2.0 is out</span><span class="muted" data-t="pill2">Read the changelog</span></a>
+        <a class="pill" href="https://github.com/bila4l4/OptiEleven/blob/main/CHANGELOG.md"><span data-t="pill1">OptiEleven 2.1 adds an uninstaller</span><span class="muted" data-t="pill2">Read the changelog</span></a>
         <h1 id="hero-h" data-t="h1">Windows 11 tune-up you can undo</h1>
         <p class="hero__lead" data-t="lead">Free up memory, clean the disk and set 60 privacy and performance tweaks from one panel. Each tweak shows its exact change first, and History undoes it later.</p>
         <div class="btn-row">
@@ -295,6 +295,31 @@
     </div>
   </section>
 
+  <section class="section" id="uninstaller" aria-labelledby="un-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="un-h" data-t="unH">An uninstaller that finds the leftovers</h2>
+          <p data-t="unP">It runs each program's own uninstaller, without its window when the installer allows it. Then it looks for the folders, registry keys, services, tasks and firewall rules that stayed behind.</p>
+          <p class="muted" data-t="unP2">Only what is certain comes ticked. What you remove goes to a copy you can restore or delete for good.</p>
+          <a class="link" href="https://github.com/bila4l4/OptiEleven/blob/main/OptiEleven/tools/uninstall/engine.ps1" data-t="unLink">Read what it never touches</a>
+        </div>
+        <div class="span-6 start-7">
+          <div class="hist" style="--c-acc: #0d7a72; --c-clean: #2f8a3e; --c-net: #b07d00; --c-sys: #7048c2" role="img" aria-label="The Uninstaller listing what Example Player left: its folder, a shortcut, a service, a task and a firewall rule come ticked; its data and its registry key do not" data-t-label="unLabel">
+            <div class="hist__day"><span class="chip chip--safe">Safe</span></div>
+            <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-trash"/></svg></span><span>Program folder<small>C:\Program Files\Example Player · 46 MB</small></span><span class="sw"><i class="sw__on"></i></span></div>
+            <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-sign-in"/></svg></span><span>Shortcut<small>Start Menu\Programs\Example Player.lnk</small></span><span class="sw"><i class="sw__on"></i></span></div>
+            <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-arrows-clockwise"/></svg></span><span>Service<small>ExampleUpdater</small></span><span class="sw"><i class="sw__on"></i></span></div>
+            <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-timer"/></svg></span><span>Scheduled task<small>Example Player update</small></span><span class="sw"><i class="sw__on"></i></span></div>
+            <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-shield-check"/></svg></span><span>Firewall rule<small>Example Player (TCP)</small></span><span class="sw"><i class="sw__on"></i></span></div>
+            <div class="hist__day"><span class="chip chip--mod">Moderate</span></div>
+            <div class="hist__row"><span class="ow__well t-net"><svg class="ic"><use href="#i-hard-drives"/></svg></span><span>Has the program's name<small>AppData\Roaming\Example Player · 221 MB</small></span><span class="sw"></span></div>
+            <div class="hist__row"><span class="ow__well t-net"><svg class="ic"><use href="#i-sliders-horizontal"/></svg></span><span>Has the program's name<small>HKCU\Software\Example Player</small></span><span class="sw"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <section class="section g2" id="tools" aria-labelledby="tools-h">
     <div class="wrap">
       <div class="group">
@@ -381,8 +406,8 @@
     <div class="wrap">
       <div class="grid">
         <div class="span-5 stack-4">
-          <h2 id="history-h" data-t="hiH">History undoes any change, even months later</h2>
-          <p data-t="hiP">The first time a tweak is applied, OptiEleven saves the original values in a folder only administrators can write to. History lists every change with its date and an Undo button.</p>
+          <h2 id="history-h" data-t="hiH">History undoes any tweak, even months later</h2>
+          <p data-t="hiP">The first time a tweak is applied, OptiEleven saves the original values in a folder only administrators can write to. History lists every change with its date, and each tweak has an Undo button.</p>
           <p class="muted" data-t="hiP2">Before applying, the panel also offers a Windows restore point.</p>
           <a class="link" href="https://github.com/bila4l4/OptiEleven/blob/main/SECURITY.md" data-t="hiLink">Read the security policy</a>
         </div>
@@ -486,7 +511,7 @@
   var T = {
     es: {
       skip: 'Saltar al contenido', nTweaks: 'Ajustes', nTools: 'Herramientas', nHistory: 'Historial', nInstall: 'Instalar', nFaq: 'Preguntas',
-      download: 'Descargar OptiEleven', pill1: 'Ya está aquí OptiEleven 2.0', pill2: 'Leer los cambios',
+      download: 'Descargar OptiEleven', pill1: 'OptiEleven 2.1 trae desinstalador', pill2: 'Leer los cambios',
       h1: 'Puesta a punto de Windows 11 que puedes deshacer',
       lead: 'Libera memoria, limpia el disco y aplica 60 ajustes de privacidad y rendimiento desde un solo panel. Cada ajuste enseña su cambio exacto antes, y el Historial lo deshace después.',
       cmdBtn: 'Ver la instalación en una línea',
@@ -501,8 +526,12 @@
       c3h: 'Instala más de 100 apps', c3p: 'Elígelas con sus logos reales y winget las instala, o actualízalas todas a la vez.',
       c5h: 'Repara Windows y la red', c5p: 'DISM y SFC, revisión del disco, DNS de un clic y reinicio de red, de Windows Update y de la Store.',
       termLabel: 'DISM y SFC terminando una reparación',
-      hiH: 'El Historial deshace cualquier cambio, incluso meses después',
-      hiP: 'La primera vez que se aplica un ajuste, OptiEleven guarda los valores originales en una carpeta que solo pueden escribir los administradores. El Historial lista cada cambio con su fecha y un botón Deshacer.',
+      unH: 'Un desinstalador que encuentra los restos',
+      unP: 'Ejecuta el desinstalador de cada programa, sin su ventana cuando el instalador lo permite. Después busca las carpetas, claves del registro, servicios, tareas y reglas del firewall que se quedaron.',
+      unP2: 'Solo viene marcado lo seguro. Lo que borras va a una copia que puedes restaurar o borrar para siempre.', unLink: 'Leer lo que nunca toca',
+      unLabel: 'El Desinstalador con lo que dejó Example Player: su carpeta, un acceso directo, un servicio, una tarea y una regla del firewall vienen marcados; sus datos y su clave del registro, no',
+      hiH: 'El Historial deshace cualquier ajuste, incluso meses después',
+      hiP: 'La primera vez que se aplica un ajuste, OptiEleven guarda los valores originales en una carpeta que solo pueden escribir los administradores. El Historial lista cada cambio con su fecha, y cada ajuste tiene un botón Deshacer.',
       hiP2: 'Antes de aplicar, el panel también ofrece un punto de restauración de Windows.', hiLink: 'Leer la política de seguridad',
       histLabel: 'La página Historial: cambios del 27 de noviembre, el 12 de octubre y el 3 de septiembre, los ajustes con un botón Deshacer',
       inH: 'Una línea de PowerShell instala OptiEleven', in1: 'Clic derecho en Inicio y abre Terminal.', in2: 'Pega la línea de abajo y pulsa Enter.',

@@ -53,6 +53,7 @@ English · [Español](README.es.md)
 <tr>
 <td><img src="docs/screenshots/privacy.png" alt="Privacy page with a tweak open showing what it changes"></td>
 <td><img src="docs/screenshots/cleanup.png" alt="Cleanup page with the space you can free"></td>
+<td><img src="docs/screenshots/uninstall.png" alt="Uninstaller with what a program left behind, the safe items ticked"></td>
 </tr>
 </table>
 

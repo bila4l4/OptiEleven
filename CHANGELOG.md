@@ -2,15 +2,18 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## Unreleased
+## 2.1.0 (2026-11-30)
 
 - **Uninstaller** (Clean up): runs the program's own uninstaller, finds its leftovers in three levels and removes them keeping a copy that can be restored. Also removes programs whose uninstaller is broken. Uninstalls without the program's own window when the installer allows it.
 - **Read-only without administrator rights, for real**: freeing memory, cleanup, startup and game switches, app installs, DNS flush, disk deletes, two repairs and restarting Explorer worked without them. Every change now asks first, and a test checks that none is missing.
+- A color per category in the menu, pages, cards and tweaks; a colored health ring with a soft glow; cards lift on hover.
+- Faster start: the tweak check runs in the background, so the window no longer freezes for seconds when it opens.
+- Fix: hovering a part of the ring no longer shows the total score with that part's label.
 - Teal logo everywhere: the exe and window icon, the website and the README.
 - The window icon is set again; a merged line in 2.0 skipped it.
 - Code comments are in English.
 - Release pipeline: optional signing through SignPath Foundation on tags, builds on `main`.
-- Website opens in English by default.
+- New website, English by default.
 
 ## 2.0.0 (2026-11-27)
 

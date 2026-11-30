@@ -53,6 +53,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 <tr>
 <td><img src="docs/screenshots/privacy.png" alt="Página de privacidad con un ajuste abierto que enseña lo que cambia"></td>
 <td><img src="docs/screenshots/cleanup.png" alt="Página de limpieza con el espacio que se puede liberar"></td>
+<td><img src="docs/screenshots/uninstall.png" alt="Desinstalador con lo que ha dejado un programa, lo seguro marcado"></td>
 </tr>
 </table>
 
