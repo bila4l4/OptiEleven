@@ -84,6 +84,7 @@ function Invoke-NetLatency {
     } -Done { $script:NetPinging = $false; Write-Log 'Latencia medida (media de 4 pings).' 'OK' }
 }
 function Set-DnsPreset($Preset) {
+    if (-not (Confirm-Admin)) { return }
     if (-not $script:NetAdapters) { return }
     Set-Busy $true
     try {
@@ -286,7 +287,7 @@ function New-NetworkPage {
     [void](Add-At $bar $t 0)
     $btns = [Windows.Controls.StackPanel]::new(); $btns.Orientation = 'Horizontal'
     $bFlush = New-Btn 'Vaciar caché DNS'; $bFlush.Margin = '0,0,8,0'
-    $bFlush.Add_Click({ $o = ipconfig /flushdns 2>&1; Write-Log 'Caché DNS vaciada.' 'OK' })
+    $bFlush.Add_Click({ if (-not (Confirm-Admin)) { return }; $o = ipconfig /flushdns 2>&1; Write-Log 'Caché DNS vaciada.' 'OK' })
     $bLat = New-Btn 'Medir latencia' -Primary
     $bLat.Add_Click({ Invoke-NetLatency })
     [void]$btns.Children.Add($bFlush); [void]$btns.Children.Add($bLat)

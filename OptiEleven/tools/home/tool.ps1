@@ -204,6 +204,7 @@ function Update-HomeStats {
 # Free memory: trims the RAM of running processes, empties standby memory (with admin), flushes the DNS cache
 # and deletes temp files and crash dumps. Not the recycle bin (that would be permanent) nor the shader cache (causes stutter in games).
 function Invoke-HomeFreeUp {
+    if (-not (Confirm-Admin)) { return }
     if ($script:Busy) { return }
     $ramBefore = Get-FreeRam
     $script:FreeWork = Show-Working (T 'Liberando memoria') (T 'Liberando memoria RAM...'); Set-WorkingProgress $script:FreeWork 0.1

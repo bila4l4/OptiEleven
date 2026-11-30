@@ -30,6 +30,43 @@ function Split-UninstallCommand([string]$Cmd) {
     if ($c -match '(?i)^(.+?\.(exe|com|bat|cmd))(?:\s+(.*))?$') { return @{ File = $Matches[1]; Args = [string]$Matches[3] } }
     $null
 }
+# The command that uninstalls without showing the program's own window, or nothing when it is not known for sure.
+# Only known cases: what the program itself declares, Windows Installer, Inno Setup, NSIS, Squirrel, winget and a few with a
+# documented switch (Chromium browsers, WinRAR, Visual Studio, Docker Desktop). An unknown uninstaller
+# never gets a made-up switch: it could ignore it or do something else.
+function Get-QuietCommand($App) {
+    $msi = @{ File = "$env:SystemRoot\System32\msiexec.exe"; Args = '' }
+    if ($App.Msi) { $msi.Args = "/x $($App.KeyName) /qn /norestart"; return $msi }
+    $c = Split-UninstallCommand $App.Uninstall
+    if ($c -and $c.File -eq $msi.File) { $msi.Args = "$($c.Args) /qn /norestart"; return $msi }
+    $inno = { param($x) $rest = ([string]$x.Args -replace '(?i)\s*/(VERY)?SILENT\b', '').Trim(); @{ File = $x.File; Args = "$rest /VERYSILENT /SUPPRESSMSGBOXES /NORESTART".Trim() } }
+    # winget's portable apps; only per-user entries, which run without administrator rights (winget.exe is in a folder the user can write to)
+    if ($App.Scope -eq 'user' -and $App.Uninstall -match '^winget uninstall --product-code ([\w.+-]+)$') {
+        return @{ File = "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe"; Args = "uninstall --product-code $($Matches[1]) --silent --disable-interactivity --accept-source-agreements" }
+    }
+    $q = Split-UninstallCommand $App.Quiet
+    if ($q -and $q.File -eq $msi.File) { $msi.Args = "$($q.Args) /qn /norestart"; return $msi }
+    if ($q -and (Test-Path -LiteralPath $q.File)) { if ($q.Args -match '(?i)/SILENT\b' -and $q.File -match '(?i)\\unins\d+\.exe$') { return (& $inno $q) }; return $q }
+    if (-not $c -or -not (Test-Path -LiteralPath $c.File) -or $c.File -notmatch '(?i)\.exe$') { return $null }
+    if ($c.File -match '(?i)\\Update\.exe$' -and $c.Args -match '(?i)^--uninstall\b') { return @{ File = $c.File; Args = "$($c.Args) -s" } }
+    if ($c.File -match '(?i)\\Application\\[\d.]+\\Installer\\setup\.exe$' -and $c.Args -match '--uninstall\b') { return @{ File = $c.File; Args = "$($c.Args) --force-uninstall" } }
+    if ($App.Publisher -match '^win\.rar GmbH' -and $c.File -match '(?i)\\uninstall\.exe$') { return @{ File = $c.File; Args = '/S' } }
+    if ($c.File -match '(?i)\\Microsoft Visual Studio\\Installer\\setup\.exe$' -and $c.Args -match '^uninstall --installPath') { return @{ File = $c.File; Args = "$($c.Args) --quiet --norestart" } }
+    if ($c.File -match '(?i)\\Docker Desktop Installer\.exe$') { return @{ File = $c.File; Args = 'uninstall --quiet' } }
+    $kind = ''
+    try {   # the installer's name is written inside the .exe
+        $fs = [IO.File]::OpenRead($c.File)
+        try { $buf = New-Object byte[] ([int][math]::Min($fs.Length, 8MB)); $read = $fs.Read($buf, 0, $buf.Length) } finally { $fs.Dispose() }
+        $txt = [Text.Encoding]::GetEncoding(28591).GetString($buf, 0, $read)
+        if ($txt.Contains('Nullsoft.NSIS.exehead') -or $txt.Contains('Nullsoft Install System')) { $kind = 'nsis' }
+        elseif ($txt.Contains('Inno Setup') -or $txt.Contains("I`0n`0n`0o`0 `0S`0e`0t`0u`0p")) { $kind = 'inno' }
+    } catch { }
+    switch ($kind) {
+        'nsis' { return @{ File = $c.File; Args = "$($c.Args) /S".Trim() } }
+        'inno' { if ((Split-Path $c.File -Leaf) -match '(?i)^unins\d+\.exe$') { return (& $inno $c) } }
+    }
+    $null
+}
 # path of the program in a command line (service, task, Run value)
 function Get-CommandPath([string]$Cmd) {
     $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim()) -replace '^\\\?\?\\', '' -replace '^(?i)\\SystemRoot\\', "$env:SystemRoot\"
@@ -68,7 +105,7 @@ function Get-InstalledPrograms($Roots = $UninstallRoots) {
                 Size = [double](1024 * [double]$(try { [uint32]$k.GetValue('EstimatedSize', 0) } catch { 0 }))
                 Date = $(if ($date -match '^\d{8}$') { try { [datetime]::ParseExact($date, 'yyyyMMdd', $null) } catch { $null } })
                 Key = "$($r.Key)\$($k.PSChildName)"; KeyName = $k.PSChildName; Scope = $r.Scope
-                Dir = $dir; Icon = $icon; Uninstall = $un
+                Dir = $dir; Icon = $icon; Uninstall = $un; Quiet = [string]$k.GetValue('QuietUninstallString'); Msi = [bool]($k.GetValue('WindowsInstaller') -eq 1 -and $k.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$')
                 Hidden = [bool]($k.GetValue('SystemComponent') -eq 1 -or $k.GetValue('ParentKeyName') -or $k.GetValue('ReleaseType') -match 'Update|Hotfix')
             }
         }
@@ -168,7 +205,7 @@ function Get-ProgramFacts($App, $All) {
     [pscustomobject]@{
         Names = $names; Pub = $(if ($pub.Length -ge 4 -and $pub -notmatch "^($generic)$") { $pub } else { '' })
         PubAlone = -not @($others | Where-Object { $pub -and (Get-NormName $_.Publisher).StartsWith($pub) }).Count
-        Dir = $dir; Exes = $exes; Others = @($others | ForEach-Object Dir | Where-Object { $_ } | Select-Object -Unique)
+        Quiet = (Get-QuietCommand $App); Dir = $dir; Exes = $exes; Others = @($others | ForEach-Object Dir | Where-Object { $_ } | Select-Object -Unique)
     }
 }
 
@@ -451,10 +488,10 @@ function Remove-LeftoverBackup([string]$Backup, [string]$BackupRoot) {
     if ([IO.Directory]::Exists($b)) { throw 'in use' }
 }
 
-# runs the program's own uninstaller and waits for it. A per-user entry can be written by any program without permissions,
+# runs the program's own uninstaller (without its window with -Quiet) and waits for it; returns its exit code. A per-user entry can be written by any program without permissions,
 # so from an administrator panel it runs through a task WITHOUT administrator rights.
-function Start-ProgramUninstaller($App, [bool]$Elevated) {
-    $c = Split-UninstallCommand $App.Uninstall
+function Start-ProgramUninstaller($App, [bool]$Elevated, [bool]$Quiet, $Progress) {
+    $c = if ($Quiet) { Get-QuietCommand $App } else { Split-UninstallCommand $App.Uninstall }
     if (-not $c -or -not (Test-Path -LiteralPath $c.File)) { throw 'no uninstaller' }
     if ($App.Scope -eq 'user' -and $Elevated) {
         $name = 'OptiEleven-Uninstall-' + [guid]::NewGuid().ToString('N')
@@ -464,19 +501,22 @@ function Start-ProgramUninstaller($App, [bool]$Elevated) {
         try {
             Start-ScheduledTask -TaskName $name
             Start-Sleep -Seconds 2
-            while ([string](Get-ScheduledTask -TaskName $name).State -in 'Running', 'Queued') { Start-Sleep -Milliseconds 700 }
+            while ([string](Get-ScheduledTask -TaskName $name).State -in 'Running', 'Queued') { if ($Progress -and $Progress.Stop) { return -1 }; Start-Sleep -Milliseconds 700 }
+            $code = [int64](Get-ScheduledTask -TaskName $name | Get-ScheduledTaskInfo).LastTaskResult
         }
         finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
-        return
+        return $code
     }
     $p = @{ FilePath = $c.File; PassThru = $true }; if ($c.Args) { $p.ArgumentList = $c.Args }
     $proc = Start-Process @p
     # many uninstallers copy themselves to a temp folder and close the first process: wait for its children too
     $ids = [Collections.Generic.HashSet[int]]::new(); [void]$ids.Add($proc.Id)
     do {
+        if ($Progress -and $Progress.Stop) { return -1 }
         Start-Sleep -Milliseconds 700
         $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
         foreach ($x in $all) { if ($ids.Contains([int]$x.ParentProcessId) -and $x.ProcessId -ne $PID) { [void]$ids.Add([int]$x.ProcessId) } }
         $alive = @($all | Where-Object { $ids.Contains([int]$_.ProcessId) }).Count
     } while ($alive)
+    try { $proc.ExitCode } catch { 0 }
 }

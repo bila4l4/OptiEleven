@@ -103,17 +103,23 @@ function Open-UninstallDetail($App) {
     [void](Add-At $h $sp 1); [void]$d.Children.Add($h)
     $warn = [Windows.Controls.StackPanel]::new(); $warn.Margin = '0,12,0,0'; [void]$d.Children.Add($warn)
     if ($App.Name -match '(?i)redistributable|runtime|\.NET|\bSDK\b|\bCLR\b|WebView2|driver|controlador') { [void]$warn.Children.Add((New-InfoBar 'warning-octagon' 'Otros programas pueden necesitar este componente. No lo quites si no sabes para qué es.' 'warn')) }
-    if (-not $script:IsAdmin) { [void]$warn.Children.Add((New-InfoBar 'lock-simple' 'Sin administrador puedes buscar restos, pero no borrarlos.' 'warn' 'Reiniciar como admin' { Restart-AsAdmin })) }
+    if (-not $script:IsAdmin) { [void]$warn.Children.Add((New-InfoBar 'lock-simple' 'Sin administrador puedes buscar restos, pero no desinstalar ni borrar nada.' 'warn' 'Reiniciar como admin' { Restart-AsAdmin })) }
 
     $script:UnRunBtn = New-Btn 'Desinstalar' -Primary; $script:UnScanBtn = New-Btn 'Buscar restos'
     $script:UnRunBtn.IsEnabled = $false; $script:UnScanBtn.IsEnabled = $false
-    $script:UnRunBtn.Add_Click({ Invoke-UninstallRun }); $script:UnScanBtn.Add_Click({ Invoke-UninstallScan })
-    $canRun = [bool](Split-UninstallCommand $App.Uninstall)
+    $script:UnRunBtn.Add_Click({ Invoke-UninstallRun ($null -ne $script:UnFacts.Quiet) }); $script:UnScanBtn.Add_Click({ Invoke-UninstallScan })
+    $canRun = [bool]$App.Uninstall
     $i = 0
-    foreach ($s in @('1. Desinstálalo', $(if ($canRun) { 'Se abre el desinstalador del propio programa. Sigue sus pasos.' } else { 'Este programa no tiene desinstalador: pasa al paso 2 para quitarlo a la fuerza.' }), $script:UnRunBtn), @('2. Busca lo que ha dejado', 'Carpetas, registro, servicios, tareas, accesos directos y reglas del firewall.', $script:UnScanBtn)) {
+    foreach ($s in @('1. Desinstálalo', $(if ($canRun) { 'Comprobando cómo se desinstala...' } else { 'Este programa no tiene desinstalador: pasa al paso 2 para quitarlo a la fuerza.' }), $script:UnRunBtn), @('2. Busca lo que ha dejado', 'Carpetas, registro, servicios, tareas, accesos directos y reglas del firewall.', $script:UnScanBtn)) {
         $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow'); if ($i -eq 0) { $row.Margin = '0,8,0,4' }
         $g = New-Cols @('*', 'Auto'); $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
-        [void]$tx.Children.Add((New-Text $s[0] 14.5 'Ink' 'SemiBold')); [void]$tx.Children.Add((New-Text $s[1] 13 'Muted'))
+        [void]$tx.Children.Add((New-Text $s[0] 14.5 'Ink' 'SemiBold')); $sub = New-Text $s[1] 13 'Muted'; [void]$tx.Children.Add($sub)
+        if ($i -eq 0) {
+            $script:UnHow = $sub
+            # for the programs that can also be uninstalled with their own window (to choose what to keep, for example)
+            $script:UnOwn = New-Text 'Abrir su propio desinstalador' 13 'AccentEdge'; $script:UnOwn.Cursor = 'Hand'; $script:UnOwn.TextDecorations = 'Underline'; $script:UnOwn.Margin = '0,4,0,0'; $script:UnOwn.HorizontalAlignment = 'Left'; $script:UnOwn.Visibility = 'Collapsed'
+            $script:UnOwn.Add_MouseLeftButtonUp({ Invoke-UninstallRun $false }); [void]$tx.Children.Add($script:UnOwn)
+        }
         [void](Add-At $g $tx 0); $s[2].Margin = '16,0,0,0'; $s[2].MinWidth = 130; $s[2].VerticalAlignment = 'Center'; [void](Add-At $g $s[2] 1)
         $row.Child = $g; [void]$d.Children.Add($row); $i++
     }
@@ -124,7 +130,11 @@ function Open-UninstallDetail($App) {
         param($r)
         $script:UnFacts = $r | Select-Object -First 1
         if (-not $script:UnFacts) { $script:UnStatus.Text = T 'No se pudo leer este programa.'; return }
-        $script:UnRunBtn.IsEnabled = [bool](Split-UninstallCommand $script:UnApp.Uninstall); $script:UnScanBtn.IsEnabled = $true
+        $own = [bool](Split-UninstallCommand $script:UnApp.Uninstall)
+        $script:UnCanRun = $own -or $script:UnFacts.Quiet
+        $script:UnHow.Text = T $(if ($script:UnFacts.Quiet) { 'Se desinstala desde aquí, sin abrir el programa.' } elseif ($own) { 'Este programa no admite desinstalarse sin su ventana: se abrirá y tendrás que seguir sus pasos.' } else { 'Este programa no tiene desinstalador: pasa al paso 2 para quitarlo a la fuerza.' })
+        $script:UnOwn.Visibility = if ($own -and $script:UnFacts.Quiet) { 'Visible' } else { 'Collapsed' }
+        $script:UnRunBtn.IsEnabled = [bool]$script:UnCanRun; $script:UnScanBtn.IsEnabled = $true
     }
 }
 function Close-UninstallDetail {
@@ -132,24 +142,34 @@ function Close-UninstallDetail {
     Read-UninstallList; Update-UninstallCopies
 }
 
-function Invoke-UninstallRun {
+function Invoke-UninstallRun([bool]$Quiet) {
+    if (-not (Confirm-Admin)) { return }
     if ($script:Busy) { return }
     $app = $script:UnApp
-    $msg = (T '¿Desinstalar este programa?') + "`n`n$($app.Name)`n`n" + (T 'Se va a ejecutar:') + "`n$($app.Uninstall)"
+    $q = $script:UnFacts.Quiet
+    $cmd = if ($Quiet) { "`"$($q.File)`" $($q.Args)" } else { $app.Uninstall }
+    $msg = (T '¿Desinstalar este programa?') + "`n`n$($app.Name)`n`n" + $(if ($Quiet) { (T 'Se desinstala del todo, sin más preguntas. Ciérralo antes si lo tienes abierto.') + "`n`n" }) + (T 'Se va a ejecutar:') + "`n$cmd"
     if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
     Write-Log "Desinstalando: $($app.Name)"
-    $script:UnWork = Show-Working (T 'Desinstalando') (T 'Sigue los pasos del desinstalador del programa. Cuando termine, se buscan los restos.')
+    $P = [hashtable]::Synchronized(@{ Stop = $false }); $script:UnStop = $P
+    $script:UnWork = Show-Working (T 'Desinstalando') $(if ($Quiet) { $app.Name } else { T 'Sigue los pasos del desinstalador del programa. Cuando termine, se buscan los restos.' }) { $script:UnStop.Stop = $true }
     Set-Busy $true
-    Start-Bg -Work { param($A) . ([scriptblock]::Create($A.Engine)); Start-ProgramUninstaller $A.App $A.Admin; 'ok' } -ArgList @(@{ Engine = $script:UnEngine; App = $app; Admin = $script:IsAdmin }) -Done {
+    Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); @{ Code = (Start-ProgramUninstaller $A.App $A.Admin $A.Quiet $P) } } -ArgList @(@{ Engine = $script:UnEngine; App = $app; Admin = $script:IsAdmin; Quiet = $Quiet }) -Progress $P -Done {
         param($r)
         Close-Working $script:UnWork; Set-Busy $false
-        if (@($r)[-1] -ne 'ok') { $script:UnStatus.Text = T 'No se pudo abrir el desinstalador. Puedes buscar los restos y quitarlo a la fuerza.'; return }
-        if (Test-Path -LiteralPath $script:UnApp.Key) { $script:UnStatus.Text = T 'El programa sigue en la lista: lo has cancelado o aún no ha terminado. Cuando acabe, pulsa Buscar restos.'; return }
+        $res = $r | Select-Object -First 1
+        if (-not $res) { $script:UnStatus.Text = T 'No se pudo abrir el desinstalador. Puedes buscar los restos y quitarlo a la fuerza.'; return }
+        if ($script:UnStop.Stop) { $script:UnStatus.Text = T 'Has dejado de esperar. El desinstalador puede seguir en marcha: cuando acabe, pulsa Buscar restos.'; return }
+        if (Test-Path -LiteralPath $script:UnApp.Key) {
+            Write-Log "Desinstalador de $($script:UnApp.Name): terminó con el código $($res.Code)" 'WARN'
+            $script:UnStatus.Text = T $(if ($script:UnOwn.Visibility -eq 'Visible') { 'El programa sigue en la lista. Ciérralo si está abierto y prueba otra vez, o abre su propio desinstalador.' } else { 'El programa sigue en la lista: lo has cancelado o aún no ha terminado. Cuando acabe, pulsa Buscar restos.' })
+            return
+        }
         Add-History 'uninstall' 'uninstall' "Desinstalado: $($script:UnApp.Name)"
+        if ($res.Code -in 3010, 1641) { [void]$script:UnMsg.Children.Add((New-InfoBar 'arrows-clockwise' 'Reinicia el equipo para terminar de desinstalarlo.' 'warn')) }
         Invoke-UninstallScan
     }
 }
-
 function Invoke-UninstallScan {
     if ($script:Busy -or $script:UnScanning) { return }
     $app = $script:UnApp
@@ -165,7 +185,7 @@ function Invoke-UninstallScan {
         param($r)
         $script:UnScanning = $false
         if ($script:UnApp.Key -ne $script:UnScanFor) { return }   # another program was opened meanwhile
-        $script:UnRunBtn.IsEnabled = [bool](Split-UninstallCommand $script:UnApp.Uninstall) -and (Test-Path -LiteralPath $script:UnApp.Key); $script:UnScanBtn.IsEnabled = $true
+        $script:UnRunBtn.IsEnabled = [bool]$script:UnCanRun -and (Test-Path -LiteralPath $script:UnApp.Key); $script:UnScanBtn.IsEnabled = $true
         $script:UnResults.Children.Clear()
         $res = $r | Select-Object -First 1
         if (-not $res) { $script:UnStatus.Text = T 'No se pudo terminar la búsqueda.'; return }
@@ -222,6 +242,7 @@ function Update-UninstallTotal {
 }
 
 function Invoke-UninstallRemove {
+    if (-not (Confirm-Admin)) { return }
     $sel = Get-UninstallSelected; if (-not $sel.Count -or $script:Busy) { return }
     $by = foreach ($lv in $UnLevels.Keys) { $c = @($sel | Where-Object Level -eq $lv).Count; if ($c) { "  - $(T $UnLevels[$lv].Name): $c" } }
     $msg = (T '¿Borrar los restos marcados?') + "`n`n$($script:UnApp.Name)`n" + ($by -join "`n") + "`n`n" + (T 'Se cierran los programas que se estén ejecutando desde esas carpetas. Se guarda una copia para restaurarlo.')
@@ -277,6 +298,7 @@ function Update-UninstallCopies {
     }
 }
 function Invoke-UninstallCopy($Copy, [string]$Act) {
+    if (-not (Confirm-Admin)) { return }
     if ($script:Busy) { return }
     $q = if ($Act -eq 'restore') { T '¿Volver a poner todo en su sitio?' } else { T '¿Borrar esta copia para siempre? Ya no se podrá restaurar.' }
     if ([Windows.MessageBox]::Show($window, "$q`n`n$($Copy.App)", 'OptiEleven', 'OKCancel', $(if ($Act -eq 'restore') { 'Question' } else { 'Warning' })) -ne 'OK') { return }

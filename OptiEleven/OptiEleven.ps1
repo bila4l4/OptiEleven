@@ -1412,7 +1412,7 @@ $ToolDefs = @(
                Write-Log "Perfil cargado ($($ids.Count) ajustes). Revisa la hoja de cambios y pulsa Aplicar." 'OK'
                Select-NavKey 'all'
            } } }
-    @{ Icon = 'folder-open'; Name = 'Explorador de Windows'; Desc = 'Reinicia la barra de tareas y el escritorio para ver los cambios de interfaz.'; Button = 'Reiniciar'; Admin = $false
+    @{ Icon = 'folder-open'; Name = 'Explorador de Windows'; Desc = 'Reinicia la barra de tareas y el escritorio para ver los cambios de interfaz.'; Button = 'Reiniciar'; Admin = $true
        Action = {
            Write-Log 'Reiniciando el Explorador...'
            Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
@@ -1836,6 +1836,13 @@ try {
         $ui.AdminChip.Cursor = 'Hand'; $ui.AdminChip.ToolTip = (T 'Vuelve a abrir el panel con permisos para aplicar cambios.')
         $ui.AdminChip.Add_MouseLeftButtonUp({ Restart-AsAdmin })
     }
+    # every action that changes the PC starts with this: without administrator rights the panel only shows things
+    # (tests\ReadOnly.Tests.ps1 checks that none is missing)
+    function Confirm-Admin {
+        if ($script:IsAdmin) { return $true }
+        if ([Windows.MessageBox]::Show($window, (T 'Sin administrador el panel solo muestra: no cambia nada. ¿Abrirlo como administrador?'), 'OptiEleven', 'YesNo', 'Information') -eq 'Yes') { Restart-AsAdmin }
+        $false
+    }
     function Restart-AsAdmin {
         if (@(Get-Pending).Count -and [Windows.MessageBox]::Show($window, (T 'Los cambios sin aplicar se pierden al volver a abrir el panel.'), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
         $page = if ($script:CurrentPage) { $script:CurrentPage } else { 'home' }
@@ -2167,6 +2174,7 @@ try {
         $btn.Add_Click({
             param($src, $e)
             $def = $ToolDefs[[int]$src.Tag]
+            if ($def.Admin -and -not (Confirm-Admin)) { return }
             Set-Busy $true
             try { & $def.Action } catch { Write-Log "$($def.Name): $($_.Exception.Message)" 'ERROR' } finally { Set-Busy $false }
         })
@@ -2404,6 +2412,7 @@ try {
     $ui.BtnApply.Add_Click({
         $pend = Get-Pending
         if (-not $pend) { return }
+        if (-not (Confirm-Admin)) { return }
         $toApply = @($pend | Where-Object { $_.Switch.IsChecked } | ForEach-Object { $_.Tweak })
         $toRevert = @($pend | Where-Object { -not $_.Switch.IsChecked } | ForEach-Object { $_.Tweak })
         $msg = "Se van a aplicar $($toApply.Count) ajuste(s) y revertir $($toRevert.Count)."

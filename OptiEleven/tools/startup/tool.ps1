@@ -81,6 +81,7 @@ function Update-StartupList {
         if ($it.Admin -and -not $script:IsAdmin) { $sw.IsEnabled = $false; $sw.ToolTip = (T 'Necesita permisos de administrador') }
         $sw.Add_Click({
             param($src, $e)
+            if (-not (Confirm-Admin)) { $src.IsChecked = -not $src.IsChecked; return }
             $entry = $src.Tag
             $valueName = if ($entry.FileName) { $entry.FileName } else { $entry.Name }
             try {

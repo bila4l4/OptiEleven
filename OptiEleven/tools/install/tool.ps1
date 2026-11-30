@@ -422,6 +422,7 @@ function New-AppsPage {
     $script:AppBtnInstall.Add_Click({
         $apps = Get-SelectedApps
         if (-not $apps) { return }
+        if (-not (Confirm-Admin)) { return }
         Write-Log "Instalando con winget: $(($apps | ForEach-Object Name) -join ', ')"
         $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes((Get-AppInstallScript $apps)))
         $script:AppProc = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" -PassThru
@@ -445,6 +446,7 @@ function New-AppsPage {
         catch { Write-Log "No se pudo crear el instalador: $($_.Exception.Message)" 'ERROR' }
     })
     $script:AppBtnUpgrade.Add_Click({
+        if (-not (Confirm-Admin)) { return }
         Write-Log 'Actualizando todas las apps con winget.'
         Start-WingetConsole 'OptiEleven - actualizando apps' @(
             "Write-Host 'Buscando actualizaciones...' -ForegroundColor Cyan",

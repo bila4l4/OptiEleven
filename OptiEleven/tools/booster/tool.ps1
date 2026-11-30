@@ -59,6 +59,7 @@ function Get-FreeRam { [double](Get-CimInstance Win32_OperatingSystem).FreePhysi
 
 # Boost FPS: everything at once before playing
 function Invoke-BoostFps {
+    if (-not (Confirm-Admin)) { return }
     $msg = "Boost FPS va a:`n`n  - Cerrar las apps marcadas abajo y pausar los servicios marcados`n  - Poner el modo de energía al máximo`n  - Liberar la memoria RAM de los procesos abiertos`n  - Hacer la limpieza completa: temporales, cachés, sombreadores, miniaturas y papelera`n`nLa papelera se vacía para siempre, y la primera partida de cada juego puede ir a tirones mientras se rehace la caché de sombreadores.`n`nAl acabar de jugar, pulsa `"Terminar y restaurar`"."
     if ([Windows.MessageBox]::Show($window, (T $msg), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
     foreach ($k in $script:FpsSteps.Keys) { $script:FpsSteps[$k].Text = '...'; $script:FpsSteps[$k].SetResourceReference($FgProp, 'Muted') }
@@ -188,6 +189,7 @@ function Update-BoostView {
 }
 
 function Start-Boost {
+    if (-not (Confirm-Admin)) { return }
     Set-Busy $true
     try {
         $closed = @(); $paused = @()
@@ -221,6 +223,7 @@ function Start-Boost {
 }
 
 function Stop-Boost {
+    if (-not (Confirm-Admin)) { return }
     $st = Get-BoostState
     if (-not $st) { return }
     Set-Busy $true
@@ -266,7 +269,7 @@ function New-BoosterPage {
     $bPurge = New-Btn 'Vaciar memoria en espera'; $bPurge.Margin = '0,0,8,0'
     $bPurge.ToolTip = (T 'Libera la caché de archivos de la RAM, como ISLC. Útil si un juego da tirones tras horas abierto.')
     if (-not $script:IsAdmin) { $bPurge.IsEnabled = $false }
-    $bPurge.Add_Click({ Set-Busy $true; try { Invoke-StandbyPurge } finally { Set-Busy $false } })
+    $bPurge.Add_Click({ if (-not (Confirm-Admin)) { return }; Set-Busy $true; try { Invoke-StandbyPurge } finally { Set-Busy $false } })
     $script:BoostBtn = New-Btn '' -Primary
     $script:BoostBtn.Add_Click({ if (Get-BoostState) { Stop-Boost } else { Start-Boost } })
     [void]$btns.Children.Add($bPurge); [void]$btns.Children.Add($script:BoostBtn)

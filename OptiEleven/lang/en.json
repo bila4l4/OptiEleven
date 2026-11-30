@@ -1,6 +1,16 @@
 {
   "name": "English",
   "strings": {
+    "Sin administrador el panel solo muestra: no cambia nada. ¿Abrirlo como administrador?": "Without administrator rights the panel only shows things: it changes nothing. Open it as administrator?",
+    "Sin administrador puedes buscar restos, pero no desinstalar ni borrar nada.": "Without administrator rights you can find leftovers, but not uninstall or remove anything.",
+    "Comprobando cómo se desinstala...": "Checking how it uninstalls...",
+    "Abrir su propio desinstalador": "Open its own uninstaller",
+    "Se desinstala desde aquí, sin abrir el programa.": "It uninstalls from here, without opening the program.",
+    "Este programa no admite desinstalarse sin su ventana: se abrirá y tendrás que seguir sus pasos.": "This program can't be uninstalled without its own window: it will open and you'll have to follow its steps.",
+    "Se desinstala del todo, sin más preguntas. Ciérralo antes si lo tienes abierto.": "It uninstalls completely, with no more questions. Close it first if it's open.",
+    "Has dejado de esperar. El desinstalador puede seguir en marcha: cuando acabe, pulsa Buscar restos.": "You stopped waiting. The uninstaller may still be running: when it's done, press Find leftovers.",
+    "El programa sigue en la lista. Ciérralo si está abierto y prueba otra vez, o abre su propio desinstalador.": "The program is still listed. Close it if it's open and try again, or open its own uninstaller.",
+    "Reinicia el equipo para terminar de desinstalarlo.": "Restart the PC to finish uninstalling it.",
     "1 programa": "1 program",
     "Buscar un programa": "Search for a program",
     "Leyendo los programas instalados...": "Reading the installed programs...",

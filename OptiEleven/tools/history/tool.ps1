@@ -67,6 +67,7 @@ function Update-HistoryView {
 
 function Undo-HistoryTweak([string]$Id) {
     $row = $script:Rows[$Id]; if (-not $row) { return }
+    if (-not (Confirm-Admin)) { return }
     $msg = (T '¿Deshacer este ajuste?') + "`n`n" + (T $row.Tweak.Name) + "`n" + (T 'Vuelven los valores que había antes de aplicarlo.')
     if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
     $reboot = $false

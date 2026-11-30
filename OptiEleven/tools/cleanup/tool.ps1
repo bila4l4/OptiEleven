@@ -186,7 +186,7 @@ function New-CleanerPage {
     $bi = New-BtnIcon 'broom' 20; $bi.Margin = '0,0,10,0'
     $bl = [Windows.Controls.TextBlock]::new(); $bl.Text = T 'Limpiar ahora'; $bl.VerticalAlignment = 'Center'
     [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $script:CleanBtn.Content = $bc
-    if (-not $script:IsAdmin) { $script:CleanBtn.ToolTip = (T 'Sin administrador solo se limpia lo de tu usuario') }
+    if (-not $script:IsAdmin) { $script:CleanBtn.ToolTip = (T 'Necesita permisos de administrador') }
     foreach ($x in $bAll, $bScan, $script:CleanBtn) { [void]$btns.Children.Add($x) }
     [void](Add-At $hg $btns 2)
     $hero.Child = $hg
@@ -236,6 +236,7 @@ function New-CleanerPage {
     $script:CleanBtn.Add_Click({
         $sel = @($script:CleanRows.Values | Where-Object { $_.Switch.IsChecked })
         if (-not $sel) { return }
+        if (-not (Confirm-Admin)) { return }
         $msg = "Se va a limpiar:`n`n" + (($sel | ForEach-Object { '  - ' + $_.Item.Name }) -join "`n")
         if ($sel | Where-Object { $_.Item.Id -eq 'recycle' }) { $msg += "`n`nLa papelera se vacía para siempre." }
         if ($sel | Where-Object { $_.Item.Id -eq 'browsers' }) { $msg += "`n`nCierra los navegadores antes para limpiar más." }

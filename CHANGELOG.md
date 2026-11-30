@@ -4,7 +4,8 @@ What changed in each release. The full notes and downloads are on the [releases 
 
 ## Unreleased
 
-- **Uninstaller** (Clean up): runs the program's own uninstaller, finds its leftovers in three levels and removes them keeping a copy that can be restored. Also removes programs whose uninstaller is broken.
+- **Uninstaller** (Clean up): runs the program's own uninstaller, finds its leftovers in three levels and removes them keeping a copy that can be restored. Also removes programs whose uninstaller is broken. Uninstalls without the program's own window when the installer allows it.
+- **Read-only without administrator rights, for real**: freeing memory, cleanup, startup and game switches, app installs, DNS flush, disk deletes, two repairs and restarting Explorer worked without them. Every change now asks first, and a test checks that none is missing.
 - Teal logo everywhere: the exe and window icon, the website and the README.
 - The window icon is set again; a merged line in 2.0 skipped it.
 - Code comments are in English.

@@ -159,6 +159,7 @@ function Invoke-DiskAction($Nodes, [string]$Act) {
         }
         'rescan' { if (-not $n.Parent) { $script:DiskCache.Remove($script:DiskRoot); Start-DiskScan $script:DiskRoot 0 } else { Start-DiskJob $Nodes 'rescan' } }
         default {
+            if (-not (Confirm-Admin)) { return }
             # if a folder and something inside it were both selected, the folder is enough
             $Nodes = @($Nodes | Where-Object { $x = $_.Parent; $inside = $false; while ($x) { if ($Nodes -contains $x) { $inside = $true }; $x = $x.Parent }; -not $inside })
             $size = [double](($Nodes | Measure-Object Size -Sum).Sum); $files = [double](($Nodes | Measure-Object Files -Sum).Sum)

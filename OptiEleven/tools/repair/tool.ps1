@@ -21,10 +21,10 @@ $RepairDefs = @(
     @{ Icon = 'package'; Name = 'Limpiar componentes antiguos'; Admin = $true; Time = '5 a 15 min'
        Desc = 'Borra versiones viejas de componentes que dejan las actualizaciones (WinSxS). Suele liberar varios GB.'
        Run = @('DISM /Online /Cleanup-Image /StartComponentCleanup') }
-    @{ Icon = 'storefront'; Name = 'Reparar la Microsoft Store'; Admin = $false; Time = 'segundos'
+    @{ Icon = 'storefront'; Name = 'Reparar la Microsoft Store'; Admin = $true; Time = 'segundos'
        Desc = 'Vacía la caché de la Store. Para descargas que no empiezan o juegos de Game Pass que no se instalan.'
        Run = @('wsreset.exe') }
-    @{ Icon = 'image'; Name = 'Reconstruir la caché de iconos'; Admin = $false; Time = 'segundos'
+    @{ Icon = 'image'; Name = 'Reconstruir la caché de iconos'; Admin = $true; Time = 'segundos'
        Desc = 'Para iconos en blanco o equivocados en el escritorio y la barra de tareas. El Explorador se reinicia.'
        # Windows restarts Explorer on its own (AutoRestartShell). It isn't started by hand from this console,
        # which may be running as administrator: that would be a whole desktop with administrator rights.
@@ -60,6 +60,7 @@ function New-RepairPage {
         $b.Add_Click({
             param($src, $e)
             $def = $RepairDefs[[int]$src.Tag]
+            if ($def.Admin -and -not (Confirm-Admin)) { return }
             if ($def.Confirm -and [Windows.MessageBox]::Show($window, (T $def.Confirm), (T $def.Name), 'OKCancel', 'Question') -ne 'OK') { return }
             Write-Log "Reparar: $($def.Name)"
             Start-ConsoleTask $def.Name $def.Run

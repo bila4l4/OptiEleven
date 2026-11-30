@@ -79,6 +79,23 @@ Describe 'Uninstaller: commands' {
         (Split-UninstallCommand 'MsiExec.exe /I{90120000-0011-0000-0000-0000000FF1CE}').Args | Should -Be '/x {90120000-0011-0000-0000-0000000FF1CE}'
         Split-UninstallCommand '' | Should -BeNullOrEmpty
     }
+    It 'uninstalls without a window only when the installer is known' {
+        function New-App($o) { $h = @{ KeyName = 'x'; Msi = $false; Uninstall = ''; Quiet = ''; Scope = 'machine'; Publisher = '' }; foreach ($k in $o.Keys) { $h[$k] = $o[$k] }; [pscustomobject]$h }
+        $g = '{90120000-0011-0000-0000-0000000FF1CE}'
+        (Get-QuietCommand (New-App @{ Uninstall = "MsiExec.exe /I$g" })).Args | Should -Be "/x $g /qn /norestart"
+        (Get-QuietCommand (New-App @{ Msi = $true; KeyName = $g })).Args | Should -Be "/x $g /qn /norestart"
+        $t = Join-Path ([IO.Path]::GetTempPath()) "oe-quiet-$script:Id"; New-Item -ItemType Directory $t | Out-Null
+        try {
+            Set-Content "$t\un.exe" 'plain'; Get-QuietCommand (New-App @{ Uninstall = "`"$t\un.exe`"" }) | Should -BeNullOrEmpty
+            Set-Content "$t\un.exe" 'xx Nullsoft.NSIS.exehead xx'; (Get-QuietCommand (New-App @{ Uninstall = "`"$t\un.exe`" /allusers" })).Args | Should -Be '/allusers /S'
+            Set-Content "$t\unins000.exe" 'Inno Setup'; (Get-QuietCommand (New-App @{ Uninstall = "`"$t\unins000.exe`"" })).Args | Should -Be '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+            (Get-QuietCommand (New-App @{ Uninstall = "`"$t\unins000.exe`""; Quiet = "`"$t\unins000.exe`" /SILENT" })).Args | Should -Be '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+        } finally { Remove-Item $t -Recurse -Force }
+        $w = 'winget uninstall --product-code Foo.Bar_Microsoft.Winget.Source_8wekyb3d8bbwe'
+        Get-QuietCommand (New-App @{ Uninstall = $w }) | Should -BeNullOrEmpty   # for the whole PC: winget.exe is in a folder the user can write to
+        (Get-QuietCommand (New-App @{ Uninstall = $w; Scope = 'user' })).Args | Should -Match '--silent'
+        Get-QuietCommand (New-App @{ Uninstall = "$w & calc"; Scope = 'user' }) | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Uninstaller: remove and restore a fake program' {

@@ -94,6 +94,7 @@ function New-GameSwitch([string]$Exe, [string]$Kind, [bool]$Checked, [bool]$Enab
     $sw.Tag = @{ Exe = $Exe; Kind = $Kind }
     $sw.Add_Click({
         param($src, $e)
+        if (-not (Confirm-Admin)) { $src.IsChecked = -not $src.IsChecked; return }
         $t = $src.Tag; $on = [bool]$src.IsChecked
         try {
             switch ($t.Kind) { 'gpu' { Set-GameGpu $t.Exe $on } 'fso' { Set-GameFso $t.Exe $on } 'prio' { Set-GamePrio $t.Exe $on } }
