@@ -13,6 +13,7 @@ BeforeAll {
     $script:Soft = "HKCU:\Software\$script:Id"
     $script:Run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     function New-FakeProgram {
+        if (-not (Test-Path -LiteralPath $script:Run)) { New-Item -Path $script:Run -Force | Out-Null }   # GitHub's runner has none
         New-Item -ItemType Directory -Path "$script:Dir\sub", $script:Data -Force | Out-Null
         Set-Content "$script:Dir\$script:Id.exe" 'not a program'; Set-Content "$script:Dir\sub\a.txt" 'aaa'; Set-Content "$script:Data\settings.ini" 'x=1'
         New-Item -Path $script:Key -Force | Out-Null
@@ -136,5 +137,50 @@ Describe 'Uninstaller: remove and restore a fake program' {
         { Remove-LeftoverBackup $env:TEMP $script:BackupRoot } | Should -Throw
         Remove-LeftoverBackup $r.Backup $script:BackupRoot
         Test-Path $r.Backup | Should -BeFalse
+    }
+}
+
+# only as administrator (GitHub's runner): real service, scheduled task, firewall rule, HKLM and Program Files, all made for the test
+Describe 'Uninstaller: the whole-PC parts' -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) {
+    BeforeAll {
+        $script:MId = 'Zqmach' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $script:MDir = "$env:ProgramFiles\$script:MId"; $script:MKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$script:MId"
+        $script:MRoot = Join-Path ([IO.Path]::GetTempPath()) "OptiEleven-Test-$script:MId"
+        $script:Fw = 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules'
+        New-Item -ItemType Directory $script:MDir | Out-Null; Set-Content "$script:MDir\$script:MId.exe" 'x'
+        New-Item $script:MKey -Force | Out-Null; Set-ItemProperty $script:MKey DisplayName "$script:MId 1.0"; Set-ItemProperty $script:MKey InstallLocation $script:MDir
+        New-Item "HKLM:\SOFTWARE\$script:MId" -Force | Out-Null; Set-ItemProperty "HKLM:\SOFTWARE\$script:MId" Level 7
+        New-Item "HKLM:\SOFTWARE\Classes\$script:MId.Doc\shell\open\command" -Force | Out-Null; Set-Item "HKLM:\SOFTWARE\Classes\$script:MId.Doc\shell\open\command" "`"$script:MDir\$script:MId.exe`" `"%1`""
+        New-Service -Name $script:MId -BinaryPathName "`"$script:MDir\$script:MId.exe`" -svc" -StartupType Manual | Out-Null
+        Register-ScheduledTask -TaskName $script:MId -Action (New-ScheduledTaskAction -Execute "$script:MDir\$script:MId.exe") -Force | Out-Null
+        New-NetFirewallRule -Name $script:MId -DisplayName $script:MId -Program "$script:MDir\$script:MId.exe" -Direction Inbound -Action Block | Out-Null
+    }
+    AfterAll {
+        & sc.exe delete $script:MId | Out-Null; Unregister-ScheduledTask -TaskName $script:MId -Confirm:$false -ErrorAction SilentlyContinue; Remove-NetFirewallRule -Name $script:MId -ErrorAction SilentlyContinue
+        foreach ($p in $script:MDir, $script:MRoot, $script:MKey, "HKLM:\SOFTWARE\$script:MId", "HKLM:\SOFTWARE\Classes\$script:MId.Doc") { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
+    }
+    It 'finds them as safe, removes them and puts them back' {
+        $all = @(Get-InstalledPrograms); $app = $all | Where-Object KeyName -eq $script:MId; $f = Get-ProgramFacts $app $all
+        $items = @(Find-Leftovers $app $f)
+        foreach ($w in 'dir', 'service', 'task', 'firewall', 'filetype', 'entry') { @($items | Where-Object { $_.Why -eq $w -and $_.Level -eq 'safe' }).Count | Should -Be 1 -Because $w }
+        $r = Remove-Leftovers $app $items $f $script:MRoot
+        @($r.Failed | ForEach-Object { "$($_.path) $($_.error)" }) | Should -BeNullOrEmpty
+        foreach ($p in $script:MDir, $script:MKey, "HKLM:\SOFTWARE\$script:MId", "HKLM:\SOFTWARE\Classes\$script:MId.Doc") { Test-Path -LiteralPath $p | Should -BeFalse -Because $p }
+        Get-Service $script:MId -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        Get-ScheduledTask -TaskName $script:MId -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        (Get-Item $script:Fw).GetValueNames() | Should -Not -Contain $script:MId
+
+        @(Restore-Leftovers $r.Backup) | Should -BeNullOrEmpty
+        Test-Path "$script:MDir\$script:MId.exe" | Should -BeTrue
+        (Get-ItemProperty "HKLM:\SOFTWARE\$script:MId").Level | Should -Be 7
+        Test-Path "HKLM:\SOFTWARE\Classes\$script:MId.Doc\shell\open\command" | Should -BeTrue
+        Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$script:MId" | Should -BeTrue
+        Get-ScheduledTask -TaskName $script:MId | Should -Not -BeNullOrEmpty
+        (Get-Item $script:Fw).GetValueNames() | Should -Contain $script:MId
+    }
+    It 'a copy in an administrator-only folder keeps normal users out' {
+        $d = Join-Path $env:ProgramData "OptiEleven-Test-$script:MId"
+        . ([scriptblock]::Create((Get-EngineCode)))
+        try { Protect-Folder $d; (Get-Acl $d).Access | Where-Object { $_.IdentityReference -match 'Users|Usuarios' -and "$($_.FileSystemRights)" -match 'Write|Modify|FullControl' } | Should -BeNullOrEmpty } finally { Remove-Item $d -Recurse -Force }
     }
 }
