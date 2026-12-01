@@ -27,4 +27,4 @@ body:
     id: hash
     attributes:
       label: SHA256 of the zip
-      description: Run `Get-FileHash .\OptiEleven.zip` in PowerShell.
+      description: If you downloaded the zip, run `Get-FileHash .\OptiEleven.zip` in its folder. Leave it empty if you used the irm command.

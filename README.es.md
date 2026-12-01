@@ -5,7 +5,7 @@
 # OptiEleven
 
 **Tu Windows 11, en un solo sitio.**
-Limpia, libera memoria, ajusta la privacidad y el rendimiento, instala apps y repara Windows. Mira cada ajuste antes de aplicarlo y deshazlo después.
+Limpia, libera memoria, ajusta la privacidad y el rendimiento, instala apps y repara Windows. Mira cada ajuste antes de aplicarlo. Casi todos se pueden deshacer.
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0d7a72)](LICENSE)
 [![Última versión](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
@@ -29,7 +29,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 
 ## Por qué OptiEleven
 
-- **Ves antes de aplicar.** Cada ajuste enseña los valores del registro, servicios y tareas que cambia, con el valor de ahora y el de después: activa *Mostrar detalles técnicos* y abre el ajuste.
+- **Ves antes de aplicar.** Cada ajuste enseña los valores del registro, servicios y tareas que cambia, con el valor de ahora y el de después, en *Más info*.
 - **Los ajustes se pueden deshacer.** La primera vez que aplicas uno se guarda cómo estaba, y **Historial** lo puede deshacer aunque hayan pasado meses. 6 de los 60 ajustes quitan apps o componentes de Windows y no se pueden deshacer desde el panel; están marcados. Mira [lo que no se puede deshacer](#lo-que-no-se-puede-deshacer).
 - **Las tareas del PC en un solo sitio.** Liberar memoria, limpiar el disco, instalar apps, arreglar la red y reparar Windows sin buscar por Configuración.
 - **Sin instalación y sin telemetría propia.** Es PowerShell + WPF. Los scripts están en texto plano junto al exe: léelos, ejecútalos y borra la carpeta.
@@ -82,7 +82,7 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
 
    ¿Prefieres un archivo? **[Descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, descomprímelo donde quieras y haz doble clic en **`OptiEleven.exe`**. Es un lanzador pequeño que ejecuta `OptiEleven.ps1` de la misma carpeta. Si el exe está bloqueado, `OptiEleven.cmd` hace lo mismo.
 
-   Para comprobar antes el zip, compara `Get-FileHash .\OptiEleven.zip` con el `SHA256SUMS.txt` de la [página de la versión](https://github.com/bila4l4/OptiEleven/releases/latest). Demuestra que la descarga es el archivo publicado; no es una firma.
+   Para comprobar antes el zip, compara `Get-FileHash .\OptiEleven.zip` con el `SHA256SUMS.txt` de la [página de la versión](https://github.com/bila4l4/OptiEleven/releases/latest). Ejecútalo en la carpeta del zip; da igual mayúsculas o minúsculas. Demuestra que la descarga es el archivo publicado; no es una firma.
 2. Empieza por **Inicio**: pulsa **Liberar memoria** o el trozo del anillo que quieras mejorar.
 3. Para aplicar ajustes, actívalos, revisa la hoja de cambios y pulsa **Aplicar cambios**. El panel te ofrece antes un punto de restauración. Reinicia si te lo pide.
 
@@ -106,14 +106,14 @@ Otras opciones:
 
 ```powershell
 .\OptiEleven.ps1 -Status                         # estado de cada ajuste, no cambia nada
-.\OptiEleven.ps1 -Preset Recomendado -NoGui      # aplica un preset sin interfaz (admin)
+.\OptiEleven.ps1 -Preset Recomendado -NoGui      # aplica un preset sin interfaz (admin); no pregunta nada, mira más abajo
 .\OptiEleven.ps1 -Config perfil.json -NoGui      # aplica un perfil exportado (admin)
 .\OptiEleven.ps1 -Page cleanup                   # abre directamente una página (el id de su tool.json)
 ```
 
 ### Desinstalar
 
-Deshaz los ajustes que quieras recuperar (desde **Historial**, o desactívalos y aplica), y borra `%LOCALAPPDATA%\OptiEleven` (la app) y `%ProgramData%\OptiEleven` (copias, historial, registro y las copias del Desinstalador). Al borrar la segunda carpeta también se borra cómo estaba todo, así que deshaz antes. Si usaste el zip, borra también su carpeta.
+Deshaz los ajustes que quieras recuperar (desde **Historial**, o desactívalos y aplica), y borra `%LOCALAPPDATA%\OptiEleven` (la app) y `%ProgramData%\OptiEleven` (copias, historial, registro y las copias del Desinstalador). Al borrar la segunda carpeta también se borra cómo estaba todo, así que deshaz antes y termina la sesión de juego si hay una abierta (**Terminar y restaurar**). Si usaste el zip, borra también su carpeta.
 
 ## ¿Es seguro?
 
@@ -128,8 +128,8 @@ Si algo sale mal, abre una [incidencia](../../issues) con el registro de **Activ
 
 ### Lo que no se puede deshacer
 
-- **6 ajustes**, marcados como *Sin vuelta atrás*: Quitar apps preinstaladas, Quitar componentes antiguos, Desinstalar OneDrive, Quitar Enlace móvil, Desinstalar Edge y Quitar apps de Xbox. *Recomendado* incluye el primero y *Avanzado* los cuatro primeros: apágalos antes en la lista si no los quieres. La confirmación los vuelve a nombrar.
-- **Los archivos que borras** con Limpieza o con *Eliminar para siempre* en Espacio en disco.
+- **6 ajustes**, marcados como *Sin vuelta atrás*: Quitar apps preinstaladas, Quitar componentes antiguos, Desinstalar OneDrive, Quitar Enlace móvil, Desinstalar Edge y Quitar apps de Xbox. *Recomendado* incluye el primero y *Avanzado* los cuatro primeros: apágalos antes en la lista si no los quieres. La confirmación los vuelve a nombrar. **`-Preset … -NoGui` no enseña la lista ni pregunta**: los quita directamente.
+- **Los archivos que borras** con Limpieza, con **Liberar memoria** (temporales), con **Boost FPS** (limpieza completa, y vacía la papelera) o con *Eliminar para siempre* en Espacio en disco, y las copias del Desinstalador cuando las borras.
 - **Las reparaciones**: usan herramientas del propio Windows (DISM, SFC, restablecer la red...).
 - **Un programa que desinstalas**: sus restos se guardan en una copia, pero el programa hay que volver a instalarlo.
 
@@ -140,7 +140,7 @@ Las versiones se compilan desde este repositorio con [GitHub Actions](.github/wo
 - Committers y revisores: [bila4l4](https://github.com/bila4l4)
 - Aprobadores: [bila4l4](https://github.com/bila4l4)
 
-Privacidad: OptiEleven no envía información a ningún sitio salvo que tú se lo pidas. Las únicas conexiones de red son las que inicias tú: descargar o actualizar OptiEleven, abrir Instalar apps o instalar con winget, medir la latencia de los DNS, el test de velocidad (speed.cloudflare.com) y las reparaciones de Windows que descargan archivos (DISM).
+Privacidad: OptiEleven no envía información a ningún sitio salvo que tú se lo pidas. Las únicas conexiones de red son las que inicias tú: descargar o actualizar OptiEleven, abrir Instalar apps o instalar con winget, el ajuste Desinstalar OneDrive (winget), medir la latencia de los DNS, el test de velocidad (speed.cloudflare.com) y las reparaciones de Windows que usan la red (DISM, restablecer la Store).
 
 ## Hoja de ruta
 

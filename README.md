@@ -5,7 +5,7 @@
 # OptiEleven
 
 **Your Windows 11, in one place.**
-Clean up, free memory, tune privacy and performance, install apps and repair Windows. See each tweak before you apply it, and undo it later.
+Clean up, free memory, tune privacy and performance, install apps and repair Windows. See each tweak before you apply it. Almost all of them can be undone.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7a72)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
@@ -29,7 +29,7 @@ English · [Español](README.es.md)
 
 ## Why OptiEleven
 
-- **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after: turn on *Show technical details* and open the tweak.
+- **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after, under *More info*.
 - **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 6 of the 60 tweaks remove apps or Windows components and can't be undone from the panel; they are labelled. See [what can't be undone](#what-cant-be-undone).
 - **One place for the PC chores.** Free memory, clean up disk space, install apps, fix the network and repair Windows without hunting through Settings.
 - **No install, no telemetry of its own.** It's PowerShell + WPF. The scripts sit in plain text next to the exe: read them, run them, delete the folder.
@@ -82,7 +82,7 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
 
    Prefer a file? **[Download OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, extract it anywhere and double-click **`OptiEleven.exe`**. It's a small launcher that runs `OptiEleven.ps1` from the same folder. If the exe is blocked, `OptiEleven.cmd` does the same thing.
 
-   To check the zip first, compare `Get-FileHash .\OptiEleven.zip` with `SHA256SUMS.txt` on the [release page](https://github.com/bila4l4/OptiEleven/releases/latest). It shows the download is the published file; it is not a signature.
+   To check the zip first, compare `Get-FileHash .\OptiEleven.zip` with `SHA256SUMS.txt` on the [release page](https://github.com/bila4l4/OptiEleven/releases/latest). Run it in the folder of the zip; capital or small letters don't matter. It shows the download is the published file; it is not a signature.
 2. Start on **Home**: press **Free up memory**, or click the part of the ring you want to improve.
 3. To apply tweaks, flip them, review the change sheet and press **Apply changes**. The panel offers a restore point first. Restart if it asks you to.
 
@@ -106,14 +106,14 @@ Other options:
 
 ```powershell
 .\OptiEleven.ps1 -Status                         # show the state of every tweak, changes nothing
-.\OptiEleven.ps1 -Preset Recomendado -NoGui      # apply a preset without the UI (admin)
+.\OptiEleven.ps1 -Preset Recomendado -NoGui      # apply a preset without the UI (admin); asks nothing, see below
 .\OptiEleven.ps1 -Config profile.json -NoGui     # apply an exported profile (admin)
 .\OptiEleven.ps1 -Page cleanup                   # open straight on a page (the id in its tool.json)
 ```
 
 ### Uninstall
 
-Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (backups, history, log and the Uninstaller's copies). Deleting the second folder also deletes the saved original states, so undo first. If you used the zip, delete its folder too.
+Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (backups, history, log and the Uninstaller's copies). Deleting the second folder also deletes the saved original states, so undo first, and end any open game session (**Finish and restore**). If you used the zip, delete its folder too.
 
 ## Is it safe?
 
@@ -128,8 +128,8 @@ If something goes wrong, open an [issue](../../issues) with the **Activity** log
 
 ### What can't be undone
 
-- **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again.
-- **Files you delete** with Cleanup or *Delete permanently* in Disk space.
+- **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again. **`-Preset … -NoGui` shows no list and asks nothing**: it removes them straight away.
+- **Files you delete** with Cleanup, **Free up memory** (temp files), **Boost FPS** (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
 - **Repairs**: they run Windows' own tools (DISM, SFC, network reset...).
 - **A program you uninstall**: its leftovers are kept in a copy, but the program has to be installed again.
 
@@ -140,7 +140,7 @@ Releases are built from this repository by [GitHub Actions](.github/workflows/re
 - Committers and reviewers: [bila4l4](https://github.com/bila4l4)
 - Approvers: [bila4l4](https://github.com/bila4l4)
 
-Privacy: OptiEleven doesn't send any information anywhere unless you ask it to. The only network connections are the ones you start: downloading or updating OptiEleven, opening Install apps or installing with winget, measuring DNS latency, the speed test (speed.cloudflare.com), and the Windows repairs that download files (DISM).
+Privacy: OptiEleven doesn't send any information anywhere unless you ask it to. The only network connections are the ones you start: downloading or updating OptiEleven, opening Install apps or installing with winget, the Uninstall OneDrive tweak (winget), measuring DNS latency, the speed test (speed.cloudflare.com), and the Windows repairs that use the network (DISM, Store reset).
 
 ## Roadmap
 
