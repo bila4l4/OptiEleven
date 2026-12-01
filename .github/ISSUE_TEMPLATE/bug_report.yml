@@ -1,15 +1,15 @@
-﻿name: Bug report
+name: Bug report
 description: Something doesn't work, or a tweak broke something
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thanks for reporting. Most changes can be undone from **History** in the panel, so try that first if a tweak broke something.
+      value: Thanks for reporting. Most changes can be undone from **History** in the panel, so try that first if a tweak broke something. English or Spanish, both are fine. / En inglés o en español.
   - type: input
     id: version
     attributes:
       label: OptiEleven version
-      description: Shown in the release you downloaded, for example 2.0.0
+      description: Shown in the release you downloaded, for example 2.1.0
     validations: { required: true }
   - type: input
     id: windows
@@ -24,6 +24,7 @@ body:
       options:
         - irm optieleven.app | iex
         - OptiEleven.exe from the zip
+        - OptiEleven.cmd from the zip
         - OptiEleven.ps1 from a git checkout
     validations: { required: true }
   - type: textarea

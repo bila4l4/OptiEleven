@@ -1,4 +1,4 @@
-﻿name: Idea for a tool or tweak
+name: Idea for a tool or tweak
 description: Suggest a new tool, tweak or improvement
 labels: [enhancement]
 body:
@@ -21,4 +21,4 @@ body:
     id: undo
     attributes:
       label: How is it undone?
-      description: Every change in OptiEleven has to be reversible. If you know how to put it back, say so.
+      description: Tweaks have to be reversible, or say why not. If you know how to put it back, say so.

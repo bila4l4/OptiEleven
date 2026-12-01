@@ -38,7 +38,7 @@ The `id` is also what `-Page` takes. If a manifest is missing a field or reuses 
 
 ## Translations
 
-The code is written in Spanish, and `OptiEleven/lang/<code>.json` translates it:
+The interface text is written in Spanish (code comments are in English), and `OptiEleven/lang/<code>.json` translates it:
 
 - `"strings"`: exact Spanish text → translation.
 - `"patterns"`: `[regex, replacement]` for sentences with numbers or names. In the replacement, `$1` copies a group as is and `@1` translates it too.
@@ -60,7 +60,7 @@ It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **co
 
 Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip` and `dist/SHA256SUMS.txt`.
 
-`.github/workflows/release.yml` runs the same script on `windows-latest` for pushes to `v2`, manual runs and tags `v*`. Every run uploads the zip and the sums as a workflow artifact. A tag also creates a **draft** release with both files and the hashes in the notes; review it and publish it by hand.
+`.github/workflows/release.yml` runs the same script on `windows-latest` for pushes to `main`, pull requests, manual runs and tags `v*`. Every run uploads the zip and the sums as a workflow artifact. A tag also creates a **draft** release with both files and the hashes in the notes; review it and publish it by hand.
 
 ### Signing
 
