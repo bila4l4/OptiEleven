@@ -1,0 +1,30 @@
+name: Antivirus or SmartScreen warning
+description: An antivirus, SmartScreen or the browser flags or blocks OptiEleven
+labels: [antivirus]
+body:
+  - type: markdown
+    attributes:
+      value: Releases are not code-signed yet, so a warning can appear. Only download from optieleven.app or the releases page, and don't turn off your antivirus to run it. English or Spanish, both are fine. / En inglés o en español.
+  - type: input
+    id: version
+    attributes:
+      label: OptiEleven version
+      description: The release you downloaded, for example 2.1.0
+    validations: { required: true }
+  - type: input
+    id: product
+    attributes:
+      label: What flagged it
+      description: For example Microsoft Defender, SmartScreen, Edge or another antivirus, with its version if you can see it.
+    validations: { required: true }
+  - type: textarea
+    id: text
+    attributes:
+      label: Exact text of the warning
+      description: The name of the detection and the file it points to. A screenshot helps.
+    validations: { required: true }
+  - type: input
+    id: hash
+    attributes:
+      label: SHA256 of the zip
+      description: If you downloaded the zip, run `Get-FileHash .\OptiEleven.zip` in its folder. Leave it empty if you used the irm command.

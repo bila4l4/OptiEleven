@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
+What changed in each release. The full notes and downloads since 1.9 are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
 ## 2.1.0 (2026-11-30)
 
