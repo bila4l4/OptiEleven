@@ -1,4 +1,6 @@
 ﻿# "Install apps" module: installs and updates programs with winget (like Optimizer's Apps section / WinUtil's Install)
+# The winget work is in engine.ps1, which runs in the background; this file is the page and the .exe installer.
+$script:AppEngine = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'engine.ps1'), [Text.Encoding]::UTF8)
 
 # Like Ninite: one version of each app (the current one), no per-architecture variants or old versions.
 $AppCatalog = [ordered]@{
@@ -185,57 +187,41 @@ function Start-AppScan {
         # counted on the whole catalog: the cards may still be filling in
         $all = @($AppCatalog.Values | ForEach-Object { $_ })
         $have = @($all | Where-Object { $script:AppInstalled -contains $_.Id }).Count
-        $script:AppStatus.Text = (T "Tienes $have de $($all.Count) instaladas. Márcalas y pulsa Instalar ahora, o crea un instalador para otro PC.")
+        # after an install or update, its summary stays instead of the count
+        $script:AppStatus.Text = $(if ($script:AppNote) { $script:AppNote } else { T "Tienes $have de $($all.Count) instaladas. Márcalas y pulsa Instalar ahora, o crea un instalador para otro PC." })
     }
 }
 
-function Start-WingetConsole([string]$Title, [string[]]$Commands) {
-    $lines = @("`$Host.UI.RawUI.WindowTitle = '$Title'") + $Commands +
-             @("Write-Host ''", "Write-Host 'Terminado. Pulsa Intro para cerrar.' -ForegroundColor Green", 'Read-Host | Out-Null')
-    # the commands are encoded in the call itself: there is no .ps1 on disk that another program could change
-    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($lines -join "`n")))
-    $script:AppProc = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" -PassThru
-    $script:AppRunning = $true; Update-AppBar
-    $script:AppStatus.Text = (T 'winget está trabajando en su propia ventana. Al cerrarla se actualiza esta lista.')
-    $script:AppProcTimer.Start()
-}
-
-# ---------- single installer (like Ninite): one file that installs everything selected, on any PC
-function Get-AppInstallScript([object[]]$Apps) {
-    $q = { param($x) "'" + ($x -replace "'", "''") + "'" }
-    $list = ($Apps | ForEach-Object { "    @{ Id = $(& $q $_.Id); Name = $(& $q (T $_.Name)); Args = $(& $q ([string]$_.Args)) }" }) -join "`r`n"
-    $m = @{
-        Title = T 'OptiEleven - instalador de apps'; Intro = T 'Instalando {0} apps con winget. Puedes dejarlo trabajando; no cierres esta ventana.'
-        NoWinget = T 'winget no está disponible. Instala "Instalador de aplicación" desde Microsoft Store y vuelve a abrir este archivo.'
-        Already = T 'ya estaba instalada'; Done = T 'instalada'; Fail = T 'no se pudo instalar (código {0})'
-        Summary = T 'Listo: {0} instaladas, {1} ya estaban y {2} con error.'; Close = T 'Pulsa Intro para cerrar.'
+# what engine.ps1's state and reason keys say on screen (the engine has no T); anything else is a winget code in hex
+function Get-AppSay([string]$Key) {
+    switch ($Key) {
+        'wait' { T 'En espera' } 'installing' { T 'Instalando...' } 'retry' { T 'Reintentando sin administrador...' }
+        'ok' { T 'Instalada' } 'already' { T 'Ya estaba instalada' } 'reboot' { T 'Instalada, falta reiniciar' }
+        'inuse' { T 'La app está abierta: ciérrala y prueba otra vez' } 'busy' { T 'Hay otra instalación en marcha' } 'disk' { T 'No queda espacio en el disco' }
+        'network' { T 'Sin conexión o falló la descarga' } 'notfound' { T 'winget no encuentra la app' } 'noinstaller' { T 'No hay versión para este PC' }
+        'policy' { T 'Bloqueada por una directiva' } 'hash' { T 'El instalador no coincide con el publicado' }
+        default { (T 'Error (código {0})') -f $Key }
     }
-    foreach ($k in @($m.Keys)) { $m[$k] = & $q $m[$k] }
-@"
-`$Host.UI.RawUI.WindowTitle = $($m.Title)
-`$apps = @(
-$list
-)
-Write-Host ''
-if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Host ($($m.NoWinget)) -ForegroundColor Yellow; Write-Host ''; Read-Host ($($m.Close)) | Out-Null; return }
-Write-Host ($($m.Intro) -f `$apps.Count) -ForegroundColor Cyan
-`$ok = 0; `$had = 0; `$bad = 0; `$i = 0
-foreach (`$a in `$apps) {
-    `$i++
-    Write-Host ''
-    Write-Host ('[{0}/{1}] {2}' -f `$i, `$apps.Count, `$a.Name) -ForegroundColor White
-    winget list --id `$a.Id -e --accept-source-agreements --disable-interactivity *> `$null
-    if (`$LASTEXITCODE -eq 0) { Write-Host ('  ' + $($m.Already)) -ForegroundColor DarkGray; `$had++; continue }
-    `$cmd = "winget install --id '`$(`$a.Id)' -e --silent --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity `$(`$a.Args)"
-    Invoke-Expression `$cmd *> `$null
-    if (`$LASTEXITCODE -eq 0) { Write-Host ('  ' + $($m.Done)) -ForegroundColor Green; `$ok++ }
-    else { Write-Host ('  ' + ($($m.Fail) -f `$LASTEXITCODE)) -ForegroundColor Red; `$bad++ }
 }
-Write-Host ''
-Write-Host ($($m.Summary) -f `$ok, `$had, `$bad) -ForegroundColor Cyan
-Write-Host ''
-Read-Host ($($m.Close)) | Out-Null
-"@
+# end of an install or update: the summary on the page, the list scanned again
+function Complete-AppRun([string]$Note) {
+    $script:AppNote = $Note; $script:AppRunning = $false
+    $script:AppSel.Clear(); Update-AppBar
+    Write-Log 'winget ha terminado.' 'OK'
+    Start-AppScan
+}
+function Show-AppInstallResult([object[]]$Rows) {
+    if (-not $Rows) { Complete-AppRun (T 'winget no está disponible. Instala "Instalador de aplicación" desde Microsoft Store.'); return }
+    $name = { param($id) T $script:AppCards[$id].App.Name }
+    $bad = @($Rows | Where-Object { $_.Kind -eq 'fail' })
+    $lines = @((T '{0} instaladas, {1} ya estaban y {2} con error.') -f @($Rows | Where-Object { $_.Kind -in 'ok', 'reboot' }).Count, @($Rows | Where-Object { $_.Kind -eq 'already' }).Count, $bad.Count)
+    foreach ($x in $bad) {
+        $n = & $name $x.Id; $why = Get-AppSay $x.Reason
+        $lines += "${n}: $why"; Write-Log ((T 'No se pudo instalar {0}: {1}') -f $n, $why) 'WARN'
+    }
+    $boot = @($Rows | Where-Object { $_.Kind -eq 'reboot' } | ForEach-Object { & $name $_.Id })
+    if ($boot) { $lines += (T 'Reinicia el PC para terminar de instalar: {0}.') -f ($boot -join ', ') }
+    Complete-AppRun ($lines -join "`n")
 }
 # ---------- .exe installer, like Ninite's: a window with the list and the progress, elevates only once
 # It is compiled right here (assets\installer.cs) with the C# compiler that ships with Windows, without downloading anything.
@@ -424,11 +410,12 @@ function New-AppsPage {
         if (-not $apps) { return }
         if (-not (Confirm-Admin)) { return }
         Write-Log "Instalando con winget: $(($apps | ForEach-Object Name) -join ', ')"
-        $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes((Get-AppInstallScript $apps)))
-        $script:AppProc = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" -PassThru
         $script:AppRunning = $true; Update-AppBar
-        $script:AppStatus.Text = (T 'winget está trabajando en su propia ventana. Al cerrarla se actualiza esta lista.')
-        $script:AppProcTimer.Start()
+        $script:AppStatus.Text = (T 'Instalando...')
+        $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}) })
+        Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); Install-WingetApps $A.Apps $A.Admin $P } -ArgList @(@{ Engine = $script:AppEngine; Apps = $apps; Admin = $script:IsAdmin }) -Progress $P -OnTick {
+            param($P) foreach ($id in @($P.State.Keys)) { if ($script:AppCards.ContainsKey($id)) { $script:AppCards[$id].State.Text = Get-AppSay $P.State[$id] } }
+        } -Done { param($r) Show-AppInstallResult @($r | Where-Object { $_ -and $_.Kind }) }
     })
     $script:AppBtnPack.Add_Click({
         $apps = Get-SelectedApps
@@ -448,20 +435,24 @@ function New-AppsPage {
     $script:AppBtnUpgrade.Add_Click({
         if (-not (Confirm-Admin)) { return }
         Write-Log 'Actualizando todas las apps con winget.'
-        Start-WingetConsole 'OptiEleven - actualizando apps' @(
-            "Write-Host 'Buscando actualizaciones...' -ForegroundColor Cyan",
-            'winget upgrade --all --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity')
-    })
-
-
-    $script:AppProcTimer = New-Timer 1 {
-        if ($script:AppProc.HasExited) {
-            $script:AppProcTimer.Stop(); $script:AppRunning = $false
-            $script:AppSel.Clear(); Update-AppBar
-            Write-Log 'winget ha terminado.' 'OK'
-            Start-AppScan
+        $script:AppRunning = $true; Update-AppBar
+        $script:AppStatus.Text = (T 'Buscando actualizaciones...')
+        $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}) })
+        Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); Update-WingetAll $A.Admin $P } -ArgList @(@{ Engine = $script:AppEngine; Admin = $script:IsAdmin }) -Progress $P -OnTick {
+            param($P) if ($P.State['all'] -eq 'retry') { $script:AppStatus.Text = Get-AppSay 'retry' }
+        } -Done {
+            param($r)
+            $x = @($r | Where-Object { $_ -and $_.Kind }) | Select-Object -First 1
+            if (-not $x) { Complete-AppRun (T 'winget no está disponible. Instala "Instalador de aplicación" desde Microsoft Store.'); return }
+            $why = Get-AppSay $x.Reason
+            if ($x.Kind -eq 'fail') { Write-Log ((T 'Algunas apps no se pudieron actualizar: {0}') -f $why) 'WARN' }
+            Complete-AppRun $(switch ($x.Kind) {
+                'already' { T 'Todo está al día.' } 'ok' { T 'Apps actualizadas.' } 'reboot' { T 'Apps actualizadas. Reinicia el PC para terminar.' }
+                default { (T 'Algunas apps no se pudieron actualizar: {0}') -f $why }
+            })
         }
-    }
+    })
+    $script:AppNote = $null
     Update-AppBar
     Start-AppScan
     $root
