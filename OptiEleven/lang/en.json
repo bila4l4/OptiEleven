@@ -483,6 +483,7 @@
     "{0} instaladas, {1} ya estaban y {2} con error.": "{0} installed, {1} already there and {2} failed.",
     "Listo": "Done",
     "Cerrar": "Close",
+    "Cerrar ({0})": "Close ({0})",
     "winget no está disponible. Instala \"Instalador de aplicación\" desde Microsoft Store.": "winget isn't available. Install \"App Installer\" from the Microsoft Store.",
     "Instalador (*.exe)|*.exe": "Installer (*.exe)|*.exe",    "Se puede liberar": "You can free up",
     "Marcar todo": "Tick all",

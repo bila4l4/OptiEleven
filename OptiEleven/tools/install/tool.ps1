@@ -234,6 +234,10 @@ function Save-AppInstallerExe([object[]]$Apps, [string]$Path) {
         '__CHECK__' = T 'Comprobando...'; '__INSTALLING__' = T 'Instalando...'; '__DONE__' = T 'Instalada'; '__ALREADY__' = T 'Ya estaba instalada'
         '__FAIL__' = T 'Error (código {0})'; '__WAIT__' = T 'En espera'; '__SUMMARY__' = T '{0} instaladas, {1} ya estaban y {2} con error.'; '__READY__' = T 'Listo'
         '__CLOSE__' = T 'Cerrar'; '__NOWINGET__' = T 'winget no está disponible. Instala "Instalador de aplicación" desde Microsoft Store.'
+        # same texts as the page (Get-AppSay); this order = the T line read by LoadAppended in installer.cs
+        '__RETRY__' = Get-AppSay 'retry'; '__REBOOT__' = Get-AppSay 'reboot'; '__CLOSEIN__' = T 'Cerrar ({0})'
+        '__WHY_INUSE__' = Get-AppSay 'inuse'; '__WHY_BUSY__' = Get-AppSay 'busy'; '__WHY_DISK__' = Get-AppSay 'disk'; '__WHY_NET__' = Get-AppSay 'network'
+        '__WHY_NOTFOUND__' = Get-AppSay 'notfound'; '__WHY_NOINST__' = Get-AppSay 'noinstaller'; '__WHY_POLICY__' = Get-AppSay 'policy'; '__WHY_HASH__' = Get-AppSay 'hash'
     }
     $cs = Join-Path $assets 'installer.cs'
     # release build: native\OptiEleven-Apps.exe comes precompiled (build\Build.ps1) and here the list and texts are only
@@ -271,7 +275,7 @@ function Save-AppInstallerExe([object[]]$Apps, [string]$Path) {
         [IO.File]::WriteAllText((Join-Path $tmp 'app.manifest'), $manifest, (New-Object Text.UTF8Encoding $false))
         $csc = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
         $out = Join-Path $tmp 'OptiEleven-Apps.exe'
-        $cargs = @('/nologo', '/target:winexe', '/optimize+', "/out:$out", "/win32manifest:$(Join-Path $tmp 'app.manifest')", '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll')
+        $cargs = @('/nologo', '/target:winexe', '/optimize+', "/out:$out", "/win32manifest:$(Join-Path $tmp 'app.manifest')", '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:Microsoft.CSharp.dll')
         $ico = Join-Path $assets 'optieleven.ico'; if (Test-Path $ico) { $cargs += "/win32icon:$ico" }
         $log = & $csc @cargs (Join-Path $tmp 'installer.cs') 2>&1
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) { throw "csc: $(($log | Out-String).Trim())" }
