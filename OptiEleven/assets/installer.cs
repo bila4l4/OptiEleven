@@ -201,8 +201,11 @@ class InstallerForm : Form {
                 int state = (int)cur.State;   // 2 = queued, 4 = running
                 object raw = cur.LastTaskResult;
                 int res = unchecked((int)(uint)Convert.ToInt64(raw));
-                // 0x41301 = running, 0x41303 = not run yet: keep waiting (the second one only for a minute, in case the task never starts)
-                if (state == 2 || state == 4 || res == 0x41301 || (res == 0x41303 && (DateTime.Now - t0).TotalSeconds < 60)) continue;
+                // 0x41301 = running, 0x41303 = not run yet: keep waiting, up to 30 minutes (the second one only a minute, in case the task never starts)
+                bool run = state == 2 || state == 4 || res == 0x41301;
+                double sec = (DateTime.Now - t0).TotalSeconds;
+                if ((run && sec < 1800) || (res == 0x41303 && sec < 60)) continue;
+                if (run) { try { cur.Stop(0); } catch { } return 0x41301; }   // too long: it counts as a failure
                 return res;
             }
         }

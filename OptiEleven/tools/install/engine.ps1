@@ -17,7 +17,8 @@ function Get-WingetResult([int]$Code) {
 }
 
 # $Cmd comes only from the catalog in tool.ps1 (ids and their Args), as before
-function Invoke-Winget([string]$Cmd) { Invoke-Expression "winget $Cmd *> `$null"; $LASTEXITCODE }
+# a missing exit code (winget didn't run) is -1, never 0
+function Invoke-Winget([string]$Cmd) { $global:LASTEXITCODE = $null; Invoke-Expression "winget $Cmd *> `$null"; if ($null -eq $LASTEXITCODE) { -1 } else { $LASTEXITCODE } }
 
 # runs winget through a task WITHOUT administrator rights (same pattern as Start-ProgramUninstaller in uninstall\engine.ps1)
 function Invoke-WingetLimited([string]$Cmd) {
@@ -30,12 +31,15 @@ function Invoke-WingetLimited([string]$Cmd) {
     try {
         Start-ScheduledTask -TaskName $name
         $t0 = [DateTime]::Now
-        # 0x41301 = running, 0x41303 = not run yet: keep waiting (the second one only for a minute, in case the task never starts)
+        # 0x41301 = running, 0x41303 = not run yet: keep waiting, up to 30 minutes (the second one only a minute, in case the task never starts)
         do {
             Start-Sleep -Milliseconds 700
             $t = Get-ScheduledTask -TaskName $name
             $res = [uint32]($t | Get-ScheduledTaskInfo).LastTaskResult
-        } while ([string]$t.State -in 'Running', 'Queued' -or $res -eq 0x41301 -or ($res -eq 0x41303 -and ([DateTime]::Now - $t0).TotalSeconds -lt 60))
+            $run = [string]$t.State -in 'Running', 'Queued' -or $res -eq 0x41301
+            $sec = ([DateTime]::Now - $t0).TotalSeconds
+        } while (($run -and $sec -lt 1800) -or ($res -eq 0x41303 -and $sec -lt 60))
+        if ($run) { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; $res = 0x41301 }   # too long: it counts as a failure
         [BitConverter]::ToInt32([BitConverter]::GetBytes($res), 0)   # winget's codes are negative Int32
     }
     finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
@@ -43,6 +47,7 @@ function Invoke-WingetLimited([string]$Cmd) {
 
 # one row per app: @{ Id; Kind; Reason; Code }. $P.State[id] = wait/installing/retry/ok/already/reboot, or the Reason when it fails.
 function Install-WingetApps($Apps, [bool]$Elevated, $P) {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }   # no rows: tool.ps1 says winget isn't available
     foreach ($a in $Apps) { $P.State[$a.Id] = 'wait' }
     foreach ($a in $Apps) {
         $P.State[$a.Id] = 'installing'
@@ -51,7 +56,10 @@ function Install-WingetApps($Apps, [bool]$Elevated, $P) {
         else {
             $cmd = "install --id '$($a.Id)' -e --silent --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity $($a.Args)"
             $code = Invoke-Winget $cmd; $r = Get-WingetResult $code
-            if ($r.Kind -eq 'retry' -and $Elevated) { $P.State[$a.Id] = 'retry'; $code = Invoke-WingetLimited $cmd; $r = Get-WingetResult $code }
+            if ($r.Kind -eq 'retry' -and $Elevated) {
+                $P.State[$a.Id] = 'retry'
+                try { $code = Invoke-WingetLimited $cmd; $r = Get-WingetResult $code } catch { }   # no task (blocked by policy): this app keeps its first code
+            }
             if ($r.Kind -eq 'retry') { $r.Kind = 'fail' }
         }
         $P.State[$a.Id] = $(if ($r.Kind -eq 'fail') { $r.Reason } else { $r.Kind })
@@ -59,11 +67,14 @@ function Install-WingetApps($Apps, [bool]$Elevated, $P) {
     }
 }
 
-# one winget upgrade --all; apps installed for the user fail from an elevated winget, so they get one more pass without admin
+# one winget upgrade --all; apps installed for the user fail from an elevated winget, so they get one more pass without admin,
+# only for user-scope apps (machine apps would ask for UAC)
 function Update-WingetAll([bool]$Elevated, $P) {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }   # no result: tool.ps1 says winget isn't available
     $cmd = 'upgrade --all --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity'
     $code = Invoke-Winget $cmd
-    if ($Elevated -and $code -in -1978335188, -1978335146, -1978335107) { $P.State['all'] = 'retry'; $code = Invoke-WingetLimited $cmd }
+    # the first pass already failed, the worst result of the two, so it is the one reported
+    if ($Elevated -and $code -in -1978335188, -1978335146, -1978335107) { $P.State['all'] = 'retry'; try { [void](Invoke-WingetLimited "$cmd --scope user") } catch { } }
     $r = Get-WingetResult $code; if ($r.Kind -eq 'retry') { $r.Kind = 'fail' }
     @{ Kind = $r.Kind; Reason = $r.Reason; Code = $code }
 }

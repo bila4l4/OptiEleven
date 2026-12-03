@@ -418,7 +418,8 @@ function New-AppsPage {
         $script:AppStatus.Text = (T 'Instalando...')
         $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}) })
         Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); Install-WingetApps $A.Apps $A.Admin $P } -ArgList @(@{ Engine = $script:AppEngine; Apps = $apps; Admin = $script:IsAdmin }) -Progress $P -OnTick {
-            param($P) foreach ($id in @($P.State.Keys)) { if ($script:AppCards.ContainsKey($id)) { $script:AppCards[$id].State.Text = Get-AppSay $P.State[$id] } }
+            # Clone() takes the table's lock: the engine writes to it from another thread
+            param($P) $s = $P.State.Clone(); foreach ($id in @($s.Keys)) { if ($script:AppCards.ContainsKey($id)) { $script:AppCards[$id].State.Text = Get-AppSay $s[$id] } }
         } -Done { param($r) Show-AppInstallResult @($r | Where-Object { $_ -and $_.Kind }) }
     })
     $script:AppBtnPack.Add_Click({
