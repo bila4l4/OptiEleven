@@ -5,12 +5,28 @@
 # ---------- pure helpers (no WPF, no globals: the tests load them on their own)
 function ConvertFrom-ReqHtml([string]$Html) {
     if (-not $Html) { return '' }
-    $t = [regex]::Replace($Html, '(?is)<(script|style)\b.*?</\1\s*>', ' ')
+    # remote text: capped before any regex, and every step below is linear (no backtracking over the rest of the text)
+    if ($Html.Length -gt 65536) { $Html = $Html.Substring(0, 65536) }
+    # drop <script>/<style> blocks with forward-only searches; an unclosed one drops the rest
+    $low = $Html.ToLowerInvariant(); $sb = [Text.StringBuilder]::new(); $i = 0; $js = -1; $ss = -1
+    while ($i -lt $Html.Length) {
+        if ($js -lt $i -and $js -ne -2) { $js = $low.IndexOf('<script', $i, [StringComparison]::Ordinal); if ($js -lt 0) { $js = -2 } }
+        if ($ss -lt $i -and $ss -ne -2) { $ss = $low.IndexOf('<style', $i, [StringComparison]::Ordinal); if ($ss -lt 0) { $ss = -2 } }
+        $j = @($js, $ss | Where-Object { $_ -ge 0 } | Sort-Object)[0]
+        if ($null -eq $j) { [void]$sb.Append($Html, $i, $Html.Length - $i); break }
+        [void]$sb.Append($Html, $i, $j - $i).Append(' ')
+        $end = $low.IndexOf($(if ($j -eq $js) { '</script' } else { '</style' }), $j, [StringComparison]::Ordinal)
+        $gt = if ($end -ge 0) { $low.IndexOf('>', $end, [StringComparison]::Ordinal) } else { -1 }
+        if ($gt -lt 0) { break }
+        $i = $gt + 1
+    }
+    $t = $sb.ToString()
     $t = [regex]::Replace($t, '(?i)<br\s*/?>|</li\s*>|</p\s*>', "`n")
-    $t = [regex]::Replace($t, '<[^>]*>', ' ')
+    $t = [regex]::Replace($t, '<[^<>]*>', ' ')
     $t = [Net.WebUtility]::HtmlDecode($t)
+    $t = [regex]::Replace($t, '\p{Cf}', '')   # invisible and direction marks (U+202E...)
     $t = [regex]::Replace($t, '[\x00-\x09\x0B-\x1F\x7F]', ' ')   # control characters, all but \n
-    $t = [regex]::Replace($t, '[  ]+', ' ')
+    $t = [regex]::Replace($t, '[ \u00A0]+', ' ')
     $lines = @($t -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $t = $lines -join "`n"
     if ($t.Length -gt 4000) { $t = $t.Substring(0, 4000) }
@@ -197,12 +213,13 @@ function Get-SteamSearchUrl([string]$Term) {
 
 function Get-SteamDetailsUrl([string]$AppId) {
     # \A...\z and not ^...$: $ would also accept a trailing newline
-    if ($AppId -notmatch '\A\d{1,10}\z') { throw "Not a Steam app id: '$AppId'" }
-    "https://store.steampowered.com/api/appdetails?appids=$AppId&l=english&filters=basic"
+    if ($AppId -notmatch '\A[0-9]{1,10}\z') { throw "Not a Steam app id: '$AppId'" }
+    # cc=US like the search: fixed, so a game sold in the US is found from any country and no locale is sent
+    "https://store.steampowered.com/api/appdetails?appids=$AppId&l=english&cc=US&filters=basic"
 }
 
 function Get-SteamStoreUrl([string]$AppId) {
-    if ($AppId -notmatch '\A\d{1,10}\z') { throw "Not a Steam app id: '$AppId'" }
+    if ($AppId -notmatch '\A[0-9]{1,10}\z') { throw "Not a Steam app id: '$AppId'" }
     "https://store.steampowered.com/app/$AppId/"
 }
 
@@ -211,8 +228,8 @@ function Read-SteamSearch($Obj) {
     foreach ($it in @($Obj.items)) {
         if ($out.Count -ge 8) { break }
         $id = 0
-        if (-not $it -or "$($it.id)" -notmatch '\A\d{1,10}\z' -or -not [int]::TryParse("$($it.id)", [ref]$id)) { continue }
-        $name = "$($it.name)".Trim()
+        if (-not $it -or "$($it.id)" -notmatch '\A[0-9]{1,10}\z' -or -not [int]::TryParse("$($it.id)", [ref]$id)) { continue }
+        $name = ("$($it.name)" -replace '[\p{Cc}\p{Cf}]', '').Trim()   # no control, invisible or direction characters
         if (-not $name) { continue }
         if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
         $out += @{ Id = $id; Name = $name }
@@ -223,7 +240,7 @@ function Read-SteamSearch($Obj) {
 function Read-SteamDetails($Obj, [string]$AppId) {
     $e = if ($Obj -and $AppId) { $Obj.$AppId } else { $null }
     if (-not $e -or $e.success -ne $true) { return @{ Ok = $false; Name = ''; MinText = ''; RecText = '' } }
-    $name = "$($e.data.name)".Trim(); if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
+    $name = ("$($e.data.name)" -replace '[\p{Cc}\p{Cf}]', '').Trim(); if ($name.Length -gt 120) { $name = $name.Substring(0, 120) }
     $pc = $e.data.pc_requirements
     # games without requirements send "pc_requirements": [] instead of an object
     $isObj = $pc -is [Management.Automation.PSCustomObject]
@@ -245,14 +262,22 @@ function Get-SteamReqBlocks($Details) {
 function Get-CanRunConsentPath { Join-Path $env:LOCALAPPDATA 'OptiEleven\canrun.txt' }
 
 function Get-CanRunConsent {
-    # 'allow' | 'never' | 'ask' (missing file or any other value)
+    # 'allow' | 'never' | 'ask' (missing file or any other value); a choice made in this session wins, even if it could not be saved
+    if ($script:CrChoice) { return $script:CrChoice }
     $v = try { ([IO.File]::ReadAllText((Get-CanRunConsentPath))).Trim() } catch { '' }
     if ($v -ceq 'allow' -or $v -ceq 'never') { $v } else { 'ask' }
 }
 
 function Set-CanRunConsent([ValidateSet('allow', 'never')][string]$Value) {
     $p = Get-CanRunConsentPath
-    [void][IO.Directory]::CreateDirectory((Split-Path $p))
+    $dir = Split-Path $p
+    [void][IO.Directory]::CreateDirectory($dir)
+    # the panel may run as administrator: never write through a junction or link that another program planted here
+    foreach ($x in $dir, $p) {
+        if ([IO.File]::Exists($x) -or [IO.Directory]::Exists($x)) {
+            if (([IO.File]::GetAttributes($x) -band [IO.FileAttributes]::ReparsePoint)) { throw "Refused: $x is a link" }
+        }
+    }
     [IO.File]::WriteAllText($p, $Value)
 }
 
@@ -342,15 +367,17 @@ function Invoke-SteamGet([string]$Url) {
         try { $rs = $rq.GetResponse() } catch [Net.WebException] {
             $ex = $_.Exception
             if ($ex.Status -eq 'Timeout') { return @{ Obj = $null; Err = 'timeout' } }
-            if ($ex.Response) { return @{ Obj = $null; Err = "http:$([int]$ex.Response.StatusCode)" } }
+            # closed at once: .NET allows 2 connections per host, and an open error response holds one
+            if ($ex.Response) { try { $code = [int]$ex.Response.StatusCode } finally { $ex.Response.Close() }; return @{ Obj = $null; Err = "http:$code" } }
             return @{ Obj = $null; Err = 'offline' }
         }
         if ([int]$rs.StatusCode -ne 200) { return @{ Obj = $null; Err = "http:$([int]$rs.StatusCode)" } }
         if ("$($rs.ContentType)" -notmatch 'json') { return @{ Obj = $null; Err = 'bad' } }
-        # read at most 2 MB, checked before ConvertFrom-Json
-        $st = $rs.GetResponseStream(); $ms = [IO.MemoryStream]::new(); $buf = [byte[]]::new(65536)
+        # read at most 2 MB, checked before ConvertFrom-Json, and in 20 s at most (the timeouts above count per read)
+        $st = $rs.GetResponseStream(); $ms = [IO.MemoryStream]::new(); $buf = [byte[]]::new(65536); $sw = [Diagnostics.Stopwatch]::StartNew()
         while (($n = $st.Read($buf, 0, $buf.Length)) -gt 0) {
             if ($ms.Length + $n -gt $max) { return @{ Obj = $null; Err = 'toobig' } }
+            if ($sw.ElapsedMilliseconds -gt 20000) { return @{ Obj = $null; Err = 'timeout' } }
             $ms.Write($buf, 0, $n)
         }
         $txt = [Text.Encoding]::UTF8.GetString($ms.ToArray())
@@ -362,7 +389,9 @@ function Invoke-SteamGet([string]$Url) {
 
 # ---------- page
 function New-CanRunPage {
-    $script:CrSeq = 0; $script:CrSpec = $null; $script:CrMin = $null; $script:CrRec = $null; $script:CrDrive = $null; $script:CrPending = $null
+    # CrSeq is never reset: a page rebuilt while a search is on its way must still drop that old answer
+    if ($null -eq $script:CrSeq) { $script:CrSeq = 0 }
+    $script:CrSpec = $null; $script:CrMin = $null; $script:CrRec = $null; $script:CrDrive = $null; $script:CrPending = $null
     $root = [Windows.Controls.StackPanel]::new()
     $intro = New-Text 'Compara los requisitos de un juego con tu equipo. Solo consulta: no cambia nada.' 14 'Muted'
     $intro.Margin = '0,0,0,12'
@@ -372,7 +401,7 @@ function New-CanRunPage {
     # this PC, read once in the background
     [void]$root.Children.Add((New-Section 'Tu PC'))
     $script:CrPc = [Windows.Controls.StackPanel]::new()
-    [void]$script:CrPc.Children.Add((New-Loader (T 'Leyendo el equipo...')))
+    [void]$script:CrPc.Children.Add((New-Loader 'Leyendo el equipo...'))
     [void]$root.Children.Add($script:CrPc)
     $work = [scriptblock]::Create("function Select-CanRunGpu {`n${function:Select-CanRunGpu}`n}`nfunction Get-CanRunSpec {`n${function:Get-CanRunSpec}`n}`nGet-CanRunSpec")
     Start-Bg $work @() { param($r) Show-CanRunSpec @($r)[0] }
@@ -461,20 +490,20 @@ function New-CanRunPage {
 
 function Open-CanRunUrl([string]$Url) {
     # only a Steam store page built from a numeric app id by Get-SteamStoreUrl
-    if ($Url -notmatch '\Ahttps://store\.steampowered\.com/app/\d{1,10}/\z') { throw "Refused URL: $Url" }
+    if ($Url -notmatch '\Ahttps://store\.steampowered\.com/app/[0-9]{1,10}/\z') { throw "Refused URL: $Url" }
     # through Explorer so the browser doesn't inherit administrator rights (same as filecheck and the battery report in repair)
     # shortcut: relies on Explorer running unelevated and opening URLs, the repo's usual pattern; upgrade with the rest of the repo if that changes
     Start-Process explorer.exe -ArgumentList "`"$Url`""
 }
 
-function Set-CanRunStatus([string]$Text, [string]$Brush = 'Muted', [string]$Icon) {
-    # $Text comes already translated (and filled in) by the caller
+function Set-CanRunStatus([string]$Text, [string]$Brush = 'Muted', [switch]$Offline) {
+    # $Text comes already translated (and filled in) by the caller; $Offline shows the wifi-x icon
     $script:CrStatus.Text = $Text
     $script:CrStatus.SetResourceReference($FgProp, $Brush)
-    if ($Icon) {
-        $script:CrStatusIcon.Visibility = 'Visible'
-        if ($script:CrStatusIcon -is [Windows.Controls.TextBlock]) { $script:CrStatusIcon.SetResourceReference($FgProp, $Brush) }
-    } else { $script:CrStatusIcon.Visibility = 'Collapsed' }
+    $script:CrStatusIcon.Visibility = if ($Offline) { 'Visible' } else { 'Collapsed' }
+    Set-IconBrush $script:CrStatusIcon $Brush
+    # LiveSetting alone is silent in WPF: the change has to be raised (.NET 4.7.1 and later)
+    if ($Text) { try { ([Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($script:CrStatus)).RaiseAutomationEvent([Windows.Automation.Peers.AutomationEvents]::LiveRegionChanged) } catch {} }
 }
 
 function Update-CanRunConsentUi {
@@ -486,12 +515,17 @@ function Update-CanRunConsentUi {
 }
 
 function Set-CanRunChoice([string]$Value) {
-    try { Set-CanRunConsent $Value } catch { Write-Log 'No se pudo guardar tu elección.' 'WARN' }
+    # kept in memory first: if saving fails (read-only folder, a link in the way), "never" still holds until OptiEleven closes
+    $script:CrChoice = $Value
+    $saved = $true
+    try { Set-CanRunConsent $Value } catch { $saved = $false; Write-Log 'No se pudo guardar tu elección.' 'WARN' }
     $script:CrAsk.Visibility = 'Collapsed'
     Update-CanRunConsentUi
-    if ($Value -eq 'never') { $script:CrPending = $null; $script:CrSeq++; $script:CrResults.Children.Clear(); Set-CanRunStatus (T 'Conexión con Steam desactivada.'); return }
+    $note = if ($saved) { '' } else { ' ' + (T 'No se pudo guardar tu elección: vale hasta que cierres OptiEleven.') }
+    if ($Value -eq 'never') { $script:CrPending = $null; $script:CrSeq++; $script:CrResults.Children.Clear(); Set-CanRunStatus ((T 'Conexión con Steam desactivada.') + $note) $(if ($saved) { 'Muted' } else { 'Red' }); return }
+    if (-not $saved) { Set-CanRunStatus $note.Trim() 'Red' }
     if ($script:CrPending) { $t = $script:CrPending; $script:CrPending = $null; Invoke-CanRunSearch $t }
-    else { Set-CanRunStatus '' }
+    elseif ($saved) { Set-CanRunStatus '' }
 }
 
 function Show-CanRunSpec($s) {
@@ -535,18 +569,26 @@ function Start-CanRunSearch {
     Invoke-CanRunSearch $t
 }
 
+function New-CanRunNetWork([string]$Tail) {
+    # the background runspace sees none of the panel's functions: the ones it needs travel as text. The remote JSON is read and
+    # cleaned there too, so a slow or hostile answer never runs on the window's thread.
+    $fns = 'Test-SteamUrl', 'Invoke-SteamGet', 'ConvertFrom-ReqHtml', 'Split-ReqText', 'Read-SteamSearch', 'Read-SteamDetails', 'Get-SteamReqBlocks'
+    $code = ($fns | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").ScriptBlock)`n}" }) -join "`n"
+    [scriptblock]::Create("param(`$A)`n$code`n$Tail")
+}
+
 function Invoke-CanRunSearch([string]$Term) {
     try { $url = Get-SteamSearchUrl $Term } catch { Set-CanRunStatus (T 'Escribe entre 1 y 100 caracteres.'); return }
     $seq = ++$script:CrSeq
     $script:CrResults.Children.Clear(); $script:CrOpen.Visibility = 'Collapsed'
     Set-CanRunStatus (T 'Buscando en Steam...')
-    $work = [scriptblock]::Create("param(`$A)`nfunction Test-SteamUrl {`n${function:Test-SteamUrl}`n}`nfunction Invoke-SteamGet {`n${function:Invoke-SteamGet}`n}`n@{ Seq = `$A.Seq; Res = (Invoke-SteamGet `$A.Url) }")
+    $work = New-CanRunNetWork '$res = Invoke-SteamGet $A.Url; @{ Seq = $A.Seq; Err = $res.Err; Items = $(if (-not $res.Err) { Read-SteamSearch $res.Obj } else { @() }) }'
     Start-Bg $work @(@{ Url = $url; Seq = $seq }) { param($r) Show-CanRunSearch @($r)[0] }
 }
 
 function Show-CanRunErr([string]$Err) {
     switch -Regex ($Err) {
-        '^offline$' { Set-CanRunStatus (T 'Sin conexión con Steam. Comprueba tu conexión a Internet.') 'Red' 'wifi-x' }
+        '^offline$' { Set-CanRunStatus (T 'Sin conexión con Steam. Comprueba tu conexión a Internet.') 'Red' -Offline }
         '^timeout$' { Set-CanRunStatus (T 'Steam tardó demasiado en responder. Inténtalo de nuevo.') 'Red' }
         '^http:'    { Set-CanRunStatus ((T 'Steam respondió con un error (HTTP {0}).') -f ($Err -replace '^http:', '')) 'Red' }
         default     { Set-CanRunStatus (T 'Steam devolvió una respuesta no válida.') 'Red' }
@@ -555,9 +597,9 @@ function Show-CanRunErr([string]$Err) {
 
 function Show-CanRunSearch($r) {
     if ($r -and $r.Seq -ne $script:CrSeq) { return }   # an older search, or the user pasted meanwhile
-    if (-not $r -or -not $r.Res) { Show-CanRunErr 'bad'; return }
-    if ($r.Res.Err) { Show-CanRunErr $r.Res.Err; return }
-    $items = Read-SteamSearch $r.Res.Obj
+    if (-not $r) { Show-CanRunErr 'bad'; return }
+    if ($r.Err) { Show-CanRunErr $r.Err; return }
+    $items = @($r.Items)
     if (-not $items.Count) { Set-CanRunStatus (T 'No se encontró ningún juego con ese nombre.'); return }
     Set-CanRunStatus (T 'Elige el juego:')
     foreach ($it in $items) {
@@ -575,24 +617,27 @@ function Start-CanRunDetails($AppId) {
     $seq = ++$script:CrSeq
     $script:CrOpen.Visibility = 'Collapsed'
     Set-CanRunStatus (T 'Leyendo los requisitos en Steam...')
-    $work = [scriptblock]::Create("param(`$A)`nfunction Test-SteamUrl {`n${function:Test-SteamUrl}`n}`nfunction Invoke-SteamGet {`n${function:Invoke-SteamGet}`n}`n@{ Seq = `$A.Seq; Id = `$A.Id; Res = (Invoke-SteamGet `$A.Url) }")
+    $work = New-CanRunNetWork @'
+$res = Invoke-SteamGet $A.Url
+$d = if (-not $res.Err) { Read-SteamDetails $res.Obj $A.Id } else { $null }
+@{ Seq = $A.Seq; Id = $A.Id; Err = $res.Err; Det = $d; Blocks = $(if ($d -and $d.Ok) { Get-SteamReqBlocks $d } else { $null }) }
+'@
     Start-Bg $work @(@{ Url = $url; Seq = $seq; Id = "$AppId" }) { param($r) Show-CanRunDetails @($r)[0] }
 }
 
 function Show-CanRunDetails($r) {
     if ($r -and $r.Seq -ne $script:CrSeq) { return }
-    if (-not $r -or -not $r.Res) { Show-CanRunErr 'bad'; return }
-    if ($r.Res.Err) { Show-CanRunErr $r.Res.Err; return }
-    $d = Read-SteamDetails $r.Res.Obj $r.Id
-    if (-not $d.Ok) { Show-CanRunErr 'bad'; return }
+    if (-not $r) { Show-CanRunErr 'bad'; return }
+    if ($r.Err) { Show-CanRunErr $r.Err; return }
+    $d = $r.Det
+    if (-not $d -or -not $d.Ok) { Show-CanRunErr 'bad'; return }
     $script:CrOpen.Tag = $r.Id; $script:CrOpen.Visibility = 'Visible'
     if (-not $d.MinText -and -not $d.RecText) {
         $script:CrResult.Children.Clear(); $script:CrMin = $null
         Set-CanRunStatus (T 'Steam no publica los requisitos de este juego. Búscalos en su página y pégalos abajo.')
         return
     }
-    $b = Get-SteamReqBlocks $d
-    Set-CanRunReq $d.Name $b.Min $b.Rec $r.Id
+    Set-CanRunReq $d.Name $r.Blocks.Min $r.Blocks.Rec $r.Id
 }
 
 function Set-CanRunReq([string]$Name, [string]$MinText, [string]$RecText, $AppId) {
@@ -613,7 +658,7 @@ function Show-CanRunTable {
         $h = New-Text '' 19 'Ink' 'SemiBold'; $h.FontFamily = $window.FindResource('Display'); $h.Text = $script:CrName; $h.Margin = '0,0,0,8'   # remote text
         [void]$box.Children.Add($h)
     }
-    if (-not $script:CrSpec) { [void]$box.Children.Add((New-Loader (T 'Leyendo el equipo...'))); return }
+    if (-not $script:CrSpec) { [void]$box.Children.Add((New-Loader 'Leyendo el equipo...')); return }
 
     # disk: which drive to compare with; changing it recalculates
     $drives = @($script:CrSpec.Drives)
@@ -627,11 +672,18 @@ function Show-CanRunTable {
             [void]$cb.Items.Add($ci)
             if ($script:CrDrive -and $d.Name -eq $script:CrDrive.Name) { $cb.SelectedItem = $ci }
         }
-        $cb.Add_SelectionChanged({ param($src) if ($src.SelectedItem) { $script:CrDrive = $src.SelectedItem.Tag; Show-CanRunTable } })
+        # only the rows are redrawn: the combo stays, so keyboard focus stays on it
+        $cb.Add_SelectionChanged({ param($src) if ($src.SelectedItem) { $script:CrDrive = $src.SelectedItem.Tag; Show-CanRunRows } })
         [void](Add-At $dr $cb 1)
         [void]$box.Children.Add($dr)
     }
+    $script:CrRows = [Windows.Controls.StackPanel]::new()
+    [void]$box.Children.Add($script:CrRows)
+    Show-CanRunRows
+}
 
+function Show-CanRunRows {
+    $box = $script:CrRows; $box.Children.Clear()
     $names = @{ os = 'Windows'; x64 = '64 bits'; ram = 'Memoria RAM'; disk = 'Espacio en disco'; vram = 'Memoria de vídeo'; dx = 'DirectX'; cpu = 'Procesador'; gpu = 'Tarjeta gráfica' }
     $states = @{
         rec     = @('check', 'Green', 'Cumple el recomendado')

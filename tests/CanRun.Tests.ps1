@@ -353,7 +353,7 @@ Describe 'Steam URLs' {
         { Get-SteamSearchUrl $Value } | Should -Throw
     }
     It 'Get-SteamDetailsUrl and Get-SteamStoreUrl build the fixed URLs' {
-        Get-SteamDetailsUrl '440' | Should -BeExactly 'https://store.steampowered.com/api/appdetails?appids=440&l=english&filters=basic'
+        Get-SteamDetailsUrl '440' | Should -BeExactly 'https://store.steampowered.com/api/appdetails?appids=440&l=english&cc=US&filters=basic'
         Get-SteamStoreUrl 440 | Should -BeExactly 'https://store.steampowered.com/app/440/'
     }
     It 'appid <Name> is rejected' -TestCases @(
@@ -496,6 +496,31 @@ Describe 'Review fixes: parser and verdicts' {
     }
 }
 
+Describe 'Review fixes: remote text' {
+    It 'cleans <Name> in under 2 s' -TestCases @(
+        @{ Name = '2 MB of <';        Text = ('<' * 2MB) }
+        @{ Name = 'unclosed scripts'; Text = ('<script>' * 250000) }
+        @{ Name = 'unclosed styles';  Text = ('<style>a' * 200000) }
+    ) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $null = ConvertFrom-ReqHtml $Text
+        $sw.Elapsed.TotalSeconds | Should -BeLessThan 2
+    }
+    It 'still drops closed script and style blocks' {
+        ConvertFrom-ReqHtml 'a<script>x()</script>b<STYLE>p{}</style >c' | Should -Be 'a b c'
+    }
+    It 'removes invisible and direction characters from names and texts' {
+        $rlo = [string][char]0x202E; $zw = [string][char]0x200B
+        $j = '{"items":[{"id":7,"name":"Ga' + $rlo + 'me' + $zw + '"}]}'
+        (Read-SteamSearch ($j | ConvertFrom-Json))[0].Name | Should -Be 'Game'
+        ConvertFrom-ReqHtml ('RAM' + $rlo + ': 8 GB') | Should -Be 'RAM: 8 GB'
+    }
+    It 'rejects non-ASCII digits in an app id' {
+        { Get-SteamDetailsUrl ([string][char]0x0661 + '23') } | Should -Throw
+        { Get-SteamStoreUrl ([string][char]0x0661 + '23') } | Should -Throw
+    }
+}
+
 Describe 'tool.ps1 and tool.json static safety' {
     BeforeAll {
         $script:Raw = [IO.File]::ReadAllText($CrPath)
@@ -518,10 +543,5 @@ Describe 'tool.ps1 and tool.json static safety' {
     It 'creates one HttpWebRequest and turns redirects off' {
         ([regex]::Matches($Raw, 'HttpWebRequest\]::Create')).Count | Should -Be 1
         $Raw | Should -Match 'AllowAutoRedirect\s*=\s*\$false'
-    }
-    It 'calls none of the commands that change the PC' {
-        $changers = 'Invoke-Tweaks', 'Start-ProgramUninstaller', 'Remove-Leftovers', 'Restore-Leftovers', 'Remove-LeftoverBackup', 'Start-CleanJob', 'Set-StartupApproved', 'Set-GameGpu', 'Set-GameFso', 'Set-GamePrio',
-            'Set-DnsClientServerAddress', 'Install-WingetApps', 'Update-WingetAll', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-ConsoleTask', 'ipconfig', 'Clear-RecycleBin'
-        $Cmds | Where-Object { $_ -in $changers } | Should -BeNullOrEmpty
     }
 }

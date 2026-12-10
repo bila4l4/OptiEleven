@@ -851,6 +851,8 @@
     "No publicado": "Not published",
     "Parte del equipo no se pudo leer: sale como «?».": "Part of the PC could not be read: it shows as \"?\".",
     "Gráfica integrada: usa memoria compartida, así que la memoria de vídeo sale como «?».": "Integrated graphics: it uses shared memory, so video memory shows as \"?\".",
+    "No se pudo guardar tu elección: vale hasta que cierres OptiEleven.": "Your choice could not be saved: it lasts until you close OptiEleven.",
+    "64 bits": "64-bit",
     "Mira si un archivo es conocido como peligroso antes de abrirlo.": "See whether a file is known to be dangerous before you open it.",
     "Elegir archivo": "Choose file",
     "Archivo": "File",
