@@ -11,7 +11,10 @@ function Get-VtFileUrl([string]$Sha256) {
 
 function Get-VtSearchUrl([string]$Text) {
     $t = "$Text".Trim()
+    # the #fragment never reaches a web server and can hold private tokens: it is not sent to VirusTotal either
+    $i = $t.IndexOf('#'); if ($i -ge 0) { $t = $t.Substring(0, $i).TrimEnd() }
     if (-not $t) { throw 'Nothing to search' }
+    if ($t -match '\s') { throw 'Not a link, domain, IP or hash: it has spaces' }
     # EscapeDataString throws past ~32k characters; no real link or domain is that long
     if ($t.Length -gt 2048) { throw 'Search text is too long' }
     'https://www.virustotal.com/gui/search/' + [Uri]::EscapeDataString($t)
@@ -27,31 +30,27 @@ function Get-DefenderVerdict($Status, $ExitCode) {
     switch ([int]$ExitCode) { 0 { 'clean' } 2 { 'threat' } default { 'error' } }
 }
 
+function Get-DefenderThreatName([string]$Output) {
+    # MpCmdRun lists each detection as "Threat                  : Virus:DOS/EICAR_Test_File"; $null if there is none
+    $m = [regex]::Match("$Output", '(?m)^[ \t]*Threat[ \t]*:[ \t]*(\S[^\r\n]*?)[ \t]*\r?$')
+    if ($m.Success) { $m.Groups[1].Value } else { $null }
+}
+
 function Open-VtUrl([string]$Url) {
     # only VirusTotal pages, already escaped by the functions above
     if (-not $Url.StartsWith('https://www.virustotal.com/gui/', [StringComparison]::Ordinal) -or $Url -match '["\s]') { throw "Refused URL: $Url" }
     # through Explorer so the browser doesn't inherit administrator rights (same as the battery report in repair)
+    # shortcut: relies on Explorer running unelevated and opening URLs, the repo's usual pattern; upgrade with the rest of the repo if that changes
     Start-Process explorer.exe -ArgumentList "`"$Url`""
 }
 
 # ---------- page
 function New-FileCheckPage {
     $script:FcPath = $null; $script:FcHash = $null
+    # no drag and drop: the panel runs as administrator and Windows (UIPI) blocks drops from a normal Explorer
     $root = [Windows.Controls.StackPanel]::new()
-    $root.Background = [Windows.Media.Brushes]::Transparent   # without a background, drops on empty space are not seen
-    $root.AllowDrop = $true
-    $root.Add_DragOver({
-        param($s, $e)
-        $e.Effects = if ($e.Data.GetDataPresent([Windows.DataFormats]::FileDrop)) { [Windows.DragDropEffects]::Copy } else { [Windows.DragDropEffects]::None }
-        $e.Handled = $true
-    })
-    $root.Add_Drop({
-        param($s, $e)
-        $f = @($e.Data.GetData([Windows.DataFormats]::FileDrop)) | Select-Object -First 1
-        if ($f -and (Test-Path -LiteralPath $f -PathType Leaf)) { Set-FileCheckFile $f }   # folders are ignored
-    })
 
-    $intro = New-Text 'Mira si un archivo es conocido como peligroso antes de abrirlo. Elígelo o arrástralo a esta página.' 14 'Muted'
+    $intro = New-Text 'Mira si un archivo es conocido como peligroso antes de abrirlo.' 14 'Muted'
     $intro.Margin = '0,0,0,12'
     [void]$root.Children.Add($intro)
     [void]$root.Children.Add((New-Ruled))
@@ -90,10 +89,21 @@ function New-FileCheckPage {
     $script:FcSearch.ToolTip = (T 'Enlace, dominio o IP')
     $bSearch = New-Btn 'Buscar'
     $bSearch.Add_Click({
-        try { Open-VtUrl (Get-VtSearchUrl $script:FcSearch.Text) } catch { Write-Log 'Escribe un enlace, un dominio o una IP.' 'WARN' }
+        if (-not "$($script:FcSearch.Text)".Trim()) { Write-Log 'Escribe un enlace, un dominio o una IP.' 'WARN'; return }
+        try { $u = Get-VtSearchUrl $script:FcSearch.Text }
+        catch { Write-Log $_.Exception.Message 'WARN'; Write-Log 'Eso no es un enlace, un dominio ni una IP (no puede llevar espacios ni pasar de 2048 caracteres).' 'WARN'; return }
+        try { Open-VtUrl $u } catch { Write-Log $_.Exception.Message 'WARN'; Write-Log 'No se pudo abrir el navegador.' 'WARN' }
     })
     [void]$sp.Children.Add($script:FcSearch); [void]$sp.Children.Add($bSearch)
     [void]$root.Children.Add((New-ActionRow 'magnifying-glass' 'Buscar un enlace en VirusTotal' 'Pega una dirección web, un dominio o una IP antes de abrirla.' $sp))
+    $lnote = New-Text 'El enlace que pegas sí llega a VirusTotal: lo puede guardar y otras personas pueden verlo. No pegues enlaces con tokens, códigos o datos privados.' 13 'Muted'
+    $lnote.Margin = '54,4,0,0'
+    [void]$root.Children.Add($lnote)
+    # links with ?parameters often carry login tokens or personal codes: warn while they are typed
+    $script:FcQueryWarn = New-Text 'Este enlace lleva parámetros (?): pueden contener datos privados. Quítalos antes de buscar si no estás seguro.' 13 'Red'
+    $script:FcQueryWarn.Margin = '54,4,0,0'; $script:FcQueryWarn.Visibility = 'Collapsed'
+    $script:FcSearch.Add_TextChanged({ $script:FcQueryWarn.Visibility = if ("$($script:FcSearch.Text)".Contains('?')) { 'Visible' } else { 'Collapsed' } })
+    [void]$root.Children.Add($script:FcQueryWarn)
 
     $note = New-Text "OptiEleven no envía nada ni necesita una clave. Solo el hash (o el enlace) va en la dirección que abre tu navegador; el archivo no se sube.`nSi VirusTotal no lo conoce, puedes subirlo tú allí, pero lo que se sube a VirusTotal lo pueden ver otras personas y empresas." 13 'Muted'
     $note.Margin = '0,10,0,0'
@@ -103,7 +113,7 @@ function New-FileCheckPage {
     [void]$root.Children.Add((New-Section 'Analizar con Defender'))
     $script:FcScan = New-Btn 'Analizar'; $script:FcScan.IsEnabled = $false
     $script:FcScan.Add_Click({ Start-FileCheckScan })
-    [void]$root.Children.Add((New-ActionRow 'shield-check' 'Analizar con Microsoft Defender' 'Analiza solo este archivo en tu equipo. No mueve ni borra nada.' $script:FcScan))
+    [void]$root.Children.Add((New-ActionRow 'shield-check' 'Analizar con Microsoft Defender' 'Analiza solo este archivo en tu equipo. No mueve ni borra nada. Según la configuración de Seguridad de Windows, Defender puede consultar la nube de Microsoft o enviarle muestras.' $script:FcScan))
     $script:FcResult = New-Text '' 14 'Ink'; $script:FcResult.Margin = '54,8,0,0'
     [void]$root.Children.Add($script:FcResult)
     $root
@@ -151,6 +161,7 @@ function Start-FileCheckScan {
     } -ArgList @(@{ Path = $script:FcPath }) -Done {
         param($r)
         $r = @($r)[0]
+        if ($r -and $r.Path -ne $script:FcPath) { return }   # another file was picked meanwhile: don't scan the old one
         if (-not $r -or (Get-DefenderVerdict $r.Status 0) -eq 'off') { Show-DefenderResult 'off' $null ''; return }
         $script:FcResult.Text = (T 'Defender está analizando el archivo...')
         Start-Bg -Work {
@@ -171,7 +182,7 @@ function Start-FileCheckScan {
             param($x)
             $x = @($x)[0]
             if (-not $x) { Show-DefenderResult 'error' $null ''; return }
-            if ($x.Path -ne $script:FcPath) { $script:FcScan.IsEnabled = $true; return }   # another file was picked meanwhile
+            if ($x.Path -ne $script:FcPath) { $script:FcResult.Text = ''; $script:FcScan.IsEnabled = [bool]$script:FcPath; return }   # another file was picked meanwhile
             Show-DefenderResult (Get-DefenderVerdict $x.Status $x.Code) $x.Code $x.Out
         }
     }
@@ -179,10 +190,14 @@ function Start-FileCheckScan {
 
 function Show-DefenderResult([string]$Verdict, $Code, [string]$Out) {
     $script:FcScan.IsEnabled = [bool]$script:FcPath
-    Write-Log "Defender: $Verdict"
     switch ($Verdict) {
         'clean'  { $script:FcResult.SetResourceReference($FgProp, 'Green'); $script:FcResult.Text = (T 'Defender no ha encontrado amenazas en este archivo.') }
-        'threat' { $script:FcResult.SetResourceReference($FgProp, 'Red'); $script:FcResult.Text = (T 'Defender ha encontrado una amenaza en este archivo. No lo abras: tienes el detalle en Seguridad de Windows.') }
+        'threat' {
+            # with -DisableRemediation the detection is not kept in Windows Security: the name comes from MpCmdRun's output
+            $script:FcResult.SetResourceReference($FgProp, 'Red')
+            $name = Get-DefenderThreatName $Out
+            $script:FcResult.Text = if ($name) { (T 'Defender ha encontrado una amenaza en este archivo: {0}. No lo abras y bórralo.') -f $name } else { T 'Defender ha encontrado una amenaza en este archivo. No lo abras y bórralo.' }
+        }
         'off'    { $script:FcResult.SetResourceReference($FgProp, 'Muted'); $script:FcResult.Text = (T 'Defender está apagado o en modo pasivo (hay otro antivirus). Analiza el archivo con tu antivirus.') }
         default {
             $script:FcResult.SetResourceReference($FgProp, 'Red')
@@ -190,4 +205,5 @@ function Show-DefenderResult([string]$Verdict, $Code, [string]$Out) {
             $script:FcResult.Text = ((T 'Defender no pudo analizar el archivo (código {0}). Si dice acceso denegado, abre el panel como administrador.') -f $(if ($null -eq $Code) { '?' } else { $Code })) + $(if ($last) { "`n$($last.Trim())" } else { '' })
         }
     }
+    Write-Log $script:FcResult.Text $(if ($Verdict -eq 'clean') { 'OK' } else { 'WARN' })
 }
