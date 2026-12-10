@@ -170,6 +170,25 @@ Describe 'Read-ReqText' {
         $r.VramBytes | Should -BeNullOrEmpty
         $r.Gpu | Should -Match 'GTX 1060'
     }
+    # patterns seen in real store texts (fixtures written by hand)
+    It 'reads VRAM with a plus or the word first: "<Line>"' -TestCases @(
+        @{ Line = 'Graphics: Card A / Card B (3GB+ of VRAM)'; Bytes = 3GB }
+        @{ Line = "Graphics: Card A`nAdditional Notes: VRAM 5 GB"; Bytes = 5GB }
+        @{ Line = "Gráficos: Card A`nNotas adicionales: VRAM 5 GB"; Bytes = 5GB }
+    ) {
+        (Read-ReqText $Line).VramBytes | Should -Be ([long]$Bytes)
+    }
+    It 'reads a disk size with the drive type between number and unit: "<Line>"' -TestCases @(
+        @{ Line = 'Storage: 40 SSD GB available space' }
+        @{ Line = 'Almacenamiento: 40 SSD GB de espacio disponible' }
+    ) {
+        (Read-ReqText $Line).DiskBytes | Should -Be (40 * $GB)
+    }
+    It 'takes no size from a note that only names the drive type' {
+        $r = Read-ReqText "Additional Notes: SSD required`nGraphics: Card A 4GB"
+        $r.DiskBytes | Should -BeNullOrEmpty
+        $r.VramBytes | Should -BeNullOrEmpty
+    }
     It 'reads the whole English minimum block' {
         $r = Read-ReqText (Split-ReqText $EnText).Min
         $r.RamBytes  | Should -Be (8 * $GB)

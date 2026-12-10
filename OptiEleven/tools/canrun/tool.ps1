@@ -53,8 +53,10 @@ function Split-ReqText([string]$Text) {
 function Read-ReqText([string]$Text) {
     $r = [pscustomobject]@{ RamBytes = $null; DiskBytes = $null; VramBytes = $null; WinMin = $null; Needs64 = $null
                             DirectX = $null; Cpu = $null; Gpu = $null; Found = 0 }
-    $num = '(\d+(?:[.,]\d+)?)\s*(GB|MB|TB)\b'
-    $vramRx = "(?i)$num\s*(?:of\s+|de\s+)?(?:VRAM|video\s+memory|memoria\s+de\s+v[ií]deo)"
+    # stores also write the drive type inside the size: "60 SSD GB available space"
+    $num = '(\d+(?:[.,]\d+)?)\s*(?:SSD\s*|HDD\s*)?(GB|MB|TB)\b'
+    # "4 GB VRAM", "(4GB+ of VRAM)"; the word first only right before the number: "VRAM 6 GB"
+    $vramRx = "(?i)$num\+?\s*(?:of\s+|de\s+)?(?:VRAM|video\s+memory|memoria\s+de\s+v[ií]deo)|\bVRAM\s+$num"
     $labels = [ordered]@{
         vram = 'VRAM|Dedicated\s+Video\s+Memory|Video\s+Memory|Memoria\s+de\s+v[ií]deo'
         disk = 'Hard\s+Disk\s+Space|Hard\s+Drive|Disk\s+Space|Storage|Almacenamiento|Disco\s+duro|Espacio\s+en\s+disco'
@@ -95,7 +97,8 @@ function Read-ReqText([string]$Text) {
     # VRAM only when the number says so: "GTX 1060 6GB" is a card name, not a VRAM requirement
     if ($null -eq $r.VramBytes) {
         $m = [regex]::Match("$Text", $vramRx)
-        if ($m.Success) { $r.VramBytes = & $bytes $m.Groups[1].Value $m.Groups[2].Value }
+        $g = if ($m.Groups[1].Success) { 1 } else { 3 }   # groups 3 and 4: the "VRAM 6 GB" form
+        if ($m.Success) { $r.VramBytes = & $bytes $m.Groups[$g].Value $m.Groups[$g + 1].Value }
     }
     # no label (one paragraph, or a bare value): "8 GB RAM", "16 GB de memoria", "50 GB available space"
     if ($null -eq $r.RamBytes) {
