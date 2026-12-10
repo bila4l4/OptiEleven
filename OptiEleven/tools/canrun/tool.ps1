@@ -417,7 +417,7 @@ function New-CanRunPage {
     $script:CrFind.Add_Click({ Start-CanRunSearch })
     [void]$sp.Children.Add($script:CrBox); [void]$sp.Children.Add($script:CrFind)
     [void]$root.Children.Add($sp)
-    $priv = New-Text 'Se conecta a store.steampowered.com solo al pulsar Buscar. No envía datos de tu equipo.' 13 'Muted'; $priv.Margin = '0,6,0,0'
+    $priv = New-Text 'Se conecta a store.steampowered.com solo al pulsar Buscar. Envía lo que buscas; tu hardware no se envía.' 13 'Muted'; $priv.Margin = '0,6,0,0'
     [void]$root.Children.Add($priv)
     $script:CrChange = New-Btn 'No volver a conectar con Steam'; $script:CrChange.Margin = '0,6,0,0'; $script:CrChange.HorizontalAlignment = 'Left'
     $script:CrChange.Add_Click({ Set-CanRunChoice 'never' })
@@ -429,7 +429,7 @@ function New-CanRunPage {
     $ag = New-Cols @('40', '*')
     [void](Add-At $ag (New-Icon 'globe' 22 'Ink2') 0)
     $as = [Windows.Controls.StackPanel]::new()
-    [void]$as.Children.Add((New-Text 'OptiEleven pregunta a la tienda de Steam (Valve) por el juego. Valve verá tu IP y lo que buscas. Tu hardware no se envía.' 14 'Ink'))
+    [void]$as.Children.Add((New-Text 'OptiEleven pregunta a la tienda de Steam (Valve) por el juego. Valve verá tu IP, lo que buscas y el juego que elijas. Tu hardware no se envía. Tu elección se recuerda y puedes cambiarla en esta página.' 14 'Ink'))
     $ab = [Windows.Controls.StackPanel]::new(); $ab.Orientation = 'Horizontal'; $ab.Margin = '0,10,0,0'
     $b1 = New-Btn 'Permitir' -Primary; $b1.Add_Click({ Set-CanRunChoice 'allow' })
     $b2 = New-Btn 'No, gracias'; $b2.Margin = '8,0,0,0'
