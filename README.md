@@ -129,7 +129,7 @@ Releases are built from this repository by [GitHub Actions](.github/workflows/re
 - Committers and reviewers: [bila4l4](https://github.com/bila4l4)
 - Approvers: [bila4l4](https://github.com/bila4l4)
 
-Privacy: OptiEleven doesn't send any information anywhere unless you ask it to. The only network connections are the ones you start: downloading or updating OptiEleven, installing apps with winget and running the network speed test.
+Privacy: OptiEleven doesn't send any information anywhere unless you ask it to. The only network connections are the ones you start: downloading or updating OptiEleven, installing apps with winget and running the network speed test. "Check a file" only opens a VirusTotal page in your browser with the file's hash (or the link you typed) in its address: the file is never uploaded.
 
 ## Roadmap
 

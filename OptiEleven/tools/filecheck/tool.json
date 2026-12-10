@@ -1,0 +1,39 @@
+{
+    "id":  "filecheck",
+    "kind":  "tool",
+    "category":  "system",
+    "order":  40,
+    "name":  {
+                 "es":  "Comprobar archivo",
+                 "en":  "Check a file"
+             },
+    "title":  {
+                  "es":  "Comprobar archivo",
+                  "en":  "Check a file"
+              },
+    "summary":  {
+                    "es":  "Hash, VirusTotal y Defender antes de abrir algo.",
+                    "en":  "Hash, VirusTotal and Defender before you open something."
+                },
+    "icon":  "shield",
+    "color": "Cat-Sistema",
+    "view":  "New-FileCheckPage",
+    "risk":  "safe",
+    "requiresAdmin":  false,
+    "reversible":  true,
+    "undo":  {
+                 "type":  "none",
+                 "note":  {
+                              "es":  "No cambia nada en el equipo.",
+                              "en":  "Changes nothing on the PC."
+                          }
+             },
+    "keywords":  [
+                     "virustotal",
+                     "hash",
+                     "sha256",
+                     "defender",
+                     "virus",
+                     "malware"
+                 ]
+}
