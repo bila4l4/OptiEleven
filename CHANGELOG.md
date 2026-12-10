@@ -2,6 +2,14 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 2.2.0 (2026-12-10)
+
+- **Install apps in fewer clicks**: the panel installs and updates the chosen apps in the background, with no separate console, and shows the state of each one on its card.
+- When an installer refuses administrator rights, it retries by itself without them; apps that only install for the user get a second try in user scope.
+- Clear reasons when an app fails: in use, busy, disk full, no network, not found, blocked by policy, hash mismatch, or a restart needed.
+- The app installer `.exe` for another PC does the same, and closes by itself when everything installed.
+- Works with any winget version.
+
 ## 2.1.0 (2026-11-30)
 
 - **Uninstaller** (Clean up): runs the program's own uninstaller, finds its leftovers in three levels and removes them keeping a copy that can be restored. Also removes programs whose uninstaller is broken. Uninstalls without the program's own window when the installer allows it.
