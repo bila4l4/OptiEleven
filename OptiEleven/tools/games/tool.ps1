@@ -178,8 +178,16 @@ function New-GamesPage {
         }
     })
     $bScan = New-Btn 'Buscar de nuevo'
-    $bScan.Add_Click({ Update-GamesList })
-    [void]$btns.Children.Add($bAdd); [void]$btns.Children.Add($bScan)
+    $bScan.Add_Click({ Update-GamesList }); $bScan.Margin = '0,0,8,0'
+    # shortcut to the canrun page; Select-NavKey ignores the key if that tool is not loaded
+    $bCan = New-Btn ''
+    $cc = [Windows.Controls.StackPanel]::new(); $cc.Orientation = 'Horizontal'
+    $ci = New-BtnIcon 'gauge' 16; $ci.Margin = '0,0,7,0'
+    $cl = [Windows.Controls.TextBlock]::new(); $cl.Text = T '¿Lo mueve mi PC?'; $cl.VerticalAlignment = 'Center'
+    [void]$cc.Children.Add($ci); [void]$cc.Children.Add($cl); $bCan.Content = $cc
+    [Windows.Automation.AutomationProperties]::SetName($bCan, $cl.Text)
+    $bCan.Add_Click({ Select-NavKey 'canrun' })
+    [void]$btns.Children.Add($bAdd); [void]$btns.Children.Add($bScan); [void]$btns.Children.Add($bCan)
     [void](Add-At $bar $btns 1)
     [void]$root.Children.Add($bar)
     $script:GamesList = [Windows.Controls.StackPanel]::new()

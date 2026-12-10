@@ -45,6 +45,7 @@ Try each one without reading the README first.
 - [ ] **Install apps:** install one small app, for example 7-Zip.
 - [ ] **Network:** run the speed test.
 - [ ] **Repair:** run *Rebuild the icon cache*.
+- [ ] **Can my PC run it?** (Optimize): paste a game's requirements and press **Check**; the table compares them with this PC. Then, without network (in Sandbox, `<Networking>Disable</Networking>` in a copy of the .wsb), press **Search**, choose **Never connect**: the search box turns off, `%LOCALAPPDATA%\OptiEleven\canrun.txt` says `never`, and pasting still works.
 
 ## 6. Without administrator rights
 

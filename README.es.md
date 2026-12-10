@@ -129,7 +129,7 @@ Las versiones se compilan desde este repositorio con [GitHub Actions](.github/wo
 - Committers y revisores: [bila4l4](https://github.com/bila4l4)
 - Aprobadores: [bila4l4](https://github.com/bila4l4)
 
-Privacidad: OptiEleven no envía información a ningún sitio salvo que tú se lo pidas. Las únicas conexiones de red son las que inicias tú: descargar o actualizar OptiEleven, instalar apps con winget y el test de velocidad de la red. "Comprobar archivo" solo abre en tu navegador una página de VirusTotal con el hash del archivo (o el enlace que escribiste) en la dirección: el archivo nunca se sube, pero el enlace que buscas sí llega a VirusTotal. Su análisis con Defender puede consultar la nube de Microsoft o enviarle muestras, según la configuración de Seguridad de Windows.
+Privacidad: OptiEleven no envía información a ningún sitio salvo que tú se lo pidas. Las únicas conexiones de red son las que inicias tú: descargar o actualizar OptiEleven, instalar apps con winget, el test de velocidad de la red y buscar en la tienda de Steam en "¿Lo mueve mi PC?". "Comprobar archivo" solo abre en tu navegador una página de VirusTotal con el hash del archivo (o el enlace que escribiste) en la dirección: el archivo nunca se sube, pero el enlace que buscas sí llega a VirusTotal. Su análisis con Defender puede consultar la nube de Microsoft o enviarle muestras, según la configuración de Seguridad de Windows. "¿Lo mueve mi PC?" se conecta a la tienda de Steam (store.steampowered.com, de Valve) solo cuando pulsas Buscar: envía el texto que buscas y el appid del juego que eliges, y Valve puede ver tu IP; tu hardware nunca se envía. Pegar los requisitos no usa la red. OptiEleven no está afiliado a Valve ni a Steam.
 
 ## Hoja de ruta
 
