@@ -319,3 +319,316 @@ function Invoke-SteamGet([string]$Url) {
     catch { @{ Obj = $null; Err = 'offline' } }
     finally { if ($rs) { $rs.Close() } }
 }
+
+# ---------- page
+function New-CanRunPage {
+    $script:CrSeq = 0; $script:CrSpec = $null; $script:CrMin = $null; $script:CrRec = $null; $script:CrDrive = $null; $script:CrPending = $null
+    $root = [Windows.Controls.StackPanel]::new()
+    $intro = New-Text 'Compara los requisitos de un juego con tu equipo. Solo consulta: no cambia nada.' 14 'Muted'
+    $intro.Margin = '0,0,0,12'
+    [void]$root.Children.Add($intro)
+    [void]$root.Children.Add((New-Ruled))
+
+    # this PC, read once in the background
+    [void]$root.Children.Add((New-Section 'Tu PC'))
+    $script:CrPc = [Windows.Controls.StackPanel]::new()
+    [void]$script:CrPc.Children.Add((New-Loader (T 'Leyendo el equipo...')))
+    [void]$root.Children.Add($script:CrPc)
+    $work = [scriptblock]::Create("function Select-CanRunGpu {`n${function:Select-CanRunGpu}`n}`nfunction Get-CanRunSpec {`n${function:Get-CanRunSpec}`n}`nGet-CanRunSpec")
+    Start-Bg $work @() { param($r) Show-CanRunSpec @($r)[0] }
+
+    # Steam: nothing goes out while typing or when the page opens, only on Search
+    [void]$root.Children.Add((New-Section 'Buscar en Steam'))
+    $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
+    $script:CrBox = [Windows.Controls.TextBox]::new(); $script:CrBox.Style = $window.FindResource('Field'); $script:CrBox.Height = 36; $script:CrBox.Width = 320
+    $script:CrBox.Margin = '0,0,8,0'; $script:CrBox.MaxLength = 100
+    $script:CrBox.ToolTip = (T 'Nombre del juego'); [Windows.Automation.AutomationProperties]::SetName($script:CrBox, (T 'Nombre del juego'))
+    $script:CrBox.Add_KeyDown({ param($s, $e) if ($e.Key -eq 'Return') { Start-CanRunSearch } })
+    $script:CrFind = New-Btn 'Buscar' -Primary
+    $script:CrFind.Add_Click({ Start-CanRunSearch })
+    [void]$sp.Children.Add($script:CrBox); [void]$sp.Children.Add($script:CrFind)
+    [void]$root.Children.Add($sp)
+    $priv = New-Text 'Se conecta a store.steampowered.com solo al pulsar Buscar. No envía datos de tu equipo.' 13 'Muted'; $priv.Margin = '0,6,0,0'
+    [void]$root.Children.Add($priv)
+    $script:CrChange = New-Btn 'No volver a conectar con Steam'; $script:CrChange.Margin = '0,6,0,0'; $script:CrChange.HorizontalAlignment = 'Left'
+    $script:CrChange.Add_Click({ Set-CanRunChoice 'never' })
+    [void]$root.Children.Add($script:CrChange)
+
+    # first search: ask once (Glass panel inside the page, not another window)
+    $script:CrAsk = [Windows.Controls.Border]::new(); $script:CrAsk.CornerRadius = 8; $script:CrAsk.Padding = '16'; $script:CrAsk.Margin = '0,10,0,0'; $script:CrAsk.BorderThickness = 1
+    $script:CrAsk.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Glass'); $script:CrAsk.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'GlassEdge')
+    $ag = New-Cols @('40', '*')
+    [void](Add-At $ag (New-Icon 'globe' 22 'Ink2') 0)
+    $as = [Windows.Controls.StackPanel]::new()
+    [void]$as.Children.Add((New-Text 'OptiEleven pregunta a la tienda de Steam (Valve) por el juego. Valve verá tu IP y lo que buscas. Tu hardware no se envía.' 14 'Ink'))
+    $ab = [Windows.Controls.StackPanel]::new(); $ab.Orientation = 'Horizontal'; $ab.Margin = '0,10,0,0'
+    $b1 = New-Btn 'Permitir' -Primary; $b1.Add_Click({ Set-CanRunChoice 'allow' })
+    $b2 = New-Btn 'No, gracias'; $b2.Margin = '8,0,0,0'
+    $b2.Add_Click({ $script:CrAsk.Visibility = 'Collapsed'; $script:CrPending = $null; Set-CanRunStatus (T 'No se ha conectado con Steam.') })
+    $b3 = New-Btn 'Nunca conectar'; $b3.Margin = '8,0,0,0'; $b3.Add_Click({ Set-CanRunChoice 'never' })
+    foreach ($b in $b1, $b2, $b3) { [void]$ab.Children.Add($b) }
+    [void]$as.Children.Add($ab)
+    [void](Add-At $ag $as 1)
+    $script:CrAsk.Child = $ag; $script:CrAsk.Visibility = 'Collapsed'
+    [void]$root.Children.Add($script:CrAsk)
+
+    # "never": search off, paste still works, and it can be turned back on here
+    $script:CrNever = [Windows.Controls.StackPanel]::new(); $script:CrNever.Orientation = 'Horizontal'; $script:CrNever.Margin = '0,10,0,0'
+    $nt = New-Text 'Conexión con Steam desactivada.' 14 'Muted'; $nt.VerticalAlignment = 'Center'; $nt.Margin = '0,0,12,0'
+    $bOn = New-Btn 'Activar'; $bOn.Add_Click({ Set-CanRunChoice 'allow' })
+    [void]$script:CrNever.Children.Add($nt); [void]$script:CrNever.Children.Add($bOn)
+    [void]$root.Children.Add($script:CrNever)
+
+    # status line, read aloud by screen readers when it changes
+    $st = [Windows.Controls.StackPanel]::new(); $st.Orientation = 'Horizontal'; $st.Margin = '0,10,0,0'
+    $script:CrStatusIcon = New-Icon 'wifi-x' 16 'Muted'; $script:CrStatusIcon.Margin = '0,0,8,0'; $script:CrStatusIcon.Visibility = 'Collapsed'
+    $script:CrStatus = New-Text '' 14 'Muted'
+    try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:CrStatus, 'Polite') } catch {}   # .NET 4.7.1 and later
+    [void]$st.Children.Add($script:CrStatusIcon); [void]$st.Children.Add($script:CrStatus)
+    [void]$root.Children.Add($st)
+    $script:CrResults = [Windows.Controls.WrapPanel]::new(); $script:CrResults.Margin = '0,8,0,0'
+    [void]$root.Children.Add($script:CrResults)
+    $script:CrOpen = New-Btn 'Abrir en Steam'; $script:CrOpen.HorizontalAlignment = 'Left'; $script:CrOpen.Margin = '0,8,0,0'; $script:CrOpen.Visibility = 'Collapsed'
+    $script:CrOpen.Add_Click({ try { Open-CanRunUrl (Get-SteamStoreUrl "$($script:CrOpen.Tag)") } catch { Write-Log 'No se pudo abrir el navegador.' 'WARN' } })
+    [void]$root.Children.Add($script:CrOpen)
+
+    # paste: no network, no background work
+    [void]$root.Children.Add((New-Section 'O pega los requisitos'))
+    $script:CrPaste = [Windows.Controls.TextBox]::new(); $script:CrPaste.Style = $window.FindResource('Field')
+    $script:CrPaste.AcceptsReturn = $true; $script:CrPaste.TextWrapping = 'Wrap'; $script:CrPaste.MaxLength = 8000; $script:CrPaste.Height = 140
+    $script:CrPaste.VerticalContentAlignment = 'Top'; $script:CrPaste.VerticalScrollBarVisibility = 'Auto'
+    $script:CrPaste.ToolTip = (T 'Pega aquí los requisitos mínimos y recomendados'); [Windows.Automation.AutomationProperties]::SetName($script:CrPaste, (T 'Pega aquí los requisitos mínimos y recomendados'))
+    [void]$root.Children.Add($script:CrPaste)
+    $bCmp = New-Btn 'Comprobar'; $bCmp.HorizontalAlignment = 'Left'; $bCmp.Margin = '0,8,0,0'
+    $bCmp.Add_Click({
+        $t = ConvertFrom-ReqHtml $script:CrPaste.Text
+        if (-not $t) { Set-CanRunStatus (T 'Pega primero los requisitos del juego.'); return }
+        $script:CrSeq++   # a Steam answer still on its way must not overwrite this
+        $s = Split-ReqText $t
+        Set-CanRunReq '' $s.Min $s.Rec $null
+    })
+    [void]$root.Children.Add($bCmp)
+
+    # result
+    $script:CrResult = [Windows.Controls.StackPanel]::new(); $script:CrResult.Margin = '0,14,0,0'
+    [void]$root.Children.Add($script:CrResult)
+    $foot = New-Text "Los requisitos los escribe el estudio del juego. El rendimiento real depende de la resolución, los ajustes y los drivers.`nOptiEleven no está afiliado a Valve ni a Steam." 13 'Muted'
+    $foot.Margin = '0,16,0,0'
+    [void]$root.Children.Add($foot)
+    Update-CanRunConsentUi
+    $root
+}
+
+function Open-CanRunUrl([string]$Url) {
+    # only a Steam store page built from a numeric app id by Get-SteamStoreUrl
+    if ($Url -notmatch '\Ahttps://store\.steampowered\.com/app/\d{1,10}/\z') { throw "Refused URL: $Url" }
+    # through Explorer so the browser doesn't inherit administrator rights (same as filecheck and the battery report in repair)
+    # shortcut: relies on Explorer running unelevated and opening URLs, the repo's usual pattern; upgrade with the rest of the repo if that changes
+    Start-Process explorer.exe -ArgumentList "`"$Url`""
+}
+
+function Set-CanRunStatus([string]$Text, [string]$Brush = 'Muted', [string]$Icon) {
+    # $Text comes already translated (and filled in) by the caller
+    $script:CrStatus.Text = $Text
+    $script:CrStatus.SetResourceReference($FgProp, $Brush)
+    if ($Icon) {
+        $script:CrStatusIcon.Visibility = 'Visible'
+        if ($script:CrStatusIcon -is [Windows.Controls.TextBlock]) { $script:CrStatusIcon.SetResourceReference($FgProp, $Brush) }
+    } else { $script:CrStatusIcon.Visibility = 'Collapsed' }
+}
+
+function Update-CanRunConsentUi {
+    $c = Get-CanRunConsent
+    $on = $c -ne 'never'
+    $script:CrBox.IsEnabled = $on; $script:CrFind.IsEnabled = $on
+    $script:CrNever.Visibility = if ($on) { 'Collapsed' } else { 'Visible' }
+    $script:CrChange.Visibility = if ($c -eq 'allow') { 'Visible' } else { 'Collapsed' }
+}
+
+function Set-CanRunChoice([string]$Value) {
+    try { Set-CanRunConsent $Value } catch { Write-Log 'No se pudo guardar tu elección.' 'WARN' }
+    $script:CrAsk.Visibility = 'Collapsed'
+    Update-CanRunConsentUi
+    if ($Value -eq 'never') { $script:CrPending = $null; $script:CrSeq++; $script:CrResults.Children.Clear(); Set-CanRunStatus (T 'Conexión con Steam desactivada.'); return }
+    if ($script:CrPending) { $t = $script:CrPending; $script:CrPending = $null; Invoke-CanRunSearch $t }
+    else { Set-CanRunStatus '' }
+}
+
+function Show-CanRunSpec($s) {
+    $script:CrPc.Children.Clear()
+    if (-not $s -or $s.Err) { [void]$script:CrPc.Children.Add((New-Text 'No se pudo leer el equipo.' 14 'Red')); $s = $null }
+    $script:CrSpec = $s
+    if ($s) {
+        $gb = { param($b) if ($b) { '{0:0.#} GB' -f ($b / 1GB) } else { '?' } }
+        $parts = @($s.Cpu, "$(& $gb $s.RamBytes) RAM")
+        if ($s.Gpu) { $parts += "$($s.Gpu) ($(& $gb $s.GpuVramBytes))" }
+        $parts += "Windows $(if ($s.Build -ge 22000) { '11' } else { '10' }) (build $($s.Build))"
+        $line = [Windows.Controls.TextBlock]::new(); $line.TextWrapping = 'Wrap'; $line.FontSize = 14; $line.SetResourceReference($FgProp, 'Ink')
+        $line.Text = (@($parts | Where-Object { $_ }) -join ' · ')
+        [void]$script:CrPc.Children.Add($line)
+        if ($s.GpuCount -ge 2 -and $s.Gpu) { $g = New-Text '' 13 'Muted'; $g.Text = (T 'Comparado con: {0}') -f $s.Gpu; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+        if (-not $s.Gpu) { $g = New-Text 'No se encontró una tarjeta gráfica: la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+        if ($s.IsArm) { $a = New-Text 'Windows en ARM: los juegos x64 van emulados y muchos antitrampas no funcionan.' 13 'Red'; $a.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($a) }
+        # default drive for the disk row: the Steam library with most free space, else the system drive
+        $drives = @($s.Drives)
+        $pick = @($drives | Where-Object { $_.Steam } | Sort-Object { $_.FreeBytes } -Descending)[0]
+        if (-not $pick) { $pick = @($drives | Where-Object { $_.Name -eq "$env:SystemDrive".ToUpperInvariant() })[0] }
+        if (-not $pick) { $pick = $drives[0] }
+        $script:CrDrive = $pick
+    }
+    if ($script:CrMin) { Show-CanRunTable }
+}
+
+function Start-CanRunSearch {
+    $t = "$($script:CrBox.Text)".Trim()
+    if (-not $t) { Set-CanRunStatus (T 'Escribe el nombre de un juego.'); return }
+    switch (Get-CanRunConsent) {
+        'never' { Update-CanRunConsentUi; return }
+        'ask'   { $script:CrPending = $t; $script:CrAsk.Visibility = 'Visible'; Set-CanRunStatus ''; return }
+    }
+    Invoke-CanRunSearch $t
+}
+
+function Invoke-CanRunSearch([string]$Term) {
+    try { $url = Get-SteamSearchUrl $Term } catch { Set-CanRunStatus (T 'Escribe entre 1 y 100 caracteres.'); return }
+    $seq = ++$script:CrSeq
+    $script:CrResults.Children.Clear(); $script:CrOpen.Visibility = 'Collapsed'
+    Set-CanRunStatus (T 'Buscando en Steam...')
+    $work = [scriptblock]::Create("param(`$A)`nfunction Test-SteamUrl {`n${function:Test-SteamUrl}`n}`nfunction Invoke-SteamGet {`n${function:Invoke-SteamGet}`n}`n@{ Seq = `$A.Seq; Res = (Invoke-SteamGet `$A.Url) }")
+    Start-Bg $work @(@{ Url = $url; Seq = $seq }) { param($r) Show-CanRunSearch @($r)[0] }
+}
+
+function Show-CanRunErr([string]$Err) {
+    switch -Regex ($Err) {
+        '^offline$' { Set-CanRunStatus (T 'Sin conexión con Steam. Comprueba tu conexión a Internet.') 'Red' 'wifi-x' }
+        '^timeout$' { Set-CanRunStatus (T 'Steam tardó demasiado en responder. Inténtalo de nuevo.') 'Red' }
+        '^http:'    { Set-CanRunStatus ((T 'Steam respondió con un error (HTTP {0}).') -f ($Err -replace '^http:', '')) 'Red' }
+        default     { Set-CanRunStatus (T 'Steam devolvió una respuesta no válida.') 'Red' }
+    }
+}
+
+function Show-CanRunSearch($r) {
+    if ($r -and $r.Seq -ne $script:CrSeq) { return }   # an older search, or the user pasted meanwhile
+    if (-not $r -or -not $r.Res) { Show-CanRunErr 'bad'; return }
+    if ($r.Res.Err) { Show-CanRunErr $r.Res.Err; return }
+    $items = Read-SteamSearch $r.Res.Obj
+    if (-not $items.Count) { Set-CanRunStatus (T 'No se encontró ningún juego con ese nombre.'); return }
+    Set-CanRunStatus (T 'Elige el juego:')
+    foreach ($it in $items) {
+        $b = [Windows.Controls.Button]::new(); $b.Style = $window.FindResource('Btn'); $b.Margin = '0,0,8,8'; $b.Tag = $it.Id
+        $tb = [Windows.Controls.TextBlock]::new(); $tb.Text = $it.Name   # remote text: only ever into .Text
+        $b.Content = $tb
+        $b.Add_Click({ param($src) Start-CanRunDetails $src.Tag })
+        [void]$script:CrResults.Children.Add($b)
+    }
+}
+
+function Start-CanRunDetails($AppId) {
+    try { $url = Get-SteamDetailsUrl "$AppId" } catch { Show-CanRunErr 'bad'; return }
+    if ((Get-CanRunConsent) -ne 'allow') { Update-CanRunConsentUi; return }
+    $seq = ++$script:CrSeq
+    $script:CrOpen.Visibility = 'Collapsed'
+    Set-CanRunStatus (T 'Leyendo los requisitos en Steam...')
+    $work = [scriptblock]::Create("param(`$A)`nfunction Test-SteamUrl {`n${function:Test-SteamUrl}`n}`nfunction Invoke-SteamGet {`n${function:Invoke-SteamGet}`n}`n@{ Seq = `$A.Seq; Id = `$A.Id; Res = (Invoke-SteamGet `$A.Url) }")
+    Start-Bg $work @(@{ Url = $url; Seq = $seq; Id = "$AppId" }) { param($r) Show-CanRunDetails @($r)[0] }
+}
+
+function Show-CanRunDetails($r) {
+    if ($r -and $r.Seq -ne $script:CrSeq) { return }
+    if (-not $r -or -not $r.Res) { Show-CanRunErr 'bad'; return }
+    if ($r.Res.Err) { Show-CanRunErr $r.Res.Err; return }
+    $d = Read-SteamDetails $r.Res.Obj $r.Id
+    if (-not $d.Ok) { Show-CanRunErr 'bad'; return }
+    $script:CrOpen.Tag = $r.Id; $script:CrOpen.Visibility = 'Visible'
+    if (-not $d.MinText -and -not $d.RecText) {
+        $script:CrResult.Children.Clear(); $script:CrMin = $null
+        Set-CanRunStatus (T 'Steam no publica los requisitos de este juego. Búscalos en su página y pégalos abajo.')
+        return
+    }
+    $s = Split-ReqText $d.MinText
+    # Steam's "minimum" block sometimes holds both; its own "recommended" block wins when present
+    $rec = if ($d.RecText) { (Split-ReqText $d.RecText).Min } else { $s.Rec }
+    Set-CanRunReq $d.Name $s.Min $rec $r.Id
+}
+
+function Set-CanRunReq([string]$Name, [string]$MinText, [string]$RecText, $AppId) {
+    $script:CrName = $Name; $script:CrRaw = (@($MinText, $RecText) | Where-Object { $_ }) -join "`n`n"
+    $script:CrMin = Read-ReqText $MinText
+    $script:CrRec = if ($RecText) { Read-ReqText $RecText } else { $null }
+    if (-not $AppId) { $script:CrOpen.Visibility = 'Collapsed'; $script:CrResults.Children.Clear() }
+    if ($script:CrMin.Found -eq 0 -and (-not $script:CrRec -or $script:CrRec.Found -eq 0)) { Set-CanRunStatus (T 'No se entendió ningún requisito. Compáralo tú con el texto de abajo.') }
+    elseif (-not $script:CrRec) { Set-CanRunStatus (T 'Solo hay requisitos mínimos: el recomendado no está publicado.') }
+    else { Set-CanRunStatus '' }
+    Show-CanRunTable
+}
+
+function Show-CanRunTable {
+    $box = $script:CrResult; $box.Children.Clear()
+    if (-not $script:CrMin) { return }
+    if ($script:CrName) {
+        $h = New-Text '' 19 'Ink' 'SemiBold'; $h.FontFamily = $window.FindResource('Display'); $h.Text = $script:CrName; $h.Margin = '0,0,0,8'   # remote text
+        [void]$box.Children.Add($h)
+    }
+    if (-not $script:CrSpec) { [void]$box.Children.Add((New-Loader (T 'Leyendo el equipo...'))); return }
+
+    # disk: which drive to compare with; changing it recalculates
+    $drives = @($script:CrSpec.Drives)
+    if ($drives.Count) {
+        $dr = New-Cols @('Auto', 'Auto'); $dr.Margin = '0,0,0,8'
+        $dl = New-Text 'Unidad para el espacio en disco:' 13.5 'Muted'; $dl.VerticalAlignment = 'Center'; $dl.Margin = '0,0,10,0'; [void](Add-At $dr $dl 0)
+        $cb = [Windows.Controls.ComboBox]::new(); $cb.MinWidth = 160
+        [Windows.Automation.AutomationProperties]::SetName($cb, (T 'Unidad para el espacio en disco:'))
+        foreach ($d in $drives) {
+            $ci = [Windows.Controls.ComboBoxItem]::new(); $ci.Content = "$($d.Name) $('{0:0.#} GB' -f ($d.FreeBytes / 1GB))"; $ci.Tag = $d
+            [void]$cb.Items.Add($ci)
+            if ($script:CrDrive -and $d.Name -eq $script:CrDrive.Name) { $cb.SelectedItem = $ci }
+        }
+        $cb.Add_SelectionChanged({ param($src) if ($src.SelectedItem) { $script:CrDrive = $src.SelectedItem.Tag; Show-CanRunTable } })
+        [void](Add-At $dr $cb 1)
+        [void]$box.Children.Add($dr)
+    }
+
+    $names = @{ os = 'Windows'; x64 = '64 bits'; ram = 'Memoria RAM'; disk = 'Espacio en disco'; vram = 'Memoria de vídeo'; dx = 'DirectX'; cpu = 'Procesador'; gpu = 'Tarjeta gráfica' }
+    $states = @{
+        rec     = @('check', 'Green', 'Cumple el recomendado')
+        min     = @('check', 'Green', 'Cumple el mínimo')
+        no      = @('x-circle', 'Red', 'No cumple el mínimo')
+        unknown = @($null, 'Muted', 'No se sabe')
+        check   = @($null, 'Muted', 'Compruébalo tú')
+    }
+    $cell = { param($text, $brush, $weight)
+        $t = [Windows.Controls.TextBlock]::new(); $t.Text = $text; $t.TextWrapping = 'Wrap'; $t.FontSize = 13.5; $t.Margin = '0,0,12,0'; $t.VerticalAlignment = 'Center'
+        $t.SetResourceReference($FgProp, $brush); if ($weight) { $t.FontWeight = $weight }
+        $t }
+    $hdr = New-Cols @('120', '*', '*', '*', '170'); $hdr.Margin = '0,0,0,6'
+    $i = 0
+    foreach ($c in 'Requisito', 'Mínimo', 'Recomendado', 'Tu PC', 'Estado') { [void](Add-At $hdr (& $cell (T $c) 'Muted' 'SemiBold') $i); $i++ }
+    [void]$box.Children.Add($hdr)
+    [void]$box.Children.Add((New-Ruled))
+
+    foreach ($row in Get-CanRunRows $script:CrMin $script:CrRec $script:CrSpec $script:CrDrive) {
+        $b = [Windows.Controls.Border]::new(); $b.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Rule'); $b.BorderThickness = '0,0,0,1'; $b.Padding = '0,8'
+        $g = New-Cols @('120', '*', '*', '*', '170')
+        [void](Add-At $g (& $cell (T $names[$row.Key]) 'Ink' 'SemiBold') 0)
+        # the requirement texts come from Steam or the paste: straight into .Text, never through T or a format string
+        [void](Add-At $g (& $cell $(if ($row.MinText) { $row.MinText } else { '?' }) 'Ink2') 1)
+        $rt = if (-not $script:CrRec) { T 'No publicado' } elseif ($row.RecText) { $row.RecText } else { '?' }
+        [void](Add-At $g (& $cell $rt 'Ink2') 2)
+        [void](Add-At $g (& $cell $(if ($row.PcText) { $row.PcText } else { '?' }) 'Ink2') 3)
+        $sd = $states[$row.State]
+        $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'; $sp.VerticalAlignment = 'Center'
+        if ($sd[0]) { $ic = New-Icon $sd[0] 15 $sd[1] } else { $ic = & $cell '?' 'Muted' 'Bold' }
+        $ic.Margin = '0,0,6,0'; [void]$sp.Children.Add($ic)
+        [void]$sp.Children.Add((& $cell (T $sd[2]) $sd[1]))
+        [void](Add-At $g $sp 4)
+        $b.Child = $g
+        [void]$box.Children.Add($b)
+    }
+
+    if ($script:CrMin.Found -eq 0 -and $script:CrRaw) {
+        # nothing understood: show the cleaned text so the user can compare by hand
+        $raw = [Windows.Controls.TextBlock]::new(); $raw.Text = $script:CrRaw; $raw.TextWrapping = 'Wrap'; $raw.FontSize = 13; $raw.Margin = '0,10,0,0'
+        $raw.SetResourceReference($FgProp, 'Muted')
+        [void]$box.Children.Add($raw)
+    }
+}

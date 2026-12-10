@@ -2,6 +2,10 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## Unreleased
+
+- **Can my PC run it?** (Optimize): a game's requirements, from the Steam store or pasted, next to your PC's RAM, disk, Windows, 64 bits and video memory. Steam is only contacted when you press Search and allow it once; your hardware is never sent.
+
 ## 2.2.0 (2026-12-10)
 
 - **Install apps in fewer clicks**: the panel installs and updates the chosen apps in the background, with no separate console, and shows the state of each one on its card.

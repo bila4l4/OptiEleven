@@ -14,4 +14,4 @@ Include what you found, how to reproduce it, and which version and Windows build
 
 ## What counts
 
-For example: a way for a program without admin rights to make OptiEleven change something as administrator, scripts that run without the checks described in the README, or the install command running something other than the published release. A tweak that does what its description says is not a security problem, but tell us in a normal issue if the description is wrong.
+For example: a way for a program without admin rights to make OptiEleven change something as administrator, scripts that run without the checks described in the README, or the install command running something other than the published release, or a remote answer (the Steam store) that makes OptiEleven run code, change settings or write files. A tweak that does what its description says is not a security problem, but tell us in a normal issue if the description is wrong.
