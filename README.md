@@ -5,9 +5,11 @@
 # OptiEleven
 
 **Your Windows 11, in one place.**
-Clean up, free memory, tune privacy and performance, install apps and repair Windows. Every change can be undone.
+Clean up, free memory, tune privacy and performance, install apps and repair Windows. See each tweak before you apply it. Almost all of them can be undone.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7a72)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
+[![Build and tests](https://github.com/bila4l4/OptiEleven/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/bila4l4/OptiEleven/actions/workflows/release.yml)
 ![Windows 11](https://img.shields.io/badge/Windows-11-1a1c1c)
 ![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-1a1c1c)
 
@@ -28,7 +30,7 @@ English · [Español](README.es.md)
 ## Why OptiEleven
 
 - **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after, under *More info*.
-- **Everything is reversible.** The original state is saved the first time a tweak is applied. **History** lists every change with its date and lets you undo each one, even months later.
+- **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 6 of the 60 tweaks remove apps or Windows components and can't be undone from the panel; they are labelled. See [what can't be undone](#what-cant-be-undone).
 - **One place for the PC chores.** Free memory, clean up disk space, install apps, fix the network and repair Windows without hunting through Settings.
 - **No install, no telemetry of its own.** It's PowerShell + WPF. The scripts sit in plain text next to the exe: read them, run them, delete the folder.
 
@@ -44,7 +46,7 @@ English · [Español](README.es.md)
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency and a speed test. |
 | **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. |
 | **System** | Your PC's hardware, Windows Update, interface and service tweaks, backups and profiles. |
-| **History** | Every change with its date, what it changed before and after, and undo. |
+| **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |
 
 60 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
@@ -66,7 +68,7 @@ OptiEleven isn't the first tool of its kind, and some are much bigger and older:
 - **[Sophia Script](https://github.com/farag2/Sophia-Script-for-Windows)**: a very complete PowerShell module for fine-tuning Windows, for people comfortable editing a script.
 - **[Optimizer](https://github.com/hellzerg/optimizer)**: a C# app with tweaks, cleanup and hosts-file editing.
 
-OptiEleven focuses on something else: seeing the exact change before it happens, a dated history where each change can be undone, and everyday tools (memory, disk space, cleanup, repairs) in one native-looking app. It's new and maintained by one person, so it has fewer options and less real-world testing than those projects.
+OptiEleven focuses on something else: seeing the exact change before it happens, a dated history where tweaks can be undone one by one, and everyday tools (memory, disk space, cleanup, repairs) in one native-looking app. It's new and maintained by one person, so it has fewer options and less real-world testing than those projects.
 
 ## Get started
 
@@ -79,10 +81,12 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
    It downloads the latest release into `%LOCALAPPDATA%\OptiEleven`, checks it against the release's `SHA256SUMS.txt` and opens it. Running it again updates it. [Read the script](run.ps1) first if you like; it's short.
 
    Prefer a file? **[Download OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, extract it anywhere and double-click **`OptiEleven.exe`**. It's a small launcher that runs `OptiEleven.ps1` from the same folder. If the exe is blocked, `OptiEleven.cmd` does the same thing.
+
+   To check the zip first, compare `Get-FileHash .\OptiEleven.zip` with `SHA256SUMS.txt` on the [release page](https://github.com/bila4l4/OptiEleven/releases/latest). Run it in the folder of the zip; capital or small letters don't matter. It shows the download is the published file; it is not a signature.
 2. Start on **Home**: press **Free up memory**, or click the part of the ring you want to improve.
 3. To apply tweaks, flip them, review the change sheet and press **Apply changes**. The panel offers a restore point first. Restart if it asks you to.
 
-Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first.
+Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: run the command and decline the administrator prompt. `OptiEleven.exe` and `OptiEleven.cmd` always ask for administrator and don't open if you decline.
 
 ### Command line
 
@@ -102,14 +106,14 @@ Other options:
 
 ```powershell
 .\OptiEleven.ps1 -Status                         # show the state of every tweak, changes nothing
-.\OptiEleven.ps1 -Preset Recomendado -NoGui      # apply a preset without the UI (admin)
+.\OptiEleven.ps1 -Preset Recomendado -NoGui      # apply a preset without the UI (admin); asks nothing, see below
 .\OptiEleven.ps1 -Config profile.json -NoGui     # apply an exported profile (admin)
 .\OptiEleven.ps1 -Page cleanup                   # open straight on a page (the id in its tool.json)
 ```
 
 ### Uninstall
 
-Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (backups, history and log). Nothing else is left behind.
+Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (backups, history, log and the Uninstaller's copies). Deleting the second folder also deletes the saved original states, so undo first, and end any open game session (**Finish and restore**). If you used the zip, delete its folder too.
 
 ## Is it safe?
 
@@ -122,6 +126,13 @@ OptiEleven changes system settings, so read what each one does before you apply 
 
 If something goes wrong, open an [issue](../../issues) with the **Activity** log (turn on *Show technical details*).
 
+### What can't be undone
+
+- **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again. **`-Preset … -NoGui` shows no list and asks nothing**: it removes them straight away.
+- **Files you delete** with Cleanup, **Free up memory** (temp files), **Boost FPS** (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
+- **Repairs**: they run Windows' own tools (DISM, SFC, network reset...).
+- **A program you uninstall**: its leftovers are kept in a copy, but the program has to be installed again.
+
 ### Code signing policy
 
 Releases are built from this repository by [GitHub Actions](.github/workflows/release.yml), and the zip's SHA256 is published with each release. We have applied to [SignPath Foundation](https://signpath.org) for free code signing. Until it's approved, releases are **unsigned**, so Windows SmartScreen may warn the first time. Once approved, the exe, the native DLL and the scripts are signed with: *Free code signing provided by SignPath.io, certificate by SignPath Foundation.*
@@ -129,7 +140,7 @@ Releases are built from this repository by [GitHub Actions](.github/workflows/re
 - Committers and reviewers: [bila4l4](https://github.com/bila4l4)
 - Approvers: [bila4l4](https://github.com/bila4l4)
 
-Privacy: OptiEleven doesn't send any information anywhere unless you ask it to. The only network connections are the ones you start: downloading or updating OptiEleven, installing apps with winget and running the network speed test.
+Privacy: OptiEleven doesn't send any information anywhere unless you ask it to. The only network connections are the ones you start: downloading or updating OptiEleven, opening Install apps or installing with winget, the Uninstall OneDrive tweak (winget), measuring DNS latency, the speed test (speed.cloudflare.com), and the Windows repairs that use the network (DISM, Store reset).
 
 ## Roadmap
 
