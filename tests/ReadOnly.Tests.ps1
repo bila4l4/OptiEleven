@@ -4,9 +4,9 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     # commands that change the PC, as the window code calls them
     $script:Changers = 'Invoke-Tweaks', 'Start-ProgramUninstaller', 'Remove-Leftovers', 'Restore-Leftovers', 'Remove-LeftoverBackup', 'Start-CleanJob', 'Set-StartupApproved', 'Set-GameGpu', 'Set-GameFso', 'Set-GamePrio',
-        'Set-DnsClientServerAddress', 'Start-WingetConsole', 'Get-AppInstallScript', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-ConsoleTask', 'ipconfig', 'Clear-RecycleBin'
+        'Set-DnsClientServerAddress', 'Install-WingetApps', 'Update-WingetAll', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-ConsoleTask', 'ipconfig', 'Clear-RecycleBin'
     # where the change itself is written: their callers are the ones that ask
-    $script:Inner = 'Start-CleanJob', 'Start-ConsoleTask', 'Start-WingetConsole', 'Save-AppInstallerExe', 'Get-AppInstallScript', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-DiskJob', 'Set-GamePrio', 'Invoke-Tweaks', 'Invoke-CleanScan', 'Set-SvcStart'
+    $script:Inner = 'Start-CleanJob', 'Start-ConsoleTask', 'Install-WingetApps', 'Save-AppInstallerExe', 'Update-WingetAll', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-DiskJob', 'Set-GamePrio', 'Invoke-Tweaks', 'Invoke-CleanScan', 'Set-SvcStart'
     $script:Files = @(Get-Item $CorePath) + @(Get-ChildItem $ToolsDir -Filter tool.ps1 -Recurse)
     function Get-Outer($node) {   # the click handler or the function that contains it
         for ($p = $node.Parent; $p; $p = $p.Parent) {
@@ -23,7 +23,7 @@ Describe 'Read-only without administrator rights' {
             $tk = $null; $er = $null
             $ast = [Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tk, [ref]$er)
             foreach ($c in $ast.FindAll({ param($a) $a -is [Management.Automation.Language.CommandAst] -and $script:Changers -contains $a.GetCommandName() }, $true)) {
-                if ("$c" -match 'Get-AppInstallScript' -and $file.Directory.Name -ne 'install') { continue }
+                if ("$c" -match 'Install-WingetApps|Update-WingetAll' -and $file.Directory.Name -ne 'install') { continue }
                 $o = Get-Outer $c
                 if (-not $o) { continue }   # tables of definitions (tweaks, repairs, cleanup): checked below and by the buttons that run them
                 if ($o -is [Management.Automation.Language.FunctionDefinitionAst] -and $script:Inner -contains $o.Name) { continue }

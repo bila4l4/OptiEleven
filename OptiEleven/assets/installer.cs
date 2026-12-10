@@ -14,11 +14,13 @@ static class Program {
 __APPS__
     };
     public static string TTitle = "__TITLE__", TIntro = "__INTRO__", TCheck = "__CHECK__", TInstalling = "__INSTALLING__", TDone = "__DONE__",
-        TAlready = "__ALREADY__", TFail = "__FAIL__", TWait = "__WAIT__", TSummary = "__SUMMARY__", TReady = "__READY__", TClose = "__CLOSE__", TNoWinget = "__NOWINGET__";
+        TAlready = "__ALREADY__", TFail = "__FAIL__", TWait = "__WAIT__", TSummary = "__SUMMARY__", TReady = "__READY__", TClose = "__CLOSE__", TNoWinget = "__NOWINGET__",
+        TRetry = "__RETRY__", TReboot = "__REBOOT__", TCloseIn = "__CLOSEIN__", TWhyInUse = "__WHY_INUSE__", TWhyBusy = "__WHY_BUSY__", TWhyDisk = "__WHY_DISK__",
+        TWhyNet = "__WHY_NET__", TWhyNotFound = "__WHY_NOTFOUND__", TWhyNoInst = "__WHY_NOINST__", TWhyPolicy = "__WHY_POLICY__", TWhyHash = "__WHY_HASH__";
 
     // Prebuilt copy (native\OptiEleven-Apps.exe, made by build/Build.ps1): the panel appends the list and the texts
     // to the end of the exe instead of compiling it on the user's PC. Layout: UTF-8 text, Int32 length, Magic.
-    // Text: one "T" line with the 12 texts in the order above, then one "A<tab>id<tab>name<tab>args" line per app.
+    // Text: one "T" line with the 23 texts in the order above, then one "A<tab>id<tab>name<tab>args" line per app.
     const string Magic = "OPTIELEVEN-APPS1";
     static void LoadAppended() {
         byte[] all;
@@ -34,9 +36,11 @@ __APPS__
         foreach (string line in text.Split('\n')) {
             string[] f = line.Split('\t');
             if (f[0] == "A" && f.Length == 4) apps.Add(new string[] { f[1], f[2], f[3] });
-            else if (f[0] == "T" && f.Length == 13) {
+            else if (f[0] == "T" && f.Length == 24) {
                 TTitle = f[1]; TIntro = f[2]; TCheck = f[3]; TInstalling = f[4]; TDone = f[5]; TAlready = f[6];
                 TFail = f[7]; TWait = f[8]; TSummary = f[9]; TReady = f[10]; TClose = f[11]; TNoWinget = f[12];
+                TRetry = f[13]; TReboot = f[14]; TCloseIn = f[15]; TWhyInUse = f[16]; TWhyBusy = f[17]; TWhyDisk = f[18];
+                TWhyNet = f[19]; TWhyNotFound = f[20]; TWhyNoInst = f[21]; TWhyPolicy = f[22]; TWhyHash = f[23];
             }
         }
         Apps = apps.ToArray();
@@ -106,19 +110,26 @@ class InstallerForm : Form {
     void Work() {
         try { Winget("--version"); }
         catch { Ui(delegate { sub.Text = Program.TNoWinget; sub.ForeColor = Bad; close.Enabled = true; }); return; }
-        int ok = 0, had = 0, bad = 0;
+        int ok = 0, had = 0, bad = 0, boot = 0;
         for (int i = 0; i < Program.Apps.Length; i++) {
             string id = Program.Apps[i][0], extra = Program.Apps[i][2];
             SetState(i, Program.TCheck, Muted);
             int code = Winget("list --id \"" + id + "\" -e --accept-source-agreements --disable-interactivity");
-            if (code == 0) { SetState(i, Program.TAlready, Muted); had++; }
-            else {
+            string kind = "already";
+            if (code != 0) {
                 SetState(i, Program.TInstalling, Accent);
-                code = Winget("install --id \"" + id + "\" -e --silent --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity " + extra);
-                if (code == 0) { SetState(i, Program.TDone, Good); ok++; }
-                else if (code == -1978335189 || code == -1978335135) { SetState(i, Program.TAlready, Muted); had++; }
-                else { SetState(i, string.Format(Program.TFail, code), Bad); bad++; }
+                string a = "install --id \"" + id + "\" -e --silent --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity " + extra;
+                code = Winget(a); kind = Kind(code);
+                if (kind == "retry") {
+                    SetState(i, Program.TRetry, Accent);
+                    try { code = WingetLimited(a); } catch { }   // if the task can't be made, the row keeps the first code
+                    kind = Kind(code);
+                }
             }
+            if (kind == "ok") { SetState(i, Program.TDone, Good); ok++; }
+            else if (kind == "reboot") { SetState(i, Program.TReboot, Good); ok++; boot++; }
+            else if (kind == "already") { SetState(i, Program.TAlready, Muted); had++; }
+            else { SetState(i, Why(code), Bad); bad++; }
             int done = i + 1;
             Ui(delegate { bar.Value = done; });
         }
@@ -127,6 +138,77 @@ class InstallerForm : Form {
             sub.Text = string.Format(Program.TSummary, ok, had, bad); sub.ForeColor = bad > 0 ? Bad : Good;
             close.Enabled = true; close.Focus();
             if (quitWhenDone) Close();
+            else if (bad == 0 && boot == 0) CloseIn(5);   // all fine: it closes itself; a failure or a pending restart keeps it open
         });
+    }
+
+    void CloseIn(int s) {
+        var t = new System.Windows.Forms.Timer { Interval = 1000 };
+        close.Text = string.Format(Program.TCloseIn, s);
+        t.Tick += delegate { s--; if (s <= 0) { t.Stop(); Close(); } else close.Text = string.Format(Program.TCloseIn, s); };
+        t.Start();
+    }
+
+    // Same table as Get-WingetResult in tools\install\engine.ps1: keep both the same.
+    // winget exit codes: https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md
+    static string Kind(int code) {
+        switch (code) {
+            case 0: return "ok";
+            case -1978335135: case -1978334963: case -1978335189: return "already";
+            case -1978334967: case -1978334965: return "reboot";
+            case -1978335146: case -1978335107: return "retry";   // the installer refuses an elevated winget
+            default: return "fail";
+        }
+    }
+    static string Why(int code) {
+        switch (code) {
+            case -1978334975: case -1978334973: case -1978334959: return Program.TWhyInUse;
+            case -1978334974: return Program.TWhyBusy;
+            case -1978334971: return Program.TWhyDisk;
+            case -1978334969: case -1978335224: return Program.TWhyNet;
+            case -1978335212: return Program.TWhyNotFound;
+            case -1978335216: return Program.TWhyNoInst;
+            case -1978334961: case -1978335174: return Program.TWhyPolicy;
+            case -1978335215: return Program.TWhyHash;
+            default: return string.Format(Program.TFail, "0x" + code.ToString("X8"));
+        }
+    }
+
+    // Runs winget through a task WITHOUT administrator rights (Task Scheduler COM, as engine.ps1 does), waits and returns its code.
+    static int WingetLimited(string args) {
+        dynamic svc = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
+        svc.Connect();
+        dynamic folder = svc.GetFolder("\\");
+        dynamic def = svc.NewTask(0);
+        string user = Environment.UserDomainName + "\\" + Environment.UserName;
+        def.Principal.UserId = user;
+        def.Principal.LogonType = 3;   // TASK_LOGON_INTERACTIVE_TOKEN
+        def.Principal.RunLevel = 0;    // TASK_RUNLEVEL_LUA
+        def.Settings.DisallowStartIfOnBatteries = false; def.Settings.StopIfGoingOnBatteries = false;
+        dynamic act = def.Actions.Create(0);   // TASK_ACTION_EXEC
+        act.Path = "powershell.exe";
+        // encoded: an app's args (Battle.net's --location "...") need no quoting rules
+        act.Arguments = "-NoProfile -WindowStyle Hidden -EncodedCommand " +
+            Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes("winget " + args + " *> $null; exit $LASTEXITCODE"));
+        string name = "OptiEleven-Winget-" + Guid.NewGuid().ToString("N");
+        folder.RegisterTaskDefinition(name, def, 6, user, null, 3);   // TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN
+        try {
+            folder.GetTask(name).Run(null);
+            DateTime t0 = DateTime.Now;
+            while (true) {
+                Thread.Sleep(700);
+                dynamic cur = folder.GetTask(name);
+                int state = (int)cur.State;   // 2 = queued, 4 = running
+                object raw = cur.LastTaskResult;
+                int res = unchecked((int)(uint)Convert.ToInt64(raw));
+                // 0x41301 = running, 0x41303 = not run yet: keep waiting, up to 30 minutes (the second one only a minute, in case the task never starts)
+                bool run = state == 2 || state == 4 || res == 0x41301;
+                double sec = (DateTime.Now - t0).TotalSeconds;
+                if ((run && sec < 1800) || (res == 0x41303 && sec < 60)) continue;
+                if (run) { try { cur.Stop(0); } catch { } return 0x41301; }   // too long: it counts as a failure
+                return res;
+            }
+        }
+        finally { try { folder.DeleteTask(name, 0); } catch { } }
     }
 }

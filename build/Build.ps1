@@ -83,7 +83,7 @@ try {
         '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v2"><security><requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3"><requestedExecutionLevel level="requireAdministrator" uiAccess="false"/></requestedPrivileges></security></trustInfo>' +
         '<application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware></windowsSettings></application></assembly>')
     Invoke-Csc @('/target:winexe', "/out:$(Join-Path $native 'OptiEleven-Apps.exe')", "/win32manifest:$instManifest", "/win32icon:$icon",
-        '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', $stubCs, (New-Stamp $tmp $instHash))
+        '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:Microsoft.CSharp.dll', $stubCs, (New-Stamp $tmp $instHash))
 
     Write-Step 'Launcher OptiEleven.exe'
     $launcher = Join-Path $src 'launcher'
