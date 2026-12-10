@@ -513,6 +513,13 @@ Describe 'Review fixes: parser and verdicts' {
         $row = @(Get-CanRunRows (Read-ReqText 'VRAM: 2 GB') $null $spec $null) | Where-Object { $_.Key -eq 'vram' }
         $row.MinV | Should -Be 'unknown'
     }
+    It 'does not take VRAM from the line before ("RAM 4 GB" then "VRAM 6 GB")' {
+        (Read-ReqText "RAM 4 GB`nVRAM 6 GB").VramBytes | Should -Be (6 * $GB)
+        (Read-ReqText "Needs 4 GB`nVRAM").VramBytes | Should -BeNullOrEmpty
+    }
+    It 'reads "8 GB+ RAM" without a label' {
+        (Read-ReqText '8 GB+ RAM').RamBytes | Should -Be (8 * $GB)
+    }
 }
 
 Describe 'Review fixes: remote text' {

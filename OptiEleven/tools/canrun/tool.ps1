@@ -54,9 +54,9 @@ function Read-ReqText([string]$Text) {
     $r = [pscustomobject]@{ RamBytes = $null; DiskBytes = $null; VramBytes = $null; WinMin = $null; Needs64 = $null
                             DirectX = $null; Cpu = $null; Gpu = $null; Found = 0 }
     # stores also write the drive type inside the size: "60 SSD GB available space"
-    $num = '(\d+(?:[.,]\d+)?)\s*(?:SSD\s*|HDD\s*)?(GB|MB|TB)\b'
+    $num = '(\d+(?:[.,]\d+)?)[ \t]*(?:SSD[ \t]*|HDD[ \t]*)?(GB|MB|TB)\b\+?'
     # "4 GB VRAM", "(4GB+ of VRAM)"; the word first only right before the number: "VRAM 6 GB"
-    $vramRx = "(?i)$num\+?\s*(?:of\s+|de\s+)?(?:VRAM|video\s+memory|memoria\s+de\s+v[ií]deo)|\bVRAM\s+$num"
+    $vramRx = "(?i)$num\+?[ \t]*(?:of[ \t]+|de[ \t]+)?(?:VRAM|video[ \t]+memory|memoria[ \t]+de[ \t]+v[ií]deo)|\bVRAM[ \t]+$num"
     $labels = [ordered]@{
         vram = 'VRAM|Dedicated\s+Video\s+Memory|Video\s+Memory|Memoria\s+de\s+v[ií]deo'
         disk = 'Hard\s+Disk\s+Space|Hard\s+Drive|Disk\s+Space|Storage|Almacenamiento|Disco\s+duro|Espacio\s+en\s+disco'
@@ -103,11 +103,11 @@ function Read-ReqText([string]$Text) {
     # no label (one paragraph, or a bare value): "8 GB RAM", "16 GB de memoria", "50 GB available space"
     if ($null -eq $r.RamBytes) {
         # "2 GB de memoria de vídeo" is VRAM, not RAM
-        $m = [regex]::Match("$Text", "(?i)$num\s*(?:de\s+|of\s+)?(?:RAM|memor(?:y|ia))\b(?!\s+(?:de\s+v[ií]deo|video|gr[aá]fica))")
+        $m = [regex]::Match("$Text", "(?i)$num[ \t]*(?:de[ \t]+|of[ \t]+)?(?:RAM|memor(?:y|ia))\b(?![ \t]+(?:de[ \t]+v[ií]deo|video|gr[aá]fica))")
         if ($m.Success) { $r.RamBytes = & $bytes $m.Groups[1].Value $m.Groups[2].Value }
     }
     if ($null -eq $r.DiskBytes) {
-        $m = [regex]::Match("$Text", "(?i)$num\s*(?:of\s+|de\s+)?(?:available\s+(?:disk\s+|hard\s+drive\s+)?space|espacio\s+(?:libre|disponible))")
+        $m = [regex]::Match("$Text", "(?i)$num[ \t]*(?:of[ \t]+|de[ \t]+)?(?:available[ \t]+(?:disk[ \t]+|hard[ \t]+drive[ \t]+)?space|espacio[ \t]+(?:libre|disponible))")
         if ($m.Success) { $r.DiskBytes = & $bytes $m.Groups[1].Value $m.Groups[2].Value }
     }
     if ($null -eq $osText) {
