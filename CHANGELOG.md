@@ -2,9 +2,10 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## Unreleased
+## 2.3.0 (2026-12-10)
 
-- **Can my PC run it?** (Optimize): a game's requirements, from the Steam store or pasted, next to your PC's RAM, disk, Windows, 64 bits and video memory. Steam is only contacted when you press Search and allow it once; your hardware is never sent.
+- **Can my PC run it?** (Optimize): a game's requirements, from the Steam store or pasted, next to your PC's RAM, disk, Windows, 64 bits and video memory. Steam is only contacted when you press Search and allow it once; your hardware is never sent. Also opens from My games.
+- **Check a file**: the SHA-256 of any file, its VirusTotal page opened in your browser, and a Microsoft Defender scan of just that file that moves or deletes nothing. Also looks up a link, domain or IP on VirusTotal. OptiEleven sends nothing itself and needs no key; the file is never uploaded.
 
 ## 2.2.0 (2026-12-10)
 
