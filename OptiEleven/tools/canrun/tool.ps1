@@ -258,51 +258,76 @@ function Set-CanRunConsent([ValidateSet('allow', 'never')][string]$Value) {
 
 # ---------- background (Start-Bg): this PC and the Steam store
 function Get-CanRunSpec {
-    $s = [pscustomobject]@{ RamBytes = [long]0; Build = 0; Is64 = [Environment]::Is64BitOperatingSystem; IsArm = $false; Cpu = ''
-                            Gpu = $null; GpuVramBytes = $null; GpuCount = 0; Drives = @(); Err = $null }
+    # one try per block: a part that fails is left as "?" and named in Err, the rest is still used
+    $s = [pscustomobject]@{ RamBytes = $null; Build = 0; Is64 = [Environment]::Is64BitOperatingSystem; IsArm = $false; Cpu = ''
+                            Gpu = $null; GpuVramBytes = $null; GpuIntegrated = $false; GpuCount = 0; Drives = @(); Err = $null }
+    $errs = @()
+    $q = { param($c) try { @(Get-CimInstance $c -ErrorAction Stop) } catch { @() } }
     try {
-        $q = { param($c) try { @(Get-CimInstance $c -ErrorAction Stop) } catch { @() } }
-        $s.RamBytes = [long](@(& $q Win32_PhysicalMemory) | Measure-Object Capacity -Sum).Sum
-        if (-not $s.RamBytes) { $s.RamBytes = [long](@(& $q Win32_ComputerSystem)[0].TotalPhysicalMemory) }
-        $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
-        $s.Build = [int]$cv.CurrentBuild
+        $ram = [long](@(& $q Win32_PhysicalMemory) | Measure-Object Capacity -Sum).Sum
+        if (-not $ram) { $ram = [long](@(& $q Win32_ComputerSystem)[0].TotalPhysicalMemory) }
+        if ($ram -gt 0) { $s.RamBytes = $ram }   # 0 means unread: left $null so it shows "?" and not "below minimum"
+    } catch { $errs += 'ram' }
+    try { $s.Build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuild } catch { $errs += 'build' }
+    try {
         $cpu = @(& $q Win32_Processor)[0]
         if ($cpu) { $s.Cpu = "$($cpu.Name)".Trim(); $s.IsArm = $cpu.Architecture -eq 12 }
+    } catch { $errs += 'cpu' }
 
-        # VRAM from the driver's class key: AdapterRAM is a 32-bit value and stops at 4 GB
-        $adapters = foreach ($v in & $q Win32_VideoController) {
-            $vram = $null
+    try {
+        # registry sizes can be REG_QWORD, REG_DWORD (read signed by PowerShell: 3 GB comes out negative) or REG_BINARY
+        $size = { param($x)
+            $v = $null
+            if ($x -is [byte[]]) { if ($x.Length -ge 8) { $v = [long][BitConverter]::ToUInt64($x, 0) } elseif ($x.Length -ge 4) { $v = [long][BitConverter]::ToUInt32($x, 0) } }
+            elseif ($x -is [int]) { $v = [long]$x -band 0xFFFFFFFFL }
+            elseif ($null -ne $x) { $v = [long]$x }
+            # under 1 MB is a value in MB or junk: not guessed
+            if ($v -ge 1MB) { $v } else { $null } }
+        $vcs = @(& $q Win32_VideoController)
+        $amd = @($vcs | Where-Object { "$($_.PNPDeviceID)" -match 'VEN_1002' }).Count
+        # not real cards: Microsoft adapters (VEN_1414), Hyper-V (VMBUS), software devices, VMware (VEN_15AD), the basic display driver
+        $adapters = foreach ($v in $vcs) {
+            $pnp = "$($v.PNPDeviceID)"; $name = "$($v.Name)".Trim()
+            if ($pnp -match 'VEN_1414|VEN_15AD|\A(VMBUS|ROOT|SWD)\\' -or "$($v.InfFilename)" -eq 'display.inf') { continue }
+            $vram = $null; $cls = $null
             try {
-                $drv = (Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Enum\$($v.PNPDeviceID)" -Name Driver -ErrorAction Stop).Driver
+                $drv = (Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Enum\$pnp" -Name Driver -ErrorAction Stop).Driver
                 $cls = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Control\Class\$drv" -ErrorAction Stop
-                $qw = $cls.'HardwareInformation.qwMemorySize'; $dw = $cls.'HardwareInformation.MemorySize'
-                if ($qw) { $vram = [long]$qw }
-                elseif ($dw -is [byte[]] -and $dw.Length -ge 4) { $vram = [long][BitConverter]::ToUInt32($dw, 0) }
-                elseif ($dw) { $vram = [long]$dw }
             } catch {}
-            if (-not $vram -and $v.AdapterRAM -and [long]$v.AdapterRAM -lt (4GB - 1MB)) { $vram = [long]$v.AdapterRAM }
-            @{ Name = "$($v.Name)".Trim(); PnpId = "$($v.PNPDeviceID)"; VramBytes = $vram }
+            if ($cls) {
+                try { $vram = & $size $cls.'HardwareInformation.qwMemorySize' } catch {}
+                if (-not $vram) { try { $vram = & $size $cls.'HardwareInformation.MemorySize' } catch {} }
+            }
+            if (-not $vram -and $v.AdapterRAM -and [long]$v.AdapterRAM -lt (4GB - 1MB)) { $vram = & $size ([long]$v.AdapterRAM) }
+            # integrated GPUs use shared memory, so their VRAM says little: Intel except Arc, or the only AMD one next to a Radeon APU
+            $igpu = ($pnp -match 'VEN_8086' -and $name -notmatch '\bArc\b') -or ($pnp -match 'VEN_1002' -and $s.Cpu -match 'Radeon' -and $amd -eq 1)
+            @{ Name = $name; PnpId = $pnp; VramBytes = $vram; Integrated = [bool]$igpu }
         }
-        $real = @(@($adapters) | Where-Object { $_ -and $_.PnpId -notmatch 'VEN_1414' })
+        $real = @($adapters | Where-Object { $_ })
         $s.GpuCount = $real.Count
         $g = Select-CanRunGpu $real
-        if ($g) { $s.Gpu = $g.Name; $s.GpuVramBytes = $g.VramBytes }
+        if ($g) { $s.Gpu = $g.Name; $s.GpuVramBytes = $g.VramBytes; $s.GpuIntegrated = [bool]$g.Integrated }
+    } catch { $errs += 'gpu' }
 
-        # fixed drives; Steam = holds a Steam library (same regex as the games tool)
-        $libs = @()
-        try {
-            $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath -replace '/', '\'
-            $libs = @($steam)
-            $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-            if (Test-Path -LiteralPath $vdf) { $libs += [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '"path"\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\\\', '\' } }
-        } catch {}
-        $roots = @($libs | Where-Object { $_ } | ForEach-Object { ([IO.Path]::GetPathRoot($_)).TrimEnd('\').ToUpperInvariant() })
+    # fixed drives; Steam = holds a Steam library (same regex as the games tool)
+    $roots = @()
+    try {
+        $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath -replace '/', '\'
+        $libs = @($steam)
+        $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
+        if (Test-Path -LiteralPath $vdf) { $libs += [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '"path"\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\\\', '\' } }
+        $roots = @(foreach ($l in $libs) { try { ([IO.Path]::GetPathRoot($l)).TrimEnd('\').ToUpperInvariant() } catch {} })
+    } catch {}
+    try {
         $s.Drives = @(foreach ($d in [IO.DriveInfo]::GetDrives()) {
-            if ($d.DriveType -ne 'Fixed' -or -not $d.IsReady) { continue }
-            $n = $d.Name.TrimEnd('\').ToUpperInvariant()
-            @{ Name = $n; FreeBytes = [long]$d.AvailableFreeSpace; Steam = $roots -contains $n }
+            try {
+                if ($d.DriveType -ne 'Fixed' -or -not $d.IsReady) { continue }
+                $n = $d.Name.TrimEnd('\').ToUpperInvariant()
+                @{ Name = $n; FreeBytes = [long]$d.AvailableFreeSpace; Steam = $roots -contains $n }
+            } catch {}
         })
-    } catch { $s.Err = $_.Exception.Message }
+    } catch { $errs += 'disk' }
+    if ($errs) { $s.Err = $errs -join ', ' }
     $s
 }
 
@@ -471,18 +496,24 @@ function Set-CanRunChoice([string]$Value) {
 
 function Show-CanRunSpec($s) {
     $script:CrPc.Children.Clear()
-    if (-not $s -or $s.Err) { [void]$script:CrPc.Children.Add((New-Text 'No se pudo leer el equipo.' 14 'Red')); $s = $null }
+    # never stuck on the loader: with nothing read, an empty spec still lets the table (and pasting) work with "?"
+    if (-not $s) {
+        $s = [pscustomobject]@{ RamBytes = $null; Build = 0; Is64 = [Environment]::Is64BitOperatingSystem; IsArm = $false; Cpu = ''
+                                Gpu = $null; GpuVramBytes = $null; GpuIntegrated = $false; GpuCount = 0; Drives = @(); Err = 'all' }
+    }
+    if ($s.Err) { $w = New-Text 'Parte del equipo no se pudo leer: sale como «?».' 13 'Red'; $w.Margin = '0,0,0,4'; [void]$script:CrPc.Children.Add($w) }
     $script:CrSpec = $s
     if ($s) {
         $gb = { param($b) if ($b) { '{0:0.#} GB' -f ($b / 1GB) } else { '?' } }
         $parts = @($s.Cpu, "$(& $gb $s.RamBytes) RAM")
         if ($s.Gpu) { $parts += "$($s.Gpu) ($(& $gb $s.GpuVramBytes))" }
-        $parts += "Windows $(if ($s.Build -ge 22000) { '11' } else { '10' }) (build $($s.Build))"
+        if ($s.Build) { $parts += "Windows $(if ($s.Build -ge 22000) { '11' } else { '10' }) (build $($s.Build))" }
         $line = [Windows.Controls.TextBlock]::new(); $line.TextWrapping = 'Wrap'; $line.FontSize = 14; $line.SetResourceReference($FgProp, 'Ink')
         $line.Text = (@($parts | Where-Object { $_ }) -join ' · ')
         [void]$script:CrPc.Children.Add($line)
-        if ($s.GpuCount -ge 2 -and $s.Gpu) { $g = New-Text '' 13 'Muted'; $g.Text = (T 'Comparado con: {0}') -f $s.Gpu; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+        if ($s.Gpu) { $g = New-Text '' 13 'Muted'; $g.Text = (T 'Comparado con: {0}') -f $s.Gpu; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
         if (-not $s.Gpu) { $g = New-Text 'No se encontró una tarjeta gráfica: la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+        if ($s.GpuIntegrated) { $g = New-Text 'Gráfica integrada: usa memoria compartida, así que la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
         if ($s.IsArm) { $a = New-Text 'Windows en ARM: los juegos x64 van emulados y muchos antitrampas no funcionan.' 13 'Red'; $a.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($a) }
         # default drive for the disk row: the Steam library with most free space, else the system drive
         $drives = @($s.Drives)
