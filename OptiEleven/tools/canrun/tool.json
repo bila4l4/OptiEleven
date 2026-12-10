@@ -1,0 +1,38 @@
+{
+    "id":  "canrun",
+    "kind":  "tool",
+    "category":  "optimize",
+    "order":  55,
+    "name":  {
+                 "es":  "¿Lo mueve mi PC?",
+                 "en":  "Can my PC run it?"
+             },
+    "title":  {
+                  "es":  "¿Lo mueve mi PC?",
+                  "en":  "Can my PC run it?"
+              },
+    "summary":  {
+                    "es":  "Los requisitos de un juego junto a los de tu equipo.",
+                    "en":  "A game's requirements next to your PC."
+                },
+    "icon":  "gauge",
+    "color": "Cat-Juegos",
+    "view":  "New-CanRunPage",
+    "risk":  "safe",
+    "requiresAdmin":  false,
+    "reversible":  true,
+    "undo":  {
+                 "type":  "none",
+                 "note":  {
+                              "es":  "Solo consulta, no cambia nada.",
+                              "en":  "Only looks things up, changes nothing."
+                          }
+             },
+    "keywords":  [
+                     "requisitos",
+                     "requirements",
+                     "can i run",
+                     "mínimos",
+                     "steam"
+                 ]
+}
