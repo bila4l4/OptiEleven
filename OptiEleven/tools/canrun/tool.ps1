@@ -40,7 +40,7 @@ function Read-ReqText([string]$Text) {
     $num = '(\d+(?:[.,]\d+)?)\s*(GB|MB|TB)\b'
     $vramRx = "(?i)$num\s*(?:of\s+|de\s+)?(?:VRAM|video\s+memory|memoria\s+de\s+v[ií]deo)"
     $labels = [ordered]@{
-        vram = 'VRAM'
+        vram = 'VRAM|Dedicated\s+Video\s+Memory|Video\s+Memory|Memoria\s+de\s+v[ií]deo'
         disk = 'Hard\s+Disk\s+Space|Hard\s+Drive|Disk\s+Space|Storage|Almacenamiento|Disco\s+duro|Espacio\s+en\s+disco'
         ram  = 'Memory|Memoria|RAM'
         os   = 'Sistema\s+operativo|OS|SO'
@@ -48,8 +48,10 @@ function Read-ReqText([string]$Text) {
         gpu  = 'Video\s+Card|Tarjeta\s+gr[aá]fica|Graphics|Gr[aá]ficos|Video'
         dx   = 'DirectX'
     }
-    # comma or dot as decimal mark; binary units (1 GB = 1024^3)
+    # comma or dot as decimal mark, but followed by exactly 3 digits it is a thousands separator ("2,048 MB", "1.024 MB");
+    # binary units (1 GB = 1024^3)
     $bytes = { param($Num, $Unit)
+        if ($Num -match '\A[0-9]{1,3}[.,][0-9]{3}\z') { $Num = $Num -replace '[.,]', '' }
         $n = [double]::Parse(($Num -replace ',', '.'), [Globalization.CultureInfo]::InvariantCulture)
         $mul = switch ($Unit.ToUpperInvariant()) { 'TB' { [math]::Pow(1024, 4) } 'GB' { [math]::Pow(1024, 3) } default { [math]::Pow(1024, 2) } }
         [long]($n * $mul) }
@@ -81,7 +83,8 @@ function Read-ReqText([string]$Text) {
     }
     # no label (one paragraph, or a bare value): "8 GB RAM", "16 GB de memoria", "50 GB available space"
     if ($null -eq $r.RamBytes) {
-        $m = [regex]::Match("$Text", "(?i)$num\s*(?:de\s+)?(?:RAM|memor(?:y|ia))\b")
+        # "2 GB de memoria de vídeo" is VRAM, not RAM
+        $m = [regex]::Match("$Text", "(?i)$num\s*(?:de\s+|of\s+)?(?:RAM|memor(?:y|ia))\b(?!\s+(?:de\s+v[ií]deo|video|gr[aá]fica))")
         if ($m.Success) { $r.RamBytes = & $bytes $m.Groups[1].Value $m.Groups[2].Value }
     }
     if ($null -eq $r.DiskBytes) {
@@ -100,8 +103,8 @@ function Read-ReqText([string]$Text) {
             switch ($v.Groups[1].Value.ToLowerInvariant()) { 'xp' { 5 } 'vista' { 6 } '8.1' { 8 } default { [int]$v.Groups[1].Value } }
         }
         if ($vers) { $r.WinMin = [int](@($vers) | Measure-Object -Minimum).Minimum }
-        # "32/64-bit" accepts both, so it doesn't require 64 bits
-        if ($osText -match '(?i)64[- ]?bits?|x64' -and $osText -notmatch '(?i)32') { $r.Needs64 = $true }
+        # "32/64-bit" or "32-bit" also accepts 32 bits; a "32" elsewhere ("build 19032") does not
+        if ($osText -match '(?i)64[- ]?bits?|x64' -and $osText -notmatch '(?i)\b32[- ]?bits?\b|\bx86\b|\b32\s*/\s*64') { $r.Needs64 = $true }
     }
     if ($null -eq $r.Needs64 -and "$Text" -match '(?im)^.*\b(requires?|requiere)\b.*64[- ]?bits?') { $r.Needs64 = $true }
 
@@ -110,10 +113,13 @@ function Read-ReqText([string]$Text) {
 }
 
 function Select-CanRunGpu([object[]]$Adapters) {
-    # VEN_1414 is Microsoft (Basic Display, Remote Desktop): not a real graphics card
+    # VEN_1414 is Microsoft (Basic Display, Remote Desktop): not a real graphics card.
+    # A discrete card wins over an integrated one, whatever their VRAM (an APU can reserve more than the card has).
     $best = $null
-    foreach ($a in @($Adapters)) {
-        if (-not $a -or "$($a.PnpId)" -match 'VEN_1414') { continue }
+    $pool = @(@($Adapters) | Where-Object { $_ -and "$($_.PnpId)" -notmatch 'VEN_1414' })
+    $disc = @($pool | Where-Object { -not $_.Integrated })
+    if ($disc.Count) { $pool = $disc }
+    foreach ($a in $pool) {
         $v = if ($null -eq $a.VramBytes) { 0 } else { [double]$a.VramBytes }
         $bv = if ($null -eq $best -or $null -eq $best.VramBytes) { 0 } else { [double]$best.VramBytes }
         if ($null -eq $best -or $v -gt $bv) { $best = $a }
@@ -122,7 +128,7 @@ function Select-CanRunGpu([object[]]$Adapters) {
 }
 
 function Compare-ReqBytes($Need, $Have, [double]$Slack) {
-    if ($null -eq $Need -or $null -eq $Have) { return 'unknown' }
+    if ($null -eq $Need -or $null -eq $Have -or [double]$Have -le 0) { return 'unknown' }   # 0: the PC value could not be read
     if ([double]$Have -ge [double]$Need * (1 - $Slack)) { 'yes' } else { 'no' }
 }
 
@@ -158,7 +164,7 @@ function Get-CanRunRows($Min, $Rec, $Spec, $Drive) {
         @{ Key = 'disk'; Show = $gb;  Field = 'DiskBytes'; Pc = $(if ($Drive) { "$($Drive.Name) $(& $gb $Drive.FreeBytes)" } else { '' })
            Cmp = { param($r) Compare-ReqBytes $r.DiskBytes $free 0 } }
         @{ Key = 'vram'; Show = $gb;  Field = 'VramBytes'; Pc = (& $gb $Spec.GpuVramBytes)
-           Cmp = { param($r) Compare-ReqBytes $r.VramBytes $Spec.GpuVramBytes 0.05 } }
+           Cmp = { param($r) if ($Spec.GpuIntegrated) { 'unknown' } else { Compare-ReqBytes $r.VramBytes $Spec.GpuVramBytes 0.05 } } }   # integrated: shared memory
         @{ Key = 'dx';   Field = 'DirectX'; Pc = '' }
         @{ Key = 'cpu';  Field = 'Cpu'; Pc = "$($Spec.Cpu)" }
         @{ Key = 'gpu';  Field = 'Gpu'; Pc = "$($Spec.Gpu)" }
@@ -224,6 +230,15 @@ function Read-SteamDetails($Obj, [string]$AppId) {
     @{ Ok = $true; Name = $name
        MinText = $(if ($isObj) { ConvertFrom-ReqHtml ([string]$pc.minimum) } else { '' })
        RecText = $(if ($isObj) { ConvertFrom-ReqHtml ([string]$pc.recommended) } else { '' }) }
+}
+
+function Get-SteamReqBlocks($Details) {
+    # Steam sends "<strong>Minimum:</strong>..." and "<strong>Recommended:</strong>...": each block starts with its own title,
+    # so the recommended text ends up in .Rec of its split. The minimum block sometimes holds both.
+    $m = Split-ReqText $Details.MinText
+    $r = Split-ReqText $Details.RecText
+    $rec = if ($Details.RecText) { (@($r.Min, $r.Rec) | Where-Object { $_ }) -join "`n" } else { $m.Rec }
+    @{ Min = $m.Min; Rec = $rec }
 }
 
 # ---------- consent to ask Steam (per user, never in ProgramData: that one is shared and unprotected)
@@ -545,10 +560,8 @@ function Show-CanRunDetails($r) {
         Set-CanRunStatus (T 'Steam no publica los requisitos de este juego. Búscalos en su página y pégalos abajo.')
         return
     }
-    $s = Split-ReqText $d.MinText
-    # Steam's "minimum" block sometimes holds both; its own "recommended" block wins when present
-    $rec = if ($d.RecText) { (Split-ReqText $d.RecText).Min } else { $s.Rec }
-    Set-CanRunReq $d.Name $s.Min $rec $r.Id
+    $b = Get-SteamReqBlocks $d
+    Set-CanRunReq $d.Name $b.Min $b.Rec $r.Id
 }
 
 function Set-CanRunReq([string]$Name, [string]$MinText, [string]$RecText, $AppId) {

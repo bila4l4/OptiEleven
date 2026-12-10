@@ -11,7 +11,8 @@ BeforeAll {
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $script:CrTokens = $tk
     $pure = 'ConvertFrom-ReqHtml', 'Split-ReqText', 'Read-ReqText', 'Select-CanRunGpu', 'Compare-ReqBytes', 'Compare-ReqOs', 'Compare-Req64',
-        'Get-CanRunRows', 'Get-RowState', 'Test-SteamUrl', 'Get-SteamSearchUrl', 'Get-SteamDetailsUrl', 'Get-SteamStoreUrl', 'Read-SteamSearch', 'Read-SteamDetails'
+        'Get-CanRunRows', 'Get-RowState', 'Test-SteamUrl', 'Get-SteamSearchUrl', 'Get-SteamDetailsUrl', 'Get-SteamStoreUrl', 'Read-SteamSearch', 'Read-SteamDetails',
+        'Get-SteamReqBlocks'
     $defs = @($script:CrAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing pure helpers: $($missing -join ', ')" }
@@ -441,6 +442,57 @@ Describe 'Read-SteamDetails' {
         $d = Read-SteamDetails ($j | ConvertFrom-Json) '440'
         $d.MinText | Should -Match '8 GB RAM'
         $d.RecText | Should -Match '16 GB RAM'
+    }
+}
+
+Describe 'Review fixes: parser and verdicts' {
+    It 'keeps the recommended block when Steam titles it' {
+        $j = '{"440":{"success":true,"data":{"name":"Juego","pc_requirements":{"minimum":"<strong>Minimum:</strong><br><ul><li>Memory: 8 GB RAM</li></ul>","recommended":"<strong>Recommended:</strong><br><ul><li>Memory: 16 GB RAM</li></ul>"}}}}'
+        $b = Get-SteamReqBlocks (Read-SteamDetails ($j | ConvertFrom-Json) '440')
+        $b.Min | Should -Be 'Memory: 8 GB RAM'
+        $b.Rec | Should -Be 'Memory: 16 GB RAM'
+    }
+    It 'takes the recommended part of a minimum block that holds both' {
+        $b = Get-SteamReqBlocks @{ MinText = "Minimum:`nMemory: 8 GB`nRecommended:`nMemory: 16 GB"; RecText = '' }
+        $b.Min | Should -Be 'Memory: 8 GB'
+        $b.Rec | Should -Be 'Memory: 16 GB'
+    }
+    It 'reads <Text> as <Mib> MB' -TestCases @(
+        @{ Text = 'Memory: 2,048 MB RAM'; Mib = 2048 }
+        @{ Text = 'Memoria: 1.024 MB'; Mib = 1024 }
+        @{ Text = 'Memory: 1,5 GB'; Mib = 1536 }
+    ) {
+        (Read-ReqText $Text).RamBytes | Should -Be ([long]$Mib * 1MB)
+    }
+    It 'does not let a stray 32 cancel 64-bit' {
+        (Read-ReqText 'OS: Windows 10 64-bit (build 19032 or later)').Needs64 | Should -BeTrue
+    }
+    It 'does not ask for 64-bit with <Text>' -TestCases @(@{ Text = 'OS: Windows 7 32/64-bit' }, @{ Text = 'OS: Windows 10 32-bit or 64-bit' }, @{ Text = 'OS: Windows 10 x86 / x64' }) {
+        (Read-ReqText $Text).Needs64 | Should -BeNullOrEmpty
+    }
+    It 'returns unknown when the PC value is <Have>' -TestCases @(@{ Have = 0 }, @{ Have = -5 }) {
+        Compare-ReqBytes 100 $Have 0 | Should -Be 'unknown'
+    }
+    It 'reads video memory as VRAM, not RAM: <Text>' -TestCases @(
+        @{ Text = '2 GB de memoria de vídeo' }
+        @{ Text = 'Video Memory: 2 GB' }
+        @{ Text = 'Memoria de vídeo: 2048 MB' }
+    ) {
+        $r = Read-ReqText $Text
+        $r.VramBytes | Should -Be (2 * $GB)
+        $r.RamBytes | Should -BeNullOrEmpty
+    }
+    It 'reads "8 GB of RAM"' {
+        (Read-ReqText 'You need 8 GB of RAM.').RamBytes | Should -Be (8 * $GB)
+    }
+    It 'prefers a discrete card over an integrated one with more VRAM' {
+        $g = Select-CanRunGpu @(@{ Name = 'APU'; PnpId = 'PCI\VEN_1002'; VramBytes = 8GB; Integrated = $true }, @{ Name = 'RTX'; PnpId = 'PCI\VEN_10DE'; VramBytes = 6GB })
+        $g.Name | Should -Be 'RTX'
+    }
+    It 'gives VRAM unknown on an integrated GPU' {
+        $spec = [pscustomobject]@{ RamBytes = 16GB; Build = 22631; Is64 = $true; IsArm = $false; Cpu = 'c'; Gpu = 'UHD'; GpuVramBytes = 128MB; GpuIntegrated = $true }
+        $row = @(Get-CanRunRows (Read-ReqText 'VRAM: 2 GB') $null $spec $null) | Where-Object { $_.Key -eq 'vram' }
+        $row.MinV | Should -Be 'unknown'
     }
 }
 
