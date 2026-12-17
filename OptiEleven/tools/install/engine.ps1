@@ -33,7 +33,8 @@ function Get-WingetInstallArgs([string]$Id) {
 function Invoke-WingetLimited([string[]]$WingetArgs) {
     $name = 'OptiEleven-Winget-' + [guid]::NewGuid().ToString('N')
     # each argument as a single-quoted PowerShell string ('' inside), then encoded: no quoting rules of the command line apply
-    $line = 'winget ' + (@($WingetArgs | ForEach-Object { "'" + ([string]$_).Replace("'", "''") + "'" }) -join ' ')
+    # EscapeSingleQuotedStringContent also doubles the curly quotes (U+2018 to U+201B), which PowerShell reads as ' too
+    $line = 'winget ' + (@($WingetArgs | ForEach-Object { "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([string]$_) + "'" }) -join ' ')
     $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("$line *> `$null; exit `$LASTEXITCODE"))
     $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -EncodedCommand $enc"
     $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited

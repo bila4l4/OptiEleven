@@ -3,6 +3,7 @@
   "strings": {
     "No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.": "The undo backup is not saved: the secure folder can't be trusted. See the errors in the log.",
     "La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.": "The old backup (backup.json) in the open folder was not written by the panel as administrator: it is not used.",
+    "La copia de deshacer (backup.json) no la escribió el panel como administrador: no se usa ni se escribe.": "The undo backup (backup.json) was not written by the panel as administrator: it is neither used nor written.",
     "Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).": "Something went wrong, but the panel is still open. Details are in Activity (turn on \"Show technical details\").",
     "Copiar para un reporte": "Copy for a report",
     "Copia la versión, tu Windows, si hay permisos de administrador y las últimas 50 líneas del registro. Tu carpeta de usuario sale como %USERPROFILE%.": "Copies the version, your Windows, whether it has administrator rights and the last 50 lines of the log. Your user folder shows as %USERPROFILE%.",

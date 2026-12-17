@@ -80,7 +80,13 @@ function Protect-Folder([string]$Path) {
         $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule $sid, $r[1], $inh, $none, 'Allow'))
     }
     $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
-    if (-not (Test-Path -LiteralPath $Path)) { [void][IO.Directory]::CreateDirectory($Path, $acl) }   # born with its ACL, no open window
+    if (-not (Test-Path -LiteralPath $Path)) {
+        # born with its ACL under a name nobody can guess, then moved into place. If someone makes $Path in between, the move
+        # fails and nothing of theirs is used (CreateDirectory on a folder that already exists succeeds and keeps their files).
+        $new = $Path.TrimEnd('\') + '.new-' + [guid]::NewGuid().ToString('N')
+        [void][IO.Directory]::CreateDirectory($new, $acl)
+        [IO.Directory]::Move($new, $Path)
+    }
     Set-Acl -LiteralPath $Path -AclObject $acl
     if (-not (Test-TrustedItem $Path)) { throw "La carpeta segura no quedó protegida: $Path" }
 }
@@ -448,6 +454,13 @@ function Read-Store {
     # nothing in secure\ is read unless it is protected and the panel's own
     if ($script:SecureOk -eq $false) { return [pscustomobject]@{} }
     if (Test-Path -LiteralPath $script:BackupFile) {
+        # elevated: the file itself must be the panel's (Administrators, SYSTEM or this account), not a link; the folder
+        # could have been swapped since Protect-Folder checked it
+        if ($script:IsAdmin -and -not (Test-TrustedItem $script:BackupFile)) {
+            $mine = $false
+            try { $f = Get-Item -LiteralPath $script:BackupFile -Force -ErrorAction Stop; $mine = -not ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Get-Acl -LiteralPath $f.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch { $mine = $false }
+            if (-not $mine) { $script:SecureOk = $false; Write-Log 'La copia de deshacer (backup.json) no la escribió el panel como administrador: no se usa ni se escribe.' 'ERROR'; return [pscustomobject]@{} }
+        }
         try { $s = Get-Content -LiteralPath $script:BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($null -ne $s) { return $s } }
         catch {}
         # unreadable (cut by a power loss?): keep a copy before anything can write over it; without the copy, nothing is written
