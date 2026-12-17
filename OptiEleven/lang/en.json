@@ -1,6 +1,13 @@
 {
   "name": "English",
   "strings": {
+    "No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.": "The undo backup is not saved: the secure folder can't be trusted. See the errors in the log.",
+    "La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.": "The old backup (backup.json) in the open folder was not written by the panel as administrator: it is not used.",
+    "Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).": "Something went wrong, but the panel is still open. Details are in Activity (turn on \"Show technical details\").",
+    "Copiar para un reporte": "Copy for a report",
+    "Copia la versión, tu Windows, si hay permisos de administrador y las últimas 50 líneas del registro. Tu carpeta de usuario sale como %USERPROFILE%.": "Copies the version, your Windows, whether it has administrator rights and the last 50 lines of the log. Your user folder shows as %USERPROFILE%.",
+    "desarrollo": "development",
+    "Informe copiado. Pégalo en tu reporte.": "Report copied. Paste it into your report.",
     "Sin administrador el panel solo muestra: no cambia nada. ¿Abrirlo como administrador?": "Without administrator rights the panel only shows things: it changes nothing. Open it as administrator?",
     "Sin administrador puedes buscar restos, pero no desinstalar ni borrar nada.": "Without administrator rights you can find leftovers, but not uninstall or remove anything.",
     "Comprobando cómo se desinstala...": "Checking how it uninstalls...",
@@ -889,6 +896,15 @@
     "Defender no pudo analizar el archivo (código {0}). Si dice acceso denegado, abre el panel como administrador.": "Defender couldn't scan the file (code {0}). If it says access denied, open the panel as administrator."
   },
   "patterns": [
+    ["^La carpeta segura no era de fiar \\(la creó otra cuenta o tenía archivos ajenos\\)\\. Se ha apartado como (.*) y se ha creado una nueva\\.$", "The secure folder couldn't be trusted (another account made it or it had files of others). It was set aside as $1 and a new one was made."],
+    ["^No se pudo mover la copia antigua \\(backup\\.json\\): (.*)$", "Couldn't move the old backup (backup.json): $1"],
+    ["^La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: (.*)$", "The secure folder couldn't be protected; undo backups are not read or saved: $1"],
+    ["^La copia de deshacer \\(backup\\.json\\) estaba dañada\\. Se ha guardado aparte: (.*)$", "The undo backup (backup.json) was damaged. It was kept aside: $1"],
+    ["^La copia de deshacer \\(backup\\.json\\) está dañada y no se pudo apartar: no se guardará nada en ella\\. (.*)$", "The undo backup (backup.json) is damaged and couldn't be set aside: nothing will be saved to it. $1"],
+    ["^Copia de deshacer: se ignora el servicio (.*), que este ajuste no cambia$", "Undo backup: ignored the service $1, which this tweak doesn't change"],
+    ["^Copia de deshacer: se ignora la tarea (.*), que este ajuste no cambia$", "Undo backup: ignored the task $1, which this tweak doesn't change"],
+    ["^Copia de deshacer: se ignora (.*), que este ajuste no cambia$", "Undo backup: ignored $1, which this tweak doesn't change"],
+    ["^No se pudo copiar al portapapeles: (.*)$", "Couldn't copy to the clipboard: $1"],
     ["^(\\d+) programas$", "$1 programs"],
     ["^(\\d+) restos$", "$1 leftovers"],
     ["^(\\d+) restos encontrados$", "$1 leftovers found"],

@@ -98,6 +98,12 @@ Describe 'Tweak manifests' {
         @($bad) | Should -BeNullOrEmpty
     }
 
+    It 'every script is a plain file name in the tweak folder (no path, no ..)' {
+        # the core loads it with Join-Path on the tweak's folder; it refuses anything else too (SEC-10)
+        @($script:Tweaks | Where-Object { $_.Json.script -and $_.Json.script -notmatch '\A[\w.-]+\.ps1\z' } | ForEach-Object { "$($_.File.Name): $($_.Json.script)" }) | Should -BeNullOrEmpty
+        '..\x.ps1', 'sub/x.ps1', 'C:x.ps1', "x.ps1`n" | ForEach-Object { $_ -match '\A[\w.-]+\.ps1\z' | Should -BeFalse }
+    }
+
     It 'no .tweak.ps1 is left without a .tweak.json that names it' {
         $named = @($script:Tweaks | Where-Object { $_.Json.script } | ForEach-Object { Join-Path $_.File.DirectoryName $_.Json.script })
         @(Get-ChildItem -LiteralPath $TweaksDir -Filter '*.tweak.ps1' -Recurse | Where-Object { $named -notcontains $_.FullName } | ForEach-Object Name) | Should -BeNullOrEmpty

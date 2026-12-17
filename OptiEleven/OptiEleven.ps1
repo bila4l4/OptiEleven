@@ -30,8 +30,47 @@ $script:LogFile    = Join-Path $script:Root 'panel.log'
 $script:IsAdmin    = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:LogBox     = $null
 try { if (-not (Test-Path $script:Root)) { New-Item -ItemType Directory -Path $script:Root -Force | Out-Null } } catch {}
+# True only for an existing item that is not a link or junction (nor is its folder) and whose owner is Administrators
+# or SYSTEM, i.e. something an elevated panel made. Never throws: anything it cannot check is untrusted.
+function Test-TrustedItem([string]$Path) {
+    try {
+        if (-not $Path) { return $false }
+        $it = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $dir = [IO.Path]::GetDirectoryName($it.FullName)
+        if ($dir -and ((Get-Item -LiteralPath $dir -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+        $owner = (Get-Acl -LiteralPath $it.FullName -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value
+        return ($owner -eq 'S-1-5-32-544' -or $owner -eq 'S-1-5-18')
+    }
+    catch { return $false }
+}
 function Protect-Folder([string]$Path) {
-    if (-not (Test-Path $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
+    # A folder someone else made beforehand, or with anything of theirs inside, is set aside (renamed, never deleted)
+    # and a new one is made. Links are never followed: Test-TrustedItem rejects them before going inside.
+    if (Test-Path -LiteralPath $Path) {
+        $bad = -not (Test-TrustedItem $Path)
+        # Files this admin account wrote are its own too (when Windows gives them the account, not Administrators, as owner);
+        # a standard account can't make that owner. The moved files of the uninstaller's backups (uninstall\<backup>\files)
+        # keep their original owner, are never run or read as settings, and are not walked.
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $payload = '\A' + [regex]::Escape($Path.TrimEnd('\')) + '\\uninstall\\[^\\]+\\files\z'
+        $todo = New-Object System.Collections.Generic.Stack[string]; $todo.Push($Path)
+        while (-not $bad -and $todo.Count) {
+            foreach ($c in @(Get-ChildItem -LiteralPath $todo.Pop() -Force -ErrorAction Stop)) {
+                if (-not (Test-TrustedItem $c.FullName)) {
+                    $mine = $false
+                    try { $mine = -not ($c.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Get-Acl -LiteralPath $c.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $me } catch { $mine = $false }
+                    if (-not $mine) { $bad = $true; break }
+                }
+                if ($c.PSIsContainer -and $c.FullName -notmatch $payload) { $todo.Push($c.FullName) }
+            }
+        }
+        if ($bad) {
+            $aside = (Split-Path -Leaf $Path) + '.untrusted-' + (Get-Date -Format 'yyyyMMddHHmmss')
+            Rename-Item -LiteralPath $Path -NewName $aside -ErrorAction Stop
+            $script:SecureNote = "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como $aside y se ha creado una nueva."
+        }
+    }
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)   # no permissions inherited from ProgramData
     $inh = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
@@ -41,26 +80,36 @@ function Protect-Folder([string]$Path) {
         $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule $sid, $r[1], $inh, $none, 'Allow'))
     }
     $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier 'S-1-5-32-544'))
+    if (-not (Test-Path -LiteralPath $Path)) { [void][IO.Directory]::CreateDirectory($Path, $acl) }   # born with its ACL, no open window
     Set-Acl -LiteralPath $Path -AclObject $acl
+    if (-not (Test-TrustedItem $Path)) { throw "La carpeta segura no quedó protegida: $Path" }
 }
-# data from when the panel was called Gaming Panel: theme, added games and (with admin) the backups
+# data from when the panel was called Gaming Panel: only the theme. Its secure\ folder and games.json are not
+# copied any more: anyone can create C:\ProgramData\GamingPanel, so nothing in it is trusted.
 $oldRoot = Join-Path $env:ProgramData 'GamingPanel'
 if (Test-Path $oldRoot) {
-    foreach ($n in 'theme.txt', 'games.json') { $src = Join-Path $oldRoot $n; $dst = Join-Path $script:Root $n; if ((Test-Path $src) -and -not (Test-Path $dst)) { try { Copy-Item $src $dst } catch {} } }
+    foreach ($n in @('theme.txt')) { $src = Join-Path $oldRoot $n; $dst = Join-Path $script:Root $n; if ((Test-Path $src) -and -not (Test-Path $dst)) { try { Copy-Item $src $dst } catch {} } }
 }
-if ($script:IsAdmin) {
+# $script:SecureOk: secure\ is protected and its contents are the panel's own. Without it nothing in it is read or written.
+$script:SecureOk = $false; $script:SecureErr = ''; $script:SecureNote = ''
+$rootItem = Get-Item -LiteralPath $script:Root -Force -ErrorAction SilentlyContinue
+if ($rootItem -and ($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    $script:SecureErr = "La carpeta de datos es un enlace a otro sitio: $($script:Root)"
+}
+elseif ($script:IsAdmin) {
     try {
         Protect-Folder $script:Secure
-        foreach ($n in 'backup.json', 'boost.json', 'capabilities.done') {
-            $src = Join-Path (Join-Path $oldRoot 'secure') $n; $dst = Join-Path $script:Secure $n
-            if ((Test-Path $src) -and -not (Test-Path $dst)) { Copy-Item $src $dst }
-        }
-        # backups from older versions of the panel, which were in the open folder
-        $oldBk = Join-Path $script:Root 'backup.json'
-        if ((Test-Path $oldBk) -and -not (Test-Path $script:BackupFile)) { Move-Item -LiteralPath $oldBk -Destination $script:BackupFile }
+        $script:SecureOk = $true
     }
-    catch {}
+    catch { $script:SecureOk = $false; $script:SecureErr = $_.Exception.Message }
+    # backups from older versions of the panel, which were in the open folder: only if an elevated panel wrote them
+    $oldBk = Join-Path $script:Root 'backup.json'
+    if ($script:SecureOk -and (Test-Path -LiteralPath $oldBk) -and -not (Test-Path -LiteralPath $script:BackupFile)) {
+        if (Test-TrustedItem $oldBk) { try { Move-Item -LiteralPath $oldBk -Destination $script:BackupFile -ErrorAction Stop } catch { $script:SecureNote = "No se pudo mover la copia antigua (backup.json): $($_.Exception.Message)" } }
+        else { $script:SecureNote = 'La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.' }
+    }
 }
+else { $script:SecureOk = Test-TrustedItem $script:Secure }
 
 # Native calls (power, dark title bar, memory). Compiling C# with Add-Type costs ~300 ms every time,
 # so it is compiled once to a DLL and later runs only load it. With administrator rights the
@@ -237,12 +286,14 @@ if (-not ('GP.PowerOverlay' -as [type])) {
         try { Add-Type -LiteralPath $shipped; $loaded = $true } catch {}
     }
     if (-not $loaded) { try {
+        if ($script:IsAdmin -and -not $script:SecureOk) { throw 'secure folder not trusted' }   # no cache: compiled in memory below
         $cacheDir = if ($script:IsAdmin) { $script:Secure } else { Join-Path $env:LOCALAPPDATA 'OptiEleven\cache' }
         $dll = Join-Path $cacheDir "native-$hash.dll"
         if (-not (Test-Path -LiteralPath $dll)) {
             if (-not (Test-Path $cacheDir)) { New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null }
             Add-Type -TypeDefinition $GpSource -OutputAssembly $dll -OutputType Library
         }
+        elseif ($script:IsAdmin -and -not (Test-TrustedItem $dll)) { throw 'cached DLL not trusted' }   # someone else's file is never loaded
         Add-Type -LiteralPath $dll; $loaded = $true
     }
     catch {} }
@@ -388,8 +439,22 @@ function Set-OverlayGuid([string]$g) {
 function Get-ActiveSchemeGuid { if ((powercfg /getactivescheme) -match '([0-9a-f]{8}-[0-9a-f-]{27})') { $Matches[1] } }
 
 # ---------- backups
+# what happened to secure\ at start (Write-Log did not exist yet)
+if (-not $StatusData) {
+    if ($script:SecureNote) { Write-Log $script:SecureNote 'WARN' }
+    if ($script:IsAdmin -and -not $script:SecureOk) { Write-Log "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $($script:SecureErr)" 'ERROR' }
+}
 function Read-Store {
-    if (Test-Path $script:BackupFile) { try { return (Get-Content $script:BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json) } catch {} }
+    # nothing in secure\ is read unless it is protected and the panel's own
+    if ($script:SecureOk -eq $false) { return [pscustomobject]@{} }
+    if (Test-Path -LiteralPath $script:BackupFile) {
+        try { $s = Get-Content -LiteralPath $script:BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($null -ne $s) { return $s } }
+        catch {}
+        # unreadable (cut by a power loss?): keep a copy before anything can write over it; without the copy, nothing is written
+        $copy = "$($script:BackupFile).corrupt-" + (Get-Date -Format 'yyyyMMddHHmmss')
+        try { Copy-Item -LiteralPath $script:BackupFile -Destination $copy -ErrorAction Stop; Write-Log "La copia de deshacer (backup.json) estaba dañada. Se ha guardado aparte: $copy" 'ERROR' }
+        catch { $script:SecureOk = $false; Write-Log "La copia de deshacer (backup.json) está dañada y no se pudo apartar: no se guardará nada en ella. $($_.Exception.Message)" 'ERROR' }
+    }
     [pscustomobject]@{}
 }
 $script:Store = Read-Store
@@ -407,7 +472,20 @@ function Get-History {
     if (-not (Test-Path -LiteralPath $script:HistoryFile)) { return @() }
     @(Get-Content -LiteralPath $script:HistoryFile -Encoding UTF8 | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} })
 }
-function Write-Store { $script:Store | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $script:BackupFile -Encoding UTF8 }
+function Write-Store {
+    if ($script:SecureOk -eq $false) {
+        Write-Log 'No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.' 'ERROR'
+        throw (T 'No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.')
+    }
+    # a power loss mid-write must not leave half a file: write a .tmp, then swap it in one step
+    $tmp = "$($script:BackupFile).tmp"
+    $script:Store | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding UTF8
+    if (Test-Path -LiteralPath $script:BackupFile) {
+        try { [IO.File]::Replace($tmp, $script:BackupFile, "$($script:BackupFile).bak") }
+        catch { Move-Item -LiteralPath $tmp -Destination $script:BackupFile -Force }   # file systems without Replace
+    }
+    else { Move-Item -LiteralPath $tmp -Destination $script:BackupFile }
+}
 function Get-Backup([string]$Id) { $p = $script:Store.PSObject.Properties[$Id]; if ($p) { $p.Value } else { $null } }
 function Save-Backup([string]$Id, $Bk) { $script:Store | Add-Member -NotePropertyName $Id -NotePropertyValue $Bk -Force; Write-Store }
 function Remove-Backup([string]$Id) { $script:Store.PSObject.Properties.Remove($Id); Write-Store }
@@ -585,7 +663,10 @@ function Import-Tweaks([string]$Dir) {
             if ($reg.Count) { $tw.Reg = $reg }
             if ($svc.Count) { $tw.Svc = $svc }
             if ($task.Count) { $tw.Task = $task }
-            if ($j.script) { $tw.Custom = . (Join-Path $f.DirectoryName $j.script) }
+            if ($j.script) {
+                if ([string]$j.script -notmatch '\A[\w.-]+\.ps1\z') { throw "script no válido: $($j.script)" }   # only a file next to the .json, no paths
+                $tw.Custom = . (Join-Path $f.DirectoryName $j.script)
+            }
             [pscustomobject]@{ Order = [int]$j.order; Tweak = $tw }
         } catch { Write-Log "Ajuste no cargado ($($f.Name)): $($_.Exception.Message)" 'WARN' }   # one broken tweak doesn't take down the rest
     }
@@ -664,13 +745,37 @@ function Invoke-ApplyTweak($t) {
     }
 }
 
+# Revert writes only what this tweak's apply step can write (its own values, services and tasks); anything else
+# in backup.json (edited by hand, or by someone else) is skipped with a warning.
+function Get-AllowedBackup($t, $bk) {
+    $reg = @{}; foreach ($r in @($t.Reg)) { if ($r) { $reg["$($r.Path)|$($r.Name)"] = $true } }
+    $svc = @{}; foreach ($s in @($t.Svc)) { if ($s) { $svc[[string]$s.Name] = $true } }
+    $task = @{}; foreach ($x in @($t.Task)) { if ($x) { $task[[string]$x] = $true } }
+    $ok = [pscustomobject]@{ Reg = @(); Svc = @(); Task = @() }
+    foreach ($s in @($bk.Reg)) {
+        if (-not $s) { continue }
+        if ($reg["$($s.Path)|$($s.Name)"]) { $ok.Reg += $s } else { Write-Log "Copia de deshacer: se ignora $($s.Path)\$($s.Name), que este ajuste no cambia" 'WARN' }
+    }
+    foreach ($s in @($bk.Svc)) {
+        if (-not $s) { continue }
+        if (-not $svc[[string]$s.Name]) { Write-Log "Copia de deshacer: se ignora el servicio $($s.Name), que este ajuste no cambia" 'WARN'; continue }
+        $n = 0; if ([int]::TryParse("$($s.Start)", [ref]$n) -and $n -ge 2 -and $n -le 4) { $ok.Svc += $s }   # only start types the panel sets
+    }
+    foreach ($s in @($bk.Task)) {
+        if (-not $s) { continue }
+        if ($task[[string]$s.Task]) { $ok.Task += $s } else { Write-Log "Copia de deshacer: se ignora la tarea $($s.Task), que este ajuste no cambia" 'WARN' }
+    }
+    $ok
+}
+
 function Invoke-RevertTweak($t) {
     $bk = Get-Backup $t.Id
     if ($t.Custom -and $t.Custom.Revert) { & $t.Custom.Revert $bk }
     if ($bk) {
-        foreach ($s in @($bk.Reg))  { if ($s) { if ($s.Exists) { Set-RegValue $s.Path $s.Name $s.Value $s.Kind } else { Remove-RegValue $s.Path $s.Name } } }
-        foreach ($s in @($bk.Svc))  { if ($s) { Set-SvcStart $s.Name ([int]$s.Start) ([bool]$s.Delayed) } }
-        foreach ($s in @($bk.Task)) { if ($s -and $s.Enabled) { Set-TaskEnabled $s.Task $true } }
+        $ok = Get-AllowedBackup $t $bk
+        foreach ($s in @($ok.Reg))  { if ($s) { if ($s.Exists) { Set-RegValue $s.Path $s.Name $s.Value $s.Kind } else { Remove-RegValue $s.Path $s.Name } } }
+        foreach ($s in @($ok.Svc))  { if ($s) { Set-SvcStart $s.Name ([int]$s.Start) ([bool]$s.Delayed) } }
+        foreach ($s in @($ok.Task)) { if ($s -and $s.Enabled) { Set-TaskEnabled $s.Task $true } }
         Remove-Backup $t.Id
     }
     else {
@@ -861,7 +966,7 @@ $Themes = @{
     Light = @{ Dark = $false; Paper = '#f3f3f3'; Side = '#f3f3f3'; Layer = '#f9f9f9'; LayerEdge = '#e5e5e5'; Paper2 = '#ffffff'; Paper3 = '#f0f0f0'
                Card = '#ffffff'; CardEdge = '#e5e5e5'; CardHover = '#f6f6f6'; Control = '#fbfbfb'; ControlEdge = '#d6d6d6'; ControlHover = '#f3f3f3'
                Subtle = '#0a000000'; Flyout = '#f9f9f9'; Disabled = '#a0a0a0'
-               Ink = '#1a1a1a'; Ink2 = '#5c5c5c'; Muted = '#6e6e6e'; Rule = '#e5e5e5'; RuleStrong = '#d1d1d1'
+               Ink = '#1a1a1a'; Ink2 = '#5c5c5c'; Muted = '#686868'; Rule = '#e5e5e5'; RuleStrong = '#d1d1d1'
                Accent = '#0d7a72'; AccentInk = '#ffffff'; AccentSoft = '#e1f1ef'; AccentEdge = '#0a6660'; AccentHover = '#1fffffff'; Accent2 = '#0d7a72'
                Glass = '#ffffff'; GlassEdge = '#e5e5e5'; GlassHi = '#f6f6f6'; Glow = '#00000000'; Glow2 = '#00000000'
                Green = '#0f7b0f'; GreenSoft = '#dff6dd'; Amber = '#9d5d00'; AmberSoft = '#fff4ce'; Red = '#c42b1c'; RedSoft = '#fde7e9'
@@ -899,7 +1004,7 @@ $BrandColors = @{
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OptiEleven" Width="1360" Height="860" MinWidth="1100" MinHeight="660"
+        Title="OptiEleven" Width="1360" Height="860" MinWidth="760" MinHeight="500"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
@@ -1179,7 +1284,7 @@ $BrandColors = @{
   <Grid x:Name="Root">
     <Grid.RowDefinitions><RowDefinition x:Name="TitleRow" Height="0"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="260"/>
+      <ColumnDefinition x:Name="NavCol" Width="260"/>
       <ColumnDefinition Width="*"/>
       <ColumnDefinition Width="Auto"/>
     </Grid.ColumnDefinitions>
@@ -1440,7 +1545,7 @@ try {
         $ex = $e.Exception; while ($ex.InnerException) { $ex = $ex.InnerException }
         try { Write-Log "Error inesperado: $($ex.Message)" 'ERROR' } catch {}
         try { if ($script:Busy) { Set-Busy $false } } catch {}
-        try { [void][Windows.MessageBox]::Show($window, (T 'Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (Modo experto).') + "`n`n$($ex.Message)", 'OptiEleven', 'OK', 'Warning') } catch {}
+        try { [void][Windows.MessageBox]::Show($window, (T 'Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).') + "`n`n$($ex.Message)", 'OptiEleven', 'OK', 'Warning') } catch {}
     })
     $wa = [System.Windows.SystemParameters]::WorkArea
     $window.Height = [math]::Min($window.Height, $wa.Height - 24)
@@ -1453,6 +1558,10 @@ try {
         $ui[$n] = $window.FindName($n)
     }
     $script:LogBox = $ui.Log
+    # small screens and 150-200 % scaling: the minimum never exceeds the work area, and the navigation column narrows below 1000 DIP
+    $window.MinWidth = [math]::Min($window.MinWidth, $wa.Width - 24); $window.MinHeight = [math]::Min($window.MinHeight, $wa.Height - 24)
+    $script:NavCol = $window.FindName('NavCol')
+    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1000) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) } })
     # Pro view: keys, services, tasks and paths. Without it, the panel shows only what you need to decide.
     $script:ProFile = Join-Path $script:Root 'pro.txt'
     $script:Pro = Test-Path -LiteralPath $script:ProFile
@@ -1595,6 +1704,8 @@ try {
                     [void]$script:BgJobs.Remove($j)
                     $res = $null; $err = $null
                     try { $res = @($j.Ps.EndInvoke($j.Handle)) } catch { $err = $_.Exception.InnerException; if (-not $err) { $err = $_.Exception } }
+                    # non-terminating errors of the job (they don't reach EndInvoke) would be lost otherwise
+                    try { foreach ($e in @($j.Ps.Streams.Error | Select-Object -First 5)) { Write-Log "Segundo plano: $($e.Exception.Message)" 'WARN' } } catch { Write-Log "Segundo plano: $($_.Exception.Message)" 'WARN' }
                     $j.Ps.Dispose()
                     if ($err) { Write-Log "Segundo plano: $($err.Message)" 'WARN' }
                     if ($j.Done) { try { & $j.Done $res } catch { Write-Log "Segundo plano: $($_.Exception.Message)" 'ERROR' } }
@@ -1675,20 +1786,30 @@ try {
         $bar = [Windows.Controls.Border]::new(); $bar.CornerRadius = 2; $bar.HorizontalAlignment = 'Left'; $bar.Width = 0; $bar.SetResourceReference($BgProp, 'Accent')
         $track.Child = $bar
         foreach ($x in $sv, $t, $d, $track) { [void]$sp.Children.Add($x) }
+        $cb = $null
         if ($OnCancel) {
             $cb = New-Btn 'Cancelar'; $cb.Margin = '0,20,0,0'; $cb.HorizontalAlignment = 'Center'; $cb.MinWidth = 140; $cb.Tag = $OnCancel
+            $cb.IsCancel = $true   # Esc cancels
             $cb.Add_Click({ param($src) $src.IsEnabled = $false; & $src.Tag })
             [void]$sp.Children.Add($cb)
         }
         $card.Child = $sp
         [void]$ov.Children.Add($card)
+        # keyboard and screen readers stay inside the overlay: what's behind is disabled until it closes, and the title is announced
+        $off = @(foreach ($c in @($window.Content.Children)) { if ($c.IsEnabled) { $c.IsEnabled = $false; $c } })
+        [Windows.Input.KeyboardNavigation]::SetTabNavigation($ov, 'Cycle')
+        try { [Windows.Automation.AutomationProperties]::SetLiveSetting($t, 'Assertive') } catch { Write-Log "Segundo plano: $($_.Exception.Message)" 'WARN' }
         [void]$window.Content.Children.Add($ov)
         Start-FadeIn $card 0 14
+        if ($cb) { [void]$cb.Focus() } else { $ov.Focusable = $true; [void]$ov.Focus() }
         Update-Ui
-        @{ Overlay = $ov; Title = $t; Detail = $d; Bar = $bar; Track = $track }
+        @{ Overlay = $ov; Title = $t; Detail = $d; Bar = $bar; Track = $track; Disabled = $off }
     }
     function Set-WorkingProgress($W, [double]$Fraction) { if ($W) { $W.Bar.Width = [math]::Max([double]0, [math]::Min([double]1, $Fraction)) * $W.Track.ActualWidth } }
-    function Close-Working($W) { if ($W -and $W.Overlay) { [void]$window.Content.Children.Remove($W.Overlay) } }
+    function Close-Working($W) {
+        if ($W -and $W.Overlay) { [void]$window.Content.Children.Remove($W.Overlay) }
+        if ($W -and $W.Disabled) { foreach ($c in @($W.Disabled)) { $c.IsEnabled = $true }; $W.Disabled = $null }
+    }
     function Start-Stagger($Items, [int]$Max = 14) {
         $i = 0
         foreach ($it in $Items) { if ($i -ge $Max) { break }; if ($it.Visibility -eq 'Visible') { Start-FadeIn $it ($i * 28) 8; $i++ } }
@@ -2164,6 +2285,38 @@ try {
     $window.Add_PreviewKeyDown({
         param($src, $e)
         if ($e.Key -eq 'K' -and ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control)) { [void]$ui.SearchBox.Focus(); $ui.SearchBox.SelectAll(); $e.Handled = $true }
+        # Ctrl+F: the search box of the page on screen, if it has one; Esc inside it empties it
+        elseif ($e.Key -eq 'F' -and $script:PageSearch -and ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control)) {
+            if ($script:PageSearch.IsVisible) { [void]$script:PageSearch.Focus(); try { $script:PageSearch.SelectAll() } catch {}; $e.Handled = $true }
+        }
+        elseif ($e.Key -eq 'Escape' -and $script:PageSearch -and $script:PageSearch.IsKeyboardFocusWithin -and $script:PageSearch.Text) { $script:PageSearch.Text = ''; $e.Handled = $true }
+    })
+    # ---------- Activity: one button copies a short report (version, Windows, admin, last 50 log lines) with no user folder in it
+    $vf = Join-Path $PSScriptRoot 'version.txt'
+    $script:ReportVersion = 'desarrollo'
+    try { if (Test-Path -LiteralPath $vf) { $script:ReportVersion = ((Get-Content -LiteralPath $vf -TotalCount 1 -ErrorAction Stop) -replace '[^\w.+-]', '') } } catch { $script:ReportVersion = 'desarrollo' }
+    if (-not $script:ReportVersion) { $script:ReportVersion = 'desarrollo' }
+    $logView = $ui.LogPage.Child; $ui.LogPage.Child = $null
+    $logDock = [Windows.Controls.DockPanel]::new()
+    $btnReport = New-Btn 'Copiar para un reporte'; $btnReport.HorizontalAlignment = 'Right'; $btnReport.Margin = '0,10,12,0'
+    $btnReport.ToolTip = T 'Copia la versión, tu Windows, si hay permisos de administrador y las últimas 50 líneas del registro. Tu carpeta de usuario sale como %USERPROFILE%.'
+    [Windows.Controls.DockPanel]::SetDock($btnReport, 'Top')
+    [void]$logDock.Children.Add($btnReport); [void]$logDock.Children.Add($logView)
+    $ui.LogPage.Child = $logDock
+    $btnReport.Add_Click({
+        $win = '?'
+        try {
+            $cv = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
+            $win = "$($cv.CurrentBuild).$($cv.UBR) $($cv.DisplayVersion)".Trim()
+        } catch { $win = [Environment]::OSVersion.Version.ToString() }
+        $lines = @()
+        try { $lines = @(Get-Content -LiteralPath $script:LogFile -Tail 50 -Encoding UTF8 -ErrorAction Stop) }
+        catch { $lines = @(($script:LogBox.Text -split "`r?`n") | Where-Object { $_ } | Select-Object -Last 50) }
+        $ver = if ($script:ReportVersion -eq 'desarrollo') { T 'desarrollo' } else { $script:ReportVersion }
+        $text = (@("OptiEleven: $ver", "Windows: $win", "Admin: $(if ($script:IsAdmin) { 'yes' } else { 'no' })", '') + $lines) -join "`r`n"
+        if ($env:USERPROFILE) { $text = $text -replace [regex]::Escape($env:USERPROFILE), '%USERPROFILE%' }
+        try { [Windows.Clipboard]::SetText($text); Write-Log 'Informe copiado. Pégalo en tu reporte.' 'OK' }
+        catch { Write-Log "No se pudo copiar al portapapeles: $($_.Exception.Message)" 'ERROR' }
     })
     # ---------- System
     [void]$ui.ToolGrid.Children.Add((New-Ruled))
@@ -2348,6 +2501,7 @@ try {
         # a category with only one item opens that item directly
         if ($pg.Hub) { $vis = @($pg.Hub | Where-Object { $Pages[$_] -and -not ($Pages[$_].ProOnly -and -not $script:Pro) }); if ($vis.Count -eq 1) { Show-Page $vis[0]; return } }
         $script:CurrentPage = $Key
+        $script:PageSearch = $null   # Ctrl+F: a page with a search box sets it when it builds (kept below for its next visits)
         $ui.PageTitle.Text = (T $pg.Title); $ui.PageDesc.Text = (T $pg.Desc)
         $parent = if ($pg.Parent) { $Pages[$pg.Parent] }
         $ui.PageIcon.Content = if ($pg.Icon) { New-IconWell $pg.Icon 40 $(if ($pg.Color) { $pg.Color } elseif ($parent) { $parent.Color }) } else { $null }
@@ -2392,8 +2546,11 @@ try {
             $ui.ModulePage.ScrollToTop()
             if ($ui.ModuleHost.Content -is [Windows.Controls.Panel]) { Start-Stagger @($ui.ModuleHost.Content.Children) 10 } else { Start-FadeIn $ui.ModuleHost }
             if ($pg.OnShow) { try { & $pg.OnShow } catch { Write-Log "$($pg.Title): $($_.Exception.Message)" 'ERROR' } }   # "onShow" from tool.json
+            # pages are built once and cached: remember the box they registered, and give it back on later visits
+            if ($script:PageSearch) { $script:PageSearches[$Key] = $script:PageSearch } elseif ($script:PageSearches.ContainsKey($Key)) { $script:PageSearch = $script:PageSearches[$Key] }
         }
     }
+    $script:PageSearches = @{}
     $ui.Nav.Add_SelectionChanged({ Update-NavColors; if ($ui.Nav.SelectedItem) { Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { [string]$ui.Nav.SelectedItem.Tag }) } })
     $ui.Crumb.Add_MouseLeftButtonUp({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
     function Select-Preset([string]$Code, [string]$Label) {
