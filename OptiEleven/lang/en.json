@@ -2,6 +2,7 @@
   "name": "English",
   "strings": {
     "No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.": "The undo backup is not saved: the secure folder can't be trusted. See the errors in the log.",
+    "La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.": "OptiEleven's secure folder can't be trusted: this action can't be done now. See Activity in Expert mode.",
     "La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.": "The old backup (backup.json) in the open folder was not written by the panel as administrator: it is not used.",
     "La copia de deshacer (backup.json) no la escribió el panel como administrador: no se usa ni se escribe.": "The undo backup (backup.json) was not written by the panel as administrator: it is neither used nor written.",
     "Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).": "Something went wrong, but the panel is still open. Details are in Activity (turn on \"Show technical details\").",

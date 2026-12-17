@@ -154,7 +154,7 @@ function New-FpsHero {
     $card
 }
 
-function Get-BoostState { if (Test-Path $script:BoostFile) { try { Get-Content $script:BoostFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null } } }
+function Get-BoostState { if ($script:SecureOk -eq $false) { return $null }; if (Test-Path $script:BoostFile) { try { Get-Content $script:BoostFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null } } }
 
 function Get-AppMemory($App) {
     $procs = @(Get-Process -Name $App.Proc -ErrorAction SilentlyContinue)
@@ -190,6 +190,7 @@ function Update-BoostView {
 
 function Start-Boost {
     if (-not (Confirm-Admin)) { return }
+    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
     Set-Busy $true
     try {
         $closed = @(); $paused = @()
