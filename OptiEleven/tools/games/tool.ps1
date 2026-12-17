@@ -281,8 +281,10 @@ function New-GameRow($Game) {
     $sets = [Windows.Controls.WrapPanel]::new(); $sets.Margin = '0,8,0,0'
     [void]$sets.Children.Add((New-GameSetting $Game 'gpu' (T 'GPU alta') (T 'Usa la gráfica más potente para este juego (como en Configuración > Pantalla > Gráficos).') (Test-GameGpu $Game.Exe)))
     $leaf = Get-GameExeLeaf $Game.Exe
-    $off = if ($leaf -and $script:GamesDupLeaf.ContainsKey($leaf)) { (T 'Otro juego de la lista también usa {0}: Windows aplica la prioridad por nombre de .exe y cambiaría los dos.') -f $leaf } else { '' }
-    [void]$sets.Children.Add((New-GameSetting $Game 'prio' (T 'Prioridad alta') (T 'Windows le da más CPU al juego cuando se abre. Necesita administrador.') (Test-GamePrio $Game.Exe) $off))
+    $prioOn = Test-GamePrio $Game.Exe
+    # a shared .exe name only blocks turning priority ON: if it is already on, the switch stays usable so it can be taken off
+    $off = if ($leaf -and $script:GamesDupLeaf.ContainsKey($leaf) -and -not $prioOn) { (T 'Otro juego de la lista también usa {0}: Windows aplica la prioridad por nombre de .exe y cambiaría los dos.') -f $leaf } else { '' }
+    [void]$sets.Children.Add((New-GameSetting $Game 'prio' (T 'Prioridad alta') (T 'Windows le da más CPU al juego cuando se abre. Necesita administrador.') $prioOn $off))
     [void]$sets.Children.Add((New-GameSetting $Game 'fso' (T 'Pantalla completa sin optimizar') (T 'Pantalla completa: quita la capa de Windows que convierte la pantalla completa en ventana sin bordes.') (Test-GameFso $Game.Exe)))
     [void]$sp.Children.Add($sets)
     [void](Add-At $g $sp 1)
@@ -441,7 +443,8 @@ function New-GamesPage {
     [void]$root.Children.Add($script:GamesList)
 
     try { Import-OldGameList $script:GamesFileOld $script:GamesFile } catch { Write-Log "Mis juegos: $($_.Exception.Message)" 'WARN' }
-    if (-not $script:SecureOk) { [void](Test-GamesStore) }
+    # without administrator the folder may simply not exist yet: that is not "untrusted", so the red note is only for admins
+    if ($script:IsAdmin -and -not $script:SecureOk) { [void](Test-GamesStore) }
     Update-GamesList
     $root
 }

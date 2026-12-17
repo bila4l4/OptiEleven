@@ -142,6 +142,11 @@ Describe 'page safety' {
         $script:ToolText | Should -Not -Match 'Remove-Item \$A\.File'
     }
 
+    It 'each group grid of app cards is added to the page' {
+        # the cards go into $wrap: if the grid is never added, the page shows only the headings
+        $script:ToolText | Should -Match '\$script:AppRoot\.Children\.Add\(\$wrap\)'
+    }
+
     It 'the .exe is built in the background' {
         $m = [regex]::Match($script:ToolText, "\`$script:AppBtnPack\.Add_Click\(\{(?s)(.+?)\n    \}\)")
         $m.Groups[1].Value | Should -Match 'Start-Bg'

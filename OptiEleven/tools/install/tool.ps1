@@ -441,6 +441,7 @@ function Add-NextAppGroup {
             # as many columns as fit (about 250 px each): with 4 fixed ones the names broke into 3-4 lines in a narrow window
             $wrap = [Windows.Controls.Primitives.UniformGrid]::new(); $wrap.Columns = 4; $wrap.Margin = '0,0,-10,0'
             $wrap.Add_SizeChanged({ param($s) $c = [math]::Max(1, [int][math]::Floor($s.ActualWidth / 250)); if ($s.Columns -ne $c) { $s.Columns = $c } })
+            [void]$script:AppRoot.Children.Add($wrap)
             $script:AppCurSection = @{ Head = $secHead; Wrap = $wrap; Cards = [Collections.ArrayList]::new() }
             $script:AppSections += $script:AppCurSection
             continue

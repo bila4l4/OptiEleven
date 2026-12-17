@@ -1798,7 +1798,7 @@ try {
         # keyboard and screen readers stay inside the overlay: what's behind is disabled until it closes, and the title is announced
         $off = @(foreach ($c in @($window.Content.Children)) { if ($c.IsEnabled) { $c.IsEnabled = $false; $c } })
         [Windows.Input.KeyboardNavigation]::SetTabNavigation($ov, 'Cycle')
-        try { [Windows.Automation.AutomationProperties]::SetLiveSetting($t, 'Assertive') } catch { Write-Log "Segundo plano: $($_.Exception.Message)" 'WARN' }
+        try { [Windows.Automation.AutomationProperties]::SetLiveSetting($t, 'Assertive') } catch {}   # .NET 4.7.1 and later
         [void]$window.Content.Children.Add($ov)
         Start-FadeIn $card 0 14
         if ($cb) { [void]$cb.Focus() } else { $ov.Focusable = $true; [void]$ov.Focus() }
