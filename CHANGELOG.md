@@ -2,6 +2,18 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## Unreleased
+
+- **Safer protected folder**: if `secure\` (backups and booster state) was created or changed by a non-administrator, the panel moves it aside as `secure.untrusted-<date>` and starts a clean one; nothing is deleted. Old backups from the Gaming Panel folder are no longer imported, and the cached native DLL loads only when Administrators or SYSTEM own it.
+- **Revert writes only what the tweak declares**: values, services and tasks in a backup that the tweak never touches are skipped and logged.
+- A damaged `backup.json` is kept aside as `.corrupt-<date>` instead of being overwritten, and backups are written to a temporary file first.
+- **My games**: the list of games added by hand moves to the protected folder (the old file is read once if it is trusted). The game search runs in the background; libraries with accents in the path are found; each game has a "..." menu with Can my PC run it?, Open game folder and Remove. Removing a game also removes its tweaks. High priority is only written for a valid `.exe` name and is turned off when two games share one. Switches have names for screen readers.
+- **Install apps**: winget gets its arguments as a list (no `Invoke-Expression`); searching with `[` no longer fails, and it also finds apps by winget Id; "N of M apps" and a "none match" note; a clear message when winget is missing or too old instead of "0 of N"; "Update all" asks first and shows the elapsed minutes; "Clear selection" button; installed apps show "Installed" (no update promise); app cards work with the keyboard and screen readers; "Create installer" no longer freezes the window and says the `.exe` is not signed.
+- Ctrl+F jumps to the search box of the open page; Esc clears it.
+- "Copy for a report" button in Activity: version, Windows build, admin yes/no and the last 50 log lines, with your user folder hidden.
+- The window fits at 200% scale and on small screens (minimum 760x500); the "working" overlay keeps keyboard focus and Esc cancels it.
+- Muted text has better contrast.
+
 ## 2.3.0 (2026-12-10)
 
 - **Can my PC run it?** (Optimize): a game's requirements, from the Steam store or pasted, next to your PC's RAM, disk, Windows, 64 bits and video memory. Steam is only contacted when you press Search and allow it once; your hardware is never sent. Also opens from My games.
