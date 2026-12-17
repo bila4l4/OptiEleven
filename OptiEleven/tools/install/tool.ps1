@@ -10,13 +10,14 @@ $AppCatalog = [ordered]@{
         @{ Id = 'GOG.Galaxy'; Icon = 'brand-gogdotcom'; Name = 'GOG Galaxy' }
         @{ Id = 'ElectronicArts.EADesktop'; Icon = 'brand-ea'; Name = 'EA app' }
         @{ Id = 'Ubisoft.Connect'; Icon = 'brand-ubisoft'; Name = 'Ubisoft Connect' }
-        @{ Id = 'Blizzard.BattleNet'; Icon = 'brand-battledotnet'; Name = 'Battle.net'; Args = '--location "C:\Program Files (x86)\Battle.net"' }
+        @{ Id = 'Blizzard.BattleNet'; Icon = 'brand-battledotnet'; Name = 'Battle.net' }
         @{ Id = 'Playnite.Playnite'; Icon = 'game-controller'; Name = 'Playnite' }
         @{ Id = 'HeroicGamesLauncher.HeroicGamesLauncher'; Icon = 'joystick'; Name = 'Heroic Games Launcher' }
         @{ Id = 'Overwolf.CurseForge'; Icon = 'brand-curseforge'; Name = 'CurseForge' }
         @{ Id = 'Modrinth.ModrinthApp'; Icon = 'brand-modrinth'; Name = 'Modrinth App' }
-        @{ Id = 'RiotGames.Valorant.EU'; Icon = 'game-controller'; Name = 'Valorant (Riot Client)' }
-        @{ Id = 'RiotGames.LeagueOfLegends.EUW'; Icon = 'game-controller'; Name = 'League of Legends' }
+        # Riot's winget packages are per region: the name says which one gets installed
+        @{ Id = 'RiotGames.Valorant.EU'; Icon = 'game-controller'; Name = 'Valorant (Riot Client, EU)' }
+        @{ Id = 'RiotGames.LeagueOfLegends.EUW'; Icon = 'game-controller'; Name = 'League of Legends (EUW)' }
         @{ Id = 'Mojang.MinecraftLauncher'; Icon = 'cube'; Name = 'Minecraft Launcher' }
         @{ Id = 'Roblox.Roblox'; Icon = 'game-controller'; Name = 'Roblox' }
         @{ Id = 'RockstarGames.Launcher'; Icon = 'game-controller'; Name = 'Rockstar Games Launcher' }
@@ -144,23 +145,48 @@ function Update-AppCard([string]$Id) {
     $c = $script:AppCards[$Id]
     $sel = $script:AppSel.Contains($Id)
     $inst = $script:AppInstalled -contains $Id
+    # the card is a ToggleButton (keyboard and screen reader): its IsChecked follows the selection
+    if ($c.Border.IsChecked -ne $sel) { $c.Border.IsChecked = $sel }
     if ($sel) {
-        $c.Border.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Accent')
+        $c.Border.SetResourceReference([Windows.Controls.Control]::BorderBrushProperty, 'Accent')
         $c.Check.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Accent')
         $c.Check.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Accent')
         $c.Glyph.Visibility = 'Visible'
     }
     else {
-        $c.Border.ClearValue([Windows.Controls.Border]::BorderBrushProperty)
+        $c.Border.ClearValue([Windows.Controls.Control]::BorderBrushProperty)
         $c.Check.Background = [Windows.Media.Brushes]::Transparent
-        $c.Check.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'RuleStrong')
+        # Muted, not RuleStrong: the empty circle needs 3:1 against the card to be seen
+        $c.Check.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Muted')
         $c.Glyph.Visibility = 'Hidden'
     }
-    if ($null -eq $script:AppInstalled) { $c.State.Text = (T ''); return }
-    if ($inst -and $sel) { $c.State.Text = (T 'Instalada, se actualizará'); $c.State.SetResourceReference($FgProp, 'Accent'); $c.State.FontWeight = 'SemiBold' }
+    if ($null -eq $script:AppInstalled) {
+        # not known what is installed (scan running or failed): only the selection is said
+        if ($sel) { $c.State.Text = (T 'Se instalará'); $c.State.SetResourceReference($FgProp, 'Accent'); $c.State.FontWeight = 'SemiBold' }
+        else { $c.State.Text = '' }
+        [Windows.Automation.AutomationProperties]::SetHelpText($c.Border, $c.State.Text); return
+    }
+    # an installed app that is ticked is not updated by Instalar ahora (winget says it is already there): no promise of an update
+    if ($inst -and $sel) { $c.State.Text = (T 'Instalada'); $c.State.SetResourceReference($FgProp, 'Accent'); $c.State.FontWeight = 'SemiBold' }
     elseif ($inst) { $c.State.Text = (T 'Instalada'); $c.State.SetResourceReference($FgProp, 'Cat-Rendimiento'); $c.State.FontWeight = 'SemiBold' }
     elseif ($sel) { $c.State.Text = (T 'Se instalará'); $c.State.SetResourceReference($FgProp, 'Accent'); $c.State.FontWeight = 'SemiBold' }
     else { $c.State.Text = (T 'No instalada'); $c.State.SetResourceReference($FgProp, 'Muted'); $c.State.FontWeight = 'Normal' }
+    [Windows.Automation.AutomationProperties]::SetHelpText($c.Border, $c.State.Text)   # Narrator reads the state after the name
+}
+
+# the page's status line under the title: what happened is said there, not only in Activity; a screen reader hears it change
+function Set-AppStatus([string]$Text) {
+    if ($script:AppStatus.Text -ceq $Text) { return }
+    $script:AppStatus.Text = $Text
+    # LiveSetting alone is silent in WPF: the change has to be raised (.NET 4.7.1 and later)
+    if ($Text) { try { ([Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($script:AppStatus)).RaiseAutomationEvent([Windows.Automation.Peers.AutomationEvents]::LiveRegionChanged) } catch {} }
+}
+
+# search: the name on screen, the catalog name or the winget id contain the text (no wildcards: "[" or "C++ [" are plain text)
+function Test-AppMatch($App, [string]$Query, [string]$Shown) {
+    if (-not $Query) { return $true }
+    foreach ($s in @($Shown, $App.Name, $App.Id)) { if ($s -and $s.IndexOf($Query, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
+    $false
 }
 
 function Update-AppBar {
@@ -168,27 +194,52 @@ function Update-AppBar {
     $script:AppHeroTitle.Text = T $(if ($n -eq 0) { 'Elige tus apps' } elseif ($n -eq 1) { '1 app elegida' } else { "$n apps elegidas" })
     $script:AppBtnInstall.Content = T $(if ($n -gt 0) { "Instalar ahora ($n)" } else { 'Instalar ahora' })
     $script:AppBtnInstall.IsEnabled = $n -gt 0 -and -not $script:AppRunning
-    $script:AppBtnPack.IsEnabled = $n -gt 0
+    $script:AppBtnPack.IsEnabled = $n -gt 0 -and -not $script:AppPacking
+    $script:AppBtnClear.IsEnabled = $n -gt 0 -and -not $script:AppRunning
     $script:AppBtnUpgrade.IsEnabled = -not $script:AppRunning
 }
 
 function Start-AppScan {
     # what's installed, according to winget; in a background runspace (Start-Job started a whole PowerShell process and froze the page)
-    $script:AppStatus.Text = (T 'Comprobando qué tienes instalado...')
+    Set-AppStatus (T 'Comprobando qué tienes instalado...')
+    # each scan has its own number and temp file: two scans at once (page rebuilt, or an install ending) never share or overwrite one
+    $script:AppScanId = [int]$script:AppScanId + 1
+    $script:AppInstalled = $null
     Start-Bg -Work {
         param($A)
-        Remove-Item $A.File -ErrorAction SilentlyContinue
-        winget export -o $A.File --source winget --accept-source-agreements --disable-interactivity *> $null
-        if (Test-Path $A.File) { $j = Get-Content $A.File -Raw | ConvertFrom-Json; $j.Sources.Packages.PackageIdentifier }
-    } -ArgList @(@{ File = (Join-Path $env:TEMP 'optieleven-winget.json') }) -Done {
-        param($ids)
-        $script:AppInstalled = @($ids | Where-Object { $_ })
-        foreach ($id in $script:AppCards.Keys) { Update-AppCard $id }
+        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return @{ Scan = $A.Scan; Why = 'nowinget' } }
+        try {
+            $global:LASTEXITCODE = $null
+            winget export -o $A.File --source winget --accept-source-agreements --disable-interactivity *> $null
+            $code = $LASTEXITCODE
+            if (-not (Test-Path -LiteralPath $A.File)) { return @{ Scan = $A.Scan; Why = $(if ($code -eq -1978335217) { 'oldwinget' } else { 'fail' }) } }
+            $j = Get-Content -LiteralPath $A.File -Raw -Encoding UTF8 | ConvertFrom-Json
+            @{ Scan = $A.Scan; Ids = @(@($j.Sources) | ForEach-Object { @($_.Packages) } | ForEach-Object { $_.PackageIdentifier } | Where-Object { $_ }) }
+        }
+        catch { @{ Scan = $A.Scan; Why = 'fail' } }
+        finally { Remove-Item -LiteralPath $A.File -Force -ErrorAction SilentlyContinue }
+    } -ArgList @(@{ Scan = $script:AppScanId; File = (Join-Path $env:TEMP ('optieleven-winget-' + [guid]::NewGuid().ToString('N') + '.json')) }) -Done {
+        param($r)
+        $x = @($r | Where-Object { $_ -is [hashtable] }) | Select-Object -First 1
+        if ($x -and $x.Scan -ne $script:AppScanId) { return }   # an older scan: a newer one is on its way
+        $ok = $x -and $null -ne $x.Ids
+        $script:AppInstalled = $(if ($ok) { @($x.Ids) } else { $null })
+        foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
+        if (-not $ok) {
+            # unknown is not "0 installed": every card stays without a state and the line says why
+            $why = switch ([string]$(if ($x) { $x.Why })) {
+                'nowinget' { T 'winget no está instalado. Abre Microsoft Store, busca «Instalador de aplicación», actualízalo y vuelve a abrir esta página.' }
+                'oldwinget' { Get-AppHelp 'oldwinget' }
+                default { T 'No se pudo comprobar qué tienes instalado.' }
+            }
+            Write-Log $why 'WARN'
+            Set-AppStatus $(if ($script:AppNote) { "$script:AppNote`n$why" } else { $why }); return
+        }
         # counted on the whole catalog: the cards may still be filling in
         $all = @($AppCatalog.Values | ForEach-Object { $_ })
         $have = @($all | Where-Object { $script:AppInstalled -contains $_.Id }).Count
         # after an install or update, its summary stays instead of the count
-        $script:AppStatus.Text = $(if ($script:AppNote) { $script:AppNote } else { T "Tienes $have de $($all.Count) instaladas. Márcalas y pulsa Instalar ahora, o crea un instalador para otro PC." })
+        Set-AppStatus $(if ($script:AppNote) { $script:AppNote } else { T "Tienes $have de $($all.Count) instaladas. Márcalas y pulsa Instalar ahora, o crea un instalador para otro PC." })
     }
 }
 
@@ -200,7 +251,18 @@ function Get-AppSay([string]$Key) {
         'inuse' { T 'La app está abierta: ciérrala y prueba otra vez' } 'busy' { T 'Hay otra instalación en marcha' } 'disk' { T 'No queda espacio en el disco' }
         'network' { T 'Sin conexión o falló la descarga' } 'notfound' { T 'winget no encuentra la app' } 'noinstaller' { T 'No hay versión para este PC' }
         'policy' { T 'Bloqueada por una directiva' } 'hash' { T 'El instalador no coincide con el publicado' }
+        'oldwinget' { T 'winget es demasiado antiguo' }
         default { (T 'Error (código {0})') -f $Key }
+    }
+}
+# what to do next for a reason (one line under the summary); $null when the short text is enough
+function Get-AppHelp([string]$Key) {
+    switch ($Key) {
+        'notfound' { T 'winget no encuentra la app: actualiza «Instalador de aplicación» en Microsoft Store.' }
+        'policy' { T 'Bloqueada por una directiva de tu empresa o centro: pide a quien administra el PC que la instale.' }
+        'hash' { T 'El instalador no coincide con el publicado: no se ha instalado. Prueba más tarde.' }
+        'oldwinget' { T 'Tu winget es demasiado antiguo: actualiza «Instalador de aplicación» en Microsoft Store y vuelve a abrir esta página.' }
+        default { if ($Key -like '0x*') { (T 'Error de winget (código {0}). Prueba otra vez; si se repite, copia el código en un reporte.') -f $Key } }
     }
 }
 # end of an install or update: the summary on the page, the list scanned again
@@ -211,7 +273,7 @@ function Complete-AppRun([string]$Note) {
     Start-AppScan
 }
 function Show-AppInstallResult([object[]]$Rows) {
-    if (-not $Rows) { Complete-AppRun (T 'winget no está disponible. Instala "Instalador de aplicación" desde Microsoft Store.'); return }
+    if (-not $Rows) { Complete-AppRun (T 'winget no está instalado. Abre Microsoft Store, busca «Instalador de aplicación», actualízalo y vuelve a abrir esta página.'); return }
     $name = { param($id) T $script:AppCards[$id].App.Name }
     $bad = @($Rows | Where-Object { $_.Kind -eq 'fail' })
     $lines = @((T '{0} instaladas, {1} ya estaban y {2} con error.') -f @($Rows | Where-Object { $_.Kind -in 'ok', 'reboot' }).Count, @($Rows | Where-Object { $_.Kind -eq 'already' }).Count, $bad.Count)
@@ -221,15 +283,16 @@ function Show-AppInstallResult([object[]]$Rows) {
     }
     $boot = @($Rows | Where-Object { $_.Kind -eq 'reboot' } | ForEach-Object { & $name $_.Id })
     if ($boot) { $lines += (T 'Reinicia el PC para terminar de instalar: {0}.') -f ($boot -join ', ') }
+    foreach ($k in @($bad | ForEach-Object { [string]$_.Reason } | Select-Object -Unique)) { $h = Get-AppHelp $k; if ($h) { $lines += $h } }
     Complete-AppRun ($lines -join "`n")
 }
 # ---------- .exe installer, like Ninite's: a window with the list and the progress, elevates only once
 # It is compiled right here (assets\installer.cs) with the C# compiler that ships with Windows, without downloading anything.
-function ConvertTo-CsString([string]$x) { $x.Replace('\', '\\').Replace('"', '\"') }
-function Save-AppInstallerExe([object[]]$Apps, [string]$Path) {
-    $assets = Join-Path $script:AppDir 'assets'
-    $rows = ($Apps | ForEach-Object { '        new string[] {{ "{0}", "{1}", "{2}" }},' -f (ConvertTo-CsString $_.Id), (ConvertTo-CsString (T $_.Name)), (ConvertTo-CsString ([string]$_.Args)) }) -join "`r`n"
-    $m = [ordered]@{
+# Save-AppInstallerExe and ConvertTo-CsString run in the background (csc can take seconds): self-contained, with the param block
+# inside the body so their text can be handed to Start-Bg; the texts are translated before, on the window thread
+function ConvertTo-CsString { param([string]$x) $x.Replace('\', '\\').Replace('"', '\"') }
+function Get-AppInstallerTexts {
+    [ordered]@{
         '__TITLE__' = T 'OptiEleven - instalador de apps'; '__INTRO__' = T 'Instalando {0} apps con winget. Puedes dejarlo trabajando.'
         '__CHECK__' = T 'Comprobando...'; '__INSTALLING__' = T 'Instalando...'; '__DONE__' = T 'Instalada'; '__ALREADY__' = T 'Ya estaba instalada'
         '__FAIL__' = T 'Error (código {0})'; '__WAIT__' = T 'En espera'; '__SUMMARY__' = T '{0} instaladas, {1} ya estaban y {2} con error.'; '__READY__' = T 'Listo'
@@ -239,18 +302,25 @@ function Save-AppInstallerExe([object[]]$Apps, [string]$Path) {
         '__WHY_INUSE__' = Get-AppSay 'inuse'; '__WHY_BUSY__' = Get-AppSay 'busy'; '__WHY_DISK__' = Get-AppSay 'disk'; '__WHY_NET__' = Get-AppSay 'network'
         '__WHY_NOTFOUND__' = Get-AppSay 'notfound'; '__WHY_NOINST__' = Get-AppSay 'noinstaller'; '__WHY_POLICY__' = Get-AppSay 'policy'; '__WHY_HASH__' = Get-AppSay 'hash'
     }
+}
+# $Apps: @{ Id; Name (already translated); Args }. $Texts: Get-AppInstallerTexts.
+function Save-AppInstallerExe {
+    param([object[]]$Apps, [string]$Path, [string]$AppDir, $Texts)
+    $assets = Join-Path $AppDir 'assets'
+    $rows = ($Apps | ForEach-Object { '        new string[] {{ "{0}", "{1}", "{2}" }},' -f (ConvertTo-CsString $_.Id), (ConvertTo-CsString $_.Name), (ConvertTo-CsString ([string]$_.Args)) }) -join "`r`n"
+    $m = $Texts
     $cs = Join-Path $assets 'installer.cs'
     # release build: native\OptiEleven-Apps.exe comes precompiled (build\Build.ps1) and here the list and texts are only
     # appended to its end, with nothing compiled on this PC. Its "Comments" holds the hash of installer.cs: if it doesn't match
     # (installer.cs edited by hand), it is compiled as before.
-    $stub = Join-Path $script:AppDir 'native\OptiEleven-Apps.exe'
+    $stub = Join-Path $AppDir 'native\OptiEleven-Apps.exe'
     if (Test-Path -LiteralPath $stub) {
         $sha = [Security.Cryptography.SHA256]::Create()
         $hash = -join ($sha.ComputeHash([IO.File]::ReadAllBytes($cs))[0..5] | ForEach-Object { $_.ToString('x2') })
         if ([Diagnostics.FileVersionInfo]::GetVersionInfo($stub).Comments -eq $hash) {
             $clean = { param($x) ([string]$x) -replace "[`t`r`n]", ' ' }
             $lines = @("T`t" + (@($m.Values | ForEach-Object { & $clean $_ }) -join "`t"))
-            $lines += @($Apps | ForEach-Object { "A`t$(& $clean $_.Id)`t$(& $clean (T $_.Name))`t$(& $clean $_.Args)" })
+            $lines += @($Apps | ForEach-Object { "A`t$(& $clean $_.Id)`t$(& $clean $_.Name)`t$(& $clean $_.Args)" })
             $data = [Text.Encoding]::UTF8.GetBytes($lines -join "`n")
             $fs = [IO.File]::Create($Path)
             try {
@@ -276,9 +346,9 @@ function Save-AppInstallerExe([object[]]$Apps, [string]$Path) {
         $csc = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
         $out = Join-Path $tmp 'OptiEleven-Apps.exe'
         $cargs = @('/nologo', '/target:winexe', '/optimize+', "/out:$out", "/win32manifest:$(Join-Path $tmp 'app.manifest')", '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:Microsoft.CSharp.dll')
-        $ico = Join-Path $assets 'optieleven.ico'; if (Test-Path $ico) { $cargs += "/win32icon:$ico" }
+        $ico = Join-Path $assets 'optieleven.ico'; if (Test-Path -LiteralPath $ico) { $cargs += "/win32icon:$ico" }
         $log = & $csc @cargs (Join-Path $tmp 'installer.cs') 2>&1
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) { throw "csc: $(($log | Out-String).Trim())" }
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $out)) { throw "csc: $(($log | Out-String).Trim())" }
         Copy-Item -LiteralPath $out -Destination $Path -Force
     }
     finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
@@ -297,49 +367,118 @@ function New-AppLogo($App, [double]$Box = 40) {
     $w.Child = $img
     $w
 }
+# The card's look ("Row": card, hover lift) as a ToggleButton, so Tab reaches it, Space ticks it and Narrator reads
+# "on/off". Kept in this file, not in the window's resources: only this page uses it. Built once and reused.
+function Get-AppCardStyle {
+    if ($script:AppCardStyle) { return $script:AppCardStyle }
+    $x = @'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ToggleButton">
+  <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/>
+  <Setter Property="Padding" Value="16,14"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  <Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="Template">
+    <Setter.Value>
+      <ControlTemplate TargetType="ToggleButton">
+        <Grid x:Name="root">
+          <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+          <Border x:Name="ring" CornerRadius="10" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource Ink}" Opacity="0"/>
+          <Border x:Name="b" Background="{DynamicResource Card}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="b" Property="Background" Value="{DynamicResource CardHover}"/>
+            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="-2" Duration="0:0:0.12"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="0:0:0.16"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+          </Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ring" Property="Opacity" Value="1"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>
+'@
+    $script:AppCardStyle = [Windows.Markup.XamlReader]::Parse($x)
+    $script:AppCardStyle
+}
+# filters the built cards with the search box; says how many match, or that none does (and what to do then)
+function Update-AppFilter {
+    $q = $script:AppSearch.Text.Trim()
+    $script:AppSearch.Tag.Visibility = if ($q) { 'Hidden' } else { 'Visible' }
+    $shown = 0; $total = 0
+    foreach ($sec in $script:AppSections) {
+        $any = $false
+        foreach ($c in $sec.Cards) {
+            $total++
+            $show = Test-AppMatch $c.App $q (T $c.App.Name)
+            $c.Card.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }
+            if ($show) { $any = $true; $shown++ }
+        }
+        $sec.Head.Visibility = if ($any) { 'Visible' } else { 'Collapsed' }; $sec.Wrap.Visibility = $sec.Head.Visibility
+    }
+    $note = $script:AppSearchNote
+    if (-not $q) { $note.Visibility = 'Collapsed'; return }
+    $note.Visibility = 'Visible'
+    if ($shown -eq 0) { $note.Text = T 'Ninguna app de la lista se llama así. Si está en winget, puedes instalarla con «winget install».'; $note.SetResourceReference($FgProp, 'Ink2') }
+    else { $note.Text = (T '{0} de {1} apps') -f $shown, $total; $note.SetResourceReference($FgProp, 'Muted') }
+}
 # builds one group of app cards and schedules the next one (see New-AppsPage)
 function Add-NextAppGroup {
     # up to 4 queue items per dispatcher turn: a group starts with its heading and grid, then one card per item
     for ($n = 0; $n -lt 4; $n++) {
-        if (-not $script:AppQueue -or $script:AppQueue.Count -eq 0) { return }
+        if (-not $script:AppQueue -or $script:AppQueue.Count -eq 0) {
+            # all cards built: the count of a search typed meanwhile is now complete
+            if ($script:AppQueue -and $script:AppSearch.Text.Trim()) { Update-AppFilter }
+            $script:AppQueue = $null; return
+        }
         $item = $script:AppQueue.Dequeue()
         if (-not $item.App) {
             $secHead = New-Section $item.Group; [void]$script:AppRoot.Children.Add($secHead)
+            # as many columns as fit (about 250 px each): with 4 fixed ones the names broke into 3-4 lines in a narrow window
             $wrap = [Windows.Controls.Primitives.UniformGrid]::new(); $wrap.Columns = 4; $wrap.Margin = '0,0,-10,0'
-            [void]$script:AppRoot.Children.Add($wrap)
+            $wrap.Add_SizeChanged({ param($s) $c = [math]::Max(1, [int][math]::Floor($s.ActualWidth / 250)); if ($s.Columns -ne $c) { $s.Columns = $c } })
             $script:AppCurSection = @{ Head = $secHead; Wrap = $wrap; Cards = [Collections.ArrayList]::new() }
             $script:AppSections += $script:AppCurSection
             continue
         }
         $app = $item.App
-        $card = [Windows.Controls.Border]::new()
-        $card.Style = $window.FindResource('Row'); $card.RenderTransform = [Windows.Media.TranslateTransform]::new()
-        $card.Margin = '0,0,10,10'; $card.Padding = '16,14'; $card.Cursor = 'Hand'; $card.Tag = $app.Id
+        $card = [Windows.Controls.Primitives.ToggleButton]::new()
+        $card.Style = Get-AppCardStyle
+        $card.Margin = '0,0,10,10'; $card.Tag = $app.Id
+        [Windows.Automation.AutomationProperties]::SetName($card, (T $app.Name))
+        [Windows.Automation.AutomationProperties]::SetAutomationId($card, "AppCard-$($app.Id)")
         $g = New-Cols @('50', '*', 'Auto')
         [void](Add-At $g (New-AppLogo $app 40) 0)
         $sp = [Windows.Controls.StackPanel]::new(); $sp.VerticalAlignment = 'Center'
         $nm = New-Text $app.Name 14 'Ink' 'Medium'
+        # one line with "..." when the column is narrow; the whole name in the tooltip
+        $nm.TextWrapping = 'NoWrap'; $nm.TextTrimming = 'CharacterEllipsis'; $nm.ToolTip = $nm.Text
         $st = New-Text '' 12 'Muted'; $st.Margin = '0,3,0,0'
         [void]$sp.Children.Add($nm); [void]$sp.Children.Add($st)
         [void](Add-At $g $sp 1)
-        $chk = [Windows.Controls.Border]::new(); $chk.Width = 22; $chk.Height = 22; $chk.CornerRadius = 11; $chk.BorderThickness = 1
+        $chk = [Windows.Controls.Border]::new(); $chk.Width = 22; $chk.Height = 22; $chk.CornerRadius = 11; $chk.BorderThickness = 1.5
         $chk.VerticalAlignment = 'Center'; $chk.Margin = '12,0,0,0'
         $gl = New-Icon 'check' 13 'AccentInk'; $gl.HorizontalAlignment = 'Center'; $gl.Visibility = 'Hidden'
         $chk.Child = $gl
         [void](Add-At $g $chk 2)
-        $card.Child = $g
-        $card.Add_MouseLeftButtonUp({
+        $card.Content = $g
+        # click and Space both toggle IsChecked; the selection follows it
+        $card.Add_Click({
             param($src, $e)
             $id = [string]$src.Tag
-            if (-not $script:AppSel.Remove($id)) { [void]$script:AppSel.Add($id) }
+            if ($src.IsChecked) { [void]$script:AppSel.Add($id) } else { [void]$script:AppSel.Remove($id) }
             Update-AppCard $id; Update-AppBar
         })
         [void]$script:AppCurSection.Wrap.Children.Add($card)
         $script:AppCards[$app.Id] = @{ App = $app; Border = $card; State = $st; Check = $chk; Glyph = $gl }
-        [void]$script:AppCurSection.Cards.Add(@{ Card = $card; Name = $app.Name })
+        [void]$script:AppCurSection.Cards.Add(@{ Card = $card; App = $app })
         Update-AppCard $app.Id
         # a search typed before this card existed still applies to it
-        $q = $script:AppSearch.Text.Trim(); if ($q -and $app.Name -notlike "*$q*") { $card.Visibility = 'Collapsed' }
+        $q = $script:AppSearch.Text.Trim(); if ($q -and -not (Test-AppMatch $app $q (T $app.Name))) { $card.Visibility = 'Collapsed' }
     }
     [void]$window.Dispatcher.BeginInvoke([Action] { Add-NextAppGroup }, [Windows.Threading.DispatcherPriority]::Background)
 }
@@ -349,28 +488,37 @@ function New-AppsPage {
     $script:AppCards = @{}
     $script:AppInstalled = $null
     $script:AppRunning = $false
+    $script:AppPacking = $false
 
     # header like Ninite's: you pick, and you get an installer with everything
     $hero = [Windows.Controls.Border]::new(); $hero.CornerRadius = 8; $hero.Padding = '20,18'; $hero.Margin = '0,0,0,6'; $hero.BorderThickness = 1
     $hero.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Glass'); $hero.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'GlassEdge')
-    $hg = New-Cols @('Auto', '*', 'Auto')
+    # icon and title/status on the first row, the buttons on a second row that wraps: side by side they left the status ~180 px
+    $hg = New-Cols @('Auto', '*')
+    foreach ($h in 'Auto', 'Auto') { $rd = [Windows.Controls.RowDefinition]::new(); $rd.Height = [Windows.GridLength]::Auto; $hg.RowDefinitions.Add($rd) }
     $hw = [Windows.Controls.Border]::new(); $hw.Width = 48; $hw.Height = 48; $hw.CornerRadius = 8; $hw.VerticalAlignment = 'Center'
     $hw.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'AccentSoft')
     $hi = New-Icon 'package' 22 'Accent'; $hi.HorizontalAlignment = 'Center'; $hw.Child = $hi
     [void](Add-At $hg $hw 0)
-    $ht = [Windows.Controls.StackPanel]::new(); $ht.Margin = '16,0,16,0'; $ht.VerticalAlignment = 'Center'
+    $ht = [Windows.Controls.StackPanel]::new(); $ht.Margin = '16,0,0,0'; $ht.VerticalAlignment = 'Center'
     $script:AppHeroTitle = New-Text '' 20 'Ink' 'SemiBold'; $script:AppHeroTitle.FontFamily = $window.FindResource('Display')
     $script:AppStatus = New-Text '' 13.5 'Ink2'; $script:AppStatus.Margin = '0,4,0,0'
+    [Windows.Automation.AutomationProperties]::SetAutomationId($script:AppStatus, 'AppStatus')
+    try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:AppStatus, 'Polite') } catch {}   # .NET 4.7.1 and later
     [void]$ht.Children.Add($script:AppHeroTitle); [void]$ht.Children.Add($script:AppStatus)
     [void](Add-At $hg $ht 1)
-    $btns = [Windows.Controls.StackPanel]::new(); $btns.Orientation = 'Horizontal'; $btns.VerticalAlignment = 'Center'
-    $script:AppBtnUpgrade = New-Btn 'Actualizar todo'; $script:AppBtnUpgrade.Margin = '0,0,8,0'; $script:AppBtnUpgrade.MinHeight = 44
-    $script:AppBtnUpgrade.ToolTip = (T 'Actualiza con winget todas las apps que tengas instaladas.')
-    $script:AppBtnPack = New-Btn 'Crear instalador'; $script:AppBtnPack.Margin = '0,0,8,0'; $script:AppBtnPack.MinHeight = 44
-    $script:AppBtnPack.ToolTip = (T 'Guarda un solo archivo que instala todo lo elegido en cualquier PC, como Ninite.')
+    $btns = [Windows.Controls.WrapPanel]::new(); $btns.Margin = '0,14,0,0'
+    [Windows.Controls.Grid]::SetRow($btns, 1); [Windows.Controls.Grid]::SetColumnSpan($btns, 2)
     $script:AppBtnInstall = New-Btn 'Instalar ahora' -Primary; $script:AppBtnInstall.MinHeight = 44; $script:AppBtnInstall.FontSize = 15; $script:AppBtnInstall.Padding = '22,0'
-    foreach ($b in $script:AppBtnUpgrade, $script:AppBtnPack, $script:AppBtnInstall) { [void]$btns.Children.Add($b) }
-    [void](Add-At $hg $btns 2)
+    $script:AppBtnUpgrade = New-Btn 'Actualizar todo'; $script:AppBtnUpgrade.MinHeight = 44
+    $script:AppBtnUpgrade.ToolTip = (T 'Actualiza con winget todas las apps que winget pueda actualizar, también las que no están en esta lista.')
+    $script:AppBtnPack = New-Btn 'Crear instalador'; $script:AppBtnPack.MinHeight = 44
+    $script:AppBtnPack.ToolTip = (T 'Guarda un solo archivo que instala lo elegido en otro PC con winget, como Ninite.')
+    $script:AppBtnClear = New-Btn 'Limpiar selección'; $script:AppBtnClear.MinHeight = 44
+    $script:AppBtnClear.ToolTip = (T 'Desmarca todas las apps elegidas.')
+    # the primary one first; 8 px between buttons and between wrapped rows
+    foreach ($b in $script:AppBtnInstall, $script:AppBtnUpgrade, $script:AppBtnPack, $script:AppBtnClear) { $b.Margin = '0,0,8,8'; [void]$btns.Children.Add($b) }
+    [void]$hg.Children.Add($btns)
     $hero.Child = $hg
     [void]$root.Children.Add($hero)
 
@@ -388,19 +536,19 @@ function New-AppsPage {
     [void](Add-At $sg $sgrid 1)
     $sb.Child = $sg
     $script:AppSearch.Tag = $ph
-    $script:AppSearch.Add_TextChanged({
-        param($src)
-        $q = $src.Text.Trim()
-        $src.Tag.Visibility = if ($q) { 'Hidden' } else { 'Visible' }
-        foreach ($sec in $script:AppSections) {
-            $any = $false
-            foreach ($c in $sec.Cards) { $show = (-not $q) -or ($c.Name -like "*$q*"); $c.Card.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }; if ($show) { $any = $true } }
-            $sec.Head.Visibility = if ($any) { 'Visible' } else { 'Collapsed' }; $sec.Wrap.Visibility = $sec.Head.Visibility
-        }
-    })
+    # the grey hint is another TextBlock: the box needs its own name for Narrator; Ctrl+F (core) focuses it, Esc empties it
+    [Windows.Automation.AutomationProperties]::SetName($script:AppSearch, (T 'Buscar apps'))
+    [Windows.Automation.AutomationProperties]::SetAutomationId($script:AppSearch, 'AppSearch')
+    $script:PageSearch = $script:AppSearch
+    $script:AppSearch.Add_TextChanged({ Update-AppFilter })
     $script:AppSearch.Add_GotKeyboardFocus({ $sb.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Accent') }.GetNewClosure())
     $script:AppSearch.Add_LostKeyboardFocus({ $sb.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Rule') }.GetNewClosure())
     [void]$root.Children.Add($sb)
+    # how many apps match the search, or what to do when none does
+    $script:AppSearchNote = New-Text '' 13 'Muted'; $script:AppSearchNote.Margin = '4,8,0,0'; $script:AppSearchNote.Visibility = 'Collapsed'
+    [Windows.Automation.AutomationProperties]::SetAutomationId($script:AppSearchNote, 'AppSearchNote')
+    try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:AppSearchNote, 'Polite') } catch {}
+    [void]$root.Children.Add($script:AppSearchNote)
     $script:AppSections = @()
 
     # the 107 cards take over a second to build, so the page shows at once and each group is added on its own
@@ -415,45 +563,79 @@ function New-AppsPage {
         if (-not (Confirm-Admin)) { return }
         Write-Log "Instalando con winget: $(($apps | ForEach-Object Name) -join ', ')"
         $script:AppRunning = $true; Update-AppBar
-        $script:AppStatus.Text = (T 'Instalando...')
-        $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}) })
+        Set-AppStatus (T 'Instalando...')
+        $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}); T0 = [DateTime]::Now; Total = @($apps).Count })
         Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); Install-WingetApps $A.Apps $A.Admin $P } -ArgList @(@{ Engine = $script:AppEngine; Apps = $apps; Admin = $script:IsAdmin }) -Progress $P -OnTick {
             # Clone() takes the table's lock: the engine writes to it from another thread
             param($P) $s = $P.State.Clone(); foreach ($id in @($s.Keys)) { if ($script:AppCards.ContainsKey($id)) { $script:AppCards[$id].State.Text = Get-AppSay $s[$id] } }
+            # which app, out of how many, and for how long: one app can take minutes and the line must not look frozen
+            $cur = @($s.Keys | Where-Object { $s[$_] -in 'installing', 'retry' }) | Select-Object -First 1
+            if ($cur -and $script:AppCards.ContainsKey($cur)) {
+                $i = @($s.Values | Where-Object { $_ -ne 'wait' }).Count
+                Set-AppStatus ((T 'Instalando {0} de {1}: {2} ({3} min)') -f $i, $P.Total, (T $script:AppCards[$cur].App.Name), [int][math]::Floor(([DateTime]::Now - $P.T0).TotalMinutes))
+            }
         } -Done { param($r) Show-AppInstallResult @($r | Where-Object { $_ -and $_.Kind }) }
     })
     $script:AppBtnPack.Add_Click({
         $apps = Get-SelectedApps
-        if (-not $apps) { return }
+        if (-not $apps -or $script:AppPacking) { return }
         $dlg = [Microsoft.Win32.SaveFileDialog]::new()
         $dlg.FileName = 'OptiEleven-Apps.exe'; $dlg.Filter = T 'Instalador (*.exe)|*.exe'
         $dlg.InitialDirectory = [Environment]::GetFolderPath('Desktop')
         if (-not $dlg.ShowDialog($window)) { return }
-        try {
-            $window.Cursor = [Windows.Input.Cursors]::Wait; Update-Ui
-            try { Save-AppInstallerExe $apps $dlg.FileName } finally { $window.Cursor = $null }
-            Write-Log "Instalador creado con $($apps.Count) apps: $($dlg.FileName)" 'OK'
-            $script:AppStatus.Text = (T "Instalador creado: $([IO.Path]::GetFileName($dlg.FileName)). Ábrelo en cualquier PC con Windows 10 u 11 y lo instala todo de una vez.")
+        # in the background: without the precompiled stub, csc takes seconds and the window would freeze
+        $script:AppPacking = $true; Update-AppBar
+        Set-AppStatus (T 'Creando el instalador...')
+        $fn = "function ConvertTo-CsString {`n${function:ConvertTo-CsString}`n}`nfunction Save-AppInstallerExe {`n${function:Save-AppInstallerExe}`n}"
+        $rows = @($apps | ForEach-Object { @{ Id = $_.Id; Name = (T $_.Name); Args = [string]$_.Args } })
+        Start-Bg -Work {
+            param($A)
+            . ([scriptblock]::Create($A.Fn))
+            try { Save-AppInstallerExe -Apps $A.Apps -Path $A.Path -AppDir $A.AppDir -Texts $A.Texts; @{ Ok = $true; Path = $A.Path; Name = [IO.Path]::GetFileName($A.Path); N = @($A.Apps).Count } }
+            catch { @{ Ok = $false; Err = $_.Exception.Message } }
+        } -ArgList @(@{ Fn = $fn; Apps = $rows; Path = $dlg.FileName; AppDir = $script:AppDir; Texts = (Get-AppInstallerTexts) }) -Done {
+            param($r)
+            $script:AppPacking = $false; Update-AppBar
+            $x = @($r | Where-Object { $_ -is [hashtable] }) | Select-Object -First 1
+            if ($x -and $x.Ok) {
+                Write-Log "Instalador creado con $($x.N) apps: $($x.Path)" 'OK'
+                Set-AppStatus (((T 'Instalador creado: {0}. Ábrelo en otro PC con Windows 10 u 11 que tenga winget («Instalador de aplicación» de Microsoft Store).') -f $x.Name) + "`n" + (T 'No está firmado: Windows puede avisar al abrirlo en otro PC.'))
+            }
+            else {
+                $err = $(if ($x -and $x.Err) { $x.Err } else { '?' })
+                Write-Log "No se pudo crear el instalador: $err" 'ERROR'
+                Set-AppStatus ((T 'No se pudo crear el instalador: {0}') -f $err)
+            }
         }
-        catch { Write-Log "No se pudo crear el instalador: $($_.Exception.Message)" 'ERROR' }
+    })
+    $script:AppBtnClear.Add_Click({
+        $script:AppSel.Clear()
+        foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
+        Update-AppBar
     })
     $script:AppBtnUpgrade.Add_Click({
         if (-not (Confirm-Admin)) { return }
+        # it acts on every app winget knows, not only this list, and can't be undone: say so before starting
+        if ([Windows.MessageBox]::Show($window, (T '¿Actualizar todas las apps que winget pueda actualizar? También las que no están en esta lista. Las apps abiertas pueden cerrarse. No se puede deshacer.'), 'OptiEleven', 'YesNo', 'Warning') -ne 'Yes') { return }
         Write-Log 'Actualizando todas las apps con winget.'
         $script:AppRunning = $true; Update-AppBar
-        $script:AppStatus.Text = (T 'Buscando actualizaciones...')
-        $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}) })
+        Set-AppStatus (T 'Buscando actualizaciones...')
+        $P = [hashtable]::Synchronized(@{ State = [hashtable]::Synchronized(@{}); T0 = [DateTime]::Now })
         Start-Bg -Work { param($A, $P) . ([scriptblock]::Create($A.Engine)); Update-WingetAll $A.Admin $P } -ArgList @(@{ Engine = $script:AppEngine; Admin = $script:IsAdmin }) -Progress $P -OnTick {
-            param($P) if ($P.State['all'] -eq 'retry') { $script:AppStatus.Text = Get-AppSay 'retry' }
+            param($P)
+            $min = [int][math]::Floor(([DateTime]::Now - $P.T0).TotalMinutes)
+            if ($P.State['all'] -eq 'retry') { Set-AppStatus ('{0} ({1} min)' -f (Get-AppSay 'retry'), $min) }
+            else { Set-AppStatus ((T 'Actualizando con winget ({0} min). Puede tardar varios minutos: no cierres el panel.') -f $min) }
         } -Done {
             param($r)
             $x = @($r | Where-Object { $_ -and $_.Kind }) | Select-Object -First 1
-            if (-not $x) { Complete-AppRun (T 'winget no está disponible. Instala "Instalador de aplicación" desde Microsoft Store.'); return }
+            if (-not $x) { Complete-AppRun (T 'winget no está instalado. Abre Microsoft Store, busca «Instalador de aplicación», actualízalo y vuelve a abrir esta página.'); return }
             $why = Get-AppSay $x.Reason
             if ($x.Kind -eq 'fail') { Write-Log ((T 'Algunas apps no se pudieron actualizar: {0}') -f $why) 'WARN' }
+            $help = $(if ($x.Kind -eq 'fail') { Get-AppHelp $x.Reason })
             Complete-AppRun $(switch ($x.Kind) {
                 'already' { T 'Todo está al día.' } 'ok' { T 'Apps actualizadas.' } 'reboot' { T 'Apps actualizadas. Reinicia el PC para terminar.' }
-                default { (T 'Algunas apps no se pudieron actualizar: {0}') -f $why }
+                default { ((T 'Algunas apps no se pudieron actualizar: {0}') -f $why) + $(if ($help) { "`n$help" }) }
             })
         }
     })
