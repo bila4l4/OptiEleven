@@ -8,7 +8,7 @@ BeforeAll {
     $script:GmAst = [Management.Automation.Language.Parser]::ParseFile($script:GmPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $pure = 'Get-GameExeLeaf', 'Test-GameExe', 'Read-Utf8Text', 'Read-SteamLibraries', 'Read-ManualGames', 'Select-GameList',
-        'Read-GameListFile', 'Remove-ManualGame', 'Save-GameListFile'
+        'Read-GameListFile', 'Remove-ManualGame', 'Save-GameListFile', 'Get-GpuPrefValue'
     $defs = @($script:GmAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing pure helpers: $($missing -join ', ')" }
@@ -162,5 +162,29 @@ Describe 'static checks' {
         $src = [IO.File]::ReadAllText($script:GmPath)
         $src | Should -Match '\$script:CrPrefill = \[string\]\$s\.Tag\.Name; Select-NavKey ''canrun'''
         $src | Should -Not -Match 'Start-CanRunSearch'
+    }
+}
+
+Describe 'High-performance GPU switch (BH-22)' {
+
+    It 'on: high performance first, keeping the other settings of the value' {
+        Get-GpuPrefValue '' $true '' | Should -Be 'GpuPreference=2;'
+        Get-GpuPrefValue 'GpuPreference=1;SwapEffectUpgradeEnable=1;' $true '' | Should -Be 'GpuPreference=2;SwapEffectUpgradeEnable=1;'
+    }
+
+    It 'off: puts back the preference the user had, not "let Windows decide"' {
+        Get-GpuPrefValue 'GpuPreference=2;' $false 'GpuPreference=1;' | Should -Be 'GpuPreference=1;'
+        Get-GpuPrefValue 'GpuPreference=2;SwapEffectUpgradeEnable=1;' $false 'GpuPreference=1;' | Should -Be 'GpuPreference=1;SwapEffectUpgradeEnable=1;'
+    }
+
+    It 'off without a saved preference removes only the GPU part, and ignores a saved value that isn''t a preference' {
+        Get-GpuPrefValue 'GpuPreference=2;' $false '' | Should -Be ''
+        Get-GpuPrefValue 'GpuPreference=2;SwapEffectUpgradeEnable=1;' $false 'x;Evil=1;' | Should -Be 'SwapEffectUpgradeEnable=1;'
+    }
+
+    It 'Set-GameGpu saves the previous preference before writing, and only when turning it on' {
+        $f = (Get-FunctionAst 'Set-GameGpu').Extent.Text
+        $f.IndexOf('Save-Backup') | Should -BeLessThan $f.IndexOf('Set-RegValue')
+        $f | Should -Match 'if \(\$m\.Success -and -not \(Get-Backup \$id\)\)'
     }
 }
