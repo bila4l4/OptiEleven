@@ -215,7 +215,8 @@ function Invoke-HomeFreeUp {
         Start-Sleep -Milliseconds 400
         if ($script:IsAdmin) { Invoke-StandbyPurge }
         $script:FreeRam = [math]::Max([double]0, [double]((Get-FreeRam) - $ramBefore))
-        try { ipconfig /flushdns | Out-Null } catch {}
+        $dnsOk = $false; try { ipconfig /flushdns | Out-Null; $dnsOk = ($LASTEXITCODE -eq 0) } catch {}   # ipconfig doesn't throw: its exit code tells
+        if (-not $dnsOk) { Write-Log 'No se pudo vaciar la caché DNS.' 'WARN' }
         $script:FreeWork.Detail.Text = T 'Borrando archivos temporales...'; Set-WorkingProgress $script:FreeWork 0.4; Update-Ui
         $items = @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win', 'dumps' -and ($script:IsAdmin -or -not $_.Admin) })
         Start-CleanJob $items -OnTick {

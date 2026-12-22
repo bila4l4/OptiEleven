@@ -4,7 +4,7 @@ OptiEleven's icons are stored as WPF geometry in `OptiEleven/assets/icons.json`.
 
 ## Phosphor Icons 2.1.1 (regular weight)
 
-https://phosphoricons.com · MIT License · Copyright (c) 2023 Phosphor Icons
+https://phosphoricons.com · MIT License · Copyright (c) 2023 Phosphor Icons. The permission notice is the same text as in [LICENSE](LICENSE).
 
 ## Simple Icons 13.21.0
 
@@ -14,7 +14,7 @@ Brand logos are trademarks of their respective owners and are used only to ident
 
 ## App logos in Install apps
 
-`OptiEleven/assets/apps/*.png` are the apps' own logos, resized to 64 px. Sources: the [UniGetUI icon database](https://github.com/marticliment/UniGetUI) (MIT) and [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0). Each logo is a trademark of its owner and is shown only to identify the app.
+`OptiEleven/assets/apps/*.png` are the apps' own logos, resized to 64 px. Sources: the [UniGetUI icon database](https://github.com/Devolutions/UniGetUI) (MIT) and [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0). Each logo is a trademark of its owner and is shown only to identify the app.
 
 ## OptiEleven logo
 

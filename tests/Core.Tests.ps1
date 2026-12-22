@@ -309,3 +309,84 @@ Describe 'Core source (static)' {
         (Get-CoreFunction 'Show-Page') | Should -Match '\$script:PageSearch = \$null'
     }
 }
+
+Describe 'Engine fixes of the bug hunt (BH-*)' {
+
+    BeforeAll {
+        . ([scriptblock]::Create((Get-CoreFunction 'New-DynRegCustom', 'Invoke-Tweaks')))
+        function Get-RegState($r) { [pscustomobject]@{ Path = $r.Path; Name = $r.Name; Exists = $false; Value = $null; Kind = $null } }
+        function Get-FakeKeys { $script:FakeKeys }
+    }
+
+    It 'lat-nagle / lat-msi: a key that appeared after the first apply is added to the backup before it is written (BH-14)' {
+        $c = New-DynRegCustom 'Get-FakeKeys' @('TcpAckFrequency') 1
+        $script:FakeKeys = @('HKLM:\Fake\Ethernet', 'HKLM:\Fake\WiFi')
+        $old = [pscustomobject]@{ Path = 'HKLM:\Fake\Ethernet'; Name = 'TcpAckFrequency'; Exists = $true; Value = 2; Kind = 'DWord' }
+        $bk = [pscustomobject]@{ Custom = [pscustomobject]@{ States = @($old) } }
+        $script:Calls.Clear()
+        & $c.Apply $bk
+        @($bk.Custom.States).Count | Should -Be 2
+        ($bk.Custom.States | Where-Object Path -eq 'HKLM:\Fake\Ethernet').Value | Should -Be 2   # the first state is kept as it was
+        ($bk.Custom.States | Where-Object Path -eq 'HKLM:\Fake\WiFi').Exists | Should -BeFalse
+        @($script:Calls | Where-Object { $_ -like 'set *' }).Count | Should -Be 2
+        & $c.Apply $bk   # applying again adds nothing twice
+        @($bk.Custom.States).Count | Should -Be 2
+    }
+
+    It 'reverting a tweak that can''t be undone runs its Revert, but counts nothing and writes no history (BH-16)' {
+        $script:Hist = New-Object System.Collections.Generic.List[string]
+        function Add-History { $script:Hist.Add("$($args[1]) $($args[3]) $($args[4])") }
+        function Invoke-RevertTweak($t) { $script:Calls.Add("revert $($t.Id)") }
+        function Get-ChangeList($t, $rev) { @() }
+        $script:Calls.Clear(); $script:Logged.Clear()
+        $t = @{ Id = 'irr'; Name = 'irr'; Irreversible = $true; Custom = @{ Revert = { param($bk) $script:Calls.Add('custom-revert') } } }
+        Invoke-Tweaks @($t) 'Revert' | Out-Null
+        @($script:Calls) | Should -Be @('custom-revert')
+        $script:Hist.Count | Should -Be 0
+        @($script:Logged | Where-Object { $_ -like 'WARN No se puede deshacer*' }).Count | Should -Be 1
+        @($script:Logged | Where-Object { $_ -like '* 0 correctos, 0 con error.' }).Count | Should -Be 1
+    }
+
+    It 'the summary is not OK (green) when a tweak failed, and the Apply button learns the count (BH-17)' {
+        function Add-History { }
+        function Get-ChangeList($t, $rev) { @() }
+        function Invoke-RevertTweak($t) { throw 'boom' }
+        $script:Logged.Clear()
+        Invoke-Tweaks @(@{ Id = 'x'; Name = 'x' }) 'Revert' | Out-Null
+        @($script:Logged | Where-Object { $_ -like 'WARN Terminado: 0 correctos, 1 con error.' }).Count | Should -Be 1
+        $script:LastTweakFail | Should -Be 1
+    }
+
+    It 'a service set back to Automatic is started again on undo (BH-8)' {
+        $f = Get-CoreFunction 'Set-SvcStart'
+        $f | Should -Match 'elseif \(\$Start -eq 2\) \{'
+        $f | Should -Match 'Start-Service -Name \$Name'
+    }
+
+    It 'a failed restore point is never ignored when the user asked for it, nor in -NoGui (BH-4)' {
+        $script:CoreText | Should -Not -Match '\[void\]\(New-RestorePoint\)\s*\r?\n\s*\$r = Invoke-Tweaks'
+        $script:CoreText | Should -Not -Match "if \(\`$ans -eq 'Yes'\) \{ \[void\]\(New-RestorePoint\) \}"
+        $script:CoreText | Should -Match "if \(\`$ans -eq 'Yes' -and -not \(New-RestorePoint\)\)"
+        $script:CoreText | Should -Match 'if \(-not \(New-RestorePoint\)\) \{[^\r\n]*exit 2 \}'
+    }
+
+    It 'the restore point puts the 24-hour limit back in a finally, even if Checkpoint-Computer fails (BH-24)' {
+        $ast = $script:CoreAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'New-RestorePoint' }, $true)
+        $try = $ast.Find({ param($a) $a -is [Management.Automation.Language.TryStatementAst] -and $a.Finally }, $true)
+        $try | Should -Not -BeNullOrEmpty
+        $try.Finally.Extent.Text | Should -Match 'SystemRestorePointCreationFrequency'
+        $try.Body.Extent.Text | Should -Not -Match 'Remove-ItemProperty'
+    }
+
+    It 'no empty catch where a failure would go unseen: provisioned apps, power plan copy (BH-19, BH-25)' {
+        foreach ($fn in 'Remove-AppList', 'Sync-PowerTweaks') {
+            $ast = $script:CoreAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $fn }, $true)
+            $empty = $ast.FindAll({ param($a) $a -is [Management.Automation.Language.CatchClauseAst] -and $a.Body.Statements.Count -eq 0 }, $true)
+            @($empty).Count | Should -Be 0 -Because $fn
+        }
+    }
+
+    It 'what a custom Apply saved in the backup is kept even if it fails halfway' {
+        (Get-CoreFunction 'Invoke-ApplyTweak') | Should -Match 'try \{ & \$t\.Custom\.Apply \$bk \}\s*\r?\n\s*finally \{ if \(-not \$t\.Irreversible\) \{ Save-Backup'
+    }
+}

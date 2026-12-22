@@ -485,9 +485,30 @@ function RegV([string]$Path, [string]$Name, $Value, [string]$Kind = 'DWord', $De
     # Default: Windows value to revert to when there is no backup (if not given, the value is deleted)
     @{ Path = $Path; Name = $Name; Value = $Value; Kind = $Kind; Default = $Default }
 }
+function Open-RegKey([string]$Path) {
+    # Read-only .NET handle for an HKLM:\ or HKCU:\ key: the same RegistryKey the provider gives, ~40x faster than
+    # Test-Path + Get-Item. Nothing = the key doesn't exist. $false = not possible here (another hive, a path with
+    # '/', no read access...): the caller then uses its provider code, so those cases behave exactly as before.
+    if ($Path -notmatch '^(HKLM|HKCU):\\([^/]+)$') { return $false }
+    $root = if ($Matches[1] -eq 'HKLM') { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+    try { $root.OpenSubKey($Matches[2]) } catch { $false }
+}
 function Get-RegState($r) {
     $exists = $false; $val = $null; $kind = $null
-    if (Test-Path -LiteralPath $r.Path) {
+    $k = Open-RegKey $r.Path
+    if ($k -isnot [bool]) {
+        if ($k) {
+            try {
+                if ($k.GetValueNames() -contains $r.Name) {
+                    $exists = $true
+                    $val  = $k.GetValue($r.Name, $null, 'DoNotExpandEnvironmentNames')
+                    $kind = $k.GetValueKind($r.Name).ToString()
+                }
+            }
+            finally { $k.Close() }
+        }
+    }
+    elseif (Test-Path -LiteralPath $r.Path) {
         $k = Get-Item -LiteralPath $r.Path
         if ($k.GetValueNames() -contains $r.Name) {
             $exists = $true
@@ -514,6 +535,16 @@ function SvcV([string]$Name, [string]$Start, [string]$Default) { @{ Name = $Name
 function Get-StartCode([string]$s) { switch ($s) { 'Auto' { 2 } 'Delayed' { 2 } 'Manual' { 3 } 'Disabled' { 4 } default { 3 } } }
 function Get-SvcState([string]$Name) {
     $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+    $k = Open-RegKey $p
+    if ($k -isnot [bool]) {
+        if (-not $k) { return $null }
+        # same values as Get-ItemProperty below: a missing Start reads as 0, DelayedAutostart counts only when it equals 1
+        try {
+            $delayed = ($k.GetValueNames() -contains 'DelayedAutostart') -and ($k.GetValue('DelayedAutostart') -eq 1)
+            return [pscustomobject]@{ Name = $Name; Start = [int]$k.GetValue('Start'); Delayed = [bool]$delayed }
+        }
+        finally { $k.Close() }
+    }
     if (-not (Test-Path -LiteralPath $p)) { return $null }
     $k = Get-ItemProperty -LiteralPath $p
     $delayed = ($k.PSObject.Properties.Name -contains 'DelayedAutostart') -and ($k.DelayedAutostart -eq 1)
@@ -530,6 +561,12 @@ function Set-SvcStart([string]$Name, [int]$Start, [bool]$Delayed) {
         catch { throw "No se pudo cambiar el servicio $Name ($out)" }
     }
     if ($Start -eq 4) { Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue -WarningAction SilentlyContinue }
+    elseif ($Start -eq 2) {
+        # only undo sets Automatic: start it now, as it was before the tweak, instead of waiting for the next restart
+        # (a reverted Print Spooler wouldn't print until then). Not starting is not an error: the start type is already set.
+        try { Start-Service -Name $Name -ErrorAction Stop -WarningAction SilentlyContinue }
+        catch { Write-Log "El servicio $Name arrancará al reiniciar: $($_.Exception.Message)" 'WARN' }
+    }
 }
 
 # ---------- scheduled tasks
@@ -650,24 +687,27 @@ $MM  = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProf
 
 $DebloatApps = @(
     'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
-    'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.WindowsFeedbackHub', 'Clipchamp.Clipchamp', 'Microsoft.Todos',
-    'Microsoft.PowerAutomateDesktop', 'MSTeams', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub',
-    'Microsoft.OutlookForWindows', 'Microsoft.WindowsMaps', 'Microsoft.549981C3F5F10', 'Microsoft.People',
+    'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.WindowsFeedbackHub', 'Clipchamp.Clipchamp',
+    'Microsoft.PowerAutomateDesktop', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub',
+    'Microsoft.WindowsMaps', 'Microsoft.549981C3F5F10', 'Microsoft.People',
     'Microsoft.ZuneVideo', 'MicrosoftCorporationII.QuickAssist', 'Microsoft.Windows.DevHome',
     # more Microsoft apps that come preinstalled or arrive with updates
     'Microsoft.WindowsCommunicationsApps', 'Microsoft.SkypeApp', 'Microsoft.MixedReality.Portal', 'Microsoft.Microsoft3DViewer',
     'Microsoft.Print3D', 'Microsoft.MSPaint', 'Microsoft.Office.OneNote', 'Microsoft.Wallet', 'Microsoft.Messaging', 'Microsoft.OneConnect',
     'Microsoft.BingFinance', 'Microsoft.BingSports', 'Microsoft.BingTranslator', 'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness',
     'Microsoft.BingTravel', 'Microsoft.News', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.Windows.Ai.Copilot.Provider',
-    'MicrosoftWindows.Client.WebExperience', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist',
-    # sponsored apps Windows installs on its own (wildcards allowed)
-    '*CandyCrush*', '*BubbleWitch*', '*FarmHeroes*', '*MarchofEmpires*', '*Facebook*', '*Instagram*', '*TikTok*', '*Twitter*',
-    '*LinkedIn*', '*Disney*', '*Duolingo*', '*PicsArt*', '*Royal Revolt*', '*HiddenCity*', '*AdobePhotoshopExpress*', '*EclipseManager*'
+    'MicrosoftWindows.Client.WebExperience', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist'
+    # Not here, on purpose (this tweak is in Recomendado, removes for every account and can't be undone):
+    # Teams (MSTeams is also the work/school one), the new Outlook and To Do, which people use daily, and the
+    # sponsored third-party apps (Candy Crush, TikTok, Instagram, Disney+, Duolingo...): a wildcard can't tell
+    # an app Windows pushed from one a user installed from the Store on purpose. Those are removed by hand.
 )
 function Get-DebloatPresent([string[]]$List) {
-    # names from the list that are still installed (with wildcards)
-    $names = if ($script:AppxNames) { $script:AppxNames } else { @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name) }
-    @($List | Where-Object { $pat = $_; $names | Where-Object { $_ -like $pat } | Select-Object -First 1 })
+    # names from the list that are still installed (with wildcards). The package list (~200 ms) is read once and kept:
+    # the status check sends it to the window, and Invoke-Tweaks / Remove-AppList drop it so decisions read it live.
+    if (-not $script:AppxNames) { $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name) }
+    # same result as "-like" (case-insensitive wildcards), with plain loops instead of a pipeline inside a pipeline
+    @(foreach ($pat in $List) { $w = [Management.Automation.WildcardPattern]::new($pat, 'IgnoreCase'); foreach ($n in $script:AppxNames) { if ($w.IsMatch($n)) { $pat; break } } })
 }
 function Remove-AppList([string[]]$List) {
     $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)
@@ -676,9 +716,13 @@ function Remove-AppList([string[]]$List) {
             try { Remove-AppxPackage -Package $x.PackageFullName -AllUsers -ErrorAction Stop; Write-Log "  quitada: $($x.Name)" }
             catch { Write-Log "  no se pudo quitar $($x.Name): $($_.Exception.Message)" 'WARN' }
         }
-        $prov | Where-Object DisplayName -like $n | ForEach-Object {
-            try { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -AllUsers -ErrorAction Stop | Out-Null } catch {} }
+        foreach ($pk in @($prov | Where-Object DisplayName -like $n)) {
+            # if this fails the app comes back for every new account: say so instead of hiding it
+            try { Remove-AppxProvisionedPackage -Online -PackageName $pk.PackageName -AllUsers -ErrorAction Stop | Out-Null }
+            catch { Write-Log "  no se pudo quitar el paquete aprovisionado $($pk.DisplayName): $($_.Exception.Message)" 'WARN' }
+        }
     }
+    $script:AppxNames = $null   # the installed apps changed: the next check reads them again
 }
 
 
@@ -715,7 +759,9 @@ function Restore-PowerAc([string]$Sub, [string]$Setting, [int]$Value, $Bk) {
 function Sync-PowerTweaks {
     foreach ($tw in $Tweaks) {
         if ($tw.Custom -and $tw.Custom.PowerSub -and (Get-Backup $tw.Id)) {
-            try { Set-PowerAc $tw.Custom.PowerSub $tw.Custom.PowerSetting $tw.Custom.PowerValue } catch {}
+            # if the new plan rejects it, the tweak shows as not applied: say why, so it isn't blamed on Windows
+            try { Set-PowerAc $tw.Custom.PowerSub $tw.Custom.PowerSetting $tw.Custom.PowerValue }
+            catch { Write-Log "No se pudo copiar el ajuste $($tw.Name) al plan nuevo: $($_.Exception.Message)" 'WARN' }
         }
     }
 }
@@ -750,7 +796,9 @@ function New-DynRegCustom([string]$KeysFn, [string[]]$Names, [int]$Value) {
     @{
         Backup = [scriptblock]::Create("`$out = @(); foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { `$out += Get-RegState @{ Path = `$k; Name = `$n } } }; @{ States = `$out }")
         Test   = [scriptblock]::Create("param(`$bk) `$ks = @($KeysFn); if (-not `$ks) { return `$null }; foreach (`$k in `$ks) { foreach (`$n in $ns) { if (-not (Test-Reg @{ Path = `$k; Name = `$n; Value = $Value })) { return `$false } } }; `$true")
-        Apply  = [scriptblock]::Create("param(`$bk) foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { Set-RegValue `$k `$n $Value 'DWord' } }")
+        # a key that appeared after the first apply (new network card, VPN, GPU) gets its state added to the backup
+        # before it is written, so undo restores it too (Invoke-ApplyTweak saves the backup again after Apply)
+        Apply  = [scriptblock]::Create("param(`$bk) `$have = @{}; if (`$bk -and `$bk.Custom) { foreach (`$s in @(`$bk.Custom.States)) { if (`$s) { `$have[`"`$(`$s.Path)|`$(`$s.Name)`"] = `$true } } }; foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { if (`$bk -and `$bk.Custom -and -not `$have[`"`$k|`$n`"]) { `$bk.Custom.States = @(@(`$bk.Custom.States | Where-Object { `$_ }) + @(Get-RegState @{ Path = `$k; Name = `$n })); `$have[`"`$k|`$n`"] = `$true }; Set-RegValue `$k `$n $Value 'DWord' } }")
         Diff   = [scriptblock]::Create("param(`$bk, `$rev) foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { `$s = Get-RegState @{ Path = `$k; Name = `$n }; `$o = if (`$bk) { @(`$bk.Custom.States) | Where-Object { `$_.Path -eq `$k -and `$_.Name -eq `$n } | Select-Object -First 1 }; `$a = if (`$rev) { Format-RegState `$o } else { '$Value (DWord)' }; New-DiffLine 'reg' ((Get-ShortKey `$k) + '\' + `$n) (Format-RegState `$s) `$a } }")
         Revert = [scriptblock]::Create("param(`$bk) if (`$bk -and `$bk.Custom.States) { foreach (`$s in `$bk.Custom.States) { if (`$s.Exists) { Set-RegValue `$s.Path `$s.Name `$s.Value `$s.Kind } else { Remove-RegValue `$s.Path `$s.Name } } } else { foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { Remove-RegValue `$k `$n } } }")
     }
@@ -877,8 +925,9 @@ function Invoke-ApplyTweak($t) {
     foreach ($s in @($t.Svc))  { if ($s) { Set-SvcStart $s.Name (Get-StartCode $s.Start) ($s.Start -eq 'Delayed') } }
     foreach ($x in @($t.Task)) { if ($x) { Set-TaskEnabled $x $false } }
     if ($t.Custom -and $t.Custom.Apply) {
-        & $t.Custom.Apply $bk
-        if (-not $t.Irreversible) { Save-Backup $t.Id $bk }   # Apply may have saved data (e.g. the GUID it created)
+        # Apply may have saved data (e.g. the GUID it created, a new key's state): kept even if it fails halfway
+        try { & $t.Custom.Apply $bk }
+        finally { if (-not $t.Irreversible) { Save-Backup $t.Id $bk } }
     }
 }
 
@@ -907,7 +956,7 @@ function Get-AllowedBackup($t, $bk) {
 
 function Invoke-RevertTweak($t) {
     # without the backups, "revert" would write the Windows defaults over what the user had
-    if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.') }
+    if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).') }
     $bk = Get-Backup $t.Id
     # its original values may be in the old folder that is not used: do not write the defaults over that
     if (-not $bk -and $script:OldSecureNote) { throw (T $script:OldSecureNote) }
@@ -929,22 +978,32 @@ function Invoke-RevertTweak($t) {
 
 function New-RestorePoint {
     $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+    $set = $false
     try {
         Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
         $old = (Get-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue).SystemRestorePointCreationFrequency
         Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value 0 -Type DWord
+        $set = $true
         Write-Log 'Creando punto de restauración (puede tardar un minuto)...'
         Checkpoint-Computer -Description 'OptiEleven' -RestorePointType MODIFY_SETTINGS
-        if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue }
-        else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord }
         Write-Log 'Punto de restauración creado.' 'OK'
         return $true
     }
     catch { Write-Log "No se pudo crear el punto de restauración: $($_.Exception.Message)" 'ERROR'; return $false }
+    finally {
+        # the 24-hour limit comes back even if Checkpoint-Computer failed
+        if ($set) {
+            try {
+                if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction Stop }
+                else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord -ErrorAction Stop }
+            } catch { Write-Log "No se pudo restaurar SystemRestorePointCreationFrequency: $($_.Exception.Message)" 'WARN' }
+        }
+    }
 }
 
 function Invoke-Tweaks($List, [string]$Mode) {
     Sync-Store
+    $script:AppxNames = $null   # "already applied?" reads the installed apps live, not the list cached for the detail view
     $reboot = $false; $ok = 0; $fail = 0
     foreach ($t in $List) {
         $chg = $null
@@ -954,6 +1013,12 @@ function Invoke-Tweaks($List, [string]$Mode) {
                 Write-Log "Aplicando: $($t.Name)"
                 $chg = Get-ChangeList $t $false
                 Invoke-ApplyTweak $t
+            }
+            elseif ($t.Irreversible) {
+                # nothing comes back: its Revert only cleans what it can and explains; not counted nor logged as a revert
+                if ($t.Custom -and $t.Custom.Revert) { & $t.Custom.Revert (Get-Backup $t.Id) }
+                Write-Log "No se puede deshacer desde el panel: $($t.Name)" 'WARN'
+                continue
             }
             else {
                 Write-Log "Revirtiendo: $($t.Name)"
@@ -965,7 +1030,8 @@ function Invoke-Tweaks($List, [string]$Mode) {
         }
         catch { $fail++; Write-Log "$($t.Name): $($_.Exception.Message)" 'ERROR'; Add-History 'tweak' $Mode.ToLower() '' $t.Id $false $chg $_.Exception.Message }
     }
-    Write-Log ("Terminado: {0} correctos, {1} con error." -f $ok, $fail) 'OK'
+    Write-Log ("Terminado: {0} correctos, {1} con error." -f $ok, $fail) $(if ($fail) { 'WARN' } else { 'OK' })   # not green when something failed
+    $script:LastTweakFail = $fail   # for the Apply button's warning
     return $reboot
 }
 
@@ -1063,6 +1129,8 @@ $CustomDiff = @{
 if ($StatusData) {
     # one object per tweak: { Id, Applied } (true / false / null when it can't be checked); read by Update-Status
     $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+    # the package list goes to the window too (reserved id, no tweak can use it): its app cards then don't read it again on every click
+    [pscustomobject]@{ Id = '__appx'; Names = $script:AppxNames }
     foreach ($t in $Tweaks) { [pscustomobject]@{ Id = $t.Id; Applied = $(try { Test-Tweak $t } catch { $null }) } }
     return
 }
@@ -1088,7 +1156,8 @@ if ($NoGui) {
         $list = @($Tweaks | Where-Object { $_.Presets -contains $code })
     }
     else { Write-Log 'Indica -Preset Recomendado|Avanzado o -Config perfil.json.' 'ERROR'; exit 1 }
-    [void](New-RestorePoint)
+    # without the restore point there is no safety net (the presets include changes that can't be undone): stop
+    if (-not (New-RestorePoint)) { Write-Log 'Sin punto de restauración no se aplica nada. Activa la Protección del sistema en C: y vuelve a probar.' 'ERROR'; exit 2 }
     $r = Invoke-Tweaks $list 'Apply'
     if ($r) { Write-Log 'Reinicia el equipo para completar los cambios.' 'WARN' }
     exit 0
@@ -2590,23 +2659,44 @@ try {
     $script:Telemetry = [hashtable]::Synchronized(@{ Stop = $false })
     $script:TelePs = [powershell]::Create()
     [void]$script:TelePs.AddScript({
+        # One tick used to cost ~850 ms of WMI work (full Win32_OperatingSystem and two formatted perf classes that
+        # sample twice). Now: RAM from GlobalMemoryStatusEx, CPU from a reused perf counter, GPU from the raw class
+        # with one reused CIM session (~50 ms). Each source falls back to the old query if it can't be opened.
+        $ci = $null; try { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop; $ci = [Microsoft.VisualBasic.Devices.ComputerInfo]::new() } catch {}
+        $cpu = $null; try { $cpu = [Diagnostics.PerformanceCounter]::new('Processor', '% Processor Time', '_Total'); [void]$cpu.NextValue() } catch { $cpu = $null }
+        $cim = @{}; try { $cim.CimSession = New-CimSession -ErrorAction Stop } catch {}
+        # ServiceController is in System.ServiceProcess, which PowerShell 5.1 only loads once Get-Service runs: without
+        # this the type isn't found, every tick throws before Ready and the monitor stays at "--"
+        $svcNet = $false; try { Add-Type -AssemblyName System.ServiceProcess -ErrorAction Stop; $svcNet = $true } catch {}
+        $prevGpu = @{}
         while (-not $T.Stop) {
+            if ($T.Paused) { $prevGpu = @{}; Start-Sleep -Milliseconds 500; continue }   # window minimized: nothing to show, no WMI load
             try {
-                $o = Get-CimInstance Win32_OperatingSystem
-                $T.RamTotal = $o.TotalVisibleMemorySize * 1KB; $T.RamUsed = ($o.TotalVisibleMemorySize - $o.FreePhysicalMemory) * 1KB
-                $T.Cpu = [double](Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
-                $g = (Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction SilentlyContinue |
-                      Where-Object Name -like '*engtype_3D' | Measure-Object UtilizationPercentage -Sum).Sum
-                $T.Gpu = [math]::Min(100, [double]$g)
-                $T.Proc = (Get-Process).Count
-                $T.Svc = @(Get-Service -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count
-                $tz = Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($ci) { $T.RamTotal = [double]$ci.TotalPhysicalMemory; $T.RamUsed = $T.RamTotal - [double]$ci.AvailablePhysicalMemory }
+                else { $o = Get-CimInstance Win32_OperatingSystem -Property TotalVisibleMemorySize, FreePhysicalMemory; $T.RamTotal = $o.TotalVisibleMemorySize * 1KB; $T.RamUsed = ($o.TotalVisibleMemorySize - $o.FreePhysicalMemory) * 1KB }
+                $T.Cpu = if ($cpu) { [double]$cpu.NextValue() } else { [double](Get-CimInstance @cim Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -Property PercentProcessorTime).PercentProcessorTime }
+                # GPU: 3D engine busy time (100 ns units) since the last tick, summed over all instances like the formatted class did.
+                # The first tick after start or restore has no previous sample: it keeps the last value (0 at start).
+                $sum = 0.0; $now = @{}; $hadPrev = $prevGpu.Count -gt 0
+                foreach ($g in @(Get-CimInstance @cim Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE '%engtype_3D'" -Property Name, UtilizationPercentage, Timestamp_Sys100NS -ErrorAction SilentlyContinue)) {
+                    $now[$g.Name] = $g; $p = $prevGpu[$g.Name]
+                    if ($p -and $g.Timestamp_Sys100NS -gt $p.Timestamp_Sys100NS -and $g.UtilizationPercentage -ge $p.UtilizationPercentage) {
+                        $sum += 100.0 * ([double]$g.UtilizationPercentage - [double]$p.UtilizationPercentage) / ([double]$g.Timestamp_Sys100NS - [double]$p.Timestamp_Sys100NS)
+                    }
+                }
+                $prevGpu = $now; if ($hadPrev -or $null -eq $T.Gpu) { $T.Gpu = [math]::Max(0, [math]::Min(100, $sum)) }
+                $T.Proc = [Diagnostics.Process]::GetProcesses().Length
+                if ($svcNet) { $n = 0; foreach ($s in [ServiceProcess.ServiceController]::GetServices()) { if ($s.Status -eq 'Running') { $n++ } }; $T.Svc = $n }
+                else { $T.Svc = @(Get-Service -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count }
+                $tz = Get-CimInstance @cim -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1
                 $T.Temp = if ($tz) { [math]::Round($tz.CurrentTemperature / 10 - 273.15) } else { $null }
                 $T.Ready = $true
             }
             catch {}
             Start-Sleep -Milliseconds 1500
         }
+        if ($cim.CimSession) { Remove-CimSession $cim.CimSession -ErrorAction SilentlyContinue }
+        if ($cpu) { $cpu.Dispose() }
     })
     # it starts once the window is on screen: its runspace and WMI queries would only delay it
     $window.Add_ContentRendered({
@@ -2642,16 +2732,21 @@ try {
         $script:Stats.Cpu.Text = (T '{0:N0} %') -f $T.Cpu
         $script:Stats.Gpu.Text = (T '{0:N0} %') -f $T.Gpu
         $script:Stats.Ram.Text = (T '{0:N1} / {1:N0} GB') -f ($T.RamUsed / 1GB), ($T.RamTotal / 1GB)
-        Update-HomeStats
+        # no Update-HomeStats here: the Home ring uses none of these live values, and redrawing it every tick
+        # rebuilt its legend and restarted its 0.9 s animation on the UI thread. Home recalculates on open,
+        # after each status check (Update-Pending) and after "Free up".
         $script:Stats.Temp.Text = if ($null -ne $T.Temp) { "$($T.Temp) °C" } else { T 'n/d' }
-        $script:Stats.Proc.Text = (T "$($T.Proc)")
-        $script:Stats.Svc.Text = (T "$($T.Svc)")
+        # plain numbers skip T: no entry or pattern of the language files matches them, so T only spent time looking
+        $script:Stats.Proc.Text = "$($T.Proc)"
+        $script:Stats.Svc.Text = "$($T.Svc)"
     }
     $timer = New-Timer 1.5 $updateStats
+    # minimized: the stats timer stops and the monitor thread pauses; restoring paints at once
+    $window.Add_StateChanged({ $min = $window.WindowState -eq 'Minimized'; $script:Telemetry.Paused = $min; if ($min) { $timer.Stop() } else { $timer.Start(); & $updateStats } })
 
     # ---------- state and change sheet
     $script:Busy = $false
-    function Get-Pending { @($script:Rows.Values | Where-Object { $null -ne $_.Applied -and ([bool]$_.Switch.IsChecked -ne $_.Applied) }) }
+    function Get-Pending { @(foreach ($r in $script:Rows.Values) { if ($null -ne $r.Applied -and ([bool]$r.Switch.IsChecked -ne $r.Applied)) { $r } }) }
     function Update-Pending {
         $applied = 0
         foreach ($row in $script:Rows.Values) {
@@ -2675,9 +2770,9 @@ try {
         Update-HomeStats
         $pend = Get-Pending
         $na = @($pend | Where-Object { $_.Switch.IsChecked }).Count; $nr = $pend.Count - $na
-        $ui.LedgerCount.Text = (T "$($pend.Count)"); $ui.LedgerApply.Text = (T "$na"); $ui.LedgerRevert.Text = (T "$nr")
+        $ui.LedgerCount.Text = "$($pend.Count)"; $ui.LedgerApply.Text = "$na"; $ui.LedgerRevert.Text = "$nr"
         $ui.LedgerReboot.Text = T $(if ($pend | Where-Object { $_.Tweak.Reboot }) { 'sí' } else { 'no' })
-        $ui.QueueText.Text = (T "$($pend.Count)")
+        $ui.QueueText.Text = "$($pend.Count)"
         $ui.QueuePill.SetResourceReference($BgProp, $(if ($pend.Count) { 'Accent' } else { 'Subtle' }))
         $ui.QueueText.SetResourceReference($FgProp, $(if ($pend.Count) { 'AccentInk' } else { 'Ink2' }))
         $ui.LedgerList.Children.Clear()
@@ -2710,7 +2805,11 @@ try {
         Start-Bg -Work { param($A) & $A.Script -StatusData } -ArgList @(@{ Script = $PSCommandPath }) -Done {
             param($r)
             $script:StatusRunning = $false
-            $map = @{}; foreach ($x in @($r)) { if ($x -and $x.Id) { $map[[string]$x.Id] = $x.Applied } }
+            $map = @{}
+            foreach ($x in @($r)) {
+                if (-not $x -or -not $x.Id) { continue }
+                if ($x.Id -eq '__appx') { $script:AppxNames = @($x.Names) } else { $map[[string]$x.Id] = $x.Applied }
+            }
             if ($map.Count) {
                 foreach ($row in @($script:Rows.Values)) {
                     $row.Applied = $map[[string]$row.Tweak.Id]
@@ -2835,13 +2934,17 @@ try {
         $ans = [Windows.MessageBox]::Show($window, (T $msg), 'OptiEleven', 'YesNoCancel', 'Question')
         if ($ans -eq 'Cancel') { return }
         Set-Busy $true
-        $reboot = $false
+        $reboot = $false; $fails = 0
         try {
-            if ($ans -eq 'Yes') { [void](New-RestorePoint) }
-            if ($toApply)  { if (Invoke-Tweaks $toApply 'Apply')  { $reboot = $true } }
-            if ($toRevert) { if (Invoke-Tweaks $toRevert 'Revert') { $reboot = $true } }
+            # the user asked for a safety net: if it couldn't be made, ask again instead of going on without it
+            if ($ans -eq 'Yes' -and -not (New-RestorePoint)) {
+                if ([Windows.MessageBox]::Show($window, (T 'No se pudo crear el punto de restauración. ¿Aplicar los cambios igualmente?'), 'OptiEleven', 'YesNo', 'Warning') -ne 'Yes') { return }
+            }
+            if ($toApply)  { if (Invoke-Tweaks $toApply 'Apply')  { $reboot = $true }; $fails += $script:LastTweakFail }
+            if ($toRevert) { if (Invoke-Tweaks $toRevert 'Revert') { $reboot = $true }; $fails += $script:LastTweakFail }
         }
         finally { Set-Busy $false; Update-Status }
+        if ($fails) { [void][Windows.MessageBox]::Show($window, (T 'Algunos ajustes no se pudieron cambiar. El registro de actividad explica por qué.'), 'OptiEleven', 'OK', 'Warning') }
         if ($reboot) { [void][Windows.MessageBox]::Show($window, (T 'Algunos cambios necesitan reiniciar el equipo.'), 'OptiEleven', 'OK', 'Information') }
     })
 

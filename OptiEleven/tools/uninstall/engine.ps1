@@ -2,6 +2,9 @@
 # No window code and no core functions (only GP.ClassScan, compiled by OptiEleven.ps1): tool.ps1 also runs this file's text in the background, and the tests load it alone.
 # Levels: safe (proven by a path inside the program's folder), moderate (exact name match), advanced (similar name or publisher).
 
+# The Windows folder from the API, not from $env:SystemRoot, which the environment of the process can change.
+$WinDir = Split-Path -Parent ([Environment]::SystemDirectory)
+
 function Get-NormName([string]$s) {
     if (-not $s) { return '' }
     $s = $s.ToLowerInvariant() -replace '\((x64|x86|64-bit|32-bit|user|machine)[^)]*\)|\b(x64|x86|64-bit|32-bit|64 bit|32 bit|version)\b', '' -replace '\bv?\d+(\.\d+)+\S*', ''
@@ -24,7 +27,7 @@ function Split-UninstallCommand([string]$Cmd) {
     $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim())
     if (-not $c) { return $null }
     if ($c -match '(?i)msiexec(\.exe)?"?\s.*?(\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\})') {
-        return @{ File = "$env:SystemRoot\System32\msiexec.exe"; Args = "/x $($Matches[2])" }
+        return @{ File = "$([Environment]::SystemDirectory)\msiexec.exe"; Args = "/x $($Matches[2])" }
     }
     if ($c -match '^"([^"]+)"\s*(.*)$') { return @{ File = $Matches[1]; Args = $Matches[2] } }
     if ($c -match '(?i)^(.+?\.(exe|com|bat|cmd))(?:\s+(.*))?$') { return @{ File = $Matches[1]; Args = [string]$Matches[3] } }
@@ -35,7 +38,7 @@ function Split-UninstallCommand([string]$Cmd) {
 # documented switch (Chromium browsers, WinRAR, Visual Studio, Docker Desktop). An unknown uninstaller
 # never gets a made-up switch: it could ignore it or do something else.
 function Get-QuietCommand($App) {
-    $msi = @{ File = "$env:SystemRoot\System32\msiexec.exe"; Args = '' }
+    $msi = @{ File = "$([Environment]::SystemDirectory)\msiexec.exe"; Args = '' }
     if ($App.Msi) { $msi.Args = "/x $($App.KeyName) /qn /norestart"; return $msi }
     $c = Split-UninstallCommand $App.Uninstall
     if ($c -and $c.File -eq $msi.File) { $msi.Args = "$($c.Args) /qn /norestart"; return $msi }
@@ -69,11 +72,22 @@ function Get-QuietCommand($App) {
 }
 # path of the program in a command line (service, task, Run value)
 function Get-CommandPath([string]$Cmd) {
-    $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim()) -replace '^\\\?\?\\', '' -replace '^(?i)\\SystemRoot\\', "$env:SystemRoot\"
+    $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim()) -replace '^\\\?\?\\', '' -replace '^(?i)\\SystemRoot\\', "$WinDir\"
     if ($c -match '^"([^"]+)"') { return Get-NormPath $Matches[1] }
     if ($c -match '(?i)^(.+?\.(exe|dll|sys|com|bat|cmd|ocx))\b') { return Get-NormPath $Matches[1] }
     Get-NormPath $c
 }
+
+# InstallDate is always yyyyMMdd in the Gregorian calendar, whatever the user's culture (th-TH, ar-SA use others)
+function ConvertFrom-InstallDate([string]$Date) {
+    if ($Date -notmatch '\A\d{8}\z') { return $null }
+    try { [datetime]::ParseExact($Date, 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
+}
+# where the user really keeps a known folder (Downloads and Saved Games can be moved to another drive or to OneDrive)
+function Get-UserShellFolder([string]$Id) {
+    try { [Environment]::ExpandEnvironmentVariables([string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name $Id -ErrorAction Stop).$Id) } catch { '' }
+}
+$DownloadsId = '{374DE290-123F-4565-9164-39C4925E467B}'; $SavedGamesId = '{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}'
 
 $UninstallRoots = @(
     @{ Key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; Scope = 'machine' }
@@ -93,7 +107,7 @@ function Get-InstalledPrograms($Roots = $UninstallRoots) {
             $dir = $loc
             if (-not $dir) {   # no InstallLocation: the folder of its icon or its uninstaller
                 foreach ($f in $icon, $(if ($cmd) { Get-NormPath $cmd.File })) {
-                    if (-not $f -or (Test-Inside $f $env:SystemRoot) -or $f -match '(?i)\\(Package Cache|InstallShield Installation Information|Temp)\\') { continue }
+                    if (-not $f -or (Test-Inside $f $WinDir) -or $f -match '(?i)\\(Package Cache|InstallShield Installation Information|Temp)\\') { continue }
                     $dir = [IO.Path]::GetDirectoryName($f)
                     if ((Split-Path $dir -Leaf) -match '(?i)^(unins\w*|bin|_?uninst\w*)$') { $dir = [IO.Path]::GetDirectoryName($dir) }
                     break
@@ -103,7 +117,7 @@ function Get-InstalledPrograms($Roots = $UninstallRoots) {
             [pscustomobject]@{
                 Name = $name.Trim(); Publisher = ([string]$k.GetValue('Publisher')).Trim(); Version = [string]$k.GetValue('DisplayVersion')
                 Size = [double](1024 * [double]$(try { [uint32]$k.GetValue('EstimatedSize', 0) } catch { 0 }))
-                Date = $(if ($date -match '^\d{8}$') { try { [datetime]::ParseExact($date, 'yyyyMMdd', $null) } catch { $null } })
+                Date = (ConvertFrom-InstallDate $date)
                 Key = "$($r.Key)\$($k.PSChildName)"; KeyName = $k.PSChildName; Scope = $r.Scope
                 Dir = $dir; Icon = $icon; Uninstall = $un; Quiet = [string]$k.GetValue('QuietUninstallString'); Msi = [bool]($k.GetValue('WindowsInstaller') -eq 1 -and $k.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$')
                 Hidden = [bool]($k.GetValue('SystemComponent') -eq 1 -or $k.GetValue('ParentKeyName') -or $k.GetValue('ReleaseType') -match 'Update|Hotfix')
@@ -118,19 +132,22 @@ function Get-ProtectedFolders {
     if ($script:ProtectedFolders) { return $script:ProtectedFolders }
     $e = [Environment]
     $script:ProtectedFolders = @(@(
-        $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:CommonProgramFiles, ${env:CommonProgramFiles(x86)}, $env:ProgramData, $env:PUBLIC
+        $WinDir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:CommonProgramFiles, ${env:CommonProgramFiles(x86)}, $env:ProgramData, $env:PUBLIC
         $env:USERPROFILE, (Split-Path $env:USERPROFILE), $env:APPDATA, $env:LOCALAPPDATA, "$env:USERPROFILE\AppData\LocalLow", "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Temp"
         "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\Microsoft", "$env:APPDATA\Microsoft", "$env:USERPROFILE\AppData\LocalLow\Microsoft", "$env:ProgramData\Microsoft", "$env:ProgramData\Package Cache", "$env:ProgramData\Packages"
         "$env:ProgramFiles\WindowsApps", "$env:ProgramFiles\Windows Defender", "$env:ProgramFiles\Microsoft", "${env:ProgramFiles(x86)}\Microsoft", "${env:ProgramFiles(x86)}\Microsoft\Edge", "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView"
         "$env:CommonProgramFiles\Microsoft Shared", "$env:CommonProgramFiles\System", "$env:CommonProgramFiles\Services", "${env:CommonProgramFiles(x86)}\Microsoft Shared", "${env:CommonProgramFiles(x86)}\System", "${env:CommonProgramFiles(x86)}\Services", "$env:ProgramFiles\dotnet", "$env:ProgramFiles\Internet Explorer", "$env:ProgramFiles\Windows NT", "$env:ProgramFiles\WindowsPowerShell", "$env:ProgramFiles\Reference Assemblies", "$env:ProgramFiles\MSBuild", "${env:ProgramFiles(x86)}\Google", "$env:ProgramFiles\Google", "$env:LOCALAPPDATA\Google", "$env:ProgramData\OptiEleven", "$env:LOCALAPPDATA\OptiEleven", "$env:USERPROFILE\OneDrive", $env:OneDrive, "$env:USERPROFILE\Downloads", "$env:USERPROFILE\Saved Games"
+        (Get-UserShellFolder $DownloadsId), (Get-UserShellFolder $SavedGamesId)
+        # Windows on ARM64: its own Program Files for native programs
+        ${env:ProgramFiles(Arm)}, ${env:CommonProgramFiles(Arm)}, "$env:SystemDrive\Program Files (Arm)", "$env:SystemDrive\Program Files (Arm)\Common Files"
         foreach ($f in 'Desktop', 'MyDocuments', 'MyMusic', 'MyPictures', 'MyVideos', 'StartMenu', 'Programs', 'Startup', 'CommonStartMenu', 'CommonPrograms', 'CommonStartup', 'CommonDesktopDirectory', 'CommonDocuments') { $e::GetFolderPath($f) }
     ) | Where-Object { $_ } | ForEach-Object { Get-NormPath $_ } | Where-Object { $_ } | Select-Object -Unique)
     $script:ProtectedFolders
 }
-$SharedInside = @('Windows', 'Microsoft', 'WindowsApps', 'Packages', 'Package Cache', 'OptiEleven')
+$SharedInside = @('Windows', 'Microsoft', 'WindowsApps', 'Packages', 'Package Cache', 'OptiEleven', 'OptiEleven.secure')
 # folders whose whole content belongs to Windows or to the panel (only a .pf in Prefetch is allowed)
 function Test-SystemOwned([string]$p) {
-    foreach ($d in $env:SystemRoot, "$env:ProgramData\Microsoft", "$env:LOCALAPPDATA\Microsoft\Windows", "$env:APPDATA\Microsoft\Windows", "$env:ProgramFiles\WindowsApps", "$env:LOCALAPPDATA\Packages", "$env:ProgramData\OptiEleven", "$env:LOCALAPPDATA\OptiEleven",
+    foreach ($d in $WinDir, "$env:ProgramData\Microsoft", "$env:LOCALAPPDATA\Microsoft\Windows", "$env:APPDATA\Microsoft\Windows", "$env:ProgramFiles\WindowsApps", "$env:LOCALAPPDATA\Packages", "$env:ProgramData\OptiEleven", "$env:LOCALAPPDATA\OptiEleven",
         "$env:SystemDrive\`$Recycle.Bin", "$env:SystemDrive\System Volume Information", "$env:SystemDrive\Recovery", "$env:SystemDrive\Boot") {
         if (Test-Inside $p (Get-NormPath $d)) { return $true }
     }
@@ -149,11 +166,11 @@ function Test-ReparsePath([string]$Path) {
 function Test-RemovablePath([string]$Path, [string[]]$OtherDirs = @()) {
     $p = Get-NormPath $Path
     if (-not $p -or $p.Length -le 3) { return $false }
-    if ($p -match ('(?i)^' + [regex]::Escape("$env:SystemRoot\Prefetch\") + '[^\\]+\.pf$')) { return -not (Test-ReparsePath $p) }
+    if ($p -match ('(?i)^' + [regex]::Escape("$WinDir\Prefetch\") + '[^\\]+\.pf$')) { return -not (Test-ReparsePath $p) }
     # shortcuts live in the Start menu, inside a system-owned folder
     $isLink = $p -match '(?i)\.lnk$'
     if (-not $isLink -and (Test-SystemOwned $p)) { return $false }
-    if ($isLink -and (Test-Inside $p $env:SystemRoot)) { return $false }
+    if ($isLink -and (Test-Inside $p $WinDir)) { return $false }
     foreach ($f in Get-ProtectedFolders) { if (Test-Inside $f $p) { return $false } }          # it is, or contains, a protected folder
     foreach ($o in $OtherDirs) { if ($o -and (Test-Inside $o $p)) { return $false } }           # another program lives there
     -not (Test-ReparsePath $p)
@@ -173,13 +190,38 @@ function Test-RemovableKey([string]$Key) {
     }
     $false
 }
+# an uninstaller that runs as administrator should live where only administrators can write
+function Test-ProtectedLocation([string]$File) {
+    $p = Get-NormPath $File
+    if (-not $p) { return $false }
+    foreach ($d in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, ${env:ProgramFiles(Arm)}, $WinDir) {
+        $n = Get-NormPath $d
+        if ($n -and $n.Length -gt 3 -and (Test-Inside $p $n)) { return $true }
+    }
+    $false
+}
+# a .reg file of a copy may only write the key it was exported from, and what is under it; never delete a key
+function Test-RegFileScope([string]$File, [string]$Key) {
+    $root = $Key -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\' -replace '^HKCU:\\', 'HKEY_CURRENT_USER\'
+    if ($root -notmatch '^HKEY_(LOCAL_MACHINE|CURRENT_USER)\\[^\\]' -or $root -match '\\\\|\\$') { return $false }
+    $n = 0
+    foreach ($line in [IO.File]::ReadAllLines($File)) {
+        if ($line -notmatch '^\s*\[') { continue }   # values and their continuation lines
+        if ($line -notmatch '^\[(.+)\]\s*$') { return $false }
+        $k = $Matches[1]
+        if ($k.StartsWith('-')) { return $false }
+        if (-not ($k.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or $k.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase))) { return $false }
+        $n++
+    }
+    $n -gt 0
+}
 function Test-RemovableItem($Item, [string[]]$OtherDirs = @()) {
     switch ($Item.Kind) {
         { $_ -in 'Folder', 'File' } { return Test-RemovablePath $Item.Path $OtherDirs }
         'RegKey'   { return Test-RemovableKey $Item.Path }
         'RegValue' { return $Item.Path -match '^(?i)(HKLM|HKCU):\\SOFTWARE\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Run(Once)?$' -or
                             $Item.Path -eq 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules' }
-        'Service'  { return $Item.Path -match '^[^\\/*?]+$' }
+        'Service'  { return $Item.Path -match '^[^\\/*?]+$' -and $Item.Path -notmatch '^\.+$' }   # '..' would point at the Services key itself
         'Task'     { return $Item.Path -like '\*' -and $Item.Path -notlike '\Microsoft\*' }
     }
     $false
@@ -217,7 +259,7 @@ function Get-DirLevel($App, $F) {
     if (-not $named -and $parent) { $pn = Get-NormName $parent; $named = $F.Names -contains $pn }
     $home_ = Get-NormPath $env:USERPROFILE
     foreach ($d in 'Desktop', 'MyDocuments', 'MyMusic', 'MyPictures', 'MyVideos') { if (Test-Inside $F.Dir (Get-NormPath ([Environment]::GetFolderPath($d)))) { return 'moderate' } }
-    if (Test-Inside $F.Dir "$home_\Downloads") { return 'moderate' }
+    foreach ($d in "$home_\Downloads", (Get-UserShellFolder $DownloadsId), (Get-UserShellFolder $SavedGamesId)) { $d = Get-NormPath $d; if ($d -and (Test-Inside $F.Dir $d)) { return 'moderate' } }
     # any program can write its own user entry: it does not get to pick a folder outside the profile
     if ($App.Scope -eq 'user' -and -not (Test-Inside $F.Dir $home_)) { return 'moderate' }
     if ($named) { 'safe' } else { 'moderate' }
@@ -248,7 +290,7 @@ function Find-Leftovers($App, $F, $Progress) {
     & $step 'files'
     if ($useDir -and (Test-Path -LiteralPath $dir)) { & $add 'Folder' $dir $dl 'dir' }
     if ($dl -eq 'safe') {
-        Get-ChildItem -LiteralPath "$env:SystemRoot\Prefetch" -Filter *.pf -File -ErrorAction SilentlyContinue | Where-Object { $F.Exes -contains ($_.BaseName -replace '-[0-9A-F]+$', '') } |
+        Get-ChildItem -LiteralPath "$WinDir\Prefetch" -Filter *.pf -File -ErrorAction SilentlyContinue | Where-Object { $F.Exes -contains ($_.BaseName -replace '-[0-9A-F]+$', '') } |
             ForEach-Object { & $add 'File' $_.FullName $(if ($_.BaseName -match '^(?i)(setup|install|uninstall|unins\d*|update|updater|launcher|helper|crashpad_handler|python|node|java|javaw)\.exe-') { 'moderate' } else { 'safe' }) 'prefetch' }
     }
     # folders with its name where programs keep their data
@@ -350,7 +392,7 @@ function Find-Leftovers($App, $F, $Progress) {
 # Files go to <backup>\files (same drive: instant), registry keys to .reg files, tasks to XML, values to backup.json.
 function ConvertTo-RegExe([string]$Key) { $Key -replace '^HKLM:\\', 'HKLM\' -replace '^HKCU:\\', 'HKCU\' }
 # runs a Windows command without output; with 'Stop', PowerShell 5.1 takes anything written to stderr (reg import's "OK") as an error
-function Invoke-Quiet([string]$Exe) { $ErrorActionPreference = 'Continue'; & "$env:SystemRoot\System32\$Exe" @args *> $null }
+function Invoke-Quiet([string]$Exe) { $ErrorActionPreference = 'Continue'; & "$([Environment]::SystemDirectory)\$Exe" @args *> $null }
 function Export-RegKey([string]$Key, [string]$File) {
     Invoke-Quiet reg.exe export (ConvertTo-RegExe $Key) $File /y
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $File)) { throw "reg export: $Key" }
@@ -358,17 +400,60 @@ function Export-RegKey([string]$Key, [string]$File) {
 function Move-Any([string]$From, [string]$To) {
     if ([IO.Directory]::Exists($From)) {
         if ([IO.Path]::GetPathRoot($From) -eq [IO.Path]::GetPathRoot($To)) { [IO.Directory]::Move($From, $To) }
-        else {   # another drive: copy everything first and only then delete the original
-            Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
-            if ($LASTEXITCODE -ge 8) { [IO.Directory]::Delete($To, $true); throw "robocopy $LASTEXITCODE" }
-            [IO.Directory]::Delete($From, $true)
+        else { Copy-ThenDelete $From $To }
+    }
+    else { [IO.File]::Move($From, $To) }   # Windows copies a file to another drive and deletes it only when the copy is whole
+}
+# another drive: copy everything first and only then delete the original.
+# Once the copy is whole, a failed delete (a locked file) leaves the original half deleted: the error starts with "partial:"
+# so the caller keeps the copy, which is then the only full one.
+function Copy-ThenDelete([string]$From, [string]$To) {
+    Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) { if ([IO.Directory]::Exists($To)) { [IO.Directory]::Delete($To, $true) }; throw "robocopy $LASTEXITCODE" }
+    try { [IO.Directory]::Delete($From, $true) } catch { throw [IO.IOException]::new("partial: $($_.Exception.Message)", $_.Exception) }
+}
+# puts a half-deleted folder back together: copies only what is missing (never overwrites). A file of the copy is dropped
+# only when the original now has the same file (same size and time, 2 s for FAT drives); one that differs (changed since,
+# or made again by a reinstall, e.g. a fresh settings file) stays in the copy and the error keeps the entry, so the
+# user's version is never lost. Links inside the copy are never entered.
+# The folder in place is often one other users can write (C:\Games\X, a ProgramData folder): a junction they put there
+# would send the copy, made as administrator, into another folder (robocopy writes through junctions on the destination).
+# So it is copied here file by file, and each folder on both sides is checked for links right before it is used.
+function Merge-Back([string]$From, [string]$To) {
+    $From = $From.TrimEnd('\'); $To = $To.TrimEnd('\')
+    $kept = 0
+    $stack = [Collections.Generic.Stack[string]]::new(); $stack.Push('')
+    while ($stack.Count) {
+        $rel = $stack.Pop(); $src = $From + $rel; $dst = $To + $rel
+        if ((Test-ReparsePath $src) -or (Test-ReparsePath $dst)) { $kept++; continue }
+        if (-not [IO.Directory]::Exists($dst)) { [void][IO.Directory]::CreateDirectory($dst) }
+        foreach ($e in [IO.DirectoryInfo]::new($src).GetFileSystemInfos()) {
+            if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { $kept++; continue }
+            if ($e -is [IO.DirectoryInfo]) { $stack.Push("$rel\$($e.Name)"); continue }
+            $t = [IO.FileInfo]::new("$dst\$($e.Name)")
+            if (-not $t.Exists) {   # missing: copied (never over anything), keeping its time, then judged like the others
+                if (Test-ReparsePath $dst) { $kept++; continue }
+                try { [IO.File]::Copy($e.FullName, $t.FullName, $false); $t.Refresh() } catch { $kept++; continue }
+            }
+            if ($t.Exists -and -not ($t.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $t.Length -eq $e.Length -and [Math]::Abs(($t.LastWriteTimeUtc - $e.LastWriteTimeUtc).TotalSeconds) -le 2) { [IO.File]::Delete($e.FullName) }
+            else { $kept++ }
         }
     }
-    else { [IO.File]::Move($From, $To) }
+    if ($kept) { throw "exists: $To ($kept differ from the copy, which keeps them)" }
+    [IO.Directory]::Delete($From, $true)
+}
+# backup folder names: date (always the Gregorian calendar), time and 6 random hex digits
+function New-BackupName { (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture) + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6) }
+function Test-BackupName([string]$Name) { $Name -cmatch '\A\d{8}-\d{6}-[0-9a-f]{6}\z' }
+# is there anything at all in this folder (a file or a subfolder)
+function Test-FolderHasContent([string]$Path) {
+    if (-not [IO.Directory]::Exists($Path)) { return $false }
+    $e = [IO.Directory]::EnumerateFileSystemEntries($Path).GetEnumerator()
+    try { $e.MoveNext() } finally { $e.Dispose() }
 }
 
 function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
-    $bk = Join-Path $BackupRoot ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+    $bk = Join-Path $BackupRoot (New-BackupName)
     New-Item -ItemType Directory -Path (Join-Path $bk 'files') -Force | Out-Null
     $done = [Collections.Generic.List[object]]::new(); $fail = [Collections.Generic.List[object]]::new()
     $manifest = Join-Path $bk 'backup.json'
@@ -394,7 +479,12 @@ function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
                     if (-not (Test-Path -LiteralPath $it.Path)) { break }
                     $rec.file = "files\$n"
                     $done.Add($rec); & $save   # noted before moving, so a crash in the middle can be undone
-                    try { Move-Any $it.Path (Join-Path $bk $rec.file) } catch { [void]$done.Remove($rec); & $save; throw }
+                    try { Move-Any $it.Path (Join-Path $bk $rec.file) }
+                    catch {
+                        # copied whole but the original is only partly deleted: the copy is now the only full one, so it stays noted
+                        if ($_.Exception.Message -like 'partial:*') { $rec.partial = $true } else { [void]$done.Remove($rec) }
+                        & $save; throw
+                    }
                 }
                 'RegKey' {
                     if (-not (Test-Path -LiteralPath $it.Path)) { break }
@@ -430,12 +520,19 @@ function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
         catch { $fail.Add(@{ path = $it.Path; error = $_.Exception.Message }) }
     }
     & $save
-    if (-not $done.Count) { [IO.Directory]::Delete($bk, $true); $bk = '' }
-    [pscustomobject]@{ Backup = $bk; Done = $done.Count; Failed = $fail.ToArray(); Bytes = [double]($done | ForEach-Object { $_.size } | Measure-Object -Sum).Sum }
+    # the copy goes only when nothing was noted AND nothing was moved into files\ (a failed move may have left part of a folder there)
+    if (-not $done.Count -and -not (Test-FolderHasContent (Join-Path $bk 'files'))) { [IO.Directory]::Delete($bk, $true); $bk = '' }
+    $label = { param($r) if ($r.kind -eq 'RegValue') { "$($r.path)\$($r.name)" } else { $r.path } }
+    [pscustomobject]@{
+        Backup = $bk; Done = @($done | Where-Object { -not $_.partial }).Count; Failed = $fail.ToArray(); Bytes = [double]($done | ForEach-Object { $_.size } | Measure-Object -Sum).Sum
+        DonePaths = @($done | Where-Object { -not $_.partial } | ForEach-Object { & $label $_ }); PartialPaths = @($done | Where-Object { $_.partial } | ForEach-Object { & $label $_ })
+    }
 }
 
 function Get-LeftoverBackups([string]$BackupRoot) {
     foreach ($d in Get-ChildItem -LiteralPath $BackupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
+        # only folders this engine made (same name pattern since 1.x), never a link
+        if (-not (Test-BackupName $d.Name) -or ($d.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
         try {
             $j = [IO.File]::ReadAllText((Join-Path $d.FullName 'backup.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
             [pscustomobject]@{ Path = $d.FullName; App = [string]$j.app; Time = [datetime]$j.time; Items = @($j.items)
@@ -443,27 +540,42 @@ function Get-LeftoverBackups([string]$BackupRoot) {
         } catch { }
     }
 }
-# puts everything back; what cannot be put back stays in the copy
-function Restore-Leftovers([string]$Backup) {
+# puts everything back; what cannot be put back stays in the copy. The copy is only data: each entry is checked with the same
+# rules as removing (Test-RemovableItem), and a .reg file may only write its own key. $Notes (a list) gets 'reboot' when a
+# service came back: Windows only loads it again after a restart.
+function Restore-Leftovers([string]$Backup, $Notes = $null) {
     $file = Join-Path $Backup 'backup.json'
     $j = [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) | ConvertFrom-Json
     $left = [Collections.Generic.List[object]]::new(); $errs = [Collections.Generic.List[string]]::new()
     $items = @($j.items); [array]::Reverse($items)   # folders before the registry entries that point at them
+    $fileOf = @{ Folder = '^files\\\d+$'; File = '^files\\\d+$'; RegKey = '^\d+\.reg$'; Service = '^\d+\.reg$'; Task = '^\d+\.xml$'; RegValue = '^$' }
     foreach ($r in $items) {
         try {
-            if ($r.file -and $r.file -notmatch '^(files\\\d+|\d+\.(reg|xml))$') { throw "bad file $($r.file)" }
+            $kind = [string]$r.kind
+            if (-not $fileOf.ContainsKey($kind) -or [string]$r.file -notmatch $fileOf[$kind]) { throw "bad file $($r.file)" }
+            if (-not (Test-RemovableItem ([pscustomobject]@{ Kind = $kind; Path = [string]$r.path; Name = [string]$r.name }))) { throw 'protected' }
             $src = if ($r.file) { Join-Path $Backup $r.file }
             switch ($r.kind) {
                 { $_ -in 'Folder', 'File' } {
                     if (-not (Test-Path -LiteralPath $src)) { break }
-                    if (Test-Path -LiteralPath $r.path) { throw "exists: $($r.path)" }
                     if (-not (Test-RemovablePath $r.path)) { throw 'protected' }   # same rules as removing: no system folder, no junction in the way
+                    if (Test-Path -LiteralPath $r.path) {
+                        # a folder that could only be partly deleted (a locked file): put back what is missing, overwrite nothing
+                        if ($r.partial -and [IO.Directory]::Exists($r.path) -and [IO.Directory]::Exists($src)) { Merge-Back $src $r.path; break }
+                        throw "exists: $($r.path)"
+                    }
                     $parent = [IO.Path]::GetDirectoryName($r.path)
                     if (-not [IO.Directory]::Exists($parent)) { [void][IO.Directory]::CreateDirectory($parent) }
                     Move-Any $src $r.path
                 }
-                { $_ -in 'RegKey', 'Service' } { Invoke-Quiet reg.exe import $src; if ($LASTEXITCODE -ne 0) { throw "reg import $($r.path)" } }
+                { $_ -in 'RegKey', 'Service' } {
+                    $key = if ($kind -eq 'Service') { "HKLM:\SYSTEM\CurrentControlSet\Services\$($r.path)" } else { [string]$r.path }
+                    if (-not (Test-RegFileScope $src $key)) { throw "the .reg writes outside $key" }
+                    Invoke-Quiet reg.exe import $src; if ($LASTEXITCODE -ne 0) { throw "reg import $($r.path)" }
+                    if ($kind -eq 'Service' -and $null -ne $Notes) { [void]$Notes.Add('reboot') }
+                }
                 'RegValue' {
+                    if ([string]$r.type -notin 'String', 'ExpandString' -or -not $r.name) { throw "type $($r.type)" }   # removing only ever saves these
                     if (-not (Test-Path -LiteralPath $r.path)) { New-Item -Path $r.path -Force | Out-Null }
                     New-ItemProperty -LiteralPath $r.path -Name $r.name -Value $r.value -PropertyType $r.type -Force -ErrorAction Stop | Out-Null
                 }
@@ -482,7 +594,10 @@ function Restore-Leftovers([string]$Backup) {
 # for good: deletes the copy, without following links
 function Remove-LeftoverBackup([string]$Backup, [string]$BackupRoot) {
     $b = Get-NormPath $Backup; $r = Get-NormPath $BackupRoot
-    if ([IO.Path]::GetDirectoryName($b) -ne $r) { throw 'outside the backup folder' }
+    if (-not $b -or -not $r -or [IO.Path]::GetDirectoryName($b) -ne $r) { throw 'outside the backup folder' }
+    # the name goes into a cmd.exe line: only the engine's own pattern (no & ^ % "), and never a link
+    if (-not (Test-BackupName ([IO.Path]::GetFileName($b)))) { throw 'not a backup folder' }
+    foreach ($p in $b, $r) { if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { throw 'link' } }
     foreach ($f in [IO.Directory]::GetFiles($b, '*', 'TopDirectoryOnly')) { [IO.File]::SetAttributes($f, 'Normal') }
     Invoke-Quiet cmd.exe /c rd /s /q "$b"
     if ([IO.Directory]::Exists($b)) { throw 'in use' }
@@ -500,23 +615,41 @@ function Start-ProgramUninstaller($App, [bool]$Elevated, [bool]$Quiet, $Progress
         Register-ScheduledTask -TaskName $name -Action (New-ScheduledTaskAction @arg) -Principal $pr -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Force -ErrorAction Stop | Out-Null
         try {
             Start-ScheduledTask -TaskName $name
-            Start-Sleep -Seconds 2
-            while ([string](Get-ScheduledTask -TaskName $name).State -in 'Running', 'Queued') { if ($Progress -and $Progress.Stop) { return -1 }; Start-Sleep -Milliseconds 700 }
-            $code = [int64](Get-ScheduledTask -TaskName $name | Get-ScheduledTaskInfo).LastTaskResult
+            $t0 = [DateTime]::Now
+            # 0x41301 = running, 0x41303 = not run yet: a task that never starts (Task Scheduler off) is waited for a minute, then
+            # its 0x41303 is returned as is, and the window says it could not be started (not an exit code of the uninstaller)
+            do {
+                if ($Progress -and $Progress.Stop) { return -1 }
+                Start-Sleep -Milliseconds 700
+                $t = Get-ScheduledTask -TaskName $name
+                $res = [uint32]($t | Get-ScheduledTaskInfo).LastTaskResult
+                $run = [string]$t.State -in 'Running', 'Queued' -or $res -eq 0x41301
+            } while ($run -or ($res -eq 0x41303 -and ([DateTime]::Now - $t0).TotalSeconds -lt 60))
+            $code = [int64]$res
         }
         finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
         return $code
     }
     $p = @{ FilePath = $c.File; PassThru = $true }; if ($c.Args) { $p.ArgumentList = $c.Args }
     $proc = Start-Process @p
+    $null = $proc.Handle   # PowerShell 5.1 keeps the exit code only if the handle is read while the process is still running
+    $exe = [IO.Path]::GetFileNameWithoutExtension($c.File)
     # many uninstallers copy themselves to a temp folder and close the first process: wait for its children too
     $ids = [Collections.Generic.HashSet[int]]::new(); [void]$ids.Add($proc.Id)
     do {
         if ($Progress -and $Progress.Stop) { return -1 }
         Start-Sleep -Milliseconds 700
-        $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
-        foreach ($x in $all) { if ($ids.Contains([int]$x.ParentProcessId) -and $x.ProcessId -ne $PID) { [void]$ids.Add([int]$x.ProcessId) } }
-        $alive = @($all | Where-Object { $ids.Contains([int]$_.ProcessId) }).Count
+        $all = @(); try { $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction Stop) } catch { }
+        if ($all.Count) {
+            foreach ($x in $all) { if ($ids.Contains([int]$x.ParentProcessId) -and $x.ProcessId -ne $PID) { [void]$ids.Add([int]$x.ProcessId) } }
+            $alive = @($all | Where-Object { $ids.Contains([int]$_.ProcessId) }).Count
+        }
+        else {
+            # WMI is not answering: an empty list never means "finished". Wait for the process itself and for anything with its
+            # name (msiexec always runs as a service, so for it only the process counts)
+            $alive = try { -not $proc.HasExited } catch { $false }
+            if (-not $alive -and $exe -ne 'msiexec') { $alive = @(Get-Process -Name $exe -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID }).Count -gt 0 }
+        }
     } while ($alive)
     try { $proc.ExitCode } catch { 0 }
 }

@@ -1,9 +1,10 @@
 ﻿# "PC" module: hardware sheet and the Windows state that matters for gaming
 
 function Get-HardwareReport {
-    $q = { param($c, $ns) try { if ($ns) { Get-CimInstance -Namespace $ns -ClassName $c -ErrorAction Stop } else { Get-CimInstance $c -ErrorAction Stop } } catch { $null } }
-    $os = & $q Win32_OperatingSystem; $cs = & $q Win32_ComputerSystem; $bb = & $q Win32_BaseBoard; $bios = & $q Win32_BIOS
-    $cpu = @(& $q Win32_Processor)[0]; $gpus = @(& $q Win32_VideoController); $mem = @(& $q Win32_PhysicalMemory)
+    # $p: only the properties the sheet reads; a full Win32_Processor query computes LoadPercentage and takes ~1 s
+    $q = { param($c, $ns, [string[]]$p) try { $a = @{ ClassName = $c; ErrorAction = 'Stop' }; if ($ns) { $a.Namespace = $ns }; if ($p) { $a.Property = $p }; Get-CimInstance @a } catch { $null } }
+    $os = & $q Win32_OperatingSystem $null @('Caption'); $cs = & $q Win32_ComputerSystem; $bb = & $q Win32_BaseBoard; $bios = & $q Win32_BIOS
+    $cpu = @(& $q Win32_Processor $null @('Name', 'NumberOfCores', 'NumberOfLogicalProcessors', 'MaxClockSpeed'))[0]; $gpus = @(& $q Win32_VideoController); $mem = @(& $q Win32_PhysicalMemory)
     $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
     $memTypes = @{ 24 = 'DDR3'; 26 = 'DDR4'; 29 = 'LPDDR3'; 30 = 'LPDDR4'; 34 = 'DDR5'; 35 = 'LPDDR5' }
 

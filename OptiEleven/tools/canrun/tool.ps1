@@ -204,6 +204,17 @@ function Get-CanRunRows($Min, $Rec, $Spec, $Drive) {
     }
 }
 
+function Get-CanRunVerdict($Rows) {
+    # the answer to the tool's question, from the rows that can be measured; 'unknown' rows (and CPU, GPU, DirectX) don't count
+    # Kind: 'no' (Keys = the rows below the minimum), 'rec', 'min', or 'none' when nothing could be compared
+    $meas = @(@($Rows) | Where-Object { $_ -and @('os', 'x64', 'ram', 'disk', 'vram') -contains $_.Key -and @('rec', 'min', 'no') -contains $_.State })
+    $no = @($meas | Where-Object { $_.State -eq 'no' } | ForEach-Object { $_.Key })
+    if ($no.Count) { return [pscustomobject]@{ Kind = 'no'; Keys = $no } }
+    if (-not $meas.Count) { return [pscustomobject]@{ Kind = 'none'; Keys = @() } }
+    if (@($meas | Where-Object { $_.State -ne 'rec' }).Count) { [pscustomobject]@{ Kind = 'min'; Keys = @() } }
+    else { [pscustomobject]@{ Kind = 'rec'; Keys = @() } }
+}
+
 function Test-SteamUrl([string]$Url) {
     [bool]($Url -and $Url.StartsWith('https://store.steampowered.com/api/', [StringComparison]::Ordinal) -and $Url -notmatch '[\s"''@]')
 }
@@ -298,9 +309,14 @@ function Get-CanRunSpec {
     } catch { $errs += 'ram' }
     try { $s.Build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuild } catch { $errs += 'build' }
     try {
-        $cpu = @(& $q Win32_Processor)[0]
+        $cpu = @(try { Get-CimInstance Win32_Processor -Property Name, Architecture -ErrorAction Stop } catch { })[0]   # only what is read: the full query takes ~1 s
         if ($cpu) { $s.Cpu = "$($cpu.Name)".Trim(); $s.IsArm = $cpu.Architecture -eq 12 }
     } catch { $errs += 'cpu' }
+    # the machine's own architecture from the registry (read only): unlike $env:PROCESSOR_ARCHITECTURE it doesn't depend on emulation
+    try {
+        $arch = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE -ErrorAction Stop).PROCESSOR_ARCHITECTURE
+        if ("$arch" -eq 'ARM64') { $s.IsArm = $true }
+    } catch {}
 
     try {
         # registry sizes can be REG_QWORD, REG_DWORD (read signed by PowerShell: 3 GB comes out negative) or REG_BINARY
@@ -327,8 +343,9 @@ function Get-CanRunSpec {
                 if (-not $vram) { try { $vram = & $size $cls.'HardwareInformation.MemorySize' } catch {} }
             }
             if (-not $vram -and $v.AdapterRAM -and [long]$v.AdapterRAM -lt (4GB - 1MB)) { $vram = & $size ([long]$v.AdapterRAM) }
-            # integrated GPUs use shared memory, so their VRAM says little: Intel except Arc, or the only AMD one next to a Radeon APU
-            $igpu = ($pnp -match 'VEN_8086' -and $name -notmatch '\bArc\b') -or ($pnp -match 'VEN_1002' -and $s.Cpu -match 'Radeon' -and $amd -eq 1)
+            # integrated GPUs use shared memory, so their VRAM says little: Intel except Arc, the only AMD one next to a Radeon APU,
+            # or Qualcomm Adreno on Windows on ARM (ACPI\QCOM...)
+            $igpu = ($pnp -match 'VEN_8086' -and $name -notmatch '\bArc\b') -or ($pnp -match 'VEN_1002' -and $s.Cpu -match 'Radeon' -and $amd -eq 1) -or ($pnp -match 'QCOM')
             @{ Name = $name; PnpId = $pnp; VramBytes = $vram; Integrated = [bool]$igpu }
         }
         $real = @($adapters | Where-Object { $_ })
@@ -343,7 +360,7 @@ function Get-CanRunSpec {
         $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath -replace '/', '\'
         $libs = @($steam)
         $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-        if (Test-Path -LiteralPath $vdf) { $libs += [regex]::Matches((Get-Content -LiteralPath $vdf -Raw), '"path"\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\\\', '\' } }
+        if (Test-Path -LiteralPath $vdf) { $libs += [regex]::Matches((Get-Content -LiteralPath $vdf -Raw -Encoding UTF8), '"path"\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\\\', '\' } }
         $roots = @(foreach ($l in $libs) { try { ([IO.Path]::GetPathRoot($l)).TrimEnd('\').ToUpperInvariant() } catch {} })
     } catch {}
     try {
@@ -420,9 +437,10 @@ function New-CanRunPage {
     $script:CrFind.Add_Click({ Start-CanRunSearch })
     [void]$sp.Children.Add($script:CrBox); [void]$sp.Children.Add($script:CrFind)
     [void]$root.Children.Add($sp)
+    $script:PageSearch = $script:CrBox   # Ctrl+F focuses it, Esc empties it (OptiEleven.ps1 keeps it for later visits)
     $priv = New-Text 'Se conecta a store.steampowered.com solo al pulsar Buscar. Envía lo que buscas; tu hardware no se envía.' 13 'Muted'; $priv.Margin = '0,6,0,0'
     [void]$root.Children.Add($priv)
-    $script:CrChange = New-Btn 'No volver a conectar con Steam'; $script:CrChange.Margin = '0,6,0,0'; $script:CrChange.HorizontalAlignment = 'Left'
+    $script:CrChange = New-Btn 'Desactivar la búsqueda en Steam'; $script:CrChange.Margin = '0,6,0,0'; $script:CrChange.HorizontalAlignment = 'Left'
     $script:CrChange.Add_Click({ Set-CanRunChoice 'never' })
     [void]$root.Children.Add($script:CrChange)
 
@@ -435,9 +453,11 @@ function New-CanRunPage {
     [void]$as.Children.Add((New-Text 'OptiEleven pregunta a la tienda de Steam (Valve) por el juego. Valve verá tu IP, lo que buscas y el juego que elijas. Tu hardware no se envía. Tu elección se recuerda y puedes cambiarla en esta página.' 14 'Ink'))
     $ab = [Windows.Controls.StackPanel]::new(); $ab.Orientation = 'Horizontal'; $ab.Margin = '0,10,0,0'
     $b1 = New-Btn 'Permitir' -Primary; $b1.Add_Click({ Set-CanRunChoice 'allow' })
-    $b2 = New-Btn 'No, gracias'; $b2.Margin = '8,0,0,0'
+    $script:CrAllow = $b1   # gets the keyboard focus when the panel appears
+    # "not now" is only for this time; "turn off" is the same choice as the button above, with the same words
+    $b2 = New-Btn 'Ahora no'; $b2.Margin = '8,0,0,0'
     $b2.Add_Click({ $script:CrAsk.Visibility = 'Collapsed'; $script:CrPending = $null; Set-CanRunStatus (T 'No se ha conectado con Steam.') })
-    $b3 = New-Btn 'Nunca conectar'; $b3.Margin = '8,0,0,0'; $b3.Add_Click({ Set-CanRunChoice 'never' })
+    $b3 = New-Btn 'Desactivar la búsqueda en Steam'; $b3.Margin = '8,0,0,0'; $b3.Add_Click({ Set-CanRunChoice 'never' })
     foreach ($b in $b1, $b2, $b3) { [void]$ab.Children.Add($b) }
     [void]$as.Children.Add($ab)
     [void](Add-At $ag $as 1)
@@ -447,22 +467,27 @@ function New-CanRunPage {
     # "never": search off, paste still works, and it can be turned back on here
     $script:CrNever = [Windows.Controls.StackPanel]::new(); $script:CrNever.Orientation = 'Horizontal'; $script:CrNever.Margin = '0,10,0,0'
     $nt = New-Text 'Conexión con Steam desactivada.' 14 'Muted'; $nt.VerticalAlignment = 'Center'; $nt.Margin = '0,0,12,0'
-    $bOn = New-Btn 'Activar'; $bOn.Add_Click({ Set-CanRunChoice 'allow' })
+    $bOn = New-Btn 'Activar la búsqueda en Steam'; $bOn.Add_Click({ Set-CanRunChoice 'allow' })
     [void]$script:CrNever.Children.Add($nt); [void]$script:CrNever.Children.Add($bOn)
     [void]$root.Children.Add($script:CrNever)
 
-    # status line, read aloud by screen readers when it changes
-    $st = [Windows.Controls.StackPanel]::new(); $st.Orientation = 'Horizontal'; $st.Margin = '0,10,0,0'
+    # status line, read aloud by screen readers when it changes; a DockPanel so long messages wrap instead of being cut
+    $st = [Windows.Controls.DockPanel]::new(); $st.Margin = '0,10,0,0'; $st.LastChildFill = $true
     $script:CrStatusIcon = New-Icon 'wifi-x' 16 'Muted'; $script:CrStatusIcon.Margin = '0,0,8,0'; $script:CrStatusIcon.Visibility = 'Collapsed'
-    $script:CrStatus = New-Text '' 14 'Muted'
+    [Windows.Controls.DockPanel]::SetDock($script:CrStatusIcon, 'Left')
+    $script:CrStatus = New-Text '' 14 'Muted'; $script:CrStatus.TextWrapping = 'Wrap'
     try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:CrStatus, 'Polite') } catch {}   # .NET 4.7.1 and later
     [void]$st.Children.Add($script:CrStatusIcon); [void]$st.Children.Add($script:CrStatus)
     [void]$root.Children.Add($st)
     $script:CrResults = [Windows.Controls.WrapPanel]::new(); $script:CrResults.Margin = '0,8,0,0'
     [void]$root.Children.Add($script:CrResults)
     $script:CrOpen = New-Btn 'Abrir en Steam'; $script:CrOpen.HorizontalAlignment = 'Left'; $script:CrOpen.Margin = '0,8,0,0'; $script:CrOpen.Visibility = 'Collapsed'
-    $script:CrOpen.Add_Click({ try { Open-CanRunUrl (Get-SteamStoreUrl "$($script:CrOpen.Tag)") } catch { Write-Log 'No se pudo abrir el navegador.' 'WARN' } })
+    $script:CrOpen.Add_Click({ try { Open-CanRunUrl (Get-SteamStoreUrl "$($script:CrOpen.Tag)") } catch { Write-Log 'No se pudo abrir el navegador.' 'WARN'; Set-CanRunStatus (T 'No se pudo abrir el navegador.') 'Red' } })
     [void]$root.Children.Add($script:CrOpen)
+
+    # result, right under the Steam search that fills it (not below the paste box, where it looked as if nothing happened)
+    $script:CrResult = [Windows.Controls.StackPanel]::new(); $script:CrResult.Margin = '0,14,0,0'
+    [void]$root.Children.Add($script:CrResult)
 
     # paste: no network, no background work
     [void]$root.Children.Add((New-Section 'O pega los requisitos'))
@@ -481,14 +506,28 @@ function New-CanRunPage {
     })
     [void]$root.Children.Add($bCmp)
 
-    # result
-    $script:CrResult = [Windows.Controls.StackPanel]::new(); $script:CrResult.Margin = '0,14,0,0'
-    [void]$root.Children.Add($script:CrResult)
     $foot = New-Text "Los requisitos los escribe el estudio del juego. El rendimiento real depende de la resolución, los ajustes y los drivers.`nOptiEleven no está afiliado a Valve ni a Steam." 13 'Muted'
     $foot.Margin = '0,16,0,0'
     [void]$root.Children.Add($foot)
     Update-CanRunConsentUi
+    # the page is built once and cached: a game name sent from My games ($script:CrPrefill) is picked up each time it is shown
+    $root.Add_IsVisibleChanged({ param($s, $e) if ($e.NewValue) { Use-CanRunPrefill } })
     $root
+}
+
+function Use-CanRunPrefill {
+    # read once and cleared, so a later visit from the menu doesn't fill it again
+    $p = "$($script:CrPrefill)".Trim(); $script:CrPrefill = $null
+    if (-not $p) { return }
+    if ($p.Length -gt $script:CrBox.MaxLength) { $p = $p.Substring(0, $script:CrBox.MaxLength) }
+    # the old game's answer no longer applies: dropped, and a search still on its way is ignored
+    $script:CrSeq++; $script:CrPending = $null; $script:CrAsk.Visibility = 'Collapsed'
+    $script:CrResults.Children.Clear(); $script:CrOpen.Visibility = 'Collapsed'
+    $script:CrResult.Children.Clear(); $script:CrMin = $null; $script:CrRec = $null; $script:CrName = $null
+    $script:CrBox.Text = $p; $script:CrBox.CaretIndex = $p.Length
+    # only filled in, never searched: nothing goes to Steam until the user presses Search (and has allowed it)
+    if ($script:CrBox.IsEnabled) { [void]$script:CrBox.Focus(); Set-CanRunStatus (T 'Pulsa Buscar para ver los requisitos de este juego en Steam.') }
+    else { Set-CanRunStatus (T 'La búsqueda en Steam está desactivada: pega los requisitos abajo.') }
 }
 
 function Open-CanRunUrl([string]$Url) {
@@ -540,25 +579,23 @@ function Show-CanRunSpec($s) {
     }
     if ($s.Err) { $w = New-Text 'Parte del equipo no se pudo leer: sale como «?».' 13 'Red'; $w.Margin = '0,0,0,4'; [void]$script:CrPc.Children.Add($w) }
     $script:CrSpec = $s
-    if ($s) {
-        $gb = { param($b) if ($b) { '{0:0.#} GB' -f ($b / 1GB) } else { '?' } }
-        $parts = @($s.Cpu, "$(& $gb $s.RamBytes) RAM")
-        if ($s.Gpu) { $parts += "$($s.Gpu) ($(& $gb $s.GpuVramBytes))" }
-        if ($s.Build) { $parts += "Windows $(if ($s.Build -ge 22000) { '11' } else { '10' }) (build $($s.Build))" }
-        $line = [Windows.Controls.TextBlock]::new(); $line.TextWrapping = 'Wrap'; $line.FontSize = 14; $line.SetResourceReference($FgProp, 'Ink')
-        $line.Text = (@($parts | Where-Object { $_ }) -join ' · ')
-        [void]$script:CrPc.Children.Add($line)
-        if ($s.Gpu) { $g = New-Text '' 13 'Muted'; $g.Text = (T 'Comparado con: {0}') -f $s.Gpu; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
-        if (-not $s.Gpu) { $g = New-Text 'No se encontró una tarjeta gráfica: la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
-        if ($s.GpuIntegrated) { $g = New-Text 'Gráfica integrada: usa memoria compartida, así que la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
-        if ($s.IsArm) { $a = New-Text 'Windows en ARM: los juegos x64 van emulados y muchos antitrampas no funcionan.' 13 'Red'; $a.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($a) }
-        # default drive for the disk row: the Steam library with most free space, else the system drive
-        $drives = @($s.Drives)
-        $pick = @($drives | Where-Object { $_.Steam } | Sort-Object { $_.FreeBytes } -Descending)[0]
-        if (-not $pick) { $pick = @($drives | Where-Object { $_.Name -eq "$env:SystemDrive".ToUpperInvariant() })[0] }
-        if (-not $pick) { $pick = $drives[0] }
-        $script:CrDrive = $pick
-    }
+    $gb = { param($b) if ($b) { '{0:0.#} GB' -f ($b / 1GB) } else { '?' } }
+    $parts = @($s.Cpu, "$(& $gb $s.RamBytes) RAM")
+    if ($s.Gpu) { $parts += "$($s.Gpu) ($(& $gb $s.GpuVramBytes))" }
+    if ($s.Build) { $parts += "Windows $(if ($s.Build -ge 22000) { '11' } else { '10' }) (build $($s.Build))" }
+    $line = [Windows.Controls.TextBlock]::new(); $line.TextWrapping = 'Wrap'; $line.FontSize = 14; $line.SetResourceReference($FgProp, 'Ink')
+    $line.Text = (@($parts | Where-Object { $_ }) -join ' · ')
+    [void]$script:CrPc.Children.Add($line)
+    if ($s.Gpu) { $g = New-Text '' 13 'Muted'; $g.Text = (T 'Comparado con: {0}') -f $s.Gpu; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+    if (-not $s.Gpu) { $g = New-Text 'No se encontró una tarjeta gráfica: la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+    if ($s.GpuIntegrated) { $g = New-Text 'Gráfica integrada: usa memoria compartida, así que la memoria de vídeo sale como «?».' 13 'Muted'; $g.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($g) }
+    if ($s.IsArm) { $a = New-Text 'Windows en ARM: los juegos x64 van emulados y muchos antitrampas no funcionan.' 13 'Red'; $a.Margin = '0,4,0,0'; [void]$script:CrPc.Children.Add($a) }
+    # default drive for the disk row: the Steam library with most free space, else the system drive
+    $drives = @($s.Drives)
+    $pick = @($drives | Where-Object { $_.Steam } | Sort-Object { $_.FreeBytes } -Descending)[0]
+    if (-not $pick) { $pick = @($drives | Where-Object { $_.Name -eq "$env:SystemDrive".ToUpperInvariant() })[0] }
+    if (-not $pick) { $pick = $drives[0] }
+    $script:CrDrive = $pick
     if ($script:CrMin) { Show-CanRunTable }
 }
 
@@ -567,7 +604,12 @@ function Start-CanRunSearch {
     if (-not $t) { Set-CanRunStatus (T 'Escribe el nombre de un juego.'); return }
     switch (Get-CanRunConsent) {
         'never' { Update-CanRunConsentUi; return }
-        'ask'   { $script:CrPending = $t; $script:CrAsk.Visibility = 'Visible'; Set-CanRunStatus ''; return }
+        'ask'   {
+            # keyboard and screen reader users are told there is a choice to make, and land on it
+            $script:CrPending = $t; $script:CrAsk.Visibility = 'Visible'
+            Set-CanRunStatus (T 'Elige si OptiEleven puede preguntar a Steam.')
+            [void]$script:CrAllow.Focus(); return
+        }
     }
     Invoke-CanRunSearch $t
 }
@@ -593,6 +635,9 @@ function Show-CanRunErr([string]$Err) {
     switch -Regex ($Err) {
         '^offline$' { Set-CanRunStatus (T 'Sin conexión con Steam. Comprueba tu conexión a Internet.') 'Red' -Offline }
         '^timeout$' { Set-CanRunStatus (T 'Steam tardó demasiado en responder. Inténtalo de nuevo.') 'Red' }
+        # 407: a company proxy that wants a login; 429 and 5xx: Steam is busy or rate-limiting, waiting helps
+        '^http:407$' { Set-CanRunStatus (T 'El proxy de tu red bloquea la conexión con Steam (HTTP 407). Pega los requisitos abajo.') 'Red' }
+        '^http:(429|5\d\d)$' { Set-CanRunStatus ((T 'Steam no responde ahora (HTTP {0}). Espera unos minutos o pega los requisitos abajo.') -f ($Err -replace '^http:', '')) 'Red' }
         '^http:'    { Set-CanRunStatus ((T 'Steam respondió con un error (HTTP {0}).') -f ($Err -replace '^http:', '')) 'Red' }
         default     { Set-CanRunStatus (T 'Steam devolvió una respuesta no válida.') 'Red' }
     }
@@ -683,6 +728,8 @@ function Show-CanRunTable {
     $script:CrRows = [Windows.Controls.StackPanel]::new()
     [void]$box.Children.Add($script:CrRows)
     Show-CanRunRows
+    # the result is above the paste box: brought into view so a check from the paste box isn't missed
+    try { $box.UpdateLayout(); $box.BringIntoView() } catch {}
 }
 
 function Show-CanRunRows {
@@ -699,15 +746,31 @@ function Show-CanRunRows {
         $t = [Windows.Controls.TextBlock]::new(); $t.Text = $text; $t.TextWrapping = 'Wrap'; $t.FontSize = 13.5; $t.Margin = '0,0,12,0'; $t.VerticalAlignment = 'Center'
         $t.SetResourceReference($FgProp, $brush); if ($weight) { $t.FontWeight = $weight }
         $t }
-    $hdr = New-Cols @('120', '*', '*', '*', '170'); $hdr.Margin = '0,0,0,6'
+    $rows = @(Get-CanRunRows $script:CrMin $script:CrRec $script:CrSpec $script:CrDrive)
+    # the answer first, in one line; the table below shows why
+    $v = Get-CanRunVerdict $rows
+    $vt = switch ($v.Kind) {
+        'no'    { (T 'Tu PC no llega al mínimo en: {0}.') -f (@($v.Keys | ForEach-Object { T $names[$_] }) -join ', ') }
+        'rec'   { T 'Tu PC cumple el recomendado.' }
+        'min'   { T 'Tu PC cumple el mínimo.' }
+        default { T 'No se pudo comparar: mira la tabla.' }
+    }
+    $vb = switch ($v.Kind) { 'no' { 'Red' } 'none' { 'Muted' } default { 'Green' } }
+    $vl = New-Text '' 16 $vb 'SemiBold'; $vl.Text = $vt; $vl.TextWrapping = 'Wrap'
+    [void]$box.Children.Add($vl)
+    $vn = New-Text 'El procesador y la gráfica compáralos tú.' 13 'Muted'; $vn.Margin = '0,2,0,10'
+    [void]$box.Children.Add($vn)
+
+    # 190: icon + "Cumple el recomendado" no longer cut
+    $hdr = New-Cols @('120', '*', '*', '*', '190'); $hdr.Margin = '0,0,0,6'
     $i = 0
     foreach ($c in 'Requisito', 'Mínimo', 'Recomendado', 'Tu PC', 'Estado') { [void](Add-At $hdr (& $cell (T $c) 'Muted' 'SemiBold') $i); $i++ }
     [void]$box.Children.Add($hdr)
     [void]$box.Children.Add((New-Ruled))
 
-    foreach ($row in Get-CanRunRows $script:CrMin $script:CrRec $script:CrSpec $script:CrDrive) {
+    foreach ($row in $rows) {
         $b = [Windows.Controls.Border]::new(); $b.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Rule'); $b.BorderThickness = '0,0,0,1'; $b.Padding = '0,8'
-        $g = New-Cols @('120', '*', '*', '*', '170')
+        $g = New-Cols @('120', '*', '*', '*', '190')
         [void](Add-At $g (& $cell (T $names[$row.Key]) 'Ink' 'SemiBold') 0)
         # the requirement texts come from Steam or the paste: straight into .Text, never through T or a format string
         [void](Add-At $g (& $cell $(if ($row.MinText) { $row.MinText } else { '?' }) 'Ink2') 1)
@@ -715,10 +778,11 @@ function Show-CanRunRows {
         [void](Add-At $g (& $cell $rt 'Ink2') 2)
         [void](Add-At $g (& $cell $(if ($row.PcText) { $row.PcText } else { '?' }) 'Ink2') 3)
         $sd = $states[$row.State]
-        $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'; $sp.VerticalAlignment = 'Center'
+        # a grid and not a horizontal StackPanel: inside a StackPanel the text never wraps and gets cut
+        $sp = New-Cols @('Auto', '*'); $sp.VerticalAlignment = 'Center'
         if ($sd[0]) { $ic = New-Icon $sd[0] 15 $sd[1] } else { $ic = & $cell '?' 'Muted' 'Bold' }
-        $ic.Margin = '0,0,6,0'; [void]$sp.Children.Add($ic)
-        [void]$sp.Children.Add((& $cell (T $sd[2]) $sd[1]))
+        $ic.Margin = '0,0,6,0'; [void](Add-At $sp $ic 0)
+        [void](Add-At $sp (& $cell (T $sd[2]) $sd[1]) 1)
         [void](Add-At $g $sp 4)
         $b.Child = $g
         [void]$box.Children.Add($b)

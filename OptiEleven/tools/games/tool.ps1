@@ -174,10 +174,27 @@ function Import-OldGameList([string]$Old, [string]$New) {
 function Get-RegString([string]$Key, [string]$Name) { try { [string](Get-Item -LiteralPath $Key -ErrorAction Stop).GetValue($Name) } catch { '' } }
 
 function Test-GameGpu([string]$Exe) { (Get-RegString $GpuPrefKey $Exe) -match 'GpuPreference=2;' }
+# the registry string for UserGpuPreferences ('' = remove the value). Off puts back the preference the user had
+# before ($Prev, e.g. 'GpuPreference=1;' = power saving, set in Settings > Display > Graphics), not "let Windows decide".
+function Get-GpuPrefValue([string]$Current, [bool]$On, [string]$Prev) {
+    $rest = $Current -replace 'GpuPreference=\d;', ''
+    if ($On) { return "GpuPreference=2;$rest" }
+    if ($Prev -match '\AGpuPreference=[01];\z') { return "$Prev$rest" }
+    $rest
+}
 function Set-GameGpu([string]$Exe, [bool]$On) {
-    $v = (Get-RegString $GpuPrefKey $Exe) -replace 'GpuPreference=\d;', ''
-    if ($On) { $v = "GpuPreference=2;$v" }
+    $cur = Get-RegString $GpuPrefKey $Exe
+    $id = "game-gpu|$Exe"   # not a tweak id: the tweak engine and the v1 import never read it
+    $prev = ''
+    if ($On) {
+        # saved before the change, and only once: a preference other than "high performance" that the user chose
+        $m = [regex]::Match($cur, 'GpuPreference=[01];')
+        if ($m.Success -and -not (Get-Backup $id)) { Save-Backup $id ([pscustomobject]@{ Time = (Get-Date).ToString('s'); Pref = $m.Value }) }
+    }
+    else { $bk = Get-Backup $id; if ($bk) { $prev = [string]$bk.Pref } }
+    $v = Get-GpuPrefValue $cur $On $prev
     if ($v) { Set-RegValue $GpuPrefKey $Exe $v 'String' } else { Remove-RegValue $GpuPrefKey $Exe }
+    if (-not $On -and (Get-Backup $id)) { Remove-Backup $id }
 }
 
 function Test-GameFso([string]$Exe) { (Get-RegString $LayersKey $Exe) -match $FsoFlag }
@@ -217,7 +234,7 @@ function Invoke-GameSetting([string]$Exe, [string]$Kind, [bool]$On) {
 
 # ---------- page
 function Set-GamesNote([string]$Text, [string]$Brush = 'Red') {
-    # the page's own message line (the log is only visible in Expert mode); $Text comes already translated
+    # the page's own message line (the log is only visible with "Show technical details" on); $Text comes already translated
     $script:GamesNote.Text = $Text
     $script:GamesNote.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $Brush)
     $script:GamesNote.Visibility = if ($Text) { 'Visible' } else { 'Collapsed' }
@@ -359,7 +376,7 @@ function Update-GamesList {
 function Test-GamesStore {
     # the hand-added list is only read and written in a trusted secure folder
     if ($script:SecureOk) { return $true }
-    Set-GamesNote (T 'La carpeta segura de OptiEleven no es de fiar: los juegos añadidos a mano no se leen ni se guardan. Mira Actividad en Modo experto.')
+    Set-GamesNote (T 'La carpeta segura de OptiEleven no es de fiar: los juegos añadidos a mano no se leen ni se guardan. Mira Actividad (activa «Mostrar detalles técnicos»).')
     $false
 }
 
@@ -379,7 +396,7 @@ function Add-GameToList {
     }
     catch {
         Write-Log ((T 'No se pudo guardar la lista de juegos: {0}') -f $_.Exception.Message) 'ERROR'
-        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad en Modo experto.'); return
+        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).'); return
     }
     Set-GamesNote ''
     Update-GamesList
@@ -406,7 +423,7 @@ function Remove-GameFromList($Game) {
     }
     catch {
         Write-Log ((T 'No se pudo guardar la lista de juegos: {0}') -f $_.Exception.Message) 'ERROR'
-        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad en Modo experto.'); return
+        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).'); return
     }
     Set-GamesNote ''
     Update-GamesList

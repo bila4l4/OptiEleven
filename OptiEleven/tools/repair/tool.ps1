@@ -12,12 +12,13 @@ $RepairDefs = @(
        Run = @('netsh winsock reset', 'netsh int ip reset', 'ipconfig /flushdns', "Write-Host 'Reinicia el equipo para terminar.' -ForegroundColor Yellow") }
     @{ Icon = 'arrows-counter-clockwise'; Name = 'Restablecer Windows Update'; Admin = $true; Time = '1 min'; Confirm = 'Se paran los servicios de actualización y se renombran sus carpetas de caché. Windows las vuelve a crear.'
        Desc = 'Para actualizaciones que fallan una y otra vez o se quedan atascadas en un porcentaje.'
+       # Each folder is renamed first; only if that worked is the previous .old copy removed (rmdir /s removes
+       # junctions as links, it doesn't enter them) and the new copy takes its name. The last line says what happened.
        Run = @('Stop-Service wuauserv, bits, cryptsvc, msiserver -Force -ErrorAction SilentlyContinue',
-               "Remove-Item `"$env:SystemRoot\SoftwareDistribution.old`", `"$env:SystemRoot\System32\catroot2.old`" -Recurse -Force -ErrorAction SilentlyContinue",
-               "Rename-Item `"$env:SystemRoot\SoftwareDistribution`" SoftwareDistribution.old -ErrorAction SilentlyContinue",
-               "Rename-Item `"$env:SystemRoot\System32\catroot2`" catroot2.old -ErrorAction SilentlyContinue",
+               '$ok = $true',
+               "foreach (`$p in '$env:SystemRoot\SoftwareDistribution', '$env:SystemRoot\System32\catroot2') { try { `$tmp = `$p + '.old-' + (Get-Date -Format yyyyMMddHHmmss); Rename-Item -LiteralPath `$p -NewName (Split-Path `$tmp -Leaf) -ErrorAction Stop; if (Test-Path -LiteralPath (`$p + '.old')) { cmd /c rmdir /s /q `"`$p.old`" }; if (-not (Test-Path -LiteralPath (`$p + '.old'))) { Rename-Item -LiteralPath `$tmp -NewName ((Split-Path `$p -Leaf) + '.old') -ErrorAction Stop } } catch { `$ok = `$false; Write-Host `$_.Exception.Message -ForegroundColor Red } }",
                'Start-Service wuauserv, bits, cryptsvc, msiserver -ErrorAction SilentlyContinue',
-               "Write-Host 'Listo. Vuelve a buscar actualizaciones.' -ForegroundColor Green") }
+               "if (`$ok) { Write-Host 'Listo. Vuelve a buscar actualizaciones.' -ForegroundColor Green } else { Write-Host 'No se pudo renombrar todo: reinicia el equipo y vuelve a probar.' -ForegroundColor Yellow }") }
     @{ Icon = 'package'; Name = 'Limpiar componentes antiguos'; Admin = $true; Time = '5 a 15 min'
        Desc = 'Borra versiones viejas de componentes que dejan las actualizaciones (WinSxS). Suele liberar varios GB.'
        Run = @('DISM /Online /Cleanup-Image /StartComponentCleanup') }
@@ -40,9 +41,13 @@ $RepairDefs = @(
 
 function Start-ConsoleTask([string]$Title, [string[]]$Commands) {
     Add-History 'repair' 'run' "Reparación: $Title"
-    $lines = @("`$Host.UI.RawUI.WindowTitle = 'OptiEleven - $Title'", "Write-Host '$Title' -ForegroundColor Cyan", "Write-Host ''") +
+    # the console speaks the panel's language: the title and every Write-Host '...' text go through T
+    $tl = (T $Title) -replace "'", "''"
+    $Commands = @($Commands | ForEach-Object {
+        [regex]::Replace($_, "Write-Host '((?:[^']|'')+)'", { param($m) "Write-Host '" + ((T ($m.Groups[1].Value -replace "''", "'")) -replace "'", "''") + "'" }) })
+    $lines = @("`$Host.UI.RawUI.WindowTitle = 'OptiEleven - $tl'", "Write-Host '$tl' -ForegroundColor Cyan", "Write-Host ''") +
              ($Commands | ForEach-Object { "Write-Host '> $($_ -replace "'", "''")' -ForegroundColor DarkGray"; $_ }) +
-             @("Write-Host ''", "Write-Host 'Terminado. Pulsa Intro para cerrar.' -ForegroundColor Green", 'Read-Host | Out-Null')
+             @("Write-Host ''", "Write-Host '$((T 'Terminado. Pulsa Intro para cerrar.') -replace "'", "''")' -ForegroundColor Green", 'Read-Host | Out-Null')
     # the commands are encoded in the call itself: there is no .ps1 on disk that another program could change
     $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($lines -join "`n")))
     Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc"
