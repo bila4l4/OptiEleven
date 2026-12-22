@@ -20,6 +20,22 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# ---------- automatic updates (Update.ps1), before anything else loads: a new version downloaded earlier goes in,
+# or a new version that keeps failing to open is rolled back. A helper process does it once this one has ended.
+$script:UpdateLib = Join-Path $PSScriptRoot 'Update.ps1'
+$script:UpdateReady = $false
+if (-not ($NoGui -or $Status -or $StatusData -or $Preset -or $Config) -and (Test-Path -LiteralPath $script:UpdateLib)) {
+    try {
+        . $script:UpdateLib
+        $script:UpdateReady = $true
+        if ((Invoke-OEStartup -AppDir $PSScriptRoot -Page $Page) -eq 'handoff') { return }
+        # opened with a double click, the current folder is the app's: Windows would not rename it, nor while a program opened from here runs
+        if (Test-OEOwnProcess) { Set-Location -LiteralPath $env:windir; [Environment]::CurrentDirectory = $env:windir }
+    }
+    catch { $script:UpdateError = $_.Exception.Message }   # an update problem never keeps the panel from opening
+}
+
 $script:Root       = Join-Path $env:ProgramData 'OptiEleven'
 # What the elevated panel reads and uses to change the system (backups, booster state) goes in a folder that
 # only Administrators and SYSTEM can write; otherwise an unprivileged program could edit it and get
@@ -1341,7 +1357,7 @@ $BrandColors = @{
         </Popup>
       </Grid>
       <Grid DockPanel.Dock="Bottom" Margin="4,8,4,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Margin="0,0,6,0" Background="{DynamicResource Subtle}" MinHeight="32">
           <Grid VerticalAlignment="Center">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -1351,6 +1367,9 @@ $BrandColors = @{
         </Border>
         <Button x:Name="BtnTheme" Grid.Column="1" Style="{StaticResource Btn}" Padding="9,0" AutomationProperties.Name="Cambiar tema">
           <ContentControl x:Name="ThemeIcon" Focusable="False"/>
+        </Button>
+        <Button x:Name="BtnSettings" Grid.Column="2" Style="{StaticResource Btn}" Padding="9,0" Margin="6,0,0,0" ToolTip="Ajustes" AutomationProperties.Name="Ajustes">
+          <ContentControl x:Name="SettingsIcon" Focusable="False"/>
         </Button>
       </Grid>
       <Border x:Name="ProRow" DockPanel.Dock="Bottom" CornerRadius="4" Padding="12,8" Margin="4,8,4,0" Background="Transparent" Cursor="Hand"
@@ -1564,7 +1583,7 @@ try {
     $window.Height = [math]::Min($window.Height, $wa.Height - 24)
     $window.Width  = [math]::Min($window.Width, $wa.Width - 24)
     $ui = @{}
-    foreach ($n in 'Root', 'TitleRow', 'TitleMark', 'Layer', 'SearchBox', 'SearchHint', 'SearchKey', 'SearchPopup', 'SearchList', 'Crumb', 'InfoHost', 'Nav', 'BrandMark', 'BtnLang', 'LangIcon', 'LangCode', 'ProRow', 'ProIcon', 'ProSwitch', 'LedgerStats','AdminChip', 'AdminIcon', 'AdminTitle', 'BtnTheme', 'ThemeIcon', 'PageIcon', 'PageTitle', 'PageDesc', 'PresetBar', 'BtnRec', 'BtnComp',
+    foreach ($n in 'Root', 'TitleRow', 'TitleMark', 'Layer', 'SearchBox', 'SearchHint', 'SearchKey', 'SearchPopup', 'SearchList', 'Crumb', 'InfoHost', 'Nav', 'BrandMark', 'BtnLang', 'LangIcon', 'LangCode', 'ProRow', 'ProIcon', 'ProSwitch', 'LedgerStats','AdminChip', 'AdminIcon', 'AdminTitle', 'BtnTheme', 'ThemeIcon', 'BtnSettings', 'SettingsIcon','PageIcon', 'PageTitle', 'PageDesc', 'PresetBar', 'BtnRec', 'BtnComp',
                    'Tabs', 'TabScroll', 'TweakPage', 'TweakList', 'ToolsPage', 'ToolGrid', 'LogPage', 'Log', 'ModulePage', 'ModuleHost', 'Rail', 'Detail',
                    'Ledger', 'LedgerSub', 'LedgerCount', 'LedgerApply', 'LedgerRevert', 'LedgerReboot', 'LedgerGrid', 'LedgerList', 'BtnDiscard', 'BtnApply',
                    'StatList', 'QueuePill', 'QueueText') {
@@ -1957,6 +1976,99 @@ try {
         [void]$ui.InfoHost.Children.Add($script:WarnBar)
     }    # once the window is real only the dark title bar is missing; the colors are already set
     $ui.BtnTheme.Add_Click({ if ($script:ThemeName -eq 'Light') { Set-Theme 'Dark' } else { Set-Theme 'Light' } })
+
+    # ---------- settings (gear next to the theme) and automatic updates (Update.ps1, loaded at the top)
+    # One line in InfoHost for the update notices; the check itself runs in the background (Start-Bg).
+    function Show-UpdateBar([string]$Icon, [string]$Text, [string]$Tone, [string]$Button, [scriptblock]$OnButton) {
+        if ($script:UpdateBar -and $script:UpdateBar.Parent) { [void]$script:UpdateBar.Parent.Children.Remove($script:UpdateBar) }
+        $script:UpdateBar = New-InfoBar $Icon $Text $Tone $Button $OnButton
+        $ui.InfoHost.Children.Insert(0, $script:UpdateBar)
+    }
+    function Restart-ForUpdate {
+        if ($script:Busy) { return }
+        if (Test-OEOtherPanel $PSScriptRoot) {
+            Show-UpdateBar 'download-simple' (T 'Hay otro panel de OptiEleven abierto: ciérralo y pulsa Reiniciar.') 'ok' 'Reiniciar' { Restart-ForUpdate }
+            return
+        }
+        if (@(Get-Pending).Count -and [Windows.MessageBox]::Show($window, (T 'Para reiniciar, los cambios sin aplicar de la hoja se pierden.'), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
+        $script:UpdateRestart = if ($script:CurrentPage) { $script:CurrentPage } else { 'home' }   # the helper starts once the window has closed (end of this file)
+        $window.Close()
+        if ($window.IsVisible) { $script:UpdateRestart = $null }
+    }
+    function Show-UpdateResult($r, [bool]$Manual) {
+        if (-not $r) { return }
+        $script:UpdateInfo = $r
+        switch ([string]$r.State) {
+            'ready' {
+                # called from an open console, this process doesn't end with the window: nothing to restart
+                if (-not (Test-OEOwnProcess)) { Show-UpdateBar 'download-simple' ((T 'OptiEleven {0} está lista: cierra el panel y ábrelo con OptiEleven.exe para actualizar.') -f $r.Tag) 'ok'; return }
+                $txt = if ((Get-OEHelperResult $PSScriptRoot) -in 'locked', 'busy') { T 'OptiEleven {0} está lista, pero otro programa usa su carpeta: cierra las ventanas y terminales abiertas en ella y pulsa Reiniciar.' }
+                       else { T 'OptiEleven {0} está lista: reinicia para actualizar.' }
+                Show-UpdateBar 'download-simple' ($txt -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate }
+            }
+            'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } }
+            'uptodate' { if ($Manual) { Show-UpdateBar 'check' ((T 'Tienes la última versión de OptiEleven ({0}).') -f $r.Current) 'ok' } }
+            'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } } }
+            'noversion' { if ($Manual) { Show-UpdateBar 'info' 'Esta copia no tiene número de versión, así que no se actualiza sola.' 'info' } }
+            'error' {
+                Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $r.Error) 'WARN'
+                if ($Manual) { Show-UpdateBar 'warning-octagon' ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $r.Error) 'warn' }
+            }
+        }
+    }
+    function Start-UpdateCheck([switch]$Manual) {
+        if (-not $script:UpdateReady -or $script:UpdateChecking) { return }
+        if (-not $Manual) {
+            # nothing to do in the background when it is off or was checked today (and nothing waits for a restart)
+            $s = Get-OESettings
+            if (-not $s.Enabled) { return }
+            if (-not (Test-OECheckDue $s.LastCheck) -and -not (Get-OEStaged $PSScriptRoot)) { return }
+        }
+        $script:UpdateChecking = $true; $script:UpdateManual = [bool]$Manual
+        if ($Manual) { Show-UpdateBar 'arrows-clockwise' 'Buscando actualizaciones...' 'info' }
+        # the job gets the library as text: a new runspace may not be allowed to run script files
+        $lib = [IO.File]::ReadAllText($script:UpdateLib, [Text.Encoding]::UTF8)
+        Start-Bg -Work { param($LibText, $AppDir, $Force) . ([scriptblock]::Create(($LibText -replace '(?m)^#Requires.*$', ''))); Invoke-OEUpdateCheck -AppDir $AppDir -Force:$Force } -ArgList @($lib, $PSScriptRoot, [bool]$Manual) -Done {
+            param($res)
+            $script:UpdateChecking = $false
+            if ($script:UpdateManual -and $script:UpdateBar -and $script:UpdateBar.Parent) { [void]$script:UpdateBar.Parent.Children.Remove($script:UpdateBar) }
+            Show-UpdateResult (@($res) | Select-Object -Last 1) $script:UpdateManual
+        }
+    }
+    $ui.SettingsIcon.Content = (New-Icon 'gear-six' 16 'Ink')
+    $setMenu = [Windows.Controls.ContextMenu]::new()
+    $setMenu.PlacementTarget = $ui.BtnSettings; $setMenu.Placement = 'Top'
+    $miAuto = [Windows.Controls.MenuItem]::new(); $miAuto.Header = T 'Buscar actualizaciones automáticamente'
+    $miAuto.Add_Click({
+        param($sender)
+        try { $on = -not (Get-OESettings).Enabled; Set-OESettings -Enabled $on; $sender.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null }) }
+        catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
+    })
+    $miNow = [Windows.Controls.MenuItem]::new(); $miNow.Header = T 'Buscar ahora'
+    $miNow.Add_Click({ Start-UpdateCheck -Manual })
+    $miVer = [Windows.Controls.MenuItem]::new(); $miVer.IsEnabled = $false
+    foreach ($mi in @($miAuto, $miNow, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
+    $ui.BtnSettings.ContextMenu = $setMenu
+    $ui.BtnSettings.Add_Click({
+        $on = $false; $ver = $null
+        if ($script:UpdateReady) { try { $on = (Get-OESettings).Enabled; $ver = Get-OEVersionAt $PSScriptRoot } catch {} }
+        $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
+        $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
+        $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
+        $ui.BtnSettings.ContextMenu.IsOpen = $true
+    })
+    $window.Add_ContentRendered({
+        if ($script:UpdateError) { Write-Log ((T 'No se pudo actualizar: {0}') -f $script:UpdateError) 'WARN' }
+        if (-not $script:UpdateReady) { return }
+        try {
+            # the window of a new version is on screen: it works, so the previous version is no longer kept
+            if (Confirm-OEStart $PSScriptRoot) { Show-UpdateBar 'check' ((T 'OptiEleven se ha actualizado a {0}.') -f (Get-OEVersionAt $PSScriptRoot)) 'ok' }
+            $rb = Get-OERollbackNotice $PSScriptRoot
+            if ($rb) { Show-UpdateBar 'warning-octagon' ((T 'La actualización a OptiEleven {0} no arrancó: se ha vuelto a la versión anterior.') -f $rb) 'warn' }
+            Start-UpdateCheck
+        }
+        catch { Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $_.Exception.Message) 'WARN' }
+    })
 
     if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Administrador'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.') }
     else {
@@ -2375,8 +2487,8 @@ try {
     # don't close with the booster on without warning: paused services would stay paused
     $window.Add_Closing({
         param($src, $e)
-        # no prompt when switching language: the booster stays on and the new window reads it from boost.json
-        if (-not $script:Relaunch -and $script:BoostFile -and (Test-Path $script:BoostFile) -and $script:IsAdmin) {
+        # no prompt when switching language or updating: the booster stays on and the new window reads it from boost.json
+        if (-not $script:Relaunch -and -not $script:UpdateRestart -and $script:BoostFile -and (Test-Path $script:BoostFile) -and $script:IsAdmin) {
             $r = [Windows.MessageBox]::Show($window, (T "El Game Booster sigue activo: hay servicios pausados y apps cerradas.`n`n¿Restaurarlo todo antes de salir?"), 'OptiEleven', 'YesNoCancel', 'Warning')
             if ($r -eq 'Cancel') { $e.Cancel = $true }
             elseif ($r -eq 'Yes') { try { Stop-Boost } catch { Write-Log "Booster: $($_.Exception.Message)" 'ERROR' } }
@@ -2642,10 +2754,16 @@ try {
     })
     [void]$window.ShowDialog()
     $script:Telemetry.Stop = $true
+    if ($script:OEPanelMutex) { Close-OEPanelMutex }
     # language change: reopens on the same section (if closing was cancelled, the window stays open and this is never reached)
     if ($script:Relaunch) { Start-Panel $script:Relaunch }
+    elseif ($script:UpdateRestart) {
+        # "Restart" on the update notice: the helper waits for this process, swaps the folders and opens the new version
+        try { Start-OEHelper 'swap' $PSScriptRoot $script:UpdateRestart $PID } catch { Start-Panel $script:UpdateRestart }
+    }
 }
 catch {
+    if ($script:OEPanelMutex) { Close-OEPanelMutex }
     $script:LogBox = $null
     Write-Log "Error al iniciar el panel: $($_.Exception.Message) | $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim()) | $($_.ScriptStackTrace -replace "`r?`n", ' <- ')" 'ERROR'
     [void][System.Windows.MessageBox]::Show((T 'Error al iniciar el panel:') + "`n`n$($_.Exception.Message)`n`n$($_.ScriptStackTrace)", 'OptiEleven', 'OK', 'Error')

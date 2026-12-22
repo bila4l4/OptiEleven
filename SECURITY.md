@@ -4,7 +4,7 @@ OptiEleven runs as administrator and changes system settings, so security report
 
 ## Supported versions
 
-Only the latest release gets fixes. Run `irm optieleven.app | iex` again to update.
+Only the latest release gets fixes. OptiEleven updates itself since the release after 2.3.0; for older copies, run `irm optieleven.app | iex` again.
 
 ## Reporting a problem
 
