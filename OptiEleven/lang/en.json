@@ -1,6 +1,7 @@
 {
   "name": "English",
   "strings": {
+    "El plan de energía anterior ya no existe: se activa Equilibrado.": "The previous power plan no longer exists: Balanced is turned on.",
     "No se pudo crear el punto de restauración. ¿Aplicar los cambios igualmente?": "The restore point couldn't be created. Apply the changes anyway?",
     "Algunos ajustes no se pudieron cambiar. El registro de actividad explica por qué.": "Some tweaks couldn't be changed. The activity log explains why.",
     "Sin punto de restauración no se aplica nada. Activa la Protección del sistema en C: y vuelve a probar.": "Without a restore point nothing is applied. Turn on System Protection for C: and try again.",

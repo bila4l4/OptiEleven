@@ -549,19 +549,20 @@ $MM  = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProf
 
 $DebloatApps = @(
     'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
-    'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.WindowsFeedbackHub', 'Clipchamp.Clipchamp', 'Microsoft.Todos',
-    'Microsoft.PowerAutomateDesktop', 'MSTeams', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub',
-    'Microsoft.OutlookForWindows', 'Microsoft.WindowsMaps', 'Microsoft.549981C3F5F10', 'Microsoft.People',
+    'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.WindowsFeedbackHub', 'Clipchamp.Clipchamp',
+    'Microsoft.PowerAutomateDesktop', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub',
+    'Microsoft.WindowsMaps', 'Microsoft.549981C3F5F10', 'Microsoft.People',
     'Microsoft.ZuneVideo', 'MicrosoftCorporationII.QuickAssist', 'Microsoft.Windows.DevHome',
     # more Microsoft apps that come preinstalled or arrive with updates
     'Microsoft.WindowsCommunicationsApps', 'Microsoft.SkypeApp', 'Microsoft.MixedReality.Portal', 'Microsoft.Microsoft3DViewer',
     'Microsoft.Print3D', 'Microsoft.MSPaint', 'Microsoft.Office.OneNote', 'Microsoft.Wallet', 'Microsoft.Messaging', 'Microsoft.OneConnect',
     'Microsoft.BingFinance', 'Microsoft.BingSports', 'Microsoft.BingTranslator', 'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness',
     'Microsoft.BingTravel', 'Microsoft.News', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.Windows.Ai.Copilot.Provider',
-    'MicrosoftWindows.Client.WebExperience', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist',
-    # sponsored apps Windows installs on its own (wildcards allowed)
-    '*CandyCrush*', '*BubbleWitch*', '*FarmHeroes*', '*MarchofEmpires*', '*Facebook*', '*Instagram*', '*TikTok*', '*Twitter*',
-    '*LinkedIn*', '*Disney*', '*Duolingo*', '*PicsArt*', '*Royal Revolt*', '*HiddenCity*', '*AdobePhotoshopExpress*', '*EclipseManager*'
+    'MicrosoftWindows.Client.WebExperience', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist'
+    # Not here, on purpose (this tweak is in Recomendado, removes for every account and can't be undone):
+    # Teams (MSTeams is also the work/school one), the new Outlook and To Do, which people use daily, and the
+    # sponsored third-party apps (Candy Crush, TikTok, Instagram, Disney+, Duolingo...): a wildcard can't tell
+    # an app Windows pushed from one a user installed from the Store on purpose. Those are removed by hand.
 )
 function Get-DebloatPresent([string[]]$List) {
     # names from the list that are still installed (with wildcards)

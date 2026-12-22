@@ -8,8 +8,8 @@
                  "en":  "Remove preinstalled apps"
              },
     "summary":  {
-                    "es":  "Unas 60 apps: Noticias, Tiempo, Clipchamp…",
-                    "en":  "About 60 apps: News, Weather, Clipchamp…"
+                    "es":  "Unas 40 apps de Microsoft: Noticias, Tiempo, Clipchamp…",
+                    "en":  "About 40 Microsoft apps: News, Weather, Clipchamp…"
                 },
     "risk":  "moderate",
     "presets":  [
@@ -31,7 +31,7 @@
                 ],
     "script":  "app-debloat.tweak.ps1",
     "details":  {
-                    "es":  "Unas 60 apps para todos los usuarios: Noticias, Tiempo, Clipchamp, Solitaire, Teams personal, Copilot, Outlook (nuevo), Office Hub, To Do, Mapas, Dev Home, Widgets, Skype, Correo y Calendar antiguos, y las patrocinadas (Candy Crush, TikTok, Facebook, Disney+...). Se quedan Fotos, Paint, Bloc de notas, Recortes, Calculadora, Cámara y la Store.",
-                    "en":  "About 60 apps for all users: News, Weather, Clipchamp, Solitaire, personal Teams, Copilot, Outlook (new), Office Hub, To Do, Maps, Dev Home, Widgets, Skype, old Mail and Calendar, and the sponsored ones (Candy Crush, TikTok, Facebook, Disney+...). Photos, Paint, Notepad, Snipping Tool, Calculator, Camera and the Store stay."
+                    "es":  "Unas 40 apps de Microsoft para todos los usuarios: Noticias, Tiempo, Clipchamp, Solitaire, Copilot, Office Hub, Mapas, Dev Home, Widgets, Skype, Correo y Calendar antiguos. Se quedan Teams, Outlook (nuevo), To Do, las apps de otras marcas (Candy Crush, TikTok, Disney+...: quítalas a mano si no las usas), Fotos, Paint, Bloc de notas, Recortes, Calculadora, Cámara y la Store.",
+                    "en":  "About 40 Microsoft apps for all users: News, Weather, Clipchamp, Solitaire, Copilot, Office Hub, Maps, Dev Home, Widgets, Skype, old Mail and Calendar. Teams, Outlook (new), To Do, other brands' apps (Candy Crush, TikTok, Disney+...: remove them by hand if you don't use them), Photos, Paint, Notepad, Snipping Tool, Calculator, Camera and the Store stay."
                 }
 }
