@@ -358,17 +358,36 @@ function Export-RegKey([string]$Key, [string]$File) {
 function Move-Any([string]$From, [string]$To) {
     if ([IO.Directory]::Exists($From)) {
         if ([IO.Path]::GetPathRoot($From) -eq [IO.Path]::GetPathRoot($To)) { [IO.Directory]::Move($From, $To) }
-        else {   # another drive: copy everything first and only then delete the original
-            Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
-            if ($LASTEXITCODE -ge 8) { [IO.Directory]::Delete($To, $true); throw "robocopy $LASTEXITCODE" }
-            [IO.Directory]::Delete($From, $true)
-        }
+        else { Copy-ThenDelete $From $To }
     }
-    else { [IO.File]::Move($From, $To) }
+    else { [IO.File]::Move($From, $To) }   # Windows copies a file to another drive and deletes it only when the copy is whole
+}
+# another drive: copy everything first and only then delete the original.
+# Once the copy is whole, a failed delete (a locked file) leaves the original half deleted: the error starts with "partial:"
+# so the caller keeps the copy, which is then the only full one.
+function Copy-ThenDelete([string]$From, [string]$To) {
+    Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) { if ([IO.Directory]::Exists($To)) { [IO.Directory]::Delete($To, $true) }; throw "robocopy $LASTEXITCODE" }
+    try { [IO.Directory]::Delete($From, $true) } catch { throw [IO.IOException]::new("partial: $($_.Exception.Message)", $_.Exception) }
+}
+# puts a half-deleted folder back together: copies only what is missing (never overwrites), then drops that part of the copy
+function Merge-Back([string]$From, [string]$To) {
+    Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /XC /XN /XO /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
+    if ($LASTEXITCODE -ge 8) { throw "robocopy $LASTEXITCODE" }
+    [IO.Directory]::Delete($From, $true)
+}
+# backup folder names: date (always the Gregorian calendar), time and 6 random hex digits
+function New-BackupName { (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture) + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6) }
+function Test-BackupName([string]$Name) { $Name -cmatch '\A\d{8}-\d{6}-[0-9a-f]{6}\z' }
+# is there anything at all in this folder (a file or a subfolder)
+function Test-FolderHasContent([string]$Path) {
+    if (-not [IO.Directory]::Exists($Path)) { return $false }
+    $e = [IO.Directory]::EnumerateFileSystemEntries($Path).GetEnumerator()
+    try { $e.MoveNext() } finally { $e.Dispose() }
 }
 
 function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
-    $bk = Join-Path $BackupRoot ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+    $bk = Join-Path $BackupRoot (New-BackupName)
     New-Item -ItemType Directory -Path (Join-Path $bk 'files') -Force | Out-Null
     $done = [Collections.Generic.List[object]]::new(); $fail = [Collections.Generic.List[object]]::new()
     $manifest = Join-Path $bk 'backup.json'
@@ -394,7 +413,12 @@ function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
                     if (-not (Test-Path -LiteralPath $it.Path)) { break }
                     $rec.file = "files\$n"
                     $done.Add($rec); & $save   # noted before moving, so a crash in the middle can be undone
-                    try { Move-Any $it.Path (Join-Path $bk $rec.file) } catch { [void]$done.Remove($rec); & $save; throw }
+                    try { Move-Any $it.Path (Join-Path $bk $rec.file) }
+                    catch {
+                        # copied whole but the original is only partly deleted: the copy is now the only full one, so it stays noted
+                        if ($_.Exception.Message -like 'partial:*') { $rec.partial = $true } else { [void]$done.Remove($rec) }
+                        & $save; throw
+                    }
                 }
                 'RegKey' {
                     if (-not (Test-Path -LiteralPath $it.Path)) { break }
@@ -430,8 +454,13 @@ function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
         catch { $fail.Add(@{ path = $it.Path; error = $_.Exception.Message }) }
     }
     & $save
-    if (-not $done.Count) { [IO.Directory]::Delete($bk, $true); $bk = '' }
-    [pscustomobject]@{ Backup = $bk; Done = $done.Count; Failed = $fail.ToArray(); Bytes = [double]($done | ForEach-Object { $_.size } | Measure-Object -Sum).Sum }
+    # the copy goes only when nothing was noted AND nothing was moved into files\ (a failed move may have left part of a folder there)
+    if (-not $done.Count -and -not (Test-FolderHasContent (Join-Path $bk 'files'))) { [IO.Directory]::Delete($bk, $true); $bk = '' }
+    $label = { param($r) if ($r.kind -eq 'RegValue') { "$($r.path)\$($r.name)" } else { $r.path } }
+    [pscustomobject]@{
+        Backup = $bk; Done = @($done | Where-Object { -not $_.partial }).Count; Failed = $fail.ToArray(); Bytes = [double]($done | ForEach-Object { $_.size } | Measure-Object -Sum).Sum
+        DonePaths = @($done | Where-Object { -not $_.partial } | ForEach-Object { & $label $_ }); PartialPaths = @($done | Where-Object { $_.partial } | ForEach-Object { & $label $_ })
+    }
 }
 
 function Get-LeftoverBackups([string]$BackupRoot) {
@@ -456,8 +485,12 @@ function Restore-Leftovers([string]$Backup) {
             switch ($r.kind) {
                 { $_ -in 'Folder', 'File' } {
                     if (-not (Test-Path -LiteralPath $src)) { break }
-                    if (Test-Path -LiteralPath $r.path) { throw "exists: $($r.path)" }
                     if (-not (Test-RemovablePath $r.path)) { throw 'protected' }   # same rules as removing: no system folder, no junction in the way
+                    if (Test-Path -LiteralPath $r.path) {
+                        # a folder that could only be partly deleted (a locked file): put back what is missing, overwrite nothing
+                        if ($r.partial -and [IO.Directory]::Exists($r.path) -and [IO.Directory]::Exists($src)) { Merge-Back $src $r.path; break }
+                        throw "exists: $($r.path)"
+                    }
                     $parent = [IO.Path]::GetDirectoryName($r.path)
                     if (-not [IO.Directory]::Exists($parent)) { [void][IO.Directory]::CreateDirectory($parent) }
                     Move-Any $src $r.path
