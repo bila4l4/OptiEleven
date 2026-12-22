@@ -2674,7 +2674,9 @@ try {
         $script:Stats.Cpu.Text = (T '{0:N0} %') -f $T.Cpu
         $script:Stats.Gpu.Text = (T '{0:N0} %') -f $T.Gpu
         $script:Stats.Ram.Text = (T '{0:N1} / {1:N0} GB') -f ($T.RamUsed / 1GB), ($T.RamTotal / 1GB)
-        Update-HomeStats
+        # no Update-HomeStats here: the Home ring uses none of these live values, and redrawing it every tick
+        # rebuilt its legend and restarted its 0.9 s animation on the UI thread. Home recalculates on open,
+        # after each status check (Update-Pending) and after "Free up".
         $script:Stats.Temp.Text = if ($null -ne $T.Temp) { "$($T.Temp) °C" } else { T 'n/d' }
         $script:Stats.Proc.Text = (T "$($T.Proc)")
         $script:Stats.Svc.Text = (T "$($T.Svc)")
