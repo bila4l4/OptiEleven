@@ -44,12 +44,34 @@ $CleanItems = @(
        Clean = { Clear-RecycleBin -Force -ErrorAction SilentlyContinue } }
 )
 
+# Files under $Dir (with -Dirs: its subfolders, deepest first) without ever entering a junction or a symbolic link.
+# Windows PowerShell 5.1's Get-ChildItem -Recurse follows them: an elevated clean of C:\Windows\Temp, where any user can
+# create a folder, would delete whatever a planted junction points to. Links are skipped (left in place), and so is
+# $Dir itself if it is one. The background jobs get this function as text, so it must not use anything of the panel.
+function Get-CleanTree {
+    param([string]$Dir, [switch]$Dirs)
+    $root = [IO.DirectoryInfo]::new($Dir)
+    if (-not $root.Exists -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $stack.Push($root)
+    $found = [Collections.Generic.List[IO.DirectoryInfo]]::new()
+    while ($stack.Count) {
+        $d = $stack.Pop()
+        try { $entries = $d.GetFileSystemInfos() } catch { continue }   # access denied: that folder stays as it is
+        foreach ($e in $entries) {
+            if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ($e -is [IO.DirectoryInfo]) { $stack.Push($e); $found.Add($e) }
+            elseif (-not $Dirs) { $e }
+        }
+    }
+    if ($Dirs) { $found | Sort-Object { $_.FullName.Length } -Descending }
+}
+
 function Get-PathBytes([string]$Path) {
     try {   # system folders may deny access: they count as 0
         if (-not (Test-Path -LiteralPath $Path -ErrorAction Stop)) { return 0 }
         $it = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
         if (-not $it.PSIsContainer) { return [double]$it.Length }
-        $sum = (Get-ChildItem -LiteralPath $Path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+        $sum = (Get-CleanTree $Path | Measure-Object Length -Sum).Sum   # what the clean would really reach
         if ($sum) { [double]$sum } else { 0 }
     }
     catch { 0 }
@@ -78,14 +100,19 @@ function Start-CleanJob([object[]]$Items, [scriptblock]$OnTick, [scriptblock]$Do
     $script:CleanJob = @{ P = $P; Done = $Done }
     Start-Bg -Work {
         param($A, $P)
+        . ([scriptblock]::Create("function Get-CleanTree {$($A.Tree)}"))   # the same walker as the panel: never enters links
         foreach ($j in $A.Jobs) {
             $P.Current = $j.Name; $P.CurrentId = $j.Id; $P.Index++
-            foreach ($svc in $j.Services) { Stop-Service $svc -Force -ErrorAction SilentlyContinue }
+            # only the services this job stops are started again: Boost FPS may have paused them on purpose
+            $stopped = @(foreach ($svc in $j.Services) {
+                $s = Get-Service -Name $svc -ErrorAction SilentlyContinue
+                if ($s -and $s.Status -eq 'Running') { Stop-Service $svc -Force -ErrorAction SilentlyContinue; $svc }
+            })
             try {
                 foreach ($path in $j.Paths) {
                     $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
                     if (-not $item) { continue }
-                    $files = if ($item.PSIsContainer) { Get-ChildItem -LiteralPath $path -Recurse -Force -File -ErrorAction SilentlyContinue } else { $item }
+                    $files = if ($item.PSIsContainer) { Get-CleanTree $path } else { $item }
                     foreach ($file in $files) {
                         $len = [double]$file.Length
                         try { [IO.File]::Delete($file.FullName) }
@@ -93,14 +120,13 @@ function Start-CleanJob([object[]]$Items, [scriptblock]$OnTick, [scriptblock]$Do
                         $P.Bytes += $len; $P.Files++
                     }
                     if ($item.PSIsContainer) {   # folders left empty, deepest first
-                        Get-ChildItem -LiteralPath $path -Recurse -Force -Directory -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending |
-                            ForEach-Object { try { [IO.Directory]::Delete($_.FullName) } catch {} }
+                        Get-CleanTree $path -Dirs | ForEach-Object { try { [IO.Directory]::Delete($_.FullName) } catch {} }   # not recursive: only empty ones go
                     }
                 }
             }
-            finally { foreach ($svc in $j.Services) { Start-Service $svc -ErrorAction SilentlyContinue } }
+            finally { foreach ($svc in $stopped) { Start-Service $svc -ErrorAction SilentlyContinue } }
         }
-    } -ArgList @(@{ Jobs = $jobs }) -Progress $P -OnTick $OnTick -Done { & $script:CleanJob.Done $script:CleanJob.P }
+    } -ArgList @(@{ Jobs = $jobs; Tree = ${function:Get-CleanTree}.ToString() }) -Progress $P -OnTick $OnTick -Done { & $script:CleanJob.Done $script:CleanJob.P }
 }
 function Update-CleanTotal {
     $t = 0; $n = 0; $max = 1
@@ -137,6 +163,7 @@ function Invoke-CleanScan {
     $progress = [hashtable]::Synchronized(@{})
     Start-Bg -Work {
         param($A, $P)
+        . ([scriptblock]::Create("function Get-CleanTree {$($A.Tree)}"))   # measures only what the clean would reach
         foreach ($j in $A.Jobs) {
             $total = 0
             if ($j[2]) { try { $total = [double](& ([scriptblock]::Create($j[2]))) } catch {}; $P[$j[0]] = $total; continue }
@@ -145,13 +172,13 @@ function Invoke-CleanScan {
                     if (-not (Test-Path -LiteralPath $path)) { continue }
                     $it = Get-Item -LiteralPath $path -Force -ErrorAction Stop
                     if (-not $it.PSIsContainer) { $total += [double]$it.Length; continue }
-                    $sum = (Get-ChildItem -LiteralPath $path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+                    $sum = (Get-CleanTree $path | Measure-Object Length -Sum).Sum
                     if ($sum) { $total += [double]$sum }
                 } catch {}
             }
             $P[$j[0]] = $total
         }
-    } -ArgList @(@{ Jobs = $jobs }) -Progress $progress -OnTick {
+    } -ArgList @(@{ Jobs = $jobs; Tree = ${function:Get-CleanTree}.ToString() }) -Progress $progress -OnTick {
         param($P)
         foreach ($id in @($P.Keys)) {
             $r = $script:CleanRows[$id]
