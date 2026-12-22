@@ -1215,7 +1215,7 @@ $BrandColors = @{
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OptiEleven" Width="1360" Height="860" MinWidth="760" MinHeight="500"
+        Title="OptiEleven" Width="1360" Height="860" MinWidth="900" MinHeight="500"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True"
         Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
@@ -1773,11 +1773,11 @@ try {
         $ui[$n] = $window.FindName($n)
     }
     $script:LogBox = $ui.Log
-    # small screens and 150-200 % scaling: the minimum never exceeds the work area, the navigation column narrows below 1000 DIP
-    # and, below 1100, the side rail narrows and the preset buttons go under the title (next to it they left it no room)
+    # small screens and 150-200 % scaling: the minimum never exceeds the work area, the navigation column narrows
+    # below 1100 DIP, and so does the side rail; the preset buttons go under the title (next to it they left it no room)
     $window.MinWidth = [math]::Min($window.MinWidth, $wa.Width - 24); $window.MinHeight = [math]::Min($window.MinHeight, $wa.Height - 24)
     $script:NavCol = $window.FindName('NavCol')
-    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1000) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
+    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1100) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
         $narrow = $window.ActualWidth -lt 1100
         $ui.Rail.Width = if ($window.ActualWidth -lt 900) { 220 } elseif ($narrow) { 270 } else { 340 }
         [Windows.Controls.Grid]::SetRow($ui.PresetBar, [int]$narrow); [Windows.Controls.Grid]::SetColumn($ui.PresetBar, [int](-not $narrow))

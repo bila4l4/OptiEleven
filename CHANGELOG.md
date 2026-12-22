@@ -2,7 +2,7 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## Unreleased
+## 2.4.0 (2026-12-22)
 
 - **Safer protected folder**: if `secure\` (backups and booster state) was created or changed by a non-administrator, the panel moves it aside as `secure.untrusted-<date>` and starts a clean one; nothing is deleted. Old backups from the Gaming Panel folder are no longer imported, and the cached native DLL loads only when Administrators or SYSTEM own it.
 - **Revert writes only what the tweak declares**: values, services and tasks in a backup that the tweak never touches are skipped and logged.
@@ -11,7 +11,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Install apps**: winget gets its arguments as a list (no `Invoke-Expression`); searching with `[` no longer fails, and it also finds apps by winget Id; "N of M apps" and a "none match" note; a clear message when winget is missing or too old instead of "0 of N"; "Update all" asks first and shows the elapsed minutes; "Clear selection" button; installed apps show "Installed" (no update promise); app cards work with the keyboard and screen readers; "Create installer" no longer freezes the window and says the `.exe` is not signed.
 - Ctrl+F jumps to the search box of the open page; Esc clears it.
 - "Copy for a report" button in Activity: version, Windows build, admin yes/no and the last 50 log lines, with your user folder hidden.
-- The window fits at 200% scale and on small screens (minimum 760x500); the "working" overlay keeps keyboard focus and Esc cancels it.
+- The window fits at 200% scale and on small screens (minimum 900x500, less if the screen is smaller); the "working" overlay keeps keyboard focus and Esc cancels it.
 - Muted text has better contrast.
 - **Automatic updates**: at most once a day the panel asks GitHub whether there is a new version, in the background. A new one is downloaded from its GitHub release, checked against SHA256SUMS.txt (and its signature, once releases are signed), and goes in the next time OptiEleven opens, or at once with **Restart** on the notice. The previous version is kept until the new one opens its window; if it fails to open, OptiEleven goes back to the previous version by itself and doesn't take that version again.
 - Works for the install made with `irm optieleven.app | iex` and for a zip copy in a folder of yours. Files of yours inside the folder (an exported profile, a tweak of your own) are kept. A copy in Program Files, in a folder only administrators can change, or mixed with many other files is never updated in place: it shows a notice with the download link.
