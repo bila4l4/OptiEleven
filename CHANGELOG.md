@@ -22,7 +22,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - Two panels open at once no longer lose each other's undo backups, and opening the second one can't set the protected folder aside.
 - A file planted in `C:\ProgramData\GamingPanel` or `C:\ProgramData\OptiEleven` by another account can no longer keep the panel from opening. The theme of the old Gaming Panel is no longer imported.
 - As administrator, PowerShell modules load only from Windows and Program Files, and no compiled helper is kept on disk. A notice appears if another account can change OptiEleven's own files.
-- **Faster start**: tweaks load in about 170 ms instead of 280, and about 390 ms of tweak rows are now built after the window shows instead of before (measured piece by piece on one PC).
+- **Faster start**: the tweak rows and the live monitor are made once the window is on screen: about 0.4 s less work before it (measured piece by piece on one PC, not the whole start).
 - Clearer start errors: `OptiEleven.exe` opened from inside the zip, PowerShell restricted by a company policy, and any other failure (what happened and where the log is, without a stack trace). A 32-bit PowerShell opens the panel in the 64-bit one.
 - `panel.log` starts again at 1 MB and keeps the previous one as `panel.old.log`.
 - Updates: a power cut right after the new version goes in no longer loses the way back to the previous one.
