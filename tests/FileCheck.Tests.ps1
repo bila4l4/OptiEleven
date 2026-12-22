@@ -97,6 +97,23 @@ Describe 'Get-DefenderVerdict' {
         $status = if ($null -ne $Enabled) { New-Status $Enabled $Mode }
         Get-DefenderVerdict $status $Code | Should -Be $Expected
     }
+    It 'exit 2 with "CmdTool: Failed with hr" and no threat name is an error, not a threat' {
+        $out = "Scan starting...`r`nCmdTool: Failed with hr = 0x80508023. Check C:\Users\x\AppData\Local\Temp\MpCmdRun.log for more information`r`n"
+        Get-DefenderVerdict (New-Status $true 'Normal') 2 $out | Should -Be 'error'
+    }
+    It 'exit 2 with a threat name is a threat even if a failure is also reported' {
+        $out = "Threat                  : Virus:DOS/EICAR_Test_File`r`nCmdTool: Failed with hr = 0x80508023`r`n"
+        Get-DefenderVerdict (New-Status $true 'Normal') 2 $out | Should -Be 'threat'
+    }
+    It 'German output: threat, with its name found by its shape' {
+        $out = "Scan wird gestartet...`r`nScan beendet.`r`n<===LISTE DER ERKANNTEN BEDROHUNGEN===>`r`n----- Bedrohungsinformationen -----`r`nBedrohung               : Virus:DOS/EICAR_Test_File`r`nRessourcen              : 1 insgesamt`r`n    Datei               : C:\Users\Test\Downloads\eicar.com`r`n"
+        Get-DefenderVerdict (New-Status $true 'Normal') 2 $out | Should -Be 'threat'
+        Get-DefenderThreatName $out | Should -Be 'Virus:DOS/EICAR_Test_File'
+    }
+    It 'finds no threat name in a failure line, a path or a link' {
+        Get-DefenderThreatName "CmdTool: Failed with hr = 0x80508023. Check C:\Users\x\MpCmdRun.log" | Should -BeNullOrEmpty
+        Get-DefenderThreatName "Datei: C:/Users/x/a.exe https://example.com/a" | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'tool.ps1 static safety' {
