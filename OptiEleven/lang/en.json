@@ -1,6 +1,9 @@
 {
   "name": "English",
   "strings": {
+    "No se pudo crear el punto de restauración. ¿Aplicar los cambios igualmente?": "The restore point couldn't be created. Apply the changes anyway?",
+    "Algunos ajustes no se pudieron cambiar. El registro de actividad explica por qué.": "Some tweaks couldn't be changed. The activity log explains why.",
+    "Sin punto de restauración no se aplica nada. Activa la Protección del sistema en C: y vuelve a probar.": "Without a restore point nothing is applied. Turn on System Protection for C: and try again.",
     "No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.": "The undo backup is not saved: the secure folder can't be trusted. See the errors in the log.",
     "La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.": "OptiEleven's secure folder can't be trusted: this action can't be done now. See Activity in Expert mode.",
     "La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.": "The old backup (backup.json) in the open folder was not written by the panel as administrator: it is not used.",
@@ -1001,6 +1004,11 @@
     "No se pudo terminar la búsqueda. Pulsa Buscar restos otra vez; si se repite, los detalles están en Actividad.": "The search couldn't finish. Press Find leftovers again; if it happens again, the details are in Activity."
   },
   "patterns": [
+    ["^El servicio (.*) arrancará al reiniciar: (.*)$", "The service $1 will start after a restart: $2"],
+    ["^  no se pudo quitar el paquete aprovisionado (.*?): (.*)$", "  couldn't remove the provisioned package $1: $2"],
+    ["^No se pudo copiar el ajuste (.*) al plan nuevo: (.*)$", "Couldn't copy the tweak $1 to the new plan: $2"],
+    ["^No se pudo restaurar SystemRestorePointCreationFrequency: (.*)$", "Couldn't restore SystemRestorePointCreationFrequency: $1"],
+    ["^No se puede deshacer desde el panel: (.*)$", "Can't be undone from the panel: $1"],
     ["^La carpeta segura no era de fiar \\(la creó otra cuenta o tenía archivos ajenos\\)\\. Se ha apartado como (.*) y se ha creado una nueva\\.$", "The secure folder couldn't be trusted (another account made it or it had files of others). It was set aside as $1 and a new one was made."],
     ["^No se pudo mover la copia antigua \\(backup\\.json\\): (.*)$", "Couldn't move the old backup (backup.json): $1"],
     ["^La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: (.*)$", "The secure folder couldn't be protected; undo backups are not read or saved: $1"],

@@ -434,6 +434,12 @@ function Set-SvcStart([string]$Name, [int]$Start, [bool]$Delayed) {
         catch { throw "No se pudo cambiar el servicio $Name ($out)" }
     }
     if ($Start -eq 4) { Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue -WarningAction SilentlyContinue }
+    elseif ($Start -eq 2) {
+        # only undo sets Automatic: start it now, as it was before the tweak, instead of waiting for the next restart
+        # (a reverted Print Spooler wouldn't print until then). Not starting is not an error: the start type is already set.
+        try { Start-Service -Name $Name -ErrorAction Stop -WarningAction SilentlyContinue }
+        catch { Write-Log "El servicio $Name arrancará al reiniciar: $($_.Exception.Message)" 'WARN' }
+    }
 }
 
 # ---------- scheduled tasks
@@ -569,8 +575,11 @@ function Remove-AppList([string[]]$List) {
             try { Remove-AppxPackage -Package $x.PackageFullName -AllUsers -ErrorAction Stop; Write-Log "  quitada: $($x.Name)" }
             catch { Write-Log "  no se pudo quitar $($x.Name): $($_.Exception.Message)" 'WARN' }
         }
-        $prov | Where-Object DisplayName -like $n | ForEach-Object {
-            try { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -AllUsers -ErrorAction Stop | Out-Null } catch {} }
+        foreach ($pk in @($prov | Where-Object DisplayName -like $n)) {
+            # if this fails the app comes back for every new account: say so instead of hiding it
+            try { Remove-AppxProvisionedPackage -Online -PackageName $pk.PackageName -AllUsers -ErrorAction Stop | Out-Null }
+            catch { Write-Log "  no se pudo quitar el paquete aprovisionado $($pk.DisplayName): $($_.Exception.Message)" 'WARN' }
+        }
     }
 }
 
@@ -608,7 +617,9 @@ function Restore-PowerAc([string]$Sub, [string]$Setting, [int]$Value, $Bk) {
 function Sync-PowerTweaks {
     foreach ($tw in $Tweaks) {
         if ($tw.Custom -and $tw.Custom.PowerSub -and (Get-Backup $tw.Id)) {
-            try { Set-PowerAc $tw.Custom.PowerSub $tw.Custom.PowerSetting $tw.Custom.PowerValue } catch {}
+            # if the new plan rejects it, the tweak shows as not applied: say why, so it isn't blamed on Windows
+            try { Set-PowerAc $tw.Custom.PowerSub $tw.Custom.PowerSetting $tw.Custom.PowerValue }
+            catch { Write-Log "No se pudo copiar el ajuste $($tw.Name) al plan nuevo: $($_.Exception.Message)" 'WARN' }
         }
     }
 }
@@ -643,7 +654,9 @@ function New-DynRegCustom([string]$KeysFn, [string[]]$Names, [int]$Value) {
     @{
         Backup = [scriptblock]::Create("`$out = @(); foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { `$out += Get-RegState @{ Path = `$k; Name = `$n } } }; @{ States = `$out }")
         Test   = [scriptblock]::Create("param(`$bk) `$ks = @($KeysFn); if (-not `$ks) { return `$null }; foreach (`$k in `$ks) { foreach (`$n in $ns) { if (-not (Test-Reg @{ Path = `$k; Name = `$n; Value = $Value })) { return `$false } } }; `$true")
-        Apply  = [scriptblock]::Create("param(`$bk) foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { Set-RegValue `$k `$n $Value 'DWord' } }")
+        # a key that appeared after the first apply (new network card, VPN, GPU) gets its state added to the backup
+        # before it is written, so undo restores it too (Invoke-ApplyTweak saves the backup again after Apply)
+        Apply  = [scriptblock]::Create("param(`$bk) `$have = @{}; if (`$bk -and `$bk.Custom) { foreach (`$s in @(`$bk.Custom.States)) { if (`$s) { `$have[`"`$(`$s.Path)|`$(`$s.Name)`"] = `$true } } }; foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { if (`$bk -and `$bk.Custom -and -not `$have[`"`$k|`$n`"]) { `$bk.Custom.States = @(@(`$bk.Custom.States | Where-Object { `$_ }) + @(Get-RegState @{ Path = `$k; Name = `$n })); `$have[`"`$k|`$n`"] = `$true }; Set-RegValue `$k `$n $Value 'DWord' } }")
         Diff   = [scriptblock]::Create("param(`$bk, `$rev) foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { `$s = Get-RegState @{ Path = `$k; Name = `$n }; `$o = if (`$bk) { @(`$bk.Custom.States) | Where-Object { `$_.Path -eq `$k -and `$_.Name -eq `$n } | Select-Object -First 1 }; `$a = if (`$rev) { Format-RegState `$o } else { '$Value (DWord)' }; New-DiffLine 'reg' ((Get-ShortKey `$k) + '\' + `$n) (Format-RegState `$s) `$a } }")
         Revert = [scriptblock]::Create("param(`$bk) if (`$bk -and `$bk.Custom.States) { foreach (`$s in `$bk.Custom.States) { if (`$s.Exists) { Set-RegValue `$s.Path `$s.Name `$s.Value `$s.Kind } else { Remove-RegValue `$s.Path `$s.Name } } } else { foreach (`$k in @($KeysFn)) { foreach (`$n in $ns) { Remove-RegValue `$k `$n } } }")
     }
@@ -769,8 +782,9 @@ function Invoke-ApplyTweak($t) {
     foreach ($s in @($t.Svc))  { if ($s) { Set-SvcStart $s.Name (Get-StartCode $s.Start) ($s.Start -eq 'Delayed') } }
     foreach ($x in @($t.Task)) { if ($x) { Set-TaskEnabled $x $false } }
     if ($t.Custom -and $t.Custom.Apply) {
-        & $t.Custom.Apply $bk
-        if (-not $t.Irreversible) { Save-Backup $t.Id $bk }   # Apply may have saved data (e.g. the GUID it created)
+        # Apply may have saved data (e.g. the GUID it created, a new key's state): kept even if it fails halfway
+        try { & $t.Custom.Apply $bk }
+        finally { if (-not $t.Irreversible) { Save-Backup $t.Id $bk } }
     }
 }
 
@@ -817,18 +831,27 @@ function Invoke-RevertTweak($t) {
 
 function New-RestorePoint {
     $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+    $set = $false
     try {
         Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
         $old = (Get-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue).SystemRestorePointCreationFrequency
         Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value 0 -Type DWord
+        $set = $true
         Write-Log 'Creando punto de restauración (puede tardar un minuto)...'
         Checkpoint-Computer -Description 'OptiEleven' -RestorePointType MODIFY_SETTINGS
-        if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue }
-        else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord }
         Write-Log 'Punto de restauración creado.' 'OK'
         return $true
     }
     catch { Write-Log "No se pudo crear el punto de restauración: $($_.Exception.Message)" 'ERROR'; return $false }
+    finally {
+        # the 24-hour limit comes back even if Checkpoint-Computer failed
+        if ($set) {
+            try {
+                if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction Stop }
+                else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord -ErrorAction Stop }
+            } catch { Write-Log "No se pudo restaurar SystemRestorePointCreationFrequency: $($_.Exception.Message)" 'WARN' }
+        }
+    }
 }
 
 function Invoke-Tweaks($List, [string]$Mode) {
@@ -842,6 +865,12 @@ function Invoke-Tweaks($List, [string]$Mode) {
                 $chg = Get-ChangeList $t $false
                 Invoke-ApplyTweak $t
             }
+            elseif ($t.Irreversible) {
+                # nothing comes back: its Revert only cleans what it can and explains; not counted nor logged as a revert
+                if ($t.Custom -and $t.Custom.Revert) { & $t.Custom.Revert (Get-Backup $t.Id) }
+                Write-Log "No se puede deshacer desde el panel: $($t.Name)" 'WARN'
+                continue
+            }
             else {
                 Write-Log "Revirtiendo: $($t.Name)"
                 $chg = Get-ChangeList $t $true
@@ -852,7 +881,8 @@ function Invoke-Tweaks($List, [string]$Mode) {
         }
         catch { $fail++; Write-Log "$($t.Name): $($_.Exception.Message)" 'ERROR'; Add-History 'tweak' $Mode.ToLower() '' $t.Id $false $chg $_.Exception.Message }
     }
-    Write-Log ("Terminado: {0} correctos, {1} con error." -f $ok, $fail) 'OK'
+    Write-Log ("Terminado: {0} correctos, {1} con error." -f $ok, $fail) $(if ($fail) { 'WARN' } else { 'OK' })   # not green when something failed
+    $script:LastTweakFail = $fail   # for the Apply button's warning
     return $reboot
 }
 
@@ -975,7 +1005,8 @@ if ($NoGui) {
         $list = @($Tweaks | Where-Object { $_.Presets -contains $code })
     }
     else { Write-Log 'Indica -Preset Recomendado|Avanzado o -Config perfil.json.' 'ERROR'; exit 1 }
-    [void](New-RestorePoint)
+    # without the restore point there is no safety net (the presets include changes that can't be undone): stop
+    if (-not (New-RestorePoint)) { Write-Log 'Sin punto de restauración no se aplica nada. Activa la Protección del sistema en C: y vuelve a probar.' 'ERROR'; exit 2 }
     $r = Invoke-Tweaks $list 'Apply'
     if ($r) { Write-Log 'Reinicia el equipo para completar los cambios.' 'WARN' }
     exit 0
@@ -2704,13 +2735,17 @@ try {
         $ans = [Windows.MessageBox]::Show($window, (T $msg), 'OptiEleven', 'YesNoCancel', 'Question')
         if ($ans -eq 'Cancel') { return }
         Set-Busy $true
-        $reboot = $false
+        $reboot = $false; $fails = 0
         try {
-            if ($ans -eq 'Yes') { [void](New-RestorePoint) }
-            if ($toApply)  { if (Invoke-Tweaks $toApply 'Apply')  { $reboot = $true } }
-            if ($toRevert) { if (Invoke-Tweaks $toRevert 'Revert') { $reboot = $true } }
+            # the user asked for a safety net: if it couldn't be made, ask again instead of going on without it
+            if ($ans -eq 'Yes' -and -not (New-RestorePoint)) {
+                if ([Windows.MessageBox]::Show($window, (T 'No se pudo crear el punto de restauración. ¿Aplicar los cambios igualmente?'), 'OptiEleven', 'YesNo', 'Warning') -ne 'Yes') { return }
+            }
+            if ($toApply)  { if (Invoke-Tweaks $toApply 'Apply')  { $reboot = $true }; $fails += $script:LastTweakFail }
+            if ($toRevert) { if (Invoke-Tweaks $toRevert 'Revert') { $reboot = $true }; $fails += $script:LastTweakFail }
         }
         finally { Set-Busy $false; Update-Status }
+        if ($fails) { [void][Windows.MessageBox]::Show($window, (T 'Algunos ajustes no se pudieron cambiar. El registro de actividad explica por qué.'), 'OptiEleven', 'OK', 'Warning') }
         if ($reboot) { [void][Windows.MessageBox]::Show($window, (T 'Algunos cambios necesitan reiniciar el equipo.'), 'OptiEleven', 'OK', 'Information') }
     })
 
