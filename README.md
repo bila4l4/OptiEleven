@@ -5,9 +5,11 @@
 # OptiEleven
 
 **Your Windows 11, in one place.**
-Clean up, free memory, tune privacy and performance, install apps and repair Windows. Every change can be undone.
+Clean up, free memory, tune privacy and performance, install apps and repair Windows. See each tweak before you apply it. Almost all of them can be undone.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7a72)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
+[![Build and tests](https://github.com/bila4l4/OptiEleven/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/bila4l4/OptiEleven/actions/workflows/release.yml)
 ![Windows 11](https://img.shields.io/badge/Windows-11-1a1c1c)
 ![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-1a1c1c)
 
@@ -27,8 +29,8 @@ English · [Español](README.es.md)
 
 ## Why OptiEleven
 
-- **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after, under *More info*.
-- **Everything is reversible.** The original state is saved the first time a tweak is applied. **History** lists every change with its date and lets you undo each one, even months later.
+- **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after: press *More info* on a tweak with the **Show technical details** switch on (at the bottom of the menu; some messages call it *Expert mode*).
+- **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 6 of the 60 tweaks remove apps or Windows components and can't be undone from the panel; they are labelled *No undo*. See [what can't be undone](#what-cant-be-undone).
 - **One place for the PC chores.** Free memory, clean up disk space, install apps, fix the network and repair Windows without hunting through Settings.
 - **No install, no telemetry of its own.** It's PowerShell + WPF. The scripts sit in plain text next to the exe: read them, run them, delete the folder.
 
@@ -37,14 +39,14 @@ English · [Español](README.es.md)
 | | |
 |---|---|
 | **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
-| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings and startup apps. |
+| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
 | **Privacy** | Telemetry, ads and suggestions, Copilot and Recall, activity history, Bing in Start and diagnostic services. |
 | **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency and a speed test. |
 | **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. |
-| **System** | Your PC's hardware, Windows Update, interface and service tweaks, backups and profiles. |
-| **History** | Every change with its date, what it changed before and after, and undo. |
+| **System** | Your PC's hardware, Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
+| **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |
 
 60 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
@@ -66,7 +68,7 @@ OptiEleven isn't the first tool of its kind, and some are much bigger and older:
 - **[Sophia Script](https://github.com/farag2/Sophia-Script-for-Windows)**: a very complete PowerShell module for fine-tuning Windows, for people comfortable editing a script.
 - **[Optimizer](https://github.com/hellzerg/optimizer)**: a C# app with tweaks, cleanup and hosts-file editing.
 
-OptiEleven focuses on something else: seeing the exact change before it happens, a dated history where each change can be undone, and everyday tools (memory, disk space, cleanup, repairs) in one native-looking app. It's new and maintained by one person, so it has fewer options and less real-world testing than those projects.
+OptiEleven focuses on something else: seeing the exact change before it happens, a dated history where tweaks can be undone one by one, and everyday tools (memory, disk space, cleanup, repairs) in one native-looking app. It's new and maintained by one person, so it has fewer options and less real-world testing than those projects.
 
 ## Get started
 
@@ -79,10 +81,12 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
    It downloads the latest release into `%LOCALAPPDATA%\OptiEleven`, checks it against the release's `SHA256SUMS.txt` and opens it. Running it again updates it. [Read the script](run.ps1) first if you like; it's short.
 
    Prefer a file? **[Download OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, extract it anywhere and double-click **`OptiEleven.exe`**. It's a small launcher that runs `OptiEleven.ps1` from the same folder. If the exe is blocked, `OptiEleven.cmd` does the same thing.
+
+   To check the zip first, compare `Get-FileHash .\OptiEleven.zip` with `SHA256SUMS.txt` on the [release page](https://github.com/bila4l4/OptiEleven/releases/latest). Run it in the folder of the zip; capital or small letters don't matter. It shows the download is the published file; it is not a signature.
 2. Start on **Home**: press **Free up memory**, or click the part of the ring you want to improve.
 3. To apply tweaks, flip them, review the change sheet and press **Apply changes**. The panel offers a restore point first. Restart if it asks you to.
 
-Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first.
+Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: run the command and decline the administrator prompt. `OptiEleven.exe` and `OptiEleven.cmd` always ask for administrator and don't open if you decline.
 
 ### Command line
 
@@ -102,25 +106,42 @@ Other options:
 
 ```powershell
 .\OptiEleven.ps1 -Status                         # show the state of every tweak, changes nothing
-.\OptiEleven.ps1 -Preset Recomendado -NoGui      # apply a preset without the UI (admin)
+.\OptiEleven.ps1 -Preset Recomendado -NoGui      # apply a preset without the UI (admin); asks nothing, see below
 .\OptiEleven.ps1 -Config profile.json -NoGui     # apply an exported profile (admin)
 .\OptiEleven.ps1 -Page cleanup                   # open straight on a page (the id in its tool.json)
 ```
 
 ### Uninstall
 
-Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (backups, history and log). Nothing else is left behind.
+Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (history and log) and `%ProgramData%\OptiEleven.secure` (backups, the Uninstaller's copies and the My games list), and the registry key `HKLM\SOFTWARE\OptiEleven`.
+
+Before deleting:
+
+- Turn off the switches in **My games**: those settings are per game, live in the registry and History can't undo them.
+- End any open game session (**Finish and restore**).
+- Deleting `%ProgramData%\OptiEleven.secure` also deletes the saved original states, so undo the tweaks first.
+
+If you used the zip, delete its folder too.
 
 ## Is it safe?
 
 OptiEleven changes system settings, so read what each one does before you apply it. The design tries hard to keep you out of trouble:
 
-- Backups of the original state live in `%ProgramData%\OptiEleven\secure`, a folder only administrators can write to.
+- Backups of the original state live in `%ProgramData%\OptiEleven.secure`, a folder only administrators can write to. The panel notes that folder in the registry key `HKLM\SOFTWARE\OptiEleven` and only uses a folder it made itself.
 - The panel offers to create a system restore point before applying.
 - Tweaks that can't be undone from the panel (for example uninstalling Edge or OneDrive) are labelled and listed again in the confirmation.
 - Risky tweaks are tagged *Moderate* or *Advanced* and say what they affect.
 
-If something goes wrong, open an [issue](../../issues) with the **Activity** log (turn on *Show technical details*).
+If something goes wrong, see [Common problems](#common-problems) and [how to report it](#how-to-report-a-problem).
+
+### What can't be undone
+
+- **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again. **`-Preset … -NoGui` shows no list and asks nothing**: it removes them straight away.
+- **Files you delete** with Cleanup, **Free up memory** (temp files), **Boost FPS** in Game session (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
+- **Apps you install or update** with Install apps (**Update all** also updates apps that aren't in its list).
+- **Repairs**: they run Windows' own tools (DISM, SFC, network reset...).
+- **A program you uninstall**: its leftovers are kept in a copy you can restore (History → **See copies**), but the program has to be installed again.
+- **My games** settings are logged in History but undone only with their switches in My games.
 
 ### Code signing policy
 
@@ -129,7 +150,25 @@ Releases are built from this repository by [GitHub Actions](.github/workflows/re
 - Committers and reviewers: [bila4l4](https://github.com/bila4l4)
 - Approvers: [bila4l4](https://github.com/bila4l4)
 
-Privacy: OptiEleven has no telemetry and, apart from the daily update check, only connects when you ask it to. Automatic updates: at most once a day OptiEleven contacts GitHub (github.com) to check whether there is a new version (if that fails, it can try again an hour later). That is one HTTPS request that sends nothing about you or your PC (GitHub can see your IP). If there is a new version, it downloads it from that same GitHub release, checks it against the release's SHA256SUMS.txt and installs it the next time you open the panel, keeping the previous version until the new one opens (in a folder it can't safely update, it only shows a notice with the link). Files you add to the folder are kept; changes to the files that come with OptiEleven are not. Turn it off with the gear button > "Check for updates automatically". Apart from that, the only network connections are the ones you start: downloading or updating OptiEleven, installing apps with winget, running the network speed test and searching the Steam store in "Can my PC run it?". "Check a file" only opens a VirusTotal page in your browser with the file's hash (or the link you typed) in its address: the file is never uploaded, but a link you search reaches VirusTotal. Its Defender scan may check Microsoft's cloud or send samples to Microsoft, depending on your Windows Security settings. "Can my PC run it?" contacts the Steam store (store.steampowered.com, run by Valve) only when you press Search there: it sends the text you searched and the app id of the game you pick, and Valve can see your IP; your hardware is never sent. Pasting requirements uses no network. OptiEleven is not affiliated with Valve or Steam.
+Privacy: OptiEleven has no telemetry and, apart from the daily update check, only connects when you ask it to. Automatic updates: at most once a day OptiEleven contacts GitHub (github.com) to check whether there is a new version (if that fails, it can try again an hour later). That is one HTTPS request that sends nothing about you or your PC (GitHub can see your IP). If there is a new version, it downloads it from that same GitHub release, checks it against the release's SHA256SUMS.txt and installs it the next time you open the panel, keeping the previous version until the new one opens (in a folder it can't safely update, it only shows a notice with the link). Files you add to the folder are kept; changes to the files that come with OptiEleven are not. Turn it off with the gear button > "Check for updates automatically". Apart from that, the only network connections are the ones you start: downloading or updating OptiEleven, opening Install apps (winget reads what's installed) or installing and updating apps with winget, the Uninstall OneDrive tweak (winget), measuring DNS latency (a ping to your router and to each DNS server), the speed test (speed.cloudflare.com), the Windows repairs that use the network (DISM, Store reset) and searching the Steam store in "Can my PC run it?" after you allow it there. "Check a file" only opens a VirusTotal page in your browser with the file's hash (or the link you typed) in its address: the file is never uploaded, but a link you search reaches VirusTotal. Its Defender scan may check Microsoft's cloud or send samples to Microsoft, depending on your Windows Security settings. "Can my PC run it?" asks first, remembers your choice (you can change it on that page) and then contacts the Steam store (store.steampowered.com, run by Valve) only when you press Search there: it sends the text you searched and the app id of the game you pick, and Valve can see your IP; your hardware is never sent. Pasting requirements uses no network. OptiEleven is not affiliated with Valve or Steam.
+
+## Common problems
+
+**My antivirus or SmartScreen blocks it.** Releases aren't signed yet (see [Code signing policy](#code-signing-policy)), so SmartScreen may show "Windows protected your PC" the first time. Press **More info** > **Run anyway** only if you downloaded it from github.com/bila4l4/OptiEleven or optieleven.app. To check the file, compare its SHA256 with the release's `SHA256SUMS.txt` (see [Get started](#get-started)). If your antivirus flags it, don't turn your antivirus off: send the file to your antivirus as a false positive (Microsoft Defender: https://www.microsoft.com/wdsi/filesubmission) and open an [antivirus report](../../issues/new?template=antivirus_report.yml) with the detection name and the SHA256. The one-file installer from **Install apps** > **Create installer** is made on your PC and isn't signed either, so Windows may warn when it's opened on the other PC.
+
+**"OptiEleven.ps1 is missing from the folder of OptiEleven.exe".** The exe needs the files next to it. Right-click the zip > **Extract All** and open `OptiEleven.exe` from the extracted folder. If it was already extracted, your antivirus may have moved the file: check its protection history and see the point above.
+
+**Buttons are greyed out ("Needs administrator rights").** The panel opened read-only because the administrator prompt was declined. Close it and open it again, and accept the prompt.
+
+**Where is the log?** In `%ProgramData%\OptiEleven\panel.log`. Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
+
+### How to report a problem
+
+1. Turn on **Show technical details** at the bottom of the menu.
+2. Open **System → Activity** and press **Copy for a report**. It copies the version, your Windows build, whether the panel has administrator rights and the last 50 lines of the log. Your user folder shows as `%USERPROFILE%`.
+3. Open a [bug report](../../issues/new?template=bug_report.yml) and paste it. Read it before you send it: issues are public.
+
+If the panel doesn't open, paste the last lines of `panel.log` instead. Security problems go in a [private report](https://github.com/bila4l4/OptiEleven/security/advisories/new), not in a public issue.
 
 ## Roadmap
 
