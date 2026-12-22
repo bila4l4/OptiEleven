@@ -8,7 +8,7 @@
          OptiEleven\native\OptiEleven.Native.dll  the $GpSource block of OptiEleven.ps1
          OptiEleven\native\OptiEleven-Apps.exe    assets\installer.cs, as a stub the panel appends the app list to
        so users' PCs no longer run Add-Type or csc.exe for these
-    4. adds LICENSE and THIRD-PARTY.md, signs with build\Sign.ps1 (skipped when there is no certificate)
+    4. adds LICENSE, THIRD-PARTY.md and (for a vX.Y.Z tag) version.txt, signs with build\Sign.ps1 (skipped when there is no certificate)
     5. writes dist\OptiEleven.zip and dist\SHA256SUMS.txt
   Usage:  powershell -ExecutionPolicy Bypass -File build\Build.ps1 [-SkipTests]
 #>
@@ -92,6 +92,22 @@ try {
         "/r:$sma", '/r:System.Windows.Forms.dll', (Join-Path $launcher 'Launcher.cs'))
 
     Copy-Item (Join-Path $src 'LICENSE'), (Join-Path $src 'THIRD-PARTY.md') -Destination $app
+
+    # version.txt: the panel's automatic updates compare it with the newest release. Only a build of a vX.Y.Z tag
+    # gets one; any other build has none, so it never updates itself (or anything else).
+    $tag = $env:GITHUB_REF_NAME
+    if ($env:GITHUB_REF_TYPE -ne 'tag') {
+        # PS 5.1 with 'Stop' turns git's "no tag" message on stderr into an error: not a failure here
+        $tag = $null
+        $ErrorActionPreference = 'Continue'
+        try { $tag = & git -C $root describe --tags --exact-match HEAD 2>$null } catch {}
+        $ErrorActionPreference = 'Stop'
+    }
+    if ("$tag" -cmatch '^v\d+(\.\d+){1,3}$') {
+        Write-Step "Version $tag"
+        [IO.File]::WriteAllText((Join-Path $app 'version.txt'), "$tag")
+    }
+    else { Write-Warning 'Not a build of a vX.Y.Z tag: no version.txt, so this build will not update itself.' }
 
     Write-Step 'Signing'
     & (Join-Path $PSScriptRoot 'Sign.ps1') -Path $app

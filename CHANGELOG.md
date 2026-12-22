@@ -2,6 +2,13 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## Unreleased
+
+- **Automatic updates**: at most once a day the panel asks GitHub whether there is a new version, in the background. A new one is downloaded from its GitHub release, checked against SHA256SUMS.txt (and its signature, once releases are signed), and goes in the next time OptiEleven opens, or at once with **Restart** on the notice. The previous version is kept until the new one opens its window; if it fails to open, OptiEleven goes back to the previous version by itself and doesn't take that version again.
+- Works for the install made with `irm optieleven.app | iex` and for a zip copy in a folder of yours. A copy in Program Files or another folder only administrators can change is never updated in place: it shows a notice with the download link.
+- **Settings** (gear button, next to the theme): "Check for updates automatically" (on by default) and "Check now". Turned off, OptiEleven doesn't contact GitHub on its own.
+- Copies of 2.3.0 and older don't have this yet: run `irm optieleven.app | iex` once (or download the new zip) and from then on updates arrive by themselves.
+
 ## 2.3.0 (2026-12-10)
 
 - **Can my PC run it?** (Optimize): a game's requirements, from the Steam store or pasted, next to your PC's RAM, disk, Windows, 64 bits and video memory. Steam is only contacted when you press Search and allow it once; your hardware is never sent. Also opens from My games.
