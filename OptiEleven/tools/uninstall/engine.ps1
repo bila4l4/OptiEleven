@@ -412,10 +412,25 @@ function Copy-ThenDelete([string]$From, [string]$To) {
     if ($LASTEXITCODE -ge 8) { if ([IO.Directory]::Exists($To)) { [IO.Directory]::Delete($To, $true) }; throw "robocopy $LASTEXITCODE" }
     try { [IO.Directory]::Delete($From, $true) } catch { throw [IO.IOException]::new("partial: $($_.Exception.Message)", $_.Exception) }
 }
-# puts a half-deleted folder back together: copies only what is missing (never overwrites), then drops that part of the copy
+# puts a half-deleted folder back together: copies only what is missing (never overwrites). A file of the copy is dropped
+# only when the original now has the same file (same size and time, 2 s for FAT drives); one that differs (changed since,
+# or made again by a reinstall, e.g. a fresh settings file) stays in the copy and the error keeps the entry, so the
+# user's version is never lost. Links inside the copy are never entered.
 function Merge-Back([string]$From, [string]$To) {
     Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /XC /XN /XO /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "robocopy $LASTEXITCODE" }
+    $kept = 0
+    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $stack.Push([IO.DirectoryInfo]::new($From))
+    while ($stack.Count) {
+        foreach ($e in $stack.Pop().GetFileSystemInfos()) {
+            if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { $kept++; continue }
+            if ($e -is [IO.DirectoryInfo]) { $stack.Push($e); continue }
+            $t = [IO.FileInfo]::new($To + $e.FullName.Substring($From.TrimEnd('\').Length))
+            if ($t.Exists -and $t.Length -eq $e.Length -and [Math]::Abs(($t.LastWriteTimeUtc - $e.LastWriteTimeUtc).TotalSeconds) -le 2) { [IO.File]::Delete($e.FullName) }
+            else { $kept++ }
+        }
+    }
+    if ($kept) { throw "exists: $To ($kept differ from the copy, which keeps them)" }
     [IO.Directory]::Delete($From, $true)
 }
 # backup folder names: date (always the Gregorian calendar), time and 6 random hex digits

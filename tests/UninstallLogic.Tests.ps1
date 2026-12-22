@@ -102,12 +102,11 @@ Describe 'Uninstaller: a locked file while removing never loses the copy (RC-1)'
         $r.Backup | Should -Not -BeNullOrEmpty
         Test-Path -LiteralPath (Join-Path $r.Backup 'files\1\half.txt') | Should -BeTrue
     }
-    It 'restoring a partial folder puts back only what is missing and overwrites nothing' {
+    It 'restoring a partial folder puts back only what is missing, and the copy goes when the rest is the same file' {
         $src = Join-Path $TestDrive 'game6'; $root = Join-Path $TestDrive 'root6'
         New-FakeFolder $src
         function Move-Any([string]$From, [string]$To) { Copy-Item -LiteralPath $From -Destination $To -Recurse; Remove-Item -LiteralPath (Join-Path $From 'a.txt'), (Join-Path $From 'sub') -Recurse; throw [IO.IOException]::new('partial: z.txt is in use') }
         $r = Remove-Leftovers $script:FakeApp @([pscustomobject]@{ Kind = 'Folder'; Path = $src; Name = $null; Level = 'safe'; Why = 'dir'; Size = [double]1 }) $script:NoOthers $root
-        Set-Content -LiteralPath (Join-Path $src 'z.txt') 'changed since'
         # robocopy /XC /XN /XO: copies only the files that are not there
         function Invoke-Quiet { param($Exe) $s = $args[0]; $d = $args[1]
             foreach ($f in Get-ChildItem -LiteralPath $s -Recurse -File) { $t = Join-Path $d $f.FullName.Substring($s.Length + 1); if (-not (Test-Path -LiteralPath $t)) { New-Item -ItemType Directory -Path (Split-Path $t) -Force | Out-Null; Copy-Item -LiteralPath $f.FullName -Destination $t } }
@@ -115,8 +114,31 @@ Describe 'Uninstaller: a locked file while removing never loses the copy (RC-1)'
         @(Restore-Leftovers $r.Backup) | Should -BeNullOrEmpty
         Get-Content -LiteralPath (Join-Path $src 'a.txt') | Should -Be 'a'
         Get-Content -LiteralPath (Join-Path $src 'sub\b.txt') | Should -Be 'b'
-        Get-Content -LiteralPath (Join-Path $src 'z.txt') | Should -Be 'changed since'
+        Get-Content -LiteralPath (Join-Path $src 'z.txt') | Should -Be 'z'
         Test-Path -LiteralPath $r.Backup | Should -BeFalse
+    }
+    It 'restoring a partial folder never drops a file of the copy that differs from the one in place (changed since, or made again by a reinstall)' {
+        $src = Join-Path $TestDrive 'game7'; $root = Join-Path $TestDrive 'root7'
+        New-FakeFolder $src
+        function Move-Any([string]$From, [string]$To) { Copy-Item -LiteralPath $From -Destination $To -Recurse; Remove-Item -LiteralPath (Join-Path $From 'a.txt'), (Join-Path $From 'sub') -Recurse; throw [IO.IOException]::new('partial: z.txt is in use') }
+        $r = Remove-Leftovers $script:FakeApp @([pscustomobject]@{ Kind = 'Folder'; Path = $src; Name = $null; Level = 'safe'; Why = 'dir'; Size = [double]1 }) $script:NoOthers $root
+        Set-Content -LiteralPath (Join-Path $src 'z.txt') 'changed since'
+        New-Item -ItemType Directory -Path (Join-Path $src 'sub') -Force | Out-Null; Set-Content -LiteralPath (Join-Path $src 'sub\b.txt') 'fresh default'
+        function Invoke-Quiet { param($Exe) $s = $args[0]; $d = $args[1]
+            foreach ($f in Get-ChildItem -LiteralPath $s -Recurse -File) { $t = Join-Path $d $f.FullName.Substring($s.Length + 1); if (-not (Test-Path -LiteralPath $t)) { New-Item -ItemType Directory -Path (Split-Path $t) -Force | Out-Null; Copy-Item -LiteralPath $f.FullName -Destination $t } }
+            $global:LASTEXITCODE = 1 }
+        $errs = @(Restore-Leftovers $r.Backup)
+        $errs.Count | Should -Be 1
+        $errs[0] | Should -BeLike '*exists:*'
+        # nothing in place is overwritten, what was missing is back
+        Get-Content -LiteralPath (Join-Path $src 'a.txt') | Should -Be 'a'
+        Get-Content -LiteralPath (Join-Path $src 'sub\b.txt') | Should -Be 'fresh default'
+        Get-Content -LiteralPath (Join-Path $src 'z.txt') | Should -Be 'changed since'
+        # the user's versions stay in the copy, and the copy still lists the folder
+        Get-Content -LiteralPath (Join-Path $r.Backup 'files\1\sub\b.txt') | Should -Be 'b'
+        Get-Content -LiteralPath (Join-Path $r.Backup 'files\1\z.txt') | Should -Be 'z'
+        Test-Path -LiteralPath (Join-Path $r.Backup 'files\1\a.txt') | Should -BeFalse
+        @((Read-Manifest $r.Backup).items)[0].partial | Should -BeTrue
     }
     It 'static: the delete after the copy is wrapped as partial, and the manifest entry is only dropped when it is not partial' {
         $script:EngText | Should -Match 'try \{ \[IO\.Directory\]::Delete\(\$From, \$true\) \} catch \{ throw \[IO\.IOException\]::new\("partial: '
