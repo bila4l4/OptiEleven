@@ -2665,6 +2665,9 @@ try {
         $ci = $null; try { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop; $ci = [Microsoft.VisualBasic.Devices.ComputerInfo]::new() } catch {}
         $cpu = $null; try { $cpu = [Diagnostics.PerformanceCounter]::new('Processor', '% Processor Time', '_Total'); [void]$cpu.NextValue() } catch { $cpu = $null }
         $cim = @{}; try { $cim.CimSession = New-CimSession -ErrorAction Stop } catch {}
+        # ServiceController is in System.ServiceProcess, which PowerShell 5.1 only loads once Get-Service runs: without
+        # this the type isn't found, every tick throws before Ready and the monitor stays at "--"
+        $svcNet = $false; try { Add-Type -AssemblyName System.ServiceProcess -ErrorAction Stop; $svcNet = $true } catch {}
         $prevGpu = @{}
         while (-not $T.Stop) {
             if ($T.Paused) { $prevGpu = @{}; Start-Sleep -Milliseconds 500; continue }   # window minimized: nothing to show, no WMI load
@@ -2683,7 +2686,8 @@ try {
                 }
                 $prevGpu = $now; if ($hadPrev -or $null -eq $T.Gpu) { $T.Gpu = [math]::Max(0, [math]::Min(100, $sum)) }
                 $T.Proc = [Diagnostics.Process]::GetProcesses().Length
-                $n = 0; foreach ($s in [ServiceProcess.ServiceController]::GetServices()) { if ($s.Status -eq 'Running') { $n++ } }; $T.Svc = $n
+                if ($svcNet) { $n = 0; foreach ($s in [ServiceProcess.ServiceController]::GetServices()) { if ($s.Status -eq 'Running') { $n++ } }; $T.Svc = $n }
+                else { $T.Svc = @(Get-Service -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count }
                 $tz = Get-CimInstance @cim -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1
                 $T.Temp = if ($tz) { [math]::Round($tz.CurrentTemperature / 10 - 273.15) } else { $null }
                 $T.Ready = $true

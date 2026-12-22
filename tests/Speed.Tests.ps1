@@ -61,6 +61,31 @@ Describe 'Installed-app cache stays honest' {
     }
 }
 
+Describe 'Live monitor types load in a fresh PowerShell 5.1 runspace' {
+    It 'every file that names [ServiceProcess.*] loads System.ServiceProcess first (5.1 does not load it until Get-Service runs)' {
+        $files = @(Get-Item -LiteralPath $CorePath) + @(Get-ChildItem -LiteralPath (Join-Path (Split-Path $CorePath) 'tools') -Filter '*.ps1' -Recurse)
+        foreach ($f in $files) {
+            $text = [IO.File]::ReadAllText($f.FullName)
+            $use = [regex]::Match($text, '\[(System\.)?ServiceProcess\.')
+            if (-not $use.Success) { continue }
+            $load = [regex]::Match($text, 'Add-Type -AssemblyName System\.ServiceProcess')
+            $load.Success | Should -BeTrue -Because "$($f.Name) uses ServiceProcess types"
+            $load.Index | Should -BeLessThan $use.Index -Because "$($f.Name) must load the assembly before the first use"
+        }
+    }
+    It 'every file that names [Microsoft.VisualBasic.*] loads Microsoft.VisualBasic first' {
+        $files = @(Get-Item -LiteralPath $CorePath) + @(Get-ChildItem -LiteralPath (Join-Path (Split-Path $CorePath) 'tools') -Filter '*.ps1' -Recurse)
+        foreach ($f in $files) {
+            $text = [IO.File]::ReadAllText($f.FullName)
+            $use = [regex]::Match($text, '\[Microsoft\.VisualBasic\.')
+            if (-not $use.Success) { continue }
+            $load = [regex]::Match($text, 'Add-Type -AssemblyName Microsoft\.VisualBasic')
+            $load.Success | Should -BeTrue -Because "$($f.Name) uses Microsoft.VisualBasic types"
+            $load.Index | Should -BeLessThan $use.Index -Because "$($f.Name) must load the assembly before the first use"
+        }
+    }
+}
+
 Describe 'Registry reads through .NET keep the provider for every other case' {
     BeforeAll { . ([scriptblock]::Create((Get-SpeedFunction 'Open-RegKey'))) }
     # only paths the fast path refuses: those return before any registry access
