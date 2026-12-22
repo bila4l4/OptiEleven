@@ -1,7 +1,8 @@
 ﻿# "Install apps" engine: installs and updates apps with winget and reads its exit codes.
 # No window code and no core functions: tool.ps1 runs this file's text in the background (Start-Bg), like uninstall\engine.ps1.
 # winget exit codes: https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md
-# assets\installer.cs has a copy of this table (Kind and Why): keep both the same.
+# assets\installer.cs has a copy of this table (Kind and Why): keep both the same. ('oldwinget' is not in installer.cs yet: that
+# file changes the precompiled stub and its hash, so it waits for a test on a real Windows 10/11 VM.)
 
 # Kind: ok | already | reboot | retry (the installer refuses an elevated winget) | fail. Reason: a key tool.ps1 shows as text, or the code in hex.
 function Get-WingetResult([int]$Code) {
@@ -12,19 +13,29 @@ function Get-WingetResult([int]$Code) {
     if ($Code -in -1978335146, -1978335107) { return @{ Kind = 'retry'; Reason = $hex } }
     $why = @{ '-1978334975' = 'inuse'; '-1978334973' = 'inuse'; '-1978334959' = 'inuse'; '-1978334974' = 'busy'; '-1978334971' = 'disk'
               '-1978334969' = 'network'; '-1978335224' = 'network'; '-1978335212' = 'notfound'; '-1978335216' = 'noinstaller'
-              '-1978334961' = 'policy'; '-1978335174' = 'policy'; '-1978335215' = 'hash' }["$Code"]
+              '-1978334961' = 'policy'; '-1978335174' = 'policy'; '-1978335215' = 'hash'
+              '-1978335217' = 'oldwinget' }["$Code"]   # 0x8A15000F: a winget older than 1.4 doesn't know --disable-interactivity
     @{ Kind = 'fail'; Reason = $(if ($why) { $why } else { $hex }) }
 }
 
-# $Cmd comes only from the catalog in tool.ps1 (ids and their Args), as before
-# a missing exit code (winget didn't run) is -1, never 0
-function Invoke-Winget([string]$Cmd) { $global:LASTEXITCODE = $null; Invoke-Expression "winget $Cmd *> `$null"; if ($null -eq $LASTEXITCODE) { -1 } else { $LASTEXITCODE } }
+# a winget package id from the catalog: letters, digits and . + - only (anything else never reaches winget)
+function Test-WingetId([string]$Id) { $Id -cmatch '\A[A-Za-z0-9.+-]+\z' }
+
+# winget's arguments go as an array, never through Invoke-Expression; a missing exit code (winget didn't run) is -1, never 0
+function Invoke-Winget([string[]]$WingetArgs) { $global:LASTEXITCODE = $null; & winget @WingetArgs *> $null; if ($null -eq $LASTEXITCODE) { -1 } else { $LASTEXITCODE } }
+
+# the install arguments for one app; the id is checked first (see Test-WingetId)
+function Get-WingetInstallArgs([string]$Id) {
+    @('install', '--id', $Id, '-e', '--silent', '--source', 'winget', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+}
 
 # runs winget through a task WITHOUT administrator rights (same pattern as Start-ProgramUninstaller in uninstall\engine.ps1)
-function Invoke-WingetLimited([string]$Cmd) {
+function Invoke-WingetLimited([string[]]$WingetArgs) {
     $name = 'OptiEleven-Winget-' + [guid]::NewGuid().ToString('N')
-    # encoded: an app's Args (Battle.net's --location "...") need no quoting rules
-    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("winget $Cmd *> `$null; exit `$LASTEXITCODE"))
+    # each argument as a single-quoted PowerShell string ('' inside), then encoded: no quoting rules of the command line apply
+    # EscapeSingleQuotedStringContent also doubles the curly quotes (U+2018 to U+201B), which PowerShell reads as ' too
+    $line = 'winget ' + (@($WingetArgs | ForEach-Object { "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([string]$_) + "'" }) -join ' ')
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("$line *> `$null; exit `$LASTEXITCODE"))
     $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -EncodedCommand $enc"
     $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $name -Action $act -Principal $pr -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Force -ErrorAction Stop | Out-Null
@@ -51,10 +62,13 @@ function Install-WingetApps($Apps, [bool]$Elevated, $P) {
     foreach ($a in $Apps) { $P.State[$a.Id] = 'wait' }
     foreach ($a in $Apps) {
         $P.State[$a.Id] = 'installing'
-        winget list --id $a.Id -e --accept-source-agreements --disable-interactivity *> $null
-        if ($LASTEXITCODE -eq 0) { $code = 0; $r = @{ Kind = 'already' } }
+        if (-not (Test-WingetId $a.Id)) { $P.State[$a.Id] = 'notfound'; @{ Id = $a.Id; Kind = 'fail'; Reason = 'notfound'; Code = -1 }; continue }
+        # only the winget source: msstore can fail (blocked by policy, no network) and then an installed app would be installed again
+        $code = Invoke-Winget @('list', '--id', $a.Id, '-e', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+        if ($code -eq 0) { $r = @{ Kind = 'already' } }
+        elseif ($code -eq -1978335217) { $r = Get-WingetResult $code }   # too old for these options: installing would fail the same way
         else {
-            $cmd = "install --id '$($a.Id)' -e --silent --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity $($a.Args)"
+            $cmd = Get-WingetInstallArgs $a.Id
             $code = Invoke-Winget $cmd; $r = Get-WingetResult $code
             if ($r.Kind -eq 'retry' -and $Elevated) {
                 $P.State[$a.Id] = 'retry'
@@ -71,10 +85,14 @@ function Install-WingetApps($Apps, [bool]$Elevated, $P) {
 # only for user-scope apps (machine apps would ask for UAC)
 function Update-WingetAll([bool]$Elevated, $P) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { return }   # no result: tool.ps1 says winget isn't available
-    $cmd = 'upgrade --all --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity'
+    $cmd = @('upgrade', '--all', '--source', 'winget', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
     $code = Invoke-Winget $cmd
-    # the first pass already failed, the worst result of the two, so it is the one reported
-    if ($Elevated -and $code -in -1978335188, -1978335146, -1978335107) { $P.State['all'] = 'retry'; try { [void](Invoke-WingetLimited "$cmd --scope user") } catch { } }
+    if ($Elevated -and $code -in -1978335188, -1978335146, -1978335107) {
+        $P.State['all'] = 'retry'
+        $code2 = $null; try { $code2 = Invoke-WingetLimited ($cmd + @('--scope', 'user')) } catch { }
+        # -1978335188 = some upgrades failed: if the pass without admin finished them all, it is a success; otherwise the first code stays
+        if ($code -eq -1978335188 -and $code2 -in 0, -1978335189) { $code = 0 }
+    }
     $r = Get-WingetResult $code; if ($r.Kind -eq 'retry') { $r.Kind = 'fail' }
     @{ Kind = $r.Kind; Reason = $r.Reason; Code = $code }
 }

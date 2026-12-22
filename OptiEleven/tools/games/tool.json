@@ -24,8 +24,8 @@
     "undo":  {
                  "type":  "toggle",
                  "note":  {
-                              "es":  "Cada ajuste se quita con el mismo interruptor.",
-                              "en":  "Turn each setting off with the same switch."
+                              "es":  "Cada ajuste se quita con el mismo interruptor. Al quitar de la lista un juego añadido a mano, se quitan también sus ajustes.",
+                              "en":  "Turn each setting off with the same switch. Removing a hand-added game from the list removes its settings too."
                           }
              },
     "keywords":  [

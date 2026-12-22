@@ -243,6 +243,7 @@ function Update-UninstallTotal {
 
 function Invoke-UninstallRemove {
     if (-not (Confirm-Admin)) { return }
+    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
     $sel = Get-UninstallSelected; if (-not $sel.Count -or $script:Busy) { return }
     $by = foreach ($lv in $UnLevels.Keys) { $c = @($sel | Where-Object Level -eq $lv).Count; if ($c) { "  - $(T $UnLevels[$lv].Name): $c" } }
     $msg = (T '¿Borrar los restos marcados?') + "`n`n$($script:UnApp.Name)`n" + ($by -join "`n") + "`n`n" + (T 'Se cierran los programas que se estén ejecutando desde esas carpetas. Se guarda una copia para restaurarlo.')
@@ -285,6 +286,7 @@ function Invoke-UninstallScanQuiet {
 # ---------- copies
 function Update-UninstallCopies {
     $b = $script:UnCopies; $b.Children.Clear()
+    if ($script:SecureOk -eq $false) { return }
     $list = @(Get-LeftoverBackups $script:UnBackups); if (-not $list.Count) { return }
     [void]$b.Children.Add((New-Section 'Copias de lo borrado'))
     foreach ($c in $list) {
@@ -299,6 +301,7 @@ function Update-UninstallCopies {
 }
 function Invoke-UninstallCopy($Copy, [string]$Act) {
     if (-not (Confirm-Admin)) { return }
+    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
     if ($script:Busy) { return }
     $q = if ($Act -eq 'restore') { T '¿Volver a poner todo en su sitio?' } else { T '¿Borrar esta copia para siempre? Ya no se podrá restaurar.' }
     if ([Windows.MessageBox]::Show($window, "$q`n`n$($Copy.App)", 'OptiEleven', 'OKCancel', $(if ($Act -eq 'restore') { 'Question' } else { 'Warning' })) -ne 'OK') { return }
