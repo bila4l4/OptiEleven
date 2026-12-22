@@ -1852,6 +1852,10 @@ try {
     }
     function Restart-ForUpdate {
         if ($script:Busy) { return }
+        if (Test-OEOtherPanel $PSScriptRoot) {
+            Show-UpdateBar 'download-simple' (T 'Hay otro panel de OptiEleven abierto: ciérralo y pulsa Reiniciar.') 'ok' 'Reiniciar' { Restart-ForUpdate }
+            return
+        }
         if (@(Get-Pending).Count -and [Windows.MessageBox]::Show($window, (T 'Para reiniciar, los cambios sin aplicar de la hoja se pierden.'), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
         $script:UpdateRestart = if ($script:CurrentPage) { $script:CurrentPage } else { 'home' }   # the helper starts once the window has closed (end of this file)
         $window.Close()
@@ -2580,6 +2584,7 @@ try {
     })
     [void]$window.ShowDialog()
     $script:Telemetry.Stop = $true
+    if ($script:OEPanelMutex) { Close-OEPanelMutex }
     # language change: reopens on the same section (if closing was cancelled, the window stays open and this is never reached)
     if ($script:Relaunch) { Start-Panel $script:Relaunch }
     elseif ($script:UpdateRestart) {
@@ -2588,6 +2593,7 @@ try {
     }
 }
 catch {
+    if ($script:OEPanelMutex) { Close-OEPanelMutex }
     $script:LogBox = $null
     Write-Log "Error al iniciar el panel: $($_.Exception.Message) | $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim()) | $($_.ScriptStackTrace -replace "`r?`n", ' <- ')" 'ERROR'
     [void][System.Windows.MessageBox]::Show((T 'Error al iniciar el panel:') + "`n`n$($_.Exception.Message)`n`n$($_.ScriptStackTrace)", 'OptiEleven', 'OK', 'Error')

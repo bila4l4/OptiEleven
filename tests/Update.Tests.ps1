@@ -439,6 +439,16 @@ Describe 'Swap and rollback' {
         Get-Content (Join-Path $script:App 'lang\fr.json') | Should -Be 'official'
         Get-Content (Join-Path $script:App 'lang\fr.json.user') | Should -Be 'mine too'
     }
+    It 'a try that failed leaves nothing that blocks the next one (a script of the user in a signed copy)' {
+        Set-Content (Join-Path $script:App 'mine.ps1') '# mine'
+        Mock Get-OESigner { 'CN=A' }
+        Mock Assert-OESignatures { if (Test-Path (Join-Path $Dir 'mine.ps1')) { throw 'scripts without a valid signature: mine.ps1' }; 'signed' }
+        $hold = [IO.File]::Open((Join-Path $script:App 'OptiEleven.ps1'), 'Open', 'Read', 'ReadWrite')
+        try { Invoke-OESwap $script:App 1 | Should -Be 'locked' } finally { $hold.Dispose() }
+        Test-Path (Join-Path $script:P.Next 'mine.ps1') | Should -BeTrue   # the leftover this is about
+        Invoke-OESwap $script:App | Should -Be 'swapped'
+        Get-Content (Join-Path $script:App 'mine.ps1') | Should -Be '# mine'
+    }
     It 'puts the app back when the second rename fails (<Way>)' -TestCases @(@{ Way = 'swap' }, @{ Way = 'rollback' }) {
         param($Way)
         if ($Way -eq 'rollback') { Invoke-OESwap $script:App | Should -Be 'swapped' }
@@ -536,14 +546,25 @@ Describe 'The helper process, on a fake app' {
                 Mock Start-OEPanel { }
                 Invoke-OEHelper 'swap' $script:Case 0 'home'
                 Get-OEVersionAt $script:Case | Should -Be 'v2.4.0'
+                Get-OEHelperResult $script:Case | Should -Be 'busy'
                 Should -Invoke Start-OEPanel -Times 0
                 Should -Invoke Start-OEHelper -Times 0
+                Test-OEOtherPanel $script:Case | Should -BeTrue
             }
             finally { $other.Dispose() }
+            Test-OEOtherPanel $script:Case | Should -BeFalse   # its own mutex doesn't count
+            Close-OEPanelMutex
+            Test-OEMutex $script:Case 'panel' | Should -BeFalse
         }
         It 'steps aside while the helper works' {
             $h = New-OEMutex $script:Case 'helper'
-            try { Invoke-OEStartup $script:Case | Should -Be 'handoff'; Should -Invoke Start-OEHelper -Times 0 } finally { $h.Dispose() }
+            try {
+                Invoke-OEStartup $script:Case | Should -Be 'normal'   # no marker of the helper: some other program holds the name
+                [IO.File]::WriteAllText((Get-OEPaths $script:Case).Helper, (Get-Date).ToUniversalTime().ToString('o'))
+                Invoke-OEStartup $script:Case | Should -Be 'handoff'
+                Should -Invoke Start-OEHelper -Times 0
+            }
+            finally { $h.Dispose() }
         }
         It 'touches nothing while the panel is still open' {
             Mock Wait-Process { }

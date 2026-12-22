@@ -351,6 +351,16 @@ function Test-OEMutex([string]$AppDir, [string]$Kind) {
 }
 function New-OEMutex([string]$AppDir, [string]$Kind) { try { New-Object Threading.Mutex $false, (Get-OEMutexName $AppDir $Kind) } catch { $null } }
 
+# when the window closes: an open console that ran OptiEleven.ps1 would keep it otherwise
+function Close-OEPanelMutex { if ($script:OEPanelMutex) { $script:OEPanelMutex.Dispose(); $script:OEPanelMutex = $null } }
+# is there another panel of this folder besides this one?
+function Test-OEOtherPanel([string]$AppDir) {
+    Close-OEPanelMutex
+    $other = Test-OEMutex $AppDir 'panel'
+    $script:OEPanelMutex = New-OEMutex $AppDir 'panel'
+    $other
+}
+
 # Does this process end when the panel closes? Not when OptiEleven.ps1 was called from an open console: the helper
 # would wait for it in vain.
 function Test-OEOwnProcess([string]$Name = (Get-Process -Id $PID).ProcessName, [string[]]$CommandLine = [Environment]::GetCommandLineArgs()) {
@@ -465,7 +475,12 @@ function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
     if (-not (Test-OEUpdatable $AppDir).Ok) { return 'refused' }
     $new = Get-OEStaged $AppDir
     if (-not $new) { return 'nothing' }
-    try { [void](Assert-OESignatures $p.Next (Get-OESigner $p.App)); Copy-OEExtras $p.App $p.Next }
+    try {
+        # a try that failed before left copies of the user's files here: out, or an unsigned script among them would fail the check
+        foreach ($rel in (Get-OEExtras $p.Next)) { if ($rel) { [IO.File]::Delete((Join-Path $p.Next $rel)) } }
+        [void](Assert-OESignatures $p.Next (Get-OESigner $p.App))
+        Copy-OEExtras $p.App $p.Next
+    }
     catch {
         Write-OELog "$new not installed: $($_.Exception.Message)"
         return $(if ($_.Exception.GetBaseException() -is [IO.IOException]) { 'locked' } else { 'failed' })   # a file of the user is open
@@ -630,7 +645,12 @@ function Get-OEHelperResult([string]$AppDir) {
 # GUI start, before the panel loads anything: rolls back a new version that keeps failing to open, or hands a waiting
 # update to the helper. Returns handoff (this process must end now so the helper can work), normal or trial.
 function Invoke-OEStartup([string]$AppDir, [string]$Page = 'home') {
-    if (Test-OEMutex $AppDir 'helper') { return 'handoff' }   # opened twice during an update: the helper opens the panel
+    if (Test-OEMutex $AppDir 'helper') {
+        # opened twice during an update: the helper opens the panel. Only with its fresh marker in a folder of this user:
+        # any program can hold a mutex of that name, and it must not keep the panel from opening
+        if (-not (Get-OEFolderProblem $AppDir) -and (Test-OEHelperRecent $AppDir (5 / 60))) { return 'handoff' }
+        return 'normal'
+    }
     $alone = -not (Test-OEMutex $AppDir 'panel')
     $script:OEPanelMutex = New-OEMutex $AppDir 'panel'   # until this process ends
     if (-not $alone) { return 'normal' }   # another panel has this folder open: nothing is counted or swapped now
@@ -641,7 +661,7 @@ function Invoke-OEStartup([string]$AppDir, [string]$Page = 'home') {
     elseif ($state -eq 'normal' -and (Get-OESettings).Enabled -and (Get-OEStaged $AppDir) -and (Test-OEUpdatable $AppDir).Ok) { $action = 'swap' }
     if (-not $action) { return $state }
     Start-OEHelper $action $AppDir $Page
-    if ($script:OEPanelMutex) { $script:OEPanelMutex.Dispose(); $script:OEPanelMutex = $null }
+    Close-OEPanelMutex
     'handoff'
 }
 
@@ -667,10 +687,11 @@ function Invoke-OEHelper([string]$Action, [string]$AppDir, [int]$WaitPid, [strin
             try { Wait-Process -Id $WaitPid -Timeout 60 -ErrorAction Stop } catch {}
             if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) { Write-OELog "the panel is still open: $Action skipped"; return }
         }
-        if (Test-OEMutex $AppDir 'panel') { Write-OELog "another panel is open: $Action skipped"; return }
+        $say = { param($x) try { [IO.File]::WriteAllLines($p.Helper, [string[]]@((Get-Date).ToUniversalTime().ToString('o'), $x)) } catch {} }
+        if (Test-OEMutex $AppDir 'panel') { Write-OELog "another panel is open: $Action skipped"; & $say 'busy'; return }
         $res = if ($Action -eq 'rollback') { Invoke-OERollback $AppDir } else { Invoke-OESwap $AppDir }
         Write-OELog "$Action $AppDir -> $res"
-        if ($res -notin 'swapped', 'rolledback') { try { [IO.File]::WriteAllLines($p.Helper, [string[]]@((Get-Date).ToUniversalTime().ToString('o'), $res)) } catch {} }
+        if ($res -notin 'swapped', 'rolledback') { & $say $res }
         # both renames failed half way (a disk problem, an antivirus): put the previous version back, whatever it takes
         if (-not (Test-Path -LiteralPath $p.App) -and (Test-Path -LiteralPath $p.Prev)) { [void](Rename-OEDir $p.Prev $p.App 120) }
     }
