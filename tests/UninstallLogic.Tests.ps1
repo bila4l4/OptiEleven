@@ -21,7 +21,8 @@ BeforeAll {
     $script:EngAst = Read-Ast $script:EngPath
     $script:EngText = [IO.File]::ReadAllText($script:EngPath, [Text.Encoding]::UTF8)
     . ([scriptblock]::Create((Import-Functions $script:EngAst 'Get-NormPath', 'Test-Inside', 'Copy-ThenDelete', 'Merge-Back', 'New-BackupName', 'Test-BackupName',
-        'Test-FolderHasContent', 'Remove-Leftovers', 'Restore-Leftovers')))
+        'Test-FolderHasContent', 'Remove-Leftovers', 'Restore-Leftovers', 'ConvertFrom-InstallDate', 'Test-RegFileScope', 'Test-ProtectedLocation',
+        'Test-RemovableKey', 'Test-RemovableItem', 'Remove-LeftoverBackup')))
 
     # a folder of a fake program, in TestDrive
     function New-FakeFolder([string]$Path) {
@@ -119,5 +120,107 @@ Describe 'Uninstaller: a locked file while removing never loses the copy (RC-1)'
         $script:EngText | Should -Match 'try \{ \[IO\.Directory\]::Delete\(\$From, \$true\) \} catch \{ throw \[IO\.IOException\]::new\("partial: '
         $script:EngText | Should -Match "if \(\`$_\.Exception\.Message -like 'partial:\*'\) \{ \`$rec\.partial = \`$true \} else \{ \[void\]\`$done\.Remove\(\`$rec\) \}"
         $script:EngText | Should -Match "-not \(Test-FolderHasContent \(Join-Path \`$bk 'files'\)\)"
+    }
+}
+
+Describe 'Uninstaller: names, dates and what a copy may restore' {
+    BeforeEach { function Invoke-Quiet { param($Exe) $script:Ran += , (@($Exe) + @($args)); $global:LASTEXITCODE = 0 }; $script:Ran = @() }
+    BeforeAll {
+        # a copy as Remove-Leftovers writes it, with whatever entries a test needs (as if someone had edited it)
+        function New-Copy([string]$Name, $Items, [hashtable]$Files = @{}) {
+            $bk = Join-Path $TestDrive $Name; New-Item -ItemType Directory -Path (Join-Path $bk 'files') -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $bk 'backup.json'), (@{ app = 'Fake'; time = '2026-12-22T10:00:00'; items = @($Items) } | ConvertTo-Json -Depth 5), [Text.Encoding]::UTF8)
+            foreach ($k in $Files.Keys) { [IO.File]::WriteAllText((Join-Path $bk $k), $Files[$k], [Text.Encoding]::Unicode) }
+            $bk
+        }
+    }
+
+    It 'backup folder names follow \A\d{8}-\d{6}-[0-9a-f]{6}\z, also in the Thai calendar' {
+        $old = [Threading.Thread]::CurrentThread.CurrentCulture
+        try {
+            [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('th-TH')
+            $n = New-BackupName
+            $d = ConvertFrom-InstallDate '20240115'
+        }
+        finally { [Threading.Thread]::CurrentThread.CurrentCulture = $old }
+        $n | Should -Match '\A\d{8}-\d{6}-[0-9a-f]{6}\z'
+        [int]$n.Substring(0, 4) | Should -Be (Get-Date).Year
+        $d.Year | Should -Be 2024; $d.Month | Should -Be 1; $d.Day | Should -Be 15
+        ConvertFrom-InstallDate '2024-01-15' | Should -BeNullOrEmpty
+        ConvertFrom-InstallDate '20241399' | Should -BeNullOrEmpty
+        foreach ($bad in '20261222-101010-ABCDEF', '20261222-101010-abcde', 'x&calc', '20261222-101010-abcdef\..', '') { Test-BackupName $bad | Should -BeFalse -Because $bad }
+        Test-BackupName '20261222-101010-0a1b2c' | Should -BeTrue
+    }
+    It 'a .reg file may only write its own key and what is under it' {
+        $f = Join-Path $TestDrive 'a.reg'
+        $head = "Windows Registry Editor Version 5.00`r`n`r`n"
+        [IO.File]::WriteAllText($f, $head + "[HKEY_CURRENT_USER\Software\Zq]`r`n`"Color`"=`"[teal]`"`r`n`r`n[HKEY_CURRENT_USER\Software\Zq\Sub]`r`n", [Text.Encoding]::Unicode)
+        Test-RegFileScope $f 'HKCU:\Software\Zq' | Should -BeTrue
+        Test-RegFileScope $f 'HKCU:\Software\Zq\Sub' | Should -BeFalse
+        Test-RegFileScope $f 'HKCU:\Software\Z' | Should -BeFalse
+        [IO.File]::WriteAllText($f, $head + "[HKEY_CURRENT_USER\Software\Zq]`r`n`r`n[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run]`r`n`"x`"=`"evil.exe`"`r`n", [Text.Encoding]::Unicode)
+        Test-RegFileScope $f 'HKCU:\Software\Zq' | Should -BeFalse
+        [IO.File]::WriteAllText($f, $head + "[-HKEY_CURRENT_USER\Software\Zq]`r`n", [Text.Encoding]::Unicode)
+        Test-RegFileScope $f 'HKCU:\Software\Zq' | Should -BeFalse
+        [IO.File]::WriteAllText($f, $head, [Text.Encoding]::Unicode)
+        Test-RegFileScope $f 'HKCU:\Software\Zq' | Should -BeFalse
+    }
+    It 'restore refuses a key outside r.path and never imports it; the copy keeps it' {
+        $reg = "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_CURRENT_USER\Software\Zqfake]`r`n`r`n[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Evil]`r`n"
+        $bk = New-Copy 'c1' @(@{ kind = 'RegKey'; path = 'HKCU:\Software\Zqfake'; name = $null; file = '1.reg'; size = 0 }) @{ '1.reg' = $reg }
+        $errs = @(Restore-Leftovers $bk)
+        $errs.Count | Should -Be 1
+        $errs[0] | Should -BeLike '*outside*'
+        @($script:Ran | Where-Object { $_[0] -eq 'reg.exe' }) | Should -BeNullOrEmpty
+        @((Read-Manifest $bk).items).Count | Should -Be 1
+    }
+    It 'restore imports a .reg inside its key, and a service asks for a restart' {
+        $reg = "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Zqsvc]`r`n`"Start`"=dword:00000003`r`n"
+        $bk = New-Copy 'c2' @(@{ kind = 'Service'; path = 'Zqsvc'; name = $null; file = '1.reg'; size = 0 }) @{ '1.reg' = $reg }
+        $notes = [Collections.Generic.List[string]]::new()
+        @(Restore-Leftovers $bk $notes) | Should -BeNullOrEmpty
+        @($script:Ran | Where-Object { $_[0] -eq 'reg.exe' -and $_[1] -eq 'import' }).Count | Should -Be 1
+        $notes | Should -Contain 'reboot'
+        Test-Path -LiteralPath $bk | Should -BeFalse
+    }
+    It 'restore refuses entries the uninstaller could never have removed (Windows keys, odd values, wrong file names)' {
+        $bk = New-Copy 'c3' @(
+            @{ kind = 'RegKey'; path = 'HKLM:\SOFTWARE\Microsoft\Windows'; name = $null; file = '1.reg'; size = 0 }
+            @{ kind = 'RegValue'; path = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'; name = 'Shell'; value = 'evil.exe'; type = 'String'; file = ''; size = 0 }
+            @{ kind = 'RegValue'; path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; name = 'X'; value = 'AA'; type = 'Binary'; file = ''; size = 0 }
+            @{ kind = 'RegKey'; path = 'HKCU:\Software\Zqfake'; name = $null; file = 'files\2'; size = 0 }
+            @{ kind = 'Weird'; path = 'x'; name = $null; file = ''; size = 0 }
+        ) @{ '1.reg' = "Windows Registry Editor Version 5.00`r`n`r`n[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows]`r`n" }
+        function New-ItemProperty { throw 'must not write' }
+        @(Restore-Leftovers $bk).Count | Should -Be 5
+        @($script:Ran) | Should -BeNullOrEmpty
+        @((Read-Manifest $bk).items).Count | Should -Be 5
+    }
+    It 'deleting a copy for good refuses names that are not a backup, before running cmd' {
+        $root = Join-Path $TestDrive 'broot'
+        foreach ($n in 'x & calc', '20261222-101010-abcdef') { New-Item -ItemType Directory -Path (Join-Path $root $n) -Force | Out-Null }
+        { Remove-LeftoverBackup (Join-Path $root 'x & calc') $root } | Should -Throw -ExpectedMessage 'not a backup folder'
+        { Remove-LeftoverBackup $TestDrive $root } | Should -Throw -ExpectedMessage 'outside the backup folder'
+        @($script:Ran) | Should -BeNullOrEmpty
+    }
+    It 'an uninstaller counts as protected only under Program Files or Windows' {
+        Test-ProtectedLocation "$env:SystemRoot\System32\msiexec.exe" | Should -BeTrue
+        Test-ProtectedLocation "$env:ProgramFiles\App\unins000.exe" | Should -BeTrue
+        foreach ($p in "$env:ProgramData\App\uninst.exe", "$env:LOCALAPPDATA\App\un.exe", "$env:ProgramFiles\..\Users\un.exe", "$($env:ProgramFiles)Evil\un.exe", 'relative\un.exe', '') {
+            Test-ProtectedLocation $p | Should -BeFalse -Because $p
+        }
+    }
+    It 'static: the exit code is kept, WMI failing is not "finished", and a task that never ran is reported' {
+        $script:EngText | Should -Match '\$proc = Start-Process @p\r?\n\s*\$null = \$proc\.Handle'
+        $script:EngText | Should -Match 'Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction Stop'
+        $script:EngText | Should -Match '0x41303 -and \(\[DateTime\]::Now - \$t0\)\.TotalSeconds -lt 60'
+        $tool = [IO.File]::ReadAllText((Join-Path $script:UnDir 'tool.ps1'), [Text.Encoding]::UTF8)
+        $tool | Should -Match '\$res\.Code -in 267011, 267014'
+        $tool | Should -Match 'Test-ProtectedLocation \$file'
+        $tool | Should -Match '\$res\.DonePaths'
+    }
+    It 'static: Program Files (Arm) and the real Downloads and Saved Games are protected' {
+        $script:EngText | Should -Match ([regex]::Escape('${env:ProgramFiles(Arm)}, ${env:CommonProgramFiles(Arm)}'))
+        $script:EngText | Should -Match '\(Get-UserShellFolder \$DownloadsId\), \(Get-UserShellFolder \$SavedGamesId\)'
     }
 }

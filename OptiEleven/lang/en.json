@@ -980,7 +980,12 @@
     "Instalador creado: {0}. Ábrelo en otro PC con Windows 10 u 11 que tenga winget («Instalador de aplicación» de Microsoft Store).": "Installer created: {0}. Open it on another Windows 10 or 11 PC that has winget (\"App Installer\" from the Microsoft Store).",
     "No está firmado: Windows puede avisar al abrirlo en otro PC.": "It isn't signed: Windows may warn when it's opened on another PC.",
     "¿Actualizar todas las apps que winget pueda actualizar? También las que no están en esta lista. Las apps abiertas pueden cerrarse. No se puede deshacer.": "Update every app winget can update? That includes apps not on this list. Open apps may close. This can't be undone.",
-    "Actualizando con winget ({0} min). Puede tardar varios minutos: no cierres el panel.": "Updating with winget ({0} min). This can take several minutes: don't close the panel."
+    "Actualizando con winget ({0} min). Puede tardar varios minutos: no cierres el panel.": "Updating with winget ({0} min). This can take several minutes: don't close the panel.",
+    "Este desinstalador está fuera de Archivos de programa y de Windows, en una carpeta que otros programas o usuarios pueden cambiar:": "This uninstaller is outside Program Files and Windows, in a folder that other programs or users can change:",
+    "Se ejecutará como administrador. Continúa solo si confías en este programa.": "It will run as administrator. Only continue if you trust this program.",
+    "Windows no pudo abrir su desinstalador sin permisos de administrador. Desinstálalo desde Configuración > Aplicaciones, o pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.": "Windows couldn't open its uninstaller without administrator rights. Uninstall it from Settings > Apps, or press Find leftovers to remove it by force; a copy is kept first.",
+    "en la copia, en parte": "partly in the copy",
+    "Reinicia para terminar de restaurar": "Restart to finish restoring"
   },
   "patterns": [
     ["^La carpeta segura no era de fiar \\(la creó otra cuenta o tenía archivos ajenos\\)\\. Se ha apartado como (.*) y se ha creado una nueva\\.$", "The secure folder couldn't be trusted (another account made it or it had files of others). It was set aside as $1 and a new one was made."],

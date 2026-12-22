@@ -75,6 +75,17 @@ function Get-CommandPath([string]$Cmd) {
     Get-NormPath $c
 }
 
+# InstallDate is always yyyyMMdd in the Gregorian calendar, whatever the user's culture (th-TH, ar-SA use others)
+function ConvertFrom-InstallDate([string]$Date) {
+    if ($Date -notmatch '\A\d{8}\z') { return $null }
+    try { [datetime]::ParseExact($Date, 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture) } catch { $null }
+}
+# where the user really keeps a known folder (Downloads and Saved Games can be moved to another drive or to OneDrive)
+function Get-UserShellFolder([string]$Id) {
+    try { [Environment]::ExpandEnvironmentVariables([string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -Name $Id -ErrorAction Stop).$Id) } catch { '' }
+}
+$DownloadsId = '{374DE290-123F-4565-9164-39C4925E467B}'; $SavedGamesId = '{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}'
+
 $UninstallRoots = @(
     @{ Key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; Scope = 'machine' }
     @{ Key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; Scope = 'machine' }
@@ -103,7 +114,7 @@ function Get-InstalledPrograms($Roots = $UninstallRoots) {
             [pscustomobject]@{
                 Name = $name.Trim(); Publisher = ([string]$k.GetValue('Publisher')).Trim(); Version = [string]$k.GetValue('DisplayVersion')
                 Size = [double](1024 * [double]$(try { [uint32]$k.GetValue('EstimatedSize', 0) } catch { 0 }))
-                Date = $(if ($date -match '^\d{8}$') { try { [datetime]::ParseExact($date, 'yyyyMMdd', $null) } catch { $null } })
+                Date = (ConvertFrom-InstallDate $date)
                 Key = "$($r.Key)\$($k.PSChildName)"; KeyName = $k.PSChildName; Scope = $r.Scope
                 Dir = $dir; Icon = $icon; Uninstall = $un; Quiet = [string]$k.GetValue('QuietUninstallString'); Msi = [bool]($k.GetValue('WindowsInstaller') -eq 1 -and $k.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$')
                 Hidden = [bool]($k.GetValue('SystemComponent') -eq 1 -or $k.GetValue('ParentKeyName') -or $k.GetValue('ReleaseType') -match 'Update|Hotfix')
@@ -123,6 +134,9 @@ function Get-ProtectedFolders {
         "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\Microsoft", "$env:APPDATA\Microsoft", "$env:USERPROFILE\AppData\LocalLow\Microsoft", "$env:ProgramData\Microsoft", "$env:ProgramData\Package Cache", "$env:ProgramData\Packages"
         "$env:ProgramFiles\WindowsApps", "$env:ProgramFiles\Windows Defender", "$env:ProgramFiles\Microsoft", "${env:ProgramFiles(x86)}\Microsoft", "${env:ProgramFiles(x86)}\Microsoft\Edge", "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView"
         "$env:CommonProgramFiles\Microsoft Shared", "$env:CommonProgramFiles\System", "$env:CommonProgramFiles\Services", "${env:CommonProgramFiles(x86)}\Microsoft Shared", "${env:CommonProgramFiles(x86)}\System", "${env:CommonProgramFiles(x86)}\Services", "$env:ProgramFiles\dotnet", "$env:ProgramFiles\Internet Explorer", "$env:ProgramFiles\Windows NT", "$env:ProgramFiles\WindowsPowerShell", "$env:ProgramFiles\Reference Assemblies", "$env:ProgramFiles\MSBuild", "${env:ProgramFiles(x86)}\Google", "$env:ProgramFiles\Google", "$env:LOCALAPPDATA\Google", "$env:ProgramData\OptiEleven", "$env:LOCALAPPDATA\OptiEleven", "$env:USERPROFILE\OneDrive", $env:OneDrive, "$env:USERPROFILE\Downloads", "$env:USERPROFILE\Saved Games"
+        (Get-UserShellFolder $DownloadsId), (Get-UserShellFolder $SavedGamesId)
+        # Windows on ARM64: its own Program Files for native programs
+        ${env:ProgramFiles(Arm)}, ${env:CommonProgramFiles(Arm)}, "$env:SystemDrive\Program Files (Arm)", "$env:SystemDrive\Program Files (Arm)\Common Files"
         foreach ($f in 'Desktop', 'MyDocuments', 'MyMusic', 'MyPictures', 'MyVideos', 'StartMenu', 'Programs', 'Startup', 'CommonStartMenu', 'CommonPrograms', 'CommonStartup', 'CommonDesktopDirectory', 'CommonDocuments') { $e::GetFolderPath($f) }
     ) | Where-Object { $_ } | ForEach-Object { Get-NormPath $_ } | Where-Object { $_ } | Select-Object -Unique)
     $script:ProtectedFolders
@@ -173,6 +187,31 @@ function Test-RemovableKey([string]$Key) {
     }
     $false
 }
+# an uninstaller that runs as administrator should live where only administrators can write
+function Test-ProtectedLocation([string]$File) {
+    $p = Get-NormPath $File
+    if (-not $p) { return $false }
+    foreach ($d in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, ${env:ProgramFiles(Arm)}, $env:SystemRoot) {
+        $n = Get-NormPath $d
+        if ($n -and $n.Length -gt 3 -and (Test-Inside $p $n)) { return $true }
+    }
+    $false
+}
+# a .reg file of a copy may only write the key it was exported from, and what is under it; never delete a key
+function Test-RegFileScope([string]$File, [string]$Key) {
+    $root = $Key -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\' -replace '^HKCU:\\', 'HKEY_CURRENT_USER\'
+    if ($root -notmatch '^HKEY_(LOCAL_MACHINE|CURRENT_USER)\\[^\\]' -or $root -match '\\\\|\\$') { return $false }
+    $n = 0
+    foreach ($line in [IO.File]::ReadAllLines($File)) {
+        if ($line -notmatch '^\s*\[') { continue }   # values and their continuation lines
+        if ($line -notmatch '^\[(.+)\]\s*$') { return $false }
+        $k = $Matches[1]
+        if ($k.StartsWith('-')) { return $false }
+        if (-not ($k.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or $k.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase))) { return $false }
+        $n++
+    }
+    $n -gt 0
+}
 function Test-RemovableItem($Item, [string[]]$OtherDirs = @()) {
     switch ($Item.Kind) {
         { $_ -in 'Folder', 'File' } { return Test-RemovablePath $Item.Path $OtherDirs }
@@ -217,7 +256,7 @@ function Get-DirLevel($App, $F) {
     if (-not $named -and $parent) { $pn = Get-NormName $parent; $named = $F.Names -contains $pn }
     $home_ = Get-NormPath $env:USERPROFILE
     foreach ($d in 'Desktop', 'MyDocuments', 'MyMusic', 'MyPictures', 'MyVideos') { if (Test-Inside $F.Dir (Get-NormPath ([Environment]::GetFolderPath($d)))) { return 'moderate' } }
-    if (Test-Inside $F.Dir "$home_\Downloads") { return 'moderate' }
+    foreach ($d in "$home_\Downloads", (Get-UserShellFolder $DownloadsId), (Get-UserShellFolder $SavedGamesId)) { $d = Get-NormPath $d; if ($d -and (Test-Inside $F.Dir $d)) { return 'moderate' } }
     # any program can write its own user entry: it does not get to pick a folder outside the profile
     if ($App.Scope -eq 'user' -and -not (Test-Inside $F.Dir $home_)) { return 'moderate' }
     if ($named) { 'safe' } else { 'moderate' }
@@ -465,6 +504,8 @@ function Remove-Leftovers($App, $Items, $F, [string]$BackupRoot, $Progress) {
 
 function Get-LeftoverBackups([string]$BackupRoot) {
     foreach ($d in Get-ChildItem -LiteralPath $BackupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
+        # only folders this engine made (same name pattern since 1.x), never a link
+        if (-not (Test-BackupName $d.Name) -or ($d.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
         try {
             $j = [IO.File]::ReadAllText((Join-Path $d.FullName 'backup.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
             [pscustomobject]@{ Path = $d.FullName; App = [string]$j.app; Time = [datetime]$j.time; Items = @($j.items)
@@ -472,15 +513,20 @@ function Get-LeftoverBackups([string]$BackupRoot) {
         } catch { }
     }
 }
-# puts everything back; what cannot be put back stays in the copy
-function Restore-Leftovers([string]$Backup) {
+# puts everything back; what cannot be put back stays in the copy. The copy is only data: each entry is checked with the same
+# rules as removing (Test-RemovableItem), and a .reg file may only write its own key. $Notes (a list) gets 'reboot' when a
+# service came back: Windows only loads it again after a restart.
+function Restore-Leftovers([string]$Backup, $Notes = $null) {
     $file = Join-Path $Backup 'backup.json'
     $j = [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) | ConvertFrom-Json
     $left = [Collections.Generic.List[object]]::new(); $errs = [Collections.Generic.List[string]]::new()
     $items = @($j.items); [array]::Reverse($items)   # folders before the registry entries that point at them
+    $fileOf = @{ Folder = '^files\\\d+$'; File = '^files\\\d+$'; RegKey = '^\d+\.reg$'; Service = '^\d+\.reg$'; Task = '^\d+\.xml$'; RegValue = '^$' }
     foreach ($r in $items) {
         try {
-            if ($r.file -and $r.file -notmatch '^(files\\\d+|\d+\.(reg|xml))$') { throw "bad file $($r.file)" }
+            $kind = [string]$r.kind
+            if (-not $fileOf.ContainsKey($kind) -or [string]$r.file -notmatch $fileOf[$kind]) { throw "bad file $($r.file)" }
+            if (-not (Test-RemovableItem ([pscustomobject]@{ Kind = $kind; Path = [string]$r.path; Name = [string]$r.name }))) { throw 'protected' }
             $src = if ($r.file) { Join-Path $Backup $r.file }
             switch ($r.kind) {
                 { $_ -in 'Folder', 'File' } {
@@ -495,8 +541,14 @@ function Restore-Leftovers([string]$Backup) {
                     if (-not [IO.Directory]::Exists($parent)) { [void][IO.Directory]::CreateDirectory($parent) }
                     Move-Any $src $r.path
                 }
-                { $_ -in 'RegKey', 'Service' } { Invoke-Quiet reg.exe import $src; if ($LASTEXITCODE -ne 0) { throw "reg import $($r.path)" } }
+                { $_ -in 'RegKey', 'Service' } {
+                    $key = if ($kind -eq 'Service') { "HKLM:\SYSTEM\CurrentControlSet\Services\$($r.path)" } else { [string]$r.path }
+                    if (-not (Test-RegFileScope $src $key)) { throw "the .reg writes outside $key" }
+                    Invoke-Quiet reg.exe import $src; if ($LASTEXITCODE -ne 0) { throw "reg import $($r.path)" }
+                    if ($kind -eq 'Service' -and $null -ne $Notes) { [void]$Notes.Add('reboot') }
+                }
                 'RegValue' {
+                    if ([string]$r.type -notin 'String', 'ExpandString' -or -not $r.name) { throw "type $($r.type)" }   # removing only ever saves these
                     if (-not (Test-Path -LiteralPath $r.path)) { New-Item -Path $r.path -Force | Out-Null }
                     New-ItemProperty -LiteralPath $r.path -Name $r.name -Value $r.value -PropertyType $r.type -Force -ErrorAction Stop | Out-Null
                 }
@@ -515,7 +567,10 @@ function Restore-Leftovers([string]$Backup) {
 # for good: deletes the copy, without following links
 function Remove-LeftoverBackup([string]$Backup, [string]$BackupRoot) {
     $b = Get-NormPath $Backup; $r = Get-NormPath $BackupRoot
-    if ([IO.Path]::GetDirectoryName($b) -ne $r) { throw 'outside the backup folder' }
+    if (-not $b -or -not $r -or [IO.Path]::GetDirectoryName($b) -ne $r) { throw 'outside the backup folder' }
+    # the name goes into a cmd.exe line: only the engine's own pattern (no & ^ % "), and never a link
+    if (-not (Test-BackupName ([IO.Path]::GetFileName($b)))) { throw 'not a backup folder' }
+    foreach ($p in $b, $r) { if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { throw 'link' } }
     foreach ($f in [IO.Directory]::GetFiles($b, '*', 'TopDirectoryOnly')) { [IO.File]::SetAttributes($f, 'Normal') }
     Invoke-Quiet cmd.exe /c rd /s /q "$b"
     if ([IO.Directory]::Exists($b)) { throw 'in use' }
@@ -533,23 +588,41 @@ function Start-ProgramUninstaller($App, [bool]$Elevated, [bool]$Quiet, $Progress
         Register-ScheduledTask -TaskName $name -Action (New-ScheduledTaskAction @arg) -Principal $pr -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Force -ErrorAction Stop | Out-Null
         try {
             Start-ScheduledTask -TaskName $name
-            Start-Sleep -Seconds 2
-            while ([string](Get-ScheduledTask -TaskName $name).State -in 'Running', 'Queued') { if ($Progress -and $Progress.Stop) { return -1 }; Start-Sleep -Milliseconds 700 }
-            $code = [int64](Get-ScheduledTask -TaskName $name | Get-ScheduledTaskInfo).LastTaskResult
+            $t0 = [DateTime]::Now
+            # 0x41301 = running, 0x41303 = not run yet: a task that never starts (Task Scheduler off) is waited for a minute, then
+            # its 0x41303 is returned as is, and the window says it could not be started (not an exit code of the uninstaller)
+            do {
+                if ($Progress -and $Progress.Stop) { return -1 }
+                Start-Sleep -Milliseconds 700
+                $t = Get-ScheduledTask -TaskName $name
+                $res = [uint32]($t | Get-ScheduledTaskInfo).LastTaskResult
+                $run = [string]$t.State -in 'Running', 'Queued' -or $res -eq 0x41301
+            } while ($run -or ($res -eq 0x41303 -and ([DateTime]::Now - $t0).TotalSeconds -lt 60))
+            $code = [int64]$res
         }
         finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
         return $code
     }
     $p = @{ FilePath = $c.File; PassThru = $true }; if ($c.Args) { $p.ArgumentList = $c.Args }
     $proc = Start-Process @p
+    $null = $proc.Handle   # PowerShell 5.1 keeps the exit code only if the handle is read while the process is still running
+    $exe = [IO.Path]::GetFileNameWithoutExtension($c.File)
     # many uninstallers copy themselves to a temp folder and close the first process: wait for its children too
     $ids = [Collections.Generic.HashSet[int]]::new(); [void]$ids.Add($proc.Id)
     do {
         if ($Progress -and $Progress.Stop) { return -1 }
         Start-Sleep -Milliseconds 700
-        $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
-        foreach ($x in $all) { if ($ids.Contains([int]$x.ParentProcessId) -and $x.ProcessId -ne $PID) { [void]$ids.Add([int]$x.ProcessId) } }
-        $alive = @($all | Where-Object { $ids.Contains([int]$_.ProcessId) }).Count
+        $all = @(); try { $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction Stop) } catch { }
+        if ($all.Count) {
+            foreach ($x in $all) { if ($ids.Contains([int]$x.ParentProcessId) -and $x.ProcessId -ne $PID) { [void]$ids.Add([int]$x.ProcessId) } }
+            $alive = @($all | Where-Object { $ids.Contains([int]$_.ProcessId) }).Count
+        }
+        else {
+            # WMI is not answering: an empty list never means "finished". Wait for the process itself and for anything with its
+            # name (msiexec always runs as a service, so for it only the process counts)
+            $alive = try { -not $proc.HasExited } catch { $false }
+            if (-not $alive -and $exe -ne 'msiexec') { $alive = @(Get-Process -Name $exe -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID }).Count -gt 0 }
+        }
     } while ($alive)
     try { $proc.ExitCode } catch { 0 }
 }

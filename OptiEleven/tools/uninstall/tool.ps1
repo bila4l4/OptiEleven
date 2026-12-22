@@ -150,6 +150,12 @@ function Invoke-UninstallRun([bool]$Quiet) {
     $cmd = if ($Quiet) { "`"$($q.File)`" $($q.Args)" } else { $app.Uninstall }
     $msg = (T '¿Desinstalar este programa?') + "`n`n$($app.Name)`n`n" + $(if ($Quiet) { (T 'Se desinstala del todo, sin más preguntas. Ciérralo antes si lo tienes abierto.') + "`n`n" }) + (T 'Se va a ejecutar:') + "`n$cmd"
     if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
+    # a machine entry runs as administrator: if its uninstaller sits where a normal user can write, say so once more
+    $file = if ($Quiet) { $q.File } else { $sp = Split-UninstallCommand $app.Uninstall; if ($sp) { $sp.File } }
+    if ($app.Scope -ne 'user' -and $file -and -not (Test-ProtectedLocation $file)) {
+        $w = (T 'Este desinstalador está fuera de Archivos de programa y de Windows, en una carpeta que otros programas o usuarios pueden cambiar:') + "`n$file`n`n" + (T 'Se ejecutará como administrador. Continúa solo si confías en este programa.')
+        if ([Windows.MessageBox]::Show($window, $w, 'OptiEleven', 'YesNo', 'Warning') -ne 'Yes') { return }
+    }
     Write-Log "Desinstalando: $($app.Name)"
     $P = [hashtable]::Synchronized(@{ Stop = $false }); $script:UnStop = $P
     $script:UnWork = Show-Working (T 'Desinstalando') $(if ($Quiet) { $app.Name } else { T 'Sigue los pasos del desinstalador del programa. Cuando termine, se buscan los restos.' }) { $script:UnStop.Stop = $true }
@@ -160,6 +166,12 @@ function Invoke-UninstallRun([bool]$Quiet) {
         $res = $r | Select-Object -First 1
         if (-not $res) { $script:UnStatus.Text = T 'No se pudo abrir el desinstalador. Puedes buscar los restos y quitarlo a la fuerza.'; return }
         if ($script:UnStop.Stop) { $script:UnStatus.Text = T 'Has dejado de esperar. El desinstalador puede seguir en marcha: cuando acabe, pulsa Buscar restos.'; return }
+        # 0x41303 / 0x41306: the task without administrator rights never ran (Task Scheduler off or blocked)
+        if ($res.Code -in 267011, 267014) {
+            Write-Log "Desinstalador de $($script:UnApp.Name): la tarea sin administrador no se inició ($($res.Code))" 'WARN'
+            $script:UnStatus.Text = T 'Windows no pudo abrir su desinstalador sin permisos de administrador. Desinstálalo desde Configuración > Aplicaciones, o pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.'
+            return
+        }
         if (Test-Path -LiteralPath $script:UnApp.Key) {
             Write-Log "Desinstalador de $($script:UnApp.Name): terminó con el código $($res.Code)" 'WARN'
             $script:UnStatus.Text = T $(if ($script:UnOwn.Visibility -eq 'Visible') { 'El programa sigue en la lista. Ciérralo si está abierto y prueba otra vez, o abre su propio desinstalador.' } else { 'El programa sigue en la lista: lo has cancelado o aún no ha terminado. Cuando acabe, pulsa Buscar restos.' })
@@ -261,7 +273,10 @@ function Invoke-UninstallRemove {
         if (-not $res) { [void]$script:UnMsg.Children.Add((New-InfoBar 'warning-octagon' 'No se pudo terminar de borrar. Lo que se llegó a mover está en la copia.' 'warn')); Invoke-UninstallScanQuiet; return }
         $msg = "Borrados $($res.Done) restos de $($script:UnApp.Name) ($(Format-Size $res.Bytes))"
         Write-Log $msg 'OK'
-        Add-History 'uninstall' 'leftovers' $msg -Changes @($script:UnRemoved | Select-Object -First 15 | ForEach-Object { @{ what = $_.Path; before = 'existe'; after = 'en la copia' } })
+        # only what really went into the copy (a locked folder is there only in part)
+        $changes = @(@($res.DonePaths) | Select-Object -First 15 | ForEach-Object { @{ what = $_; before = 'existe'; after = 'en la copia' } }) +
+                   @(@($res.PartialPaths) | Select-Object -First 5 | ForEach-Object { @{ what = $_; before = 'existe'; after = 'en la copia, en parte' } })
+        Add-History 'uninstall' 'leftovers' $msg -Changes $changes
         [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok'))
         $f = @($res.Failed)
         if ($f.Count) {
@@ -310,7 +325,8 @@ function Invoke-UninstallCopy($Copy, [string]$Act) {
     $script:UnCopyJob = @{ App = $Copy.App; Act = $Act }
     Start-Bg -Work {
         param($A) . ([scriptblock]::Create($A.Engine))
-        if ($A.Act -eq 'restore') { @{ Errors = @(Restore-Leftovers $A.Path) } } else { Remove-LeftoverBackup $A.Path $A.Root; @{ Errors = @() } }
+        if ($A.Act -eq 'restore') { $n = [Collections.Generic.List[string]]::new(); @{ Errors = @(Restore-Leftovers $A.Path $n); Reboot = $n.Contains('reboot') } }
+        else { Remove-LeftoverBackup $A.Path $A.Root; @{ Errors = @() } }
     } -ArgList @(@{ Engine = $script:UnEngine; Path = $Copy.Path; Root = $script:UnBackups; Act = $Act }) -Done {
         param($r)
         Close-Working $script:UnWork; Set-Busy $false
@@ -324,6 +340,8 @@ function Invoke-UninstallCopy($Copy, [string]$Act) {
             $msg = if ($j.Act -eq 'restore') { "Restaurado: $($j.App)" } else { "Copia borrada: $($j.App)" }
             Write-Log $msg 'OK'; Add-History 'uninstall' $j.Act $msg; [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok'))
         }
+        # a service is back in the registry, but Windows only loads services when it starts
+        if ($res -and $res.Reboot) { Write-Log 'Reinicia para terminar de restaurar' 'WARN'; [void]$script:UnMsg.Children.Add((New-InfoBar 'arrows-clockwise' 'Reinicia para terminar de restaurar' 'warn')) }
         Read-UninstallList; Update-UninstallCopies
     }
 }
