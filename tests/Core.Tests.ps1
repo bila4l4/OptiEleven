@@ -118,6 +118,25 @@ Describe 'Two panels open at once' {
         $now.t1.Time | Should -Be 'a'
         $now.t2.Time | Should -Be 'b'
     }
+    It 'a backup undone in another panel does not come back' {
+        $script:SecureOk = $true
+        $script:BackupFile = Join-Path $TestDrive 'two\undone.json'
+        New-Item -ItemType Directory (Split-Path $script:BackupFile) -Force | Out-Null
+        $script:Store = [pscustomobject]@{ t1 = [pscustomobject]@{ Time = 'a' } }
+        Set-Content -LiteralPath $script:BackupFile -Value '{}' -Encoding UTF8   # panel A reverted t1
+        Save-Backup 't2' ([pscustomobject]@{ Time = 'b' })
+        $now = Get-Content -LiteralPath $script:BackupFile -Raw | ConvertFrom-Json
+        @($now.PSObject.Properties.Name) | Should -Be @('t2')
+    }
+    It 'a damaged file does not empty what this panel has in memory' {
+        $script:SecureOk = $true
+        $script:BackupFile = Join-Path $TestDrive 'two\cut.json'
+        New-Item -ItemType Directory (Split-Path $script:BackupFile) -Force | Out-Null
+        $script:Store = [pscustomobject]@{ t1 = [pscustomobject]@{ Time = 'a' } }
+        Set-Content -LiteralPath $script:BackupFile -Value '{"cut' -Encoding UTF8
+        Sync-Store
+        $script:Store.t1.Time | Should -Be 'a'
+    }
     It 'a file that is gone is told apart from one that is there' {
         $f = Join-Path $TestDrive 'gone.tmp'; Set-Content -LiteralPath $f -Value 'x'
         Test-Gone $f | Should -BeFalse

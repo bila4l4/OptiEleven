@@ -511,6 +511,7 @@ if (-not $StatusData) {
     if ($script:IsAdmin -and -not $script:SecureOk) { Write-Log "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $($script:SecureErr)" 'ERROR' }
 }
 function Read-Store {
+    $script:StoreRead = $false   # true only when the file was read whole (an empty store is a good answer too)
     # nothing in secure\ is read unless it is protected and the panel's own
     if ($script:SecureOk -eq $false) { return [pscustomobject]@{} }
     if (Test-Path -LiteralPath $script:BackupFile) {
@@ -521,7 +522,10 @@ function Read-Store {
             try { $f = Get-Item -LiteralPath $script:BackupFile -Force -ErrorAction Stop; $mine = -not ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Get-Acl -LiteralPath $f.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch { $mine = $false }
             if (-not $mine) { $script:SecureOk = $false; Write-Log 'La copia de deshacer (backup.json) no la escribió el panel como administrador: no se usa ni se escribe.' 'ERROR'; return [pscustomobject]@{} }
         }
-        try { $s = Get-Content -LiteralPath $script:BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($null -ne $s) { return $s } }
+        # an antivirus or a backup program may hold the file for a moment: that is not a damaged file
+        $raw = $null
+        for ($i = 0; $i -lt 5 -and $null -eq $raw; $i++) { try { $raw = [IO.File]::ReadAllText($script:BackupFile, [Text.Encoding]::UTF8) } catch { Start-Sleep -Milliseconds 100 } }
+        try { $s = $raw | ConvertFrom-Json; if ($null -ne $s) { $script:StoreRead = $true; return $s } }
         catch {}
         # unreadable (cut by a power loss?): keep a copy before anything can write over it; without the copy, nothing is written
         $copy = "$($script:BackupFile).corrupt-" + (Get-Date -Format 'yyyyMMddHHmmss')
@@ -564,7 +568,7 @@ function Get-Backup([string]$Id) { $p = $script:Store.PSObject.Properties[$Id]; 
 function Sync-Store {
     if ($script:SecureOk -eq $false -or -not (Test-Path -LiteralPath $script:BackupFile)) { return }
     $now = Read-Store
-    if (@($now.PSObject.Properties).Count) { $script:Store = $now }
+    if ($script:StoreRead) { $script:Store = $now }
 }
 function Save-Backup([string]$Id, $Bk) { Sync-Store; $script:Store | Add-Member -NotePropertyName $Id -NotePropertyValue $Bk -Force; Write-Store }
 function Remove-Backup([string]$Id) { Sync-Store; $script:Store.PSObject.Properties.Remove($Id); Write-Store }
@@ -2031,7 +2035,7 @@ try {
     }
     # what happened to secure\: without its backups nothing can be undone, so it is said in the window and not only in the log
     if ($script:SecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:SecureNote 'warn')) }
-    if ($script:IsAdmin -and -not $script:SecureOk) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $($script:SecureErr)" 'warn')) }
+    if ($script:IsAdmin -and -not $script:SecureOk) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $(T $script:SecureErr)" 'warn')) }
     # once the window is real only the dark title bar is missing; the colors are already set
     $ui.BtnTheme.Add_Click({ if ($script:ThemeName -eq 'Light') { Set-Theme 'Dark' } else { Set-Theme 'Light' } })
 
@@ -2126,7 +2130,8 @@ try {
             # these files run as administrator: say it if another account can change them (another user's folder, C:\ or a shared one)
             # (closing the notice is remembered in secure\: in the open folder, that other account could silence it)
             $okFile = Join-Path $script:Secure 'folder.ok'
-            if ($script:IsAdmin -and @(Get-OEWriters $PSScriptRoot).Count -and "$(try { [IO.File]::ReadAllText($okFile) } catch {})" -ne $PSScriptRoot) {
+            $others = try { @(Get-OEWriters $PSScriptRoot).Count } catch { 0 }   # a shared folder without permissions to read
+            if ($script:IsAdmin -and $others -and "$(try { [IO.File]::ReadAllText($okFile) } catch {})" -ne $PSScriptRoot) {
                 [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' 'Otra cuenta de este PC puede cambiar los archivos de OptiEleven, que se ejecutan como administrador. Mejor muévelo a una carpeta que solo pueda cambiar tu cuenta.' 'warn' '' $null { if ($script:SecureOk) { try { [IO.File]::WriteAllText((Join-Path $script:Secure 'folder.ok'), $PSScriptRoot) } catch {} } }))
             }
             Start-UpdateCheck

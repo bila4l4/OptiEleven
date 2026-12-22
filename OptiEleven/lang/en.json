@@ -965,6 +965,8 @@
   "patterns": [
     ["^La carpeta segura no era de fiar \\(la creó otra cuenta o tenía archivos ajenos\\)\\. Se ha apartado como (.*) y se ha creado una nueva\\.$", "The secure folder couldn't be trusted (another account made it or it had files of others). It was set aside as $1 and a new one was made."],
     ["^No se pudo mover la copia antigua \\(backup\\.json\\): (.*)$", "Couldn't move the old backup (backup.json): $1"],
+    ["^La carpeta de datos es un enlace a otro sitio: (.*)$", "The data folder is a link to another place: $1"],
+    ["^La carpeta segura no quedó protegida: (.*)$", "The secure folder was not left protected: $1"],
     ["^La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: (.*)$", "The secure folder couldn't be protected; undo backups are not read or saved: $1"],
     ["^La copia de deshacer \\(backup\\.json\\) estaba dañada\\. Se ha guardado aparte: (.*)$", "The undo backup (backup.json) was damaged. It was kept aside: $1"],
     ["^La copia de deshacer \\(backup\\.json\\) está dañada y no se pudo apartar: no se guardará nada en ella\\. (.*)$", "The undo backup (backup.json) is damaged and couldn't be set aside: nothing will be saved to it. $1"],

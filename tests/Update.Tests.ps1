@@ -367,6 +367,16 @@ Describe 'Swap and rollback' {
         Invoke-OESwap $script:App | Should -Be 'swapped'
         Test-Path (Join-Path $script:App 'left.txt') | Should -BeFalse
     }
+    It 'a swap brings back the files of the user from an old .prev, and does nothing if it cannot' {
+        New-FakeApp $script:P.Prev 'v2.3.0' 'older' | Out-Null
+        Set-Content (Join-Path $script:P.Prev 'mine.txt') 'mine'
+        $lock = [IO.File]::Open((Join-Path $script:P.Prev 'mine.txt'), 'Open', 'Read', 'None')
+        try { Invoke-OESwap $script:App | Should -Be 'busy' } finally { $lock.Dispose() }
+        Get-Content (Join-Path $script:P.Prev 'mine.txt') | Should -Be 'mine'
+        Get-Marker $script:App | Should -Be '# old'
+        Invoke-OESwap $script:App | Should -Be 'swapped'
+        Get-Content (Join-Path $script:App 'mine.txt') | Should -Be 'mine'
+    }
     It 'brings back the files of the user from a .prev that nobody is trying, before deleting it' {
         New-FakeApp $script:P.Prev 'v2.3.0' 'older' | Out-Null
         Set-Content (Join-Path $script:P.Prev 'mine.txt') 'mine'

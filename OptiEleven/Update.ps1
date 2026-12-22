@@ -475,6 +475,8 @@ function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
     if (-not (Test-OEUpdatable $AppDir).Ok) { return 'refused' }
     $new = Get-OEStaged $AppDir
     if (-not $new) { return 'nothing' }
+    # an old copy with files of the user that never came back (see Restore-OEExtras): first here, so they go into the new version too
+    if (-not (Restore-OEExtras $p.Prev $p.App)) { return 'busy' }
     try {
         # a try that failed before left copies of the user's files here: out, or an unsigned script among them would fail the check
         $stale = Get-OEExtras $p.Next
@@ -573,6 +575,7 @@ function Clear-OELeftovers([string]$AppDir) {
 # of the user that only are in the old copy come back before it is deleted. $false if they could not: then it is kept.
 function Restore-OEExtras([string]$From, [string]$To) {
     if (-not (Test-Path -LiteralPath (Join-Path $From 'files.txt'))) { return $true }   # no copy, or one half deleted after a good update
+    if (Test-OELink $From) { return $false }
     $x = Get-OEExtras $From
     if ($null -eq $x) { return $false }
     try {
