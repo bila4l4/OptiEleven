@@ -14,7 +14,7 @@ BeforeAll {
         foreach ($n in $Names) { if (-not @($defs | Where-Object Name -eq $n).Count) { throw "OptiEleven.ps1 has no function $n" } }
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
-    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Test-Gone', 'Protect-Folder', 'Test-OwnItem', 'Move-OldSecure', 'Read-Store', 'Write-Store', 'Sync-Store', 'Save-Backup', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
+    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Test-Gone', 'Protect-Folder', 'Test-OwnItem', 'Confirm-SecureFolder', 'Move-OldSecure', 'Read-Store', 'Write-Store', 'Sync-Store', 'Save-Backup', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
 
     # quiet stand-ins that record what the core would do; none of them touches the system
     $script:Logged = New-Object System.Collections.Generic.List[string]
@@ -28,6 +28,8 @@ BeforeAll {
     function Get-Backup([string]$Id) { $script:FakeBackup }
     function Remove-Backup([string]$Id) { $script:Calls.Add("remove-backup $Id") }
     function Get-StartCode([string]$s) { 3 }
+    function Get-SecureMark { $script:Mark }   # HKLM in the real one
+    function Set-SecureMark([string]$Path) { if ($script:MarkFails) { throw 'registry' }; $script:Mark = $Path }
 }
 
 Describe 'Test-TrustedItem' {
@@ -113,6 +115,7 @@ Describe 'The secure folder moves out of the data folder' {
         New-Item -ItemType Directory $script:OldS -Force | Out-Null
         Set-Content (Join-Path $script:OldS 'backup.json') '{}'
         Mock Test-TrustedItem { $true }
+        $script:Mark = ''; $script:MarkFails = $false; $script:SecureNote = ''
     }
     It 'is moved whole, once' {
         Move-OldSecure $script:OldS $script:NewS | Should -Be ''
@@ -120,11 +123,34 @@ Describe 'The secure folder moves out of the data folder' {
         Test-Path $script:OldS | Should -BeFalse
         Move-OldSecure $script:OldS $script:NewS | Should -Be ''
     }
-    It 'a new one that already exists is never replaced' {
+    It 'takes the place of an empty new one' {
         New-Item -ItemType Directory $script:NewS | Out-Null
         Move-OldSecure $script:OldS $script:NewS | Should -Be ''
-        Test-Path $script:OldS | Should -BeTrue
-        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeFalse
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+    }
+    It 'when both have something, neither is touched and it is said' {
+        New-Item -ItemType Directory $script:NewS | Out-Null
+        Set-Content (Join-Path $script:NewS 'backup.json') 'new'
+        Move-OldSecure $script:OldS $script:NewS | Should -BeLike 'Hay copias de deshacer de una versi*'
+        (Get-Content (Join-Path $script:NewS 'backup.json')) | Should -Be 'new'
+        (Get-Content (Join-Path $script:OldS 'backup.json')) | Should -Be '{}'
+    }
+    It 'a folder with its name that the panel did not make is set aside, and the old one still moves' {
+        New-Item -ItemType Directory $script:NewS | Out-Null
+        Set-Content (Join-Path $script:NewS 'planted.txt') 'x'
+        Confirm-SecureFolder $script:NewS
+        $script:SecureNote | Should -Not -BeNullOrEmpty
+        Test-Path $script:NewS | Should -BeFalse
+        @(Get-ChildItem $script:Case -Filter 'OptiEleven.secure.untrusted-*').Count | Should -Be 1
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+        Confirm-SecureFolder $script:NewS   # the next start: it is known
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+    }
+    It 'nothing is moved if HKLM cannot be written' {
+        $script:MarkFails = $true
+        { Confirm-SecureFolder $script:NewS } | Should -Throw 'registry'
+        Test-Path (Join-Path $script:OldS 'backup.json') | Should -BeTrue
     }
     It 'in a data folder of another account it is not used' {
         Mock Test-OwnItem { $false }
@@ -220,6 +246,12 @@ Describe 'Revert without a trusted secure folder' {
         finally { $script:SecureOk = $true }
         $script:Calls.Count | Should -Be 0
     }
+    It 'refuses too when its originals may be in an old folder that is not used' {
+        $script:Calls.Clear(); $script:FakeBackup = $null; $script:SecureOk = $true; $script:OldSecureNote = 'old copies'
+        try { { Invoke-RevertTweak @{ Id = 't4'; Reg = @(@{ Path = 'HKCU:\Software\T'; Name = 'A'; Default = 1; Kind = 'DWord' }) } } | Should -Throw 'old copies' }
+        finally { $script:OldSecureNote = '' }
+        $script:Calls.Count | Should -Be 0
+    }
 }
 
 Describe 'Core source (static)' {
@@ -252,7 +284,7 @@ Describe 'Core source (static)' {
     }
 
     It 'the state check in the background never sets the secure folder aside' {
-        $script:CoreText | Should -Match 'if \(\$script:IsAdmin -and -not \$StatusData\) \{\s+try \{\s+\$moved = Move-OldSecure'
+        $script:CoreText | Should -Match 'if \(\$script:IsAdmin -and -not \$StatusData\) \{\s+try \{\s+Confirm-SecureFolder'
     }
 
     It 'the message of a failed start shows no stack trace' {

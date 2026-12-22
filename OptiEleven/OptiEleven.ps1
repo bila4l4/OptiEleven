@@ -160,12 +160,33 @@ function Test-OwnItem([string]$Path) {
     }
     catch { $false }
 }
-# Up to 2.3 the secure folder was inside the data folder. It is moved whole, once, and Protect-Folder checks it in the new
-# place, where nobody can swap it any more. Returns a note if the old one is not used; throws if it could not be moved (then
-# nothing is saved in this session: a new empty folder would hide the backups it has).
+# Any account can make folders in ProgramData, even give one that belongs to Administrators the name of the secure folder. So a
+# secure folder counts only if this panel made it: it says so first in HKLM, where only administrators can write.
+function Get-SecureMark { try { [string](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\OptiEleven' -Name 'SecureFolder' -ErrorAction Stop).SecureFolder } catch { '' } }
+function Set-SecureMark([string]$Path) {
+    if (-not (Test-Path -LiteralPath 'HKLM:\SOFTWARE\OptiEleven')) { New-Item -Path 'HKLM:\SOFTWARE\OptiEleven' -Force -ErrorAction Stop | Out-Null }
+    Set-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\OptiEleven' -Name 'SecureFolder' -Value $Path -ErrorAction Stop
+}
+function Confirm-SecureFolder([string]$Path) {
+    if (Test-Path -LiteralPath $Path) {
+        if ((Get-SecureMark) -eq $Path) { return }   # read after the folder was seen: another panel writes it before making the folder
+        $aside = (Split-Path -Leaf $Path) + '.untrusted-' + (Get-Date -Format 'yyyyMMddHHmmss')
+        Rename-Item -LiteralPath $Path -NewName $aside -ErrorAction Stop
+        $script:SecureNote = "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como $aside y se ha creado una nueva."
+    }
+    Set-SecureMark $Path   # before the folder exists: if this fails, nothing has been moved yet
+}
+# Up to 2.3 the secure folder was inside the data folder. It is moved whole and Protect-Folder checks it in the new place,
+# where nobody can swap it any more. Returns a note if the old one has something and is not used; throws if it could not be
+# moved (then nothing is saved in this session: a new empty folder would hide the backups it has).
 function Move-OldSecure([string]$Old, [string]$New) {
-    if ((Test-Path -LiteralPath $New) -or -not (Test-Path -LiteralPath $Old)) { return '' }
+    if (-not (Test-Path -LiteralPath $Old) -or -not @(Get-ChildItem -LiteralPath $Old -Force -ErrorAction SilentlyContinue).Count) { return '' }
     if (-not (Test-OwnItem ([IO.Path]::GetDirectoryName($Old))) -or -not (Test-TrustedItem $Old)) { return "La carpeta segura antigua no es de fiar, porque la pudo cambiar otra cuenta: no se usa ($Old)." }
+    if (Test-Path -LiteralPath $New) {
+        # both have something: an older OptiEleven was used after this one. They are not mixed.
+        if (@(Get-ChildItem -LiteralPath $New -Force -ErrorAction Stop).Count) { return "Hay copias de deshacer de una versión anterior que aquí no se usan ($Old). Para deshacer esos cambios abre esa versión; si ya no te hacen falta, borra la carpeta." }
+        [IO.Directory]::Delete($New)   # empty
+    }
     try { [IO.Directory]::Move($Old, $New) }
     catch {
         if ((Test-Path -LiteralPath $New) -and -not (Test-Path -LiteralPath $Old)) { return '' }   # another panel has just done it
@@ -174,15 +195,15 @@ function Move-OldSecure([string]$Old, [string]$New) {
     ''
 }
 # $script:SecureOk: secure\ is protected and its contents are the panel's own. Without it nothing in it is read or written.
-$script:SecureOk = $false; $script:SecureErr = ''; $script:SecureNote = ''
+$script:SecureOk = $false; $script:SecureErr = ''; $script:SecureNote = ''; $script:OldSecureNote = ''
 $oldSecure = Join-Path $script:Root 'secure'
 # (the state check in the background only reads: it must not set aside a folder that the panel is writing to)
 if ($script:IsAdmin -and -not $StatusData) {
     try {
-        $moved = Move-OldSecure $oldSecure $script:Secure
+        Confirm-SecureFolder $script:Secure
+        $script:OldSecureNote = Move-OldSecure $oldSecure $script:Secure
         Protect-Folder $script:Secure
         $script:SecureOk = $true
-        if ($moved -and -not $script:SecureNote) { $script:SecureNote = $moved }
     }
     catch { $script:SecureOk = $false; $script:SecureErr = $_.Exception.Message }
     # backups from older versions of the panel, which were in the open folder: only if an elevated panel wrote them
@@ -194,7 +215,7 @@ if ($script:IsAdmin -and -not $StatusData) {
 }
 else {
     # without administrator rights nothing is moved: until an elevated panel opens, the old folder is read where it is
-    if (-not (Test-Path -LiteralPath $script:Secure) -and (Test-Path -LiteralPath $oldSecure -ErrorAction SilentlyContinue)) { $script:Secure = $oldSecure; $script:BackupFile = Join-Path $oldSecure 'backup.json' }
+    if (-not (Test-Path -LiteralPath $script:Secure) -and (Test-OwnItem $script:Root) -and (Test-Path -LiteralPath $oldSecure -ErrorAction SilentlyContinue)) { $script:Secure = $oldSecure; $script:BackupFile = Join-Path $oldSecure 'backup.json' }
     $script:SecureOk = Test-TrustedItem $script:Secure
 }
 if ($script:RootLink -and -not $script:SecureNote) { $script:SecureNote = "La carpeta de datos es un enlace a otro sitio: $($script:RootLink)" }
@@ -539,6 +560,7 @@ function Get-ActiveSchemeGuid { if ((powercfg /getactivescheme) -match '([0-9a-f
 # what happened to secure\ at start (Write-Log did not exist yet)
 if (-not $StatusData) {
     if ($script:SecureNote) { Write-Log $script:SecureNote 'WARN' }
+    if ($script:OldSecureNote) { Write-Log $script:OldSecureNote 'WARN' }
     if ($script:IsAdmin -and -not $script:SecureOk) { Write-Log "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $($script:SecureErr)" 'ERROR' }
 }
 function Read-Store {
@@ -887,6 +909,8 @@ function Invoke-RevertTweak($t) {
     # without the backups, "revert" would write the Windows defaults over what the user had
     if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.') }
     $bk = Get-Backup $t.Id
+    # its original values may be in the old folder that is not used: do not write the defaults over that
+    if (-not $bk -and $script:OldSecureNote) { throw (T $script:OldSecureNote) }
     if ($t.Custom -and $t.Custom.Revert) { & $t.Custom.Revert $bk }
     if ($bk) {
         $ok = Get-AllowedBackup $t $bk
@@ -2066,6 +2090,7 @@ try {
     }
     # what happened to secure\: without its backups nothing can be undone, so it is said in the window and not only in the log
     if ($script:SecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:SecureNote 'warn')) }
+    if ($script:OldSecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:OldSecureNote 'warn')) }
     if ($script:IsAdmin -and -not $script:SecureOk) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $(T $script:SecureErr)" 'warn')) }
     # once the window is real only the dark title bar is missing; the colors are already set
     $ui.BtnTheme.Add_Click({ if ($script:ThemeName -eq 'Light') { Set-Theme 'Dark' } else { Set-Theme 'Light' } })
