@@ -219,7 +219,7 @@ function Write-OELog([string]$Text) {
     try {
         if (Test-OELink $script:OELogFile) { return }
         if (-not (Test-Path -LiteralPath $script:OEDataDir)) { New-Item -ItemType Directory -Path $script:OEDataDir -Force | Out-Null }
-        if ((Test-Path -LiteralPath $script:OELogFile) -and (Get-Item -LiteralPath $script:OELogFile).Length -gt 64KB) { Remove-Item -LiteralPath $script:OELogFile -Force }
+        if ((Test-Path -LiteralPath $script:OELogFile) -and (Get-Item -LiteralPath $script:OELogFile).Length -gt 64KB) { [IO.File]::WriteAllText($script:OELogFile, '') }
         Add-Content -LiteralPath $script:OELogFile -Value ("{0}  {1}" -f (Get-Date -Format s), $Text) -Encoding UTF8
     }
     catch {}
@@ -477,22 +477,25 @@ function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
     if (-not $new) { return 'nothing' }
     try {
         # a try that failed before left copies of the user's files here: out, or an unsigned script among them would fail the check
-        foreach ($rel in (Get-OEExtras $p.Next)) { if ($rel) { [IO.File]::Delete((Join-Path $p.Next $rel)) } }
+        $stale = Get-OEExtras $p.Next
+        if ($null -eq $stale) { throw 'the downloaded version has links or too many other files in it' }
+        foreach ($rel in $stale) { $f = Join-Path $p.Next $rel; [IO.File]::SetAttributes($f, 'Normal'); [IO.File]::Delete($f) }   # a read-only file would not go
         [void](Assert-OESignatures $p.Next (Get-OESigner $p.App))
         Copy-OEExtras $p.App $p.Next
+        # written before the renames: if the power goes right after them, the new version is still on trial
+        $old = Get-OEVersionAt $p.App
+        Write-OEJson (Join-Path $p.Next '.update-trial') ([pscustomobject]@{ From = $old; To = $new; Attempts = 0; Time = (Get-Date).ToUniversalTime().ToString('o') })
     }
     catch {
         Write-OELog "$new not installed: $($_.Exception.Message)"
         return $(if ($_.Exception.GetBaseException() -is [IO.IOException]) { 'locked' } else { 'failed' })   # a file of the user is open
     }
-    $old = Get-OEVersionAt $p.App
     if (-not (Remove-OEOwnDir $p.Prev)) { return 'busy' }
     if (-not (Rename-OEDir $p.App $p.Prev $Retries)) { return 'locked' }
     if (-not (Rename-OEDir $p.Next $p.App $Retries)) {
         [void](Rename-OEDir $p.Prev $p.App $Retries)
         return 'failed'
     }
-    Write-OEJson $p.Trial ([pscustomobject]@{ From = $old; To = $new; Attempts = 0; Time = (Get-Date).ToUniversalTime().ToString('o') })
     Sync-OERootVersion $p
     # an older download of run.ps1 that never went in: it would install itself over this version
     if ($p.RootVersion) {
@@ -563,7 +566,25 @@ function Clear-OELeftovers([string]$AppDir) {
     $p = Get-OEPaths $AppDir
     if (Get-OEFolderProblem $AppDir) { return }
     foreach ($d in @("$($p.Next).part", $p.Failed)) { [void](Remove-OEOwnDir $d) }
-    if (-not (Test-Path -LiteralPath $p.Trial)) { [void](Remove-OEOwnDir $p.Prev) }
+    if (-not (Test-Path -LiteralPath $p.Trial) -and (Restore-OEExtras $p.Prev $p.App)) { [void](Remove-OEOwnDir $p.Prev) }
+}
+
+# A <name>.prev that nobody is trying: a power cut left the PC without the app folder and the user installed it again. Files
+# of the user that only are in the old copy come back before it is deleted. $false if they could not: then it is kept.
+function Restore-OEExtras([string]$From, [string]$To) {
+    if (-not (Test-Path -LiteralPath (Join-Path $From 'files.txt'))) { return $true }   # no copy, or one half deleted after a good update
+    $x = Get-OEExtras $From
+    if ($null -eq $x) { return $false }
+    try {
+        foreach ($rel in $x) {
+            $dst = Join-Path $To $rel
+            if (Test-Path -LiteralPath $dst) { continue }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst))
+            [IO.File]::Copy((Join-Path $From $rel), $dst, $false)
+        }
+        $true
+    }
+    catch { Write-OELog "files of the user left in ${From}: $($_.Exception.Message)"; $false }
 }
 
 # ---------- what the panel calls
@@ -649,6 +670,7 @@ function Invoke-OEStartup([string]$AppDir, [string]$Page = 'home') {
         # opened twice during an update: the helper opens the panel. Only with its fresh marker in a folder of this user:
         # any program can hold a mutex of that name, and it must not keep the panel from opening
         if (-not (Get-OEFolderProblem $AppDir) -and (Test-OEHelperRecent $AppDir (5 / 60))) { return 'handoff' }
+        $script:OEPanelMutex = New-OEMutex $AppDir 'panel'   # open all the same, so a later panel must know of this one
         return 'normal'
     }
     $alone = -not (Test-OEMutex $AppDir 'panel')
