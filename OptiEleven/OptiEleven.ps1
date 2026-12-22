@@ -2732,8 +2732,9 @@ try {
         # rebuilt its legend and restarted its 0.9 s animation on the UI thread. Home recalculates on open,
         # after each status check (Update-Pending) and after "Free up".
         $script:Stats.Temp.Text = if ($null -ne $T.Temp) { "$($T.Temp) °C" } else { T 'n/d' }
-        $script:Stats.Proc.Text = (T "$($T.Proc)")
-        $script:Stats.Svc.Text = (T "$($T.Svc)")
+        # plain numbers skip T: no entry or pattern of the language files matches them, so T only spent time looking
+        $script:Stats.Proc.Text = "$($T.Proc)"
+        $script:Stats.Svc.Text = "$($T.Svc)"
     }
     $timer = New-Timer 1.5 $updateStats
     # minimized: the stats timer stops and the monitor thread pauses; restoring paints at once
@@ -2741,7 +2742,7 @@ try {
 
     # ---------- state and change sheet
     $script:Busy = $false
-    function Get-Pending { @($script:Rows.Values | Where-Object { $null -ne $_.Applied -and ([bool]$_.Switch.IsChecked -ne $_.Applied) }) }
+    function Get-Pending { @(foreach ($r in $script:Rows.Values) { if ($null -ne $r.Applied -and ([bool]$r.Switch.IsChecked -ne $r.Applied)) { $r } }) }
     function Update-Pending {
         $applied = 0
         foreach ($row in $script:Rows.Values) {
@@ -2765,9 +2766,9 @@ try {
         Update-HomeStats
         $pend = Get-Pending
         $na = @($pend | Where-Object { $_.Switch.IsChecked }).Count; $nr = $pend.Count - $na
-        $ui.LedgerCount.Text = (T "$($pend.Count)"); $ui.LedgerApply.Text = (T "$na"); $ui.LedgerRevert.Text = (T "$nr")
+        $ui.LedgerCount.Text = "$($pend.Count)"; $ui.LedgerApply.Text = "$na"; $ui.LedgerRevert.Text = "$nr"
         $ui.LedgerReboot.Text = T $(if ($pend | Where-Object { $_.Tweak.Reboot }) { 'sí' } else { 'no' })
-        $ui.QueueText.Text = (T "$($pend.Count)")
+        $ui.QueueText.Text = "$($pend.Count)"
         $ui.QueuePill.SetResourceReference($BgProp, $(if ($pend.Count) { 'Accent' } else { 'Subtle' }))
         $ui.QueueText.SetResourceReference($FgProp, $(if ($pend.Count) { 'AccentInk' } else { 'Ink2' }))
         $ui.LedgerList.Children.Clear()
