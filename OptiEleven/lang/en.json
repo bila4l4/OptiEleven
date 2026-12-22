@@ -1,6 +1,12 @@
 {
   "name": "English",
   "strings": {
+    "Reinicia el equipo para terminar.": "Restart the PC to finish.",
+    "automático": "automatic",
+    "No se pudo vaciar la caché DNS.": "Couldn't flush the DNS cache.",
+    "Listo. Vuelve a buscar actualizaciones.": "Done. Check for updates again.",
+    "No se pudo renombrar todo: reinicia el equipo y vuelve a probar.": "Not everything could be renamed: restart the PC and try again.",
+    "Booster: no todo se pudo restaurar. Vuelve a pulsar \"Terminar y restaurar\" o reinicia el equipo.": "Booster: not everything could be restored. Press \"Finish and restore\" again or restart the PC.",
     "El plan de energía anterior ya no existe: se activa Equilibrado.": "The previous power plan no longer exists: Balanced is turned on.",
     "No se pudo crear el punto de restauración. ¿Aplicar los cambios igualmente?": "The restore point couldn't be created. Apply the changes anyway?",
     "Algunos ajustes no se pudieron cambiar. El registro de actividad explica por qué.": "Some tweaks couldn't be changed. The activity log explains why.",
@@ -1005,6 +1011,14 @@
     "No se pudo terminar la búsqueda. Pulsa Buscar restos otra vez; si se repite, los detalles están en Actividad.": "The search couldn't finish. Press Find leftovers again; if it happens again, the details are in Activity."
   },
   "patterns": [
+    ["^No se pudo vaciar la caché DNS: (.*)$", "Couldn't flush the DNS cache: $1"],
+    ["^DNS anterior en (.*?): (.*)$", "Previous DNS on $1: @2"],
+    ["^Booster: el servicio (.*) ya no existe$", "Booster: the service $1 no longer exists"],
+    ["^Booster: no se pudo reanudar (.*?): (.*)$", "Booster: couldn't resume $1: $2"],
+    ["^Booster: no se pudo reabrir (.*?): (.*)$", "Booster: couldn't reopen $1: $2"],
+    ["^Booster: no se pudo restaurar el modo de energía: (.*)$", "Booster: couldn't restore the power mode: $1"],
+    ["^Booster: no se pudo cambiar el modo de energía: (.*)$", "Booster: couldn't change the power mode: $1"],
+    ["^Booster: no se pudo guardar boost\\.json: (.*)$", "Booster: couldn't save boost.json: $1"],
     ["^El servicio (.*) arrancará al reiniciar: (.*)$", "The service $1 will start after a restart: $2"],
     ["^  no se pudo quitar el paquete aprovisionado (.*?): (.*)$", "  couldn't remove the provisioned package $1: $2"],
     ["^No se pudo copiar el ajuste (.*) al plan nuevo: (.*)$", "Couldn't copy the tweak $1 to the new plan: $2"],

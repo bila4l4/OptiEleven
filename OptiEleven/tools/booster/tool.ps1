@@ -192,35 +192,51 @@ function Start-Boost {
     if (-not (Confirm-Admin)) { return }
     if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
     Set-Busy $true
+    # boost.json is written after every change, and again in the finally: if something fails halfway (or the panel
+    # is closed), what was already stopped is on record and "Terminar y restaurar" can bring it back
+    $closed = @(); $paused = @(); $overlay = $null; $done = $false
     try {
-        $closed = @(); $paused = @()
         foreach ($r in $script:BoostAppRows | Where-Object { $_.Switch.IsChecked }) {
             $procs = @(Get-Process -Name $r.App.Proc -ErrorAction SilentlyContinue)
             if (-not $procs) { continue }
             $paths = @($procs | ForEach-Object { try { $_.Path } catch {} } | Where-Object { $_ } | Select-Object -Unique)
-            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
             $closed += [pscustomobject]@{ Name = $r.App.Name; Paths = $paths }
+            Save-BoostState $closed $paused $overlay
+            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
             Write-Log "Booster: cerrada $($r.App.Name)"
         }
         foreach ($r in $script:BoostSvcRows | Where-Object { $_.Switch.IsChecked }) {
             $svc = Get-Service -Name $r.Svc.Name -ErrorAction SilentlyContinue
             if ($svc -and $svc.Status -eq 'Running') {
+                Save-BoostState $closed @($paused + $r.Svc.Name) $overlay   # on record before it is stopped
                 try { Stop-Service -Name $r.Svc.Name -Force -ErrorAction Stop -WarningAction SilentlyContinue; $paused += $r.Svc.Name; Write-Log "Booster: pausado $($r.Svc.Label)" }
                 catch { Write-Log "Booster: no se pudo pausar $($r.Svc.Label): $($_.Exception.Message)" 'WARN' }
             }
         }
-        $overlay = $null
         if ($script:BoostPower.IsChecked) {
-            $overlay = Get-OverlayGuid
-            try { Set-OverlayGuid 'ded574b5-45a0-4f42-8737-46345c09c238'; Write-Log 'Booster: modo de energía en máximo rendimiento' } catch {}
+            try {
+                $overlay = Get-OverlayGuid
+                Save-BoostState $closed $paused $overlay
+                Set-OverlayGuid 'ded574b5-45a0-4f42-8737-46345c09c238'; Write-Log 'Booster: modo de energía en máximo rendimiento'
+            } catch { Write-Log "Booster: no se pudo cambiar el modo de energía: $($_.Exception.Message)" 'WARN' }
         }
         if ($script:BoostPurge.IsChecked) { Invoke-StandbyPurge }
-        [pscustomobject]@{ Inicio = (Get-Date).ToString('s'); Apps = $closed; Servicios = $paused; Overlay = $overlay } |
-            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:BoostFile -Encoding UTF8
-        Write-Log 'Booster activado. Pulsa "Terminar y restaurar" al acabar de jugar.' 'OK'
-        Add-History 'booster' 'start' 'Booster activado. Pulsa "Terminar y restaurar" al acabar de jugar.'
+        $done = $true
     }
-    finally { Set-Busy $false; Update-BoostView }
+    finally {
+        if ($done -or $closed -or $paused -or $overlay) {
+            try { Save-BoostState $closed $paused $overlay } catch { Write-Log "Booster: no se pudo guardar boost.json: $($_.Exception.Message)" 'ERROR' }
+        }
+        Set-Busy $false; Update-BoostView
+    }
+    Write-Log 'Booster activado. Pulsa "Terminar y restaurar" al acabar de jugar.' 'OK'
+    Add-History 'booster' 'start' 'Booster activado. Pulsa "Terminar y restaurar" al acabar de jugar.'
+}
+
+# what "Terminar y restaurar" will bring back (services to start, apps to reopen, the power mode before)
+function Save-BoostState($Closed, $Paused, $Overlay) {
+    [pscustomobject]@{ Inicio = (Get-Date).ToString('s'); Apps = @($Closed); Servicios = @($Paused | Where-Object { $_ }); Overlay = $Overlay } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $script:BoostFile -Encoding UTF8
 }
 
 function Stop-Boost {
@@ -229,14 +245,34 @@ function Stop-Boost {
     if (-not $st) { return }
     Set-Busy $true
     try {
-        foreach ($s in @($st.Servicios)) { if ($s) { Start-Service -Name $s -ErrorAction SilentlyContinue; Write-Log "Booster: reanudado $s" } }
+        # what can't be restored stays in boost.json, so the button can try again; only a full restore says "como estaba"
+        $left = @(); $ovLeft = $null
+        foreach ($s in @($st.Servicios)) {
+            if (-not $s) { continue }
+            if (-not (Get-Service -Name $s -ErrorAction SilentlyContinue)) { Write-Log "Booster: el servicio $s ya no existe" 'WARN'; continue }
+            try { Start-Service -Name $s -ErrorAction Stop -WarningAction SilentlyContinue; Write-Log "Booster: reanudado $s" }
+            catch { $left += $s; Write-Log "Booster: no se pudo reanudar ${s}: $($_.Exception.Message)" 'ERROR' }
+        }
         foreach ($a in @($st.Apps)) {
             foreach ($p in @($a.Paths)) {
                 # they are reopened without administrator rights, as Windows would open them (through Explorer)
-                if ($p -and (Test-Path -LiteralPath $p)) { Start-Process explorer.exe -ArgumentList "`"$p`""; Write-Log "Booster: reabierta $($a.Name)"; break }
+                if ($p -and (Test-Path -LiteralPath $p)) {
+                    try { Start-Process explorer.exe -ArgumentList "`"$p`""; Write-Log "Booster: reabierta $($a.Name)" }
+                    catch { Write-Log "Booster: no se pudo reabrir $($a.Name): $($_.Exception.Message)" 'WARN' }
+                    break
+                }
             }
         }
-        if ($st.Overlay) { try { Set-OverlayGuid $st.Overlay } catch {} }
+        if ($st.Overlay) {
+            try { Set-OverlayGuid $st.Overlay }
+            catch { $ovLeft = $st.Overlay; Write-Log "Booster: no se pudo restaurar el modo de energía: $($_.Exception.Message)" 'ERROR' }
+        }
+        if ($left -or $ovLeft) {
+            Save-BoostState @() $left $ovLeft
+            Write-Log 'Booster: no todo se pudo restaurar. Vuelve a pulsar "Terminar y restaurar" o reinicia el equipo.' 'WARN'
+            Add-History 'booster' 'stop' 'Booster: no todo se pudo restaurar. Vuelve a pulsar "Terminar y restaurar" o reinicia el equipo.' '' $false
+            return
+        }
         Remove-Item -LiteralPath $script:BoostFile -Force -ErrorAction SilentlyContinue
         Write-Log 'Booster terminado: todo vuelve a como estaba.' 'OK'
         Add-History 'booster' 'stop' 'Booster terminado: todo vuelve a como estaba.'

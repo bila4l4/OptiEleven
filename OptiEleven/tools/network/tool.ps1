@@ -90,9 +90,12 @@ function Set-DnsPreset($Preset) {
     try {
         $v4 = @($Preset.Servers | Where-Object { $_ -notlike '*:*' })
         $v6 = @($Preset.Servers | Where-Object { $_ -like '*:*' })
-        $ok = @(); $bad = @()
+        $ok = @(); $bad = @(); $chg = @()
         # adapter by adapter: if one fails, the rest are still changed and the log says which one didn't
         foreach ($a in $script:NetAdapters) {
+            # the servers it had (a Pi-hole, the company's DNS) go to the log and the history, so they can be put back
+            $prev = if ($a.Static -and $a.Dns) { $a.Dns -join ' ' } else { 'automático' }
+            Write-Log "DNS anterior en $($a.Name): $prev"
             try {
                 if ($Preset.Servers.Count -eq 0) { Set-DnsClientServerAddress -InterfaceIndex $a.Index -ResetServerAddresses -ErrorAction Stop }
                 else {
@@ -101,12 +104,13 @@ function Set-DnsPreset($Preset) {
                     Set-DnsClientServerAddress -InterfaceIndex $a.Index -ServerAddresses $list -ErrorAction Stop
                 }
                 $ok += $a.Name
+                $chg += [ordered]@{ what = "DNS $($a.Name)"; before = $prev; after = $(if ($Preset.Servers.Count -eq 0) { 'automático' } else { $list -join ' ' }) }
             }
             catch { $bad += "$($a.Name) ($($_.Exception.Message.Trim()))" }
         }
         Clear-DnsClientCache -ErrorAction SilentlyContinue
         if ($ok) { Write-Log "DNS cambiado a $($Preset.Name) en: $($ok -join ', ')." 'OK' }
-        if ($ok) { Add-History 'network' 'dns' "DNS cambiado a $($Preset.Name) en: $($ok -join ', ')." }
+        if ($ok) { Add-History 'network' 'dns' "DNS cambiado a $($Preset.Name) en: $($ok -join ', ')." -Changes $chg }
         if ($bad) { Write-Log "No se pudo cambiar el DNS en: $($bad -join '; ')" 'ERROR' }
     }
     finally { Set-Busy $false; Update-NetInfo }
@@ -287,7 +291,10 @@ function New-NetworkPage {
     [void](Add-At $bar $t 0)
     $btns = [Windows.Controls.StackPanel]::new(); $btns.Orientation = 'Horizontal'
     $bFlush = New-Btn 'Vaciar caché DNS'; $bFlush.Margin = '0,0,8,0'
-    $bFlush.Add_Click({ if (-not (Confirm-Admin)) { return }; $o = ipconfig /flushdns 2>&1; Write-Log 'Caché DNS vaciada.' 'OK' })
+    $bFlush.Add_Click({ if (-not (Confirm-Admin)) { return }; $o = ipconfig /flushdns 2>&1
+        # ipconfig doesn't throw: its exit code says whether it worked (Dnscache stopped or disabled by policy)
+        if ($LASTEXITCODE -eq 0) { Write-Log 'Caché DNS vaciada.' 'OK' }
+        else { Write-Log "No se pudo vaciar la caché DNS: $(@($o | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) | Select-Object -Last 1)" 'WARN' } })
     $bLat = New-Btn 'Medir latencia' -Primary
     $bLat.Add_Click({ Invoke-NetLatency })
     [void]$btns.Children.Add($bFlush); [void]$btns.Children.Add($bLat)
