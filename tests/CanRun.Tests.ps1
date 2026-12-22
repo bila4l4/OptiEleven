@@ -12,7 +12,7 @@ BeforeAll {
     $script:CrTokens = $tk
     $pure = 'ConvertFrom-ReqHtml', 'Split-ReqText', 'Read-ReqText', 'Select-CanRunGpu', 'Compare-ReqBytes', 'Compare-ReqOs', 'Compare-Req64',
         'Get-CanRunRows', 'Get-RowState', 'Test-SteamUrl', 'Get-SteamSearchUrl', 'Get-SteamDetailsUrl', 'Get-SteamStoreUrl', 'Read-SteamSearch', 'Read-SteamDetails',
-        'Get-SteamReqBlocks'
+        'Get-SteamReqBlocks', 'Get-CanRunVerdict'
     $defs = @($script:CrAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing pure helpers: $($missing -join ', ')" }
@@ -351,6 +351,36 @@ Describe 'Get-CanRunRows' {
     }
 }
 
+Describe 'Get-CanRunVerdict' {
+    BeforeAll {
+        function New-Row([string]$Key, [string]$State) { [pscustomobject]@{ Key = $Key; State = $State } }
+        # CPU, GPU and DirectX are always 'check' and never count
+        $script:Check = @((New-Row 'dx' 'check'), (New-Row 'cpu' 'check'), (New-Row 'gpu' 'check'))
+    }
+    It 'any measurable row below the minimum: no, naming those rows in order' {
+        $v = Get-CanRunVerdict (@((New-Row 'os' 'rec'), (New-Row 'ram' 'no'), (New-Row 'disk' 'min'), (New-Row 'vram' 'no')) + $Check)
+        $v.Kind | Should -Be 'no'
+        @($v.Keys) | Should -Be @('ram', 'vram')
+    }
+    It 'every measurable row meets the recommended: rec (unknown rows ignored)' {
+        (Get-CanRunVerdict (@((New-Row 'os' 'rec'), (New-Row 'x64' 'rec'), (New-Row 'ram' 'rec'), (New-Row 'vram' 'unknown')) + $Check)).Kind | Should -Be 'rec'
+    }
+    It 'some rows only meet the minimum: min' {
+        (Get-CanRunVerdict (@((New-Row 'os' 'rec'), (New-Row 'ram' 'min'), (New-Row 'disk' 'rec')) + $Check)).Kind | Should -Be 'min'
+    }
+    It 'nothing measurable: none' {
+        (Get-CanRunVerdict (@((New-Row 'os' 'unknown'), (New-Row 'ram' 'unknown')) + $Check)).Kind | Should -Be 'none'
+        (Get-CanRunVerdict @()).Kind | Should -Be 'none'
+    }
+    It 'works on real rows: 4 GB RAM is below the minimum' {
+        $s = Split-ReqText $EnText
+        $rows = @(Get-CanRunRows (Read-ReqText $s.Min) (Read-ReqText $s.Rec) (New-Spec -Ram 4GB) @{ Name = 'C:'; FreeBytes = [long]100GB; Steam = $false })
+        $v = Get-CanRunVerdict $rows
+        $v.Kind | Should -Be 'no'
+        @($v.Keys) | Should -Contain 'ram'
+    }
+}
+
 Describe 'Steam URLs' {
     It 'Get-SteamSearchUrl trims and escapes the search text' {
         Get-SteamSearchUrl '  Half Life & más ' |
@@ -565,6 +595,16 @@ Describe 'tool.ps1 and tool.json static safety' {
     }
     It 'uses no <Api>' -TestCases @(@{ Api = 'XamlReader' }, @{ Api = 'WebBrowser' }, @{ Api = 'CookieContainer' }, @{ Api = 'ServerCertificateValidationCallback' }) {
         $Code | Should -Not -Match ([regex]::Escape($Api))
+    }
+    It 'a game name sent from My games only fills the box: no search, no Steam call' {
+        $fn = @($CrAst.FindAll({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Use-CanRunPrefill' }, $true))
+        $fn.Count | Should -Be 1
+        $called = @($fn[0].FindAll({ param($a) $a -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+        $called | Where-Object { $_ -in 'Start-CanRunSearch', 'Invoke-CanRunSearch', 'Start-CanRunDetails', 'Invoke-SteamGet', 'Start-Bg', 'Set-CanRunChoice' } | Should -BeNullOrEmpty
+        $fn[0].Extent.Text | Should -Match '\$script:CrPrefill\s*=\s*\$null'
+        # read each time the cached page is shown, not only when it is built
+        $page = @($CrAst.FindAll({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'New-CanRunPage' }, $true))[0].Extent.Text
+        $page | Should -Match 'Add_IsVisibleChanged\(\{[^}]*Use-CanRunPrefill'
     }
     It 'creates one HttpWebRequest and turns redirects off' {
         ([regex]::Matches($Raw, 'HttpWebRequest\]::Create')).Count | Should -Be 1
