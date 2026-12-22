@@ -353,6 +353,38 @@ Describe 'Swap and rollback' {
         $script:P = Get-OEPaths $script:App
         New-FakeApp $script:P.Next 'v2.5.0' 'new' | Out-Null
     }
+    It 'a power cut right after the renames leaves the new version on trial' {
+        Mock Sync-OERootVersion { throw 'power cut' }
+        { Invoke-OESwap $script:App } | Should -Throw 'power cut'
+        Get-Marker $script:App | Should -Be '# new'
+        $t = Read-OEJson $script:P.Trial
+        $t.From | Should -Be 'v2.4.0'
+        $t.To | Should -Be 'v2.5.0'
+    }
+    It 'a read-only file left by an earlier try does not block the next one' {
+        $f = Join-Path $script:P.Next 'left.txt'
+        Set-Content $f 'x'; (Get-Item $f).IsReadOnly = $true
+        Invoke-OESwap $script:App | Should -Be 'swapped'
+        Test-Path (Join-Path $script:App 'left.txt') | Should -BeFalse
+    }
+    It 'a swap brings back the files of the user from an old .prev, and does nothing if it cannot' {
+        New-FakeApp $script:P.Prev 'v2.3.0' 'older' | Out-Null
+        Set-Content (Join-Path $script:P.Prev 'mine.txt') 'mine'
+        $lock = [IO.File]::Open((Join-Path $script:P.Prev 'mine.txt'), 'Open', 'Read', 'None')
+        try { Invoke-OESwap $script:App | Should -Be 'busy' } finally { $lock.Dispose() }
+        Get-Content (Join-Path $script:P.Prev 'mine.txt') | Should -Be 'mine'
+        Get-Marker $script:App | Should -Be '# old'
+        Invoke-OESwap $script:App | Should -Be 'swapped'
+        Get-Content (Join-Path $script:App 'mine.txt') | Should -Be 'mine'
+    }
+    It 'brings back the files of the user from a .prev that nobody is trying, before deleting it' {
+        New-FakeApp $script:P.Prev 'v2.3.0' 'older' | Out-Null
+        Set-Content (Join-Path $script:P.Prev 'mine.txt') 'mine'
+        Clear-OELeftovers $script:App
+        Get-Content (Join-Path $script:App 'mine.txt') | Should -Be 'mine'
+        Get-Marker $script:App | Should -Be '# old'
+        Test-Path $script:P.Prev | Should -BeFalse
+    }
     It 'swaps the new version in, keeps the old one, and tells run.ps1' {
         Invoke-OESwap $script:App | Should -Be 'swapped'
         Get-Marker $script:App | Should -Be '# new'
@@ -530,6 +562,14 @@ Describe 'The helper process, on a fake app' {
             Get-OEStaged $script:Case | Should -Be 'v2.5.0'       # and the update still waits
             [IO.File]::WriteAllText((Get-OEPaths $script:Case).Helper, (Get-Date).ToUniversalTime().AddHours(-25).ToString('o'))
             Invoke-OEStartup $script:Case | Should -Be 'handoff'
+        }
+        It 'opens with its own mutex even while another program holds the one of the helper' {
+            $h = New-OEMutex $script:Case 'helper'
+            try {
+                Invoke-OEStartup $script:Case | Should -Be 'normal'
+                $script:OEPanelMutex | Should -Not -BeNullOrEmpty
+            }
+            finally { $h.Dispose() }
         }
         It 'does nothing when updates are off, or from an open console' {
             Set-OESettings -Enabled $false

@@ -14,7 +14,7 @@ BeforeAll {
         foreach ($n in $Names) { if (-not @($defs | Where-Object Name -eq $n).Count) { throw "OptiEleven.ps1 has no function $n" } }
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
-    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Read-Store', 'Write-Store', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
+    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Test-Gone', 'Protect-Folder', 'Test-OwnItem', 'Confirm-SecureFolder', 'Move-OldSecure', 'Read-Store', 'Write-Store', 'Sync-Store', 'Save-Backup', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
 
     # quiet stand-ins that record what the core would do; none of them touches the system
     $script:Logged = New-Object System.Collections.Generic.List[string]
@@ -28,6 +28,8 @@ BeforeAll {
     function Get-Backup([string]$Id) { $script:FakeBackup }
     function Remove-Backup([string]$Id) { $script:Calls.Add("remove-backup $Id") }
     function Get-StartCode([string]$s) { 3 }
+    function Get-SecureMark { $script:Mark }   # HKLM in the real one
+    function Set-SecureMark([string]$Path) { if ($script:MarkFails) { throw 'registry' }; $script:Mark = $Path }
 }
 
 Describe 'Test-TrustedItem' {
@@ -106,6 +108,106 @@ Describe 'backup.json store' {
     }
 }
 
+Describe 'The secure folder moves out of the data folder' {
+    BeforeEach {
+        $script:Case = Join-Path $TestDrive ('move-' + [guid]::NewGuid().ToString('N'))
+        $script:OldS = Join-Path $script:Case 'OptiEleven\secure'; $script:NewS = Join-Path $script:Case 'OptiEleven.secure'
+        New-Item -ItemType Directory $script:OldS -Force | Out-Null
+        Set-Content (Join-Path $script:OldS 'backup.json') '{}'
+        Mock Test-TrustedItem { $true }
+        $script:Mark = ''; $script:MarkFails = $false; $script:SecureNote = ''
+    }
+    It 'is moved whole, once' {
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+        Test-Path $script:OldS | Should -BeFalse
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+    }
+    It 'takes the place of an empty new one' {
+        New-Item -ItemType Directory $script:NewS | Out-Null
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+    }
+    It 'when both have something, neither is touched and it is said' {
+        New-Item -ItemType Directory $script:NewS | Out-Null
+        Set-Content (Join-Path $script:NewS 'backup.json') 'new'
+        Move-OldSecure $script:OldS $script:NewS | Should -BeLike 'Hay copias de deshacer de una versi*'
+        (Get-Content (Join-Path $script:NewS 'backup.json')) | Should -Be 'new'
+        (Get-Content (Join-Path $script:OldS 'backup.json')) | Should -Be '{}'
+    }
+    It 'a folder with its name that the panel did not make is set aside, and the old one still moves' {
+        New-Item -ItemType Directory $script:NewS | Out-Null
+        Set-Content (Join-Path $script:NewS 'planted.txt') 'x'
+        Confirm-SecureFolder $script:NewS
+        $script:SecureNote | Should -Not -BeNullOrEmpty
+        Test-Path $script:NewS | Should -BeFalse
+        @(Get-ChildItem $script:Case -Filter 'OptiEleven.secure.untrusted-*').Count | Should -Be 1
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+        Confirm-SecureFolder $script:NewS   # the next start: it is known
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+    }
+    It 'nothing is moved if HKLM cannot be written' {
+        $script:MarkFails = $true
+        { Confirm-SecureFolder $script:NewS } | Should -Throw 'registry'
+        Test-Path (Join-Path $script:OldS 'backup.json') | Should -BeTrue
+    }
+    It 'in a data folder of another account it is not used' {
+        Mock Test-OwnItem { $false }
+        Move-OldSecure $script:OldS $script:NewS | Should -BeLike 'La carpeta segura antigua no es de fiar*'
+        Test-Path $script:NewS | Should -BeFalse
+    }
+    It 'stops instead of starting an empty one when it cannot be moved' {
+        $lock = [IO.File]::Open((Join-Path $script:OldS 'backup.json'), 'Open', 'Read', 'None')
+        try { { Move-OldSecure $script:OldS $script:NewS } | Should -Throw 'no se pudo mover*' } finally { $lock.Dispose() }
+        Test-Path $script:NewS | Should -BeFalse
+        Test-Path (Join-Path $script:OldS 'backup.json') | Should -BeTrue
+    }
+    It 'the secure folder is directly in ProgramData' {
+        $script:CoreText | Should -Match ([regex]::Escape("`$script:Secure     = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven.secure'"))
+    }
+}
+
+Describe 'Two panels open at once' {
+    It 'saving a backup keeps the ones another panel saved after this one read the file' {
+        $script:SecureOk = $true
+        $script:BackupFile = Join-Path $TestDrive 'two\backup.json'
+        New-Item -ItemType Directory (Split-Path $script:BackupFile) -Force | Out-Null
+        $script:Store = [pscustomobject]@{}                       # panel B read an empty store...
+        Set-Content -LiteralPath $script:BackupFile -Value '{"t1":{"Time":"a"}}' -Encoding UTF8   # ...and then panel A applied t1
+        Save-Backup 't2' ([pscustomobject]@{ Time = 'b' })
+        $now = Get-Content -LiteralPath $script:BackupFile -Raw | ConvertFrom-Json
+        $now.t1.Time | Should -Be 'a'
+        $now.t2.Time | Should -Be 'b'
+    }
+    It 'a backup undone in another panel does not come back' {
+        $script:SecureOk = $true
+        $script:BackupFile = Join-Path $TestDrive 'two\undone.json'
+        New-Item -ItemType Directory (Split-Path $script:BackupFile) -Force | Out-Null
+        $script:Store = [pscustomobject]@{ t1 = [pscustomobject]@{ Time = 'a' } }
+        Set-Content -LiteralPath $script:BackupFile -Value '{}' -Encoding UTF8   # panel A reverted t1
+        Save-Backup 't2' ([pscustomobject]@{ Time = 'b' })
+        $now = Get-Content -LiteralPath $script:BackupFile -Raw | ConvertFrom-Json
+        @($now.PSObject.Properties.Name) | Should -Be @('t2')
+    }
+    It 'a damaged file does not empty what this panel has in memory' {
+        $script:SecureOk = $true
+        $script:BackupFile = Join-Path $TestDrive 'two\cut.json'
+        New-Item -ItemType Directory (Split-Path $script:BackupFile) -Force | Out-Null
+        $script:Store = [pscustomobject]@{ t1 = [pscustomobject]@{ Time = 'a' } }
+        Set-Content -LiteralPath $script:BackupFile -Value '{"cut' -Encoding UTF8
+        Sync-Store
+        $script:Store.t1.Time | Should -Be 'a'
+    }
+    It 'a file that is gone is told apart from one that is there' {
+        $f = Join-Path $TestDrive 'gone.tmp'; Set-Content -LiteralPath $f -Value 'x'
+        Test-Gone $f | Should -BeFalse
+        Remove-Item -LiteralPath $f
+        Test-Gone $f | Should -BeTrue
+        Test-Gone (Join-Path $TestDrive 'no-folder\x') | Should -BeFalse   # its folder cannot be listed: not known, so not gone
+    }
+}
+
 Describe 'Revert only writes what the tweak itself changes (SEC-4)' {
 
     BeforeEach { $script:Calls.Clear(); $script:Logged.Clear() }
@@ -137,6 +239,21 @@ Describe 'Revert only writes what the tweak itself changes (SEC-4)' {
     }
 }
 
+Describe 'Revert without a trusted secure folder' {
+    It 'refuses instead of writing the Windows defaults' {
+        $script:Calls.Clear(); $script:FakeBackup = $null; $script:SecureOk = $false
+        try { { Invoke-RevertTweak @{ Id = 't3'; Reg = @(@{ Path = 'HKCU:\Software\T'; Name = 'A'; Default = 1; Kind = 'DWord' }) } } | Should -Throw }
+        finally { $script:SecureOk = $true }
+        $script:Calls.Count | Should -Be 0
+    }
+    It 'refuses too when its originals may be in an old folder that is not used' {
+        $script:Calls.Clear(); $script:FakeBackup = $null; $script:SecureOk = $true; $script:OldSecureNote = 'old copies'
+        try { { Invoke-RevertTweak @{ Id = 't4'; Reg = @(@{ Path = 'HKCU:\Software\T'; Name = 'A'; Default = 1; Kind = 'DWord' }) } } | Should -Throw 'old copies' }
+        finally { $script:OldSecureNote = '' }
+        $script:Calls.Count | Should -Be 0
+    }
+}
+
 Describe 'Core source (static)' {
 
     It 'no empty catch on the try that protects the secure folder' {
@@ -151,8 +268,27 @@ Describe 'Core source (static)' {
         $script:CoreText | Should -Not -Match "'theme\.txt', 'games\.json'"
     }
 
-    It 'the cached native DLL is only loaded after Test-TrustedItem' {
-        $script:CoreText | Should -Match 'Test-TrustedItem \$dll'
+    It 'an elevated panel compiles the native code in memory: it neither writes nor loads a cached DLL' {
+        $guard = $script:CoreText.IndexOf("if (`$script:IsAdmin) { throw 'no cache when elevated' }")
+        $guard | Should -BeGreaterThan 0
+        $guard | Should -BeLessThan $script:CoreText.IndexOf('Add-Type -LiteralPath $dll')
+    }
+
+    It 'nothing is read from the old C:\ProgramData\GamingPanel, which any account can create' {
+        $script:CoreText | Should -Not -Match "Join-Path \`$env:ProgramData 'GamingPanel'"
+    }
+
+    It 'a restricted PowerShell is told before anything else runs, without .NET' {
+        $script:CoreText.IndexOf("LanguageMode -ne 'FullLanguage'") | Should -BeLessThan $script:CoreText.IndexOf('[Environment]::Is64BitOperatingSystem')
+        $script:CoreText.IndexOf("LanguageMode -ne 'FullLanguage'") | Should -BeLessThan $script:CoreText.IndexOf("'Update.ps1'")
+    }
+
+    It 'the state check in the background never sets the secure folder aside' {
+        $script:CoreText | Should -Match 'if \(\$script:IsAdmin -and -not \$StatusData\) \{\s+try \{\s+Confirm-SecureFolder'
+    }
+
+    It 'the message of a failed start shows no stack trace' {
+        $script:CoreText | Should -Not -Match 'MessageBox\]::Show\([^\n]*ScriptStackTrace'
     }
 
     It 'Write-Store writes a .tmp and then replaces' {
