@@ -10,8 +10,10 @@
     (the zip must match SHA256SUMS.txt; if any script is signed, all must have a valid signature) and stricter:
     a release without SHA256SUMS.txt is refused, and if this copy is signed the new one must be signed by the same
     signer. It is unpacked next to the install and waits for the next start.
-  - Only a folder the user can write is updated in place (never Program Files, Windows or ProgramData). Otherwise
-    the panel only shows a notice with the link to the release.
+  - Only a folder the user can write, and whose parent folder lets nobody else in, is updated in place (never
+    Program Files, Windows or ProgramData). Otherwise the panel only shows a notice with the link to the release.
+  - Files of the user inside the folder (a profile, a tweak or language of their own) are kept: files.txt, which the
+    build writes, says which files are the release's. A folder with many other things in it is not touched at all.
 
   Folders, for an install in <parent>\<name> (run.ps1: %LOCALAPPDATA%\OptiEleven\app; a zip copy: any folder):
     <parent>\<name>.next      the verified new version, waiting for the next start
@@ -31,6 +33,9 @@ param(
 $script:OERepo        = 'bila4l4/OptiEleven'
 $script:OEMaxZipBytes = 200MB    # a release is a few MB; anything this big is not one
 $script:OEMaxUnpacked = 1GB
+$script:OEMaxExtra    = 200      # files of the user in the app folder; with more, it is not a folder of OptiEleven alone
+$script:OEMaxExtraBytes = 50MB
+$script:OEPanelMutex  = $null
 $script:OEDataDir     = Join-Path $env:LOCALAPPDATA 'OptiEleven'
 $script:OESettingsFile = Join-Path $script:OEDataDir 'update.json'
 $script:OELogFile     = Join-Path $script:OEDataDir 'update.log'
@@ -39,7 +44,7 @@ $script:OELogFile     = Join-Path $script:OEDataDir 'update.log'
 
 # 'v2.3.0' or '2.3' -> [version]; anything else (pre-releases, names, paths) -> $null
 function ConvertTo-OEVersion([string]$Tag) {
-    if ($Tag -cmatch '^v?(\d{1,5})\.(\d{1,5})(?:\.(\d{1,5}))?(?:\.(\d{1,5}))?$') {
+    if ($Tag -cmatch '^v?(\d{1,5})\.(\d{1,5})(?:\.(\d{1,5}))?(?:\.(\d{1,5}))?\z') {
         $n = @($Matches[1], $Matches[2], $Matches[3], $Matches[4]) | ForEach-Object { if ($_) { [int]$_ } else { 0 } }
         return [version]::new($n[0], $n[1], $n[2], $n[3])
     }
@@ -112,12 +117,13 @@ function Assert-OEZipHash([string]$Zip, [string]$SumsFile) {
     $got
 }
 
-# Subject of the certificate that signed this folder's scripts, or $null when they are not signed (or not validly)
+# Subject of the certificate that signed this folder's scripts, or $null when they are not signed
 function Get-OESigner([string]$Dir) {
     if (-not $Dir -or -not (Test-Path -LiteralPath (Join-Path $Dir 'OptiEleven.ps1'))) { return $null }
     $s = Get-AuthenticodeSignature -LiteralPath (Join-Path $Dir 'OptiEleven.ps1')
-    if ($s.Status -eq 'Valid' -and $s.SignerCertificate) { return $s.SignerCertificate.Subject }
-    $null
+    if (-not $s.SignerCertificate) { return $null }
+    if ($s.Status -ne 'Valid') { return "(this copy's own signature is not valid: $($s.Status))" }   # matches no signer: the update is refused
+    $s.SignerCertificate.Subject
 }
 
 # If any script is signed, all must have a valid signature (as run.ps1). If $RequiredSigner is given (this copy is
@@ -131,6 +137,11 @@ function Assert-OESignatures([string]$Dir, [string]$RequiredSigner) {
     }
     $bad = @($sigs | Where-Object { $_.Status -ne 'Valid' })
     if ($bad) { throw "$($bad.Count) script(s) without a valid signature, e.g. $($bad[0].Path) ($($bad[0].Status))" }
+    # what runs besides the scripts (native\OptiEleven-Apps.exe can't be signed: the panel appends the app list to it)
+    foreach ($n in 'OptiEleven.exe', 'native\OptiEleven.Native.dll') {
+        $f = Join-Path $Dir $n
+        if ((Test-Path -LiteralPath $f) -and (Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid') { throw "the scripts are signed but $n has no valid signature" }
+    }
     $other = @($signed | Where-Object { $_.SignerCertificate.Subject -ne $signed[0].SignerCertificate.Subject })
     if ($other) { throw "the scripts are signed by more than one signer" }
     if ($RequiredSigner -and $signed[0].SignerCertificate.Subject -ne $RequiredSigner) { throw "signed by $($signed[0].SignerCertificate.Subject), expected $RequiredSigner" }
@@ -189,7 +200,16 @@ function Read-OEJson([string]$Path) {
     try { [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $null }
 }
 
+# the elevated panel doesn't write through a link that another program may have put in a user folder
+function Test-OELink([string]$Path) {
+    foreach ($x in $Path, (Split-Path -Parent $Path)) {
+        if ($x -and (Test-Path -LiteralPath $x) -and (Get-Item -LiteralPath $x -Force).LinkType -in 'Junction', 'SymbolicLink') { return $true }
+    }
+    $false
+}
+
 function Write-OEJson([string]$Path, $Object) {
+    if (Test-OELink $Path) { throw "$Path is a link to another place" }
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     [IO.File]::WriteAllText($Path, ($Object | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
@@ -197,6 +217,7 @@ function Write-OEJson([string]$Path, $Object) {
 
 function Write-OELog([string]$Text) {
     try {
+        if (Test-OELink $script:OELogFile) { return }
         if (-not (Test-Path -LiteralPath $script:OEDataDir)) { New-Item -ItemType Directory -Path $script:OEDataDir -Force | Out-Null }
         if ((Test-Path -LiteralPath $script:OELogFile) -and (Get-Item -LiteralPath $script:OELogFile).Length -gt 64KB) { Remove-Item -LiteralPath $script:OELogFile -Force }
         Add-Content -LiteralPath $script:OELogFile -Value ("{0}  {1}" -f (Get-Date -Format s), $Text) -Encoding UTF8
@@ -212,36 +233,130 @@ function Test-OEProtectedPath([string]$Path) {
     $false
 }
 
-# Can the signed-in user (not only an administrator) create, rename and delete in this folder? Read from its
-# permissions, so the answer is the same in the elevated panel, which could write almost anywhere.
-function Test-OEUserCanWrite([string]$Dir) {
-    try { $acl = Get-Acl -LiteralPath $Dir -ErrorAction Stop } catch { return $false }
+# Who, apart from Windows itself, the administrators and this user, can put or change things in this folder?
+# -Parent also counts creating folders, what new folders inherit, and the owner. Returns the SIDs, and in -Self
+# (by reference) whether this user can change the folder. Everything comes from the permissions, so the answer is
+# the same in the elevated panel, which could write almost anywhere.
+function Get-OEWriters([string]$Dir, [switch]$Parent, [ref]$Self) {
+    $acl = Get-Acl -LiteralPath $Dir -ErrorAction Stop
+    $sidType = [Security.Principal.SecurityIdentifier]
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $who = @($me, 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4')   # the user, Everyone, Authenticated Users, Users, Interactive
-    $need = [Security.AccessControl.FileSystemRights]'Modify'
-    $allow = $false
-    foreach ($r in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
-        if ($who -notcontains $r.IdentityReference.Value) { continue }
-        if ($r.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }   # applies to children only
-        $hasWrite = ($r.FileSystemRights -band [Security.AccessControl.FileSystemRights]'Write, Delete, DeleteSubdirectoriesAndFiles') -ne 0
-        if ($r.AccessControlType -eq 'Deny' -and $hasWrite) { return $false }
-        if ($r.AccessControlType -eq 'Allow' -and ($r.FileSystemRights -band $need) -eq $need) { $allow = $true }
+    # SYSTEM, Administrators, TrustedInstaller, and CREATOR OWNER / OWNER RIGHTS (placeholders, not people)
+    $trusted = @($me, 'S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'S-1-3-0', 'S-1-3-4')
+    $broad = @($me, 'S-1-1-0', 'S-1-5-11', 'S-1-5-32-545', 'S-1-5-4')   # this user, Everyone, Authenticated Users, Users, Interactive
+    $R = [Security.AccessControl.FileSystemRights]
+    $modify = [int]$R::Modify
+    $any = [int]($R::CreateFiles -bor $R::CreateDirectories -bor $R::Delete -bor $R::DeleteSubdirectoriesAndFiles -bor $R::ChangePermissions -bor $R::TakeOwnership) -bor 0x50000000   # and GENERIC_ALL / GENERIC_WRITE
+    $can = $false; $denied = $false; $who = @()
+    foreach ($a in $acl.GetAccessRules($true, $true, $sidType)) {
+        $sid = $a.IdentityReference.Value; $rights = [int]$a.FileSystemRights
+        $here = -not ($a.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly)
+        if ($a.AccessControlType -eq 'Deny') { if ($here -and $broad -contains $sid -and ($rights -band $any)) { $denied = $true }; continue }
+        if ($here -and $broad -contains $sid -and ($rights -band $modify) -eq $modify) { $can = $true }
+        if ($trusted -contains $sid) { continue }
+        if ($Parent) { if ($rights -band $any) { $who += $sid } }
+        elseif ($here -and ($rights -band $modify) -eq $modify) { $who += $sid }
     }
-    $allow
+    if ($Parent) { $o = $acl.GetOwner($sidType).Value; if ($trusted -notcontains $o) { $who += $o } }
+    if ($Self) { $Self.Value = $can -and -not $denied }
+    @($who | Select-Object -Unique)
+}
+
+# May anything beside the app folder (<name>.next, .prev...) be trusted, renamed or deleted from here, even elevated?
+# Only if this user can change the app folder itself, and nobody can plant things beside it who couldn't already
+# change the app: otherwise a planted <name>.next would run as administrator. Returns '' or the reason not to.
+function Get-OEFolderProblem([string]$AppDir) {
+    $p = Get-OEPaths $AppDir
+    if (-not $p.Parent) { return 'nofolder' }
+    if (Test-OEProtectedPath $p.App) { return 'protected' }
+    try {
+        $can = $false
+        $inApp = @(Get-OEWriters $p.App -Self ([ref]$can))
+        if (-not $can) { return 'protected' }
+        $beside = @(Get-OEWriters $p.Parent -Parent)
+    }
+    catch { return 'protected' }
+    if ($inApp -notcontains 'S-1-1-0' -and @($beside | Where-Object { $inApp -notcontains $_ })) { return 'shared' }
+    ''
 }
 
 # Can this copy update itself in place? Returns Ok and, when not, the reason.
 function Test-OEUpdatable([string]$AppDir) {
     $p = Get-OEPaths $AppDir
     $no = { param($why) [pscustomobject]@{ Ok = $false; Reason = $why } }
-    if (-not $p.Parent) { return (& $no 'nofolder') }
-    if (Test-OEProtectedPath $p.App) { return (& $no 'protected') }
+    $why = Get-OEFolderProblem $AppDir
+    if ($why) { return (& $no $why) }
     if ((Test-Path -LiteralPath (Join-Path $p.App '.git')) -or (Test-Path -LiteralPath (Join-Path $p.Parent '.git'))) { return (& $no 'dev') }   # a git checkout
     if (-not (Get-OEVersionAt $p.App)) { return (& $no 'noversion') }
-    if (-not ((Test-OEUserCanWrite $p.App) -and (Test-OEUserCanWrite $p.Parent))) { return (& $no 'protected') }
+    if ($null -eq (Get-OEExtras $p.App)) { return (& $no 'mixed') }
     $probe = Join-Path $p.Parent ('.optieleven-write-' + [guid]::NewGuid().ToString('N'))
-    try { [IO.File]::WriteAllText($probe, ''); Remove-Item -LiteralPath $probe -Force } catch { return (& $no 'readonly') }
+    try { [void][IO.Directory]::CreateDirectory($probe); [IO.Directory]::Delete($probe) } catch { return (& $no 'readonly') }
     [pscustomobject]@{ Ok = $true; Reason = '' }
+}
+
+# Files in the app folder that did not come with its release (files.txt), as relative paths. $null when that can't be
+# known or they are too many: then the folder is not OptiEleven's alone and must not be renamed.
+function Get-OEExtras([string]$Dir) {
+    $list = Join-Path $Dir 'files.txt'
+    if (-not (Test-Path -LiteralPath $list)) { return $null }
+    $ours = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($l in [IO.File]::ReadAllLines($list, [Text.Encoding]::UTF8)) { if ($l) { [void]$ours.Add($l.Trim()) } }
+    foreach ($l in 'files.txt', 'version.txt', '.update-trial', '.update-skip', '.update-helper') { [void]$ours.Add($l) }
+    $root = [IO.Path]::GetFullPath($Dir).TrimEnd('\')
+    $out = New-Object System.Collections.Generic.List[string]
+    $todo = New-Object System.Collections.Generic.Queue[string]
+    $todo.Enqueue($root); $bytes = 0L; $dirs = 0
+    while ($todo.Count) {
+        if (++$dirs -gt 2000) { return $null }
+        try { $items = @(Get-ChildItem -LiteralPath $todo.Dequeue() -Force -ErrorAction Stop) } catch { return $null }
+        foreach ($i in $items) {
+            if ($i.LinkType -in 'Junction', 'SymbolicLink') { return $null }
+            if ($i.PSIsContainer) { $todo.Enqueue($i.FullName); continue }
+            $rel = $i.FullName.Substring($root.Length + 1)
+            if ($ours.Contains($rel)) { continue }
+            $bytes += $i.Length
+            if ($out.Count -ge $script:OEMaxExtra -or $bytes -gt $script:OEMaxExtraBytes) { return $null }
+            $out.Add($rel)
+        }
+    }
+    , $out.ToArray()
+}
+
+# Copies the user's own files into the new version before the swap. If the new version has a file of that name,
+# the user's one is kept beside it as <file>.user. Throws if any can't be copied: then there is no swap.
+function Copy-OEExtras([string]$From, [string]$To) {
+    $x = Get-OEExtras $From
+    if ($null -eq $x) { throw 'the app folder has other things in it' }
+    $theirs = @([IO.File]::ReadAllLines((Join-Path $To 'files.txt'), [Text.Encoding]::UTF8))
+    foreach ($rel in $x) {
+        $dst = Join-Path $To $rel
+        # asked to files.txt and not to the disk: a try that failed before may have left an older copy of the user's file
+        if ($theirs -contains $rel) { $dst = "$dst.user" }
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst))
+        [IO.File]::Copy((Join-Path $From $rel), $dst, $true)
+    }
+}
+
+# ---------- one panel at a time (named mutexes, one pair per app folder: "panel" while a panel is open, "helper"
+# while the helper works). A folder in use by another panel is never swapped: Windows would let us rename it.
+function Get-OEMutexName([string]$AppDir, [string]$Kind) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $h = $sha.ComputeHash([Text.Encoding]::Unicode.GetBytes((Get-OEPaths $AppDir).App.ToUpperInvariant()))
+    "Local\OptiEleven-$Kind-" + (-join ($h[0..7] | ForEach-Object { $_.ToString('x2') }))
+}
+function Test-OEMutex([string]$AppDir, [string]$Kind) {
+    try { $m = [Threading.Mutex]::OpenExisting((Get-OEMutexName $AppDir $Kind)); $m.Dispose(); $true }
+    catch [Threading.WaitHandleCannotBeOpenedException] { $false }
+    catch { $true }   # it exists but belongs to an elevated process
+}
+function New-OEMutex([string]$AppDir, [string]$Kind) { try { New-Object Threading.Mutex $false, (Get-OEMutexName $AppDir $Kind) } catch { $null } }
+
+# Does this process end when the panel closes? Not when OptiEleven.ps1 was called from an open console: the helper
+# would wait for it in vain.
+function Test-OEOwnProcess([string]$Name = (Get-Process -Id $PID).ProcessName, [string[]]$CommandLine = [Environment]::GetCommandLineArgs()) {
+    if ($Name -eq 'OptiEleven') { return $true }
+    if ($Name -ne 'powershell') { return $false }
+    [bool](@($CommandLine) -match '^[-/]f(i(le?)?)?$') -and -not (@($CommandLine) -match '^[-/]noe')
 }
 
 # ---------- settings (per user)
@@ -250,13 +365,15 @@ function Get-OESettings([string]$Path = $script:OESettingsFile) {
     $j = Read-OEJson $Path
     $enabled = $true
     if ($j -and $null -ne $j.Enabled) { $enabled = [bool]$j.Enabled }
+    elseif (-not $j -and (Test-Path -LiteralPath $Path)) { $enabled = $false }   # damaged: it may have said "off"
     [pscustomobject]@{ Enabled = $enabled; LastCheck = $(if ($j) { [string]$j.LastCheck } else { '' }) }
 }
 
-function Set-OESettings([string]$Path = $script:OESettingsFile, $Enabled = $null, [switch]$Checked) {
+function Set-OESettings([string]$Path = $script:OESettingsFile, $Enabled = $null, [switch]$Checked, [switch]$RetrySoon) {
     $s = Get-OESettings $Path
     if ($null -ne $Enabled) { $s.Enabled = [bool]$Enabled }
     if ($Checked) { $s.LastCheck = (Get-Date).ToUniversalTime().ToString('o') }
+    if ($RetrySoon) { $s.LastCheck = (Get-Date).ToUniversalTime().AddHours(-23).ToString('o') }   # due again in an hour, not in a day
     Write-OEJson $Path $s
 }
 
@@ -275,6 +392,7 @@ function Test-OECheckDue([string]$LastCheck, [double]$Hours = 24, [datetime]$Now
 function Get-OEStaged([string]$AppDir) {
     $p = Get-OEPaths $AppDir
     if (-not $p.Next -or -not (Test-Path -LiteralPath $p.Next)) { return $null }
+    if (Get-OEFolderProblem $AppDir) { return $null }   # someone else may have put it there: not used, not deleted
     $v = Get-OEVersionAt $p.Next
     if ($v -and (Test-Path -LiteralPath (Join-Path $p.Next 'OptiEleven.ps1')) -and (Test-OENewer $v (Get-OEVersionAt $p.App)) -and -not (Test-OESameVersion $v (Get-OESkip $AppDir))) { return $v }
     [void](Remove-OEOwnDir $p.Next)
@@ -298,10 +416,11 @@ function Save-OEUpdate($Release, [string]$AppDir, [int]$TimeoutSec = 300) {
         $src = Join-Path $x 'OptiEleven'
         if (-not (Test-Path -LiteralPath (Join-Path $src 'OptiEleven.ps1'))) { throw 'the download does not look like an OptiEleven release' }
         $inZip = Get-OEVersionAt $src
-        if ($inZip -and -not (Test-OESameVersion $inZip $Release.Tag)) { throw "the zip says it is $inZip, not $($Release.Tag)" }
+        if (-not $inZip) { throw 'the zip has no version.txt' }
+        if (-not (Test-OESameVersion $inZip $Release.Tag)) { throw "the zip says it is $inZip, not $($Release.Tag)" }
         $sig = Assert-OESignatures $src (Get-OESigner $p.App)
         Get-ChildItem -LiteralPath $src -Recurse -File | Unblock-File
-        [IO.File]::WriteAllText((Join-Path $src 'version.txt'), $Release.Tag)
+        if ($null -eq (Get-OEExtras $src)) { throw 'the zip has no files.txt' }
         if (-not (Remove-OEOwnDir $p.Next)) { throw "can't replace $($p.Next)" }
         [IO.Directory]::Move($src, $p.Next)
         $sig
@@ -317,7 +436,11 @@ function Remove-OEOwnDir([string]$Dir) {
     $ours = Test-Path -LiteralPath (Join-Path $Dir 'OptiEleven.ps1')
     if (-not $ours -and $Dir -like '*.part') { $ours = -not @(Get-ChildItem -LiteralPath $Dir -Force | Where-Object { $_.Name -notin 'OptiEleven.zip', 'SHA256SUMS.txt', 'x' }) }
     if (-not $ours) { Write-OELog "left alone, not an OptiEleven folder: $Dir"; return $false }
+    # OptiEleven.ps1 goes last: if something is in use, what is left can still be recognised and deleted next time
+    Get-ChildItem -LiteralPath $Dir -Force | Where-Object { $_.Name -ne 'OptiEleven.ps1' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    if (@(Get-ChildItem -LiteralPath $Dir -Force | Where-Object { $_.Name -ne 'OptiEleven.ps1' })) { return $false }
     Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $Dir) { try { [IO.Directory]::Delete($Dir, $true) } catch {} }   # OneDrive folders
     -not (Test-Path -LiteralPath $Dir)
 }
 
@@ -335,11 +458,18 @@ function Sync-OERootVersion($Paths) {
 function Get-OESkip([string]$AppDir) { $j = Read-OEJson (Get-OEPaths $AppDir).Skip; if ($j) { [string]$j.Version } else { $null } }
 
 # Swaps <name>.next in: <name> becomes <name>.prev, <name>.next becomes <name>. The whole folder is renamed, so a
-# locked file leaves everything as it was instead of half replaced. Returns swapped, nothing, busy, locked or failed.
+# locked file leaves everything as it was instead of half replaced. The user's own files go along.
+# Returns swapped, nothing, refused, busy, locked or failed.
 function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
     $p = Get-OEPaths $AppDir
+    if (-not (Test-OEUpdatable $AppDir).Ok) { return 'refused' }
     $new = Get-OEStaged $AppDir
     if (-not $new) { return 'nothing' }
+    try { [void](Assert-OESignatures $p.Next (Get-OESigner $p.App)); Copy-OEExtras $p.App $p.Next }
+    catch {
+        Write-OELog "$new not installed: $($_.Exception.Message)"
+        return $(if ($_.Exception.GetBaseException() -is [IO.IOException]) { 'locked' } else { 'failed' })   # a file of the user is open
+    }
     $old = Get-OEVersionAt $p.App
     if (-not (Remove-OEOwnDir $p.Prev)) { return 'busy' }
     if (-not (Rename-OEDir $p.App $p.Prev $Retries)) { return 'locked' }
@@ -347,16 +477,22 @@ function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
         [void](Rename-OEDir $p.Prev $p.App $Retries)
         return 'failed'
     }
-    Write-OEJson $p.Trial ([pscustomobject]@{ From = $old; To = $new; Attempts = 0; Time = (Get-Date -Format s) })
+    Write-OEJson $p.Trial ([pscustomobject]@{ From = $old; To = $new; Attempts = 0; Time = (Get-Date).ToUniversalTime().ToString('o') })
     Sync-OERootVersion $p
+    # an older download of run.ps1 that never went in: it would install itself over this version
+    if ($p.RootVersion) {
+        $rn = Join-Path $p.Parent 'next'
+        if ((Test-Path -LiteralPath $rn) -and -not (Test-OENewer (Get-OEVersionAt $rn) $new)) { [void](Remove-OEOwnDir $rn) }
+    }
     'swapped'
 }
 
 # Puts <name>.prev back and remembers the version that failed, so it is not downloaded again.
-# Returns rolledback, noprev, locked or failed.
+# Returns rolledback, noprev, refused, locked or failed.
 function Invoke-OERollback([string]$AppDir, [int]$Retries = 20) {
     $p = Get-OEPaths $AppDir
     if (-not $p.Prev -or -not (Test-Path -LiteralPath (Join-Path $p.Prev 'OptiEleven.ps1'))) { return 'noprev' }
+    if (Get-OEFolderProblem $AppDir) { return 'refused' }
     $bad = Get-OEVersionAt $p.App
     if (-not (Remove-OEOwnDir $p.Failed)) { return 'locked' }
     if (-not (Rename-OEDir $p.App $p.Failed $Retries)) { return 'locked' }
@@ -367,7 +503,7 @@ function Invoke-OERollback([string]$AppDir, [int]$Retries = 20) {
     if (Test-Path -LiteralPath $p.Trial) { Remove-Item -LiteralPath $p.Trial -Force -ErrorAction SilentlyContinue }
     if ($bad) { Write-OEJson $p.Skip ([pscustomobject]@{ Version = $bad; Noticed = $false }) }
     [void](Remove-OEOwnDir $p.Failed)
-    Sync-OERootVersion $p
+    # run.ps1's copy of the version keeps saying the one that failed: the install line would put it back otherwise
     'rolledback'
 }
 
@@ -383,7 +519,8 @@ function Register-OEStart([string]$AppDir, [int]$MaxStarts = 3) {
         return 'normal'
     }
     $n = [int]$t.Attempts + 1
-    if ($n -ge $MaxStarts -and (Test-Path -LiteralPath (Join-Path $p.Prev 'OptiEleven.ps1'))) { return 'rollback' }
+    # not in the first minutes: the helper is watching then, and on a slow PC the first window may still be loading
+    if ($n -ge $MaxStarts -and (Test-OECheckDue ([string]$t.Time) 0.05) -and (Test-Path -LiteralPath (Join-Path $p.Prev 'OptiEleven.ps1'))) { return 'rollback' }
     Write-OEJson $p.Trial ([pscustomobject]@{ From = $t.From; To = $t.To; Attempts = $n; Time = $t.Time })
     'trial'
 }
@@ -393,7 +530,7 @@ function Confirm-OEStart([string]$AppDir) {
     $p = Get-OEPaths $AppDir
     if (-not (Test-Path -LiteralPath $p.Trial)) { return $false }
     Remove-Item -LiteralPath $p.Trial -Force -ErrorAction SilentlyContinue
-    [void](Remove-OEOwnDir $p.Prev)
+    if (-not (Get-OEFolderProblem $AppDir)) { [void](Remove-OEOwnDir $p.Prev) }
     $true
 }
 
@@ -409,7 +546,7 @@ function Get-OERollbackNotice([string]$AppDir) {
 # leftovers of interrupted runs: a half download, a failed folder, a previous version that is no longer on trial
 function Clear-OELeftovers([string]$AppDir) {
     $p = Get-OEPaths $AppDir
-    if (-not $p.Parent) { return }
+    if (Get-OEFolderProblem $AppDir) { return }
     foreach ($d in @("$($p.Next).part", $p.Failed)) { [void](Remove-OEOwnDir $d) }
     if (-not (Test-Path -LiteralPath $p.Trial)) { [void](Remove-OEOwnDir $p.Prev) }
 }
@@ -422,19 +559,28 @@ function Invoke-OEUpdateCheck([string]$AppDir, [switch]$Force, [string]$Settings
     $r = { param($state, $more) $o = [ordered]@{ State = $state; Tag = ''; Page = ''; Reason = ''; Error = ''; Current = '' }; if ($more) { foreach ($k in $more.Keys) { $o[$k] = $more[$k] } }; [pscustomobject]$o }
     $s = Get-OESettings $SettingsPath
     if (-not $Force -and -not $s.Enabled) { return (& $r 'off') }
+    $due = $Force -or (Test-OECheckDue $s.LastCheck)
     $staged = Get-OEStaged $AppDir
-    if ($staged) { return (& $r 'ready' @{ Tag = $staged }) }
-    if (-not $Force -and -not (Test-OECheckDue $s.LastCheck)) { return (& $r 'notdue') }
+    if ($staged -and -not $due) { return (& $r 'ready' @{ Tag = $staged }) }
+    if (-not $due) { return (& $r 'notdue') }
     $cur = Get-OEVersionAt $AppDir
     if (-not $cur) { return (& $r 'noversion') }
     try { Clear-OELeftovers $AppDir } catch {}
-    try { Set-OESettings $SettingsPath -Checked } catch {}   # before the network: a failed check waits a day too
-    try { $rel = Get-OELatestRelease 8 } catch { return (& $r 'error' @{ Error = $_.Exception.Message; Current = $cur }) }
-    if (-not (Test-OENewer $rel.Tag $cur)) { return (& $r 'uptodate' @{ Tag = $rel.Tag; Current = $cur }) }
-    if (Test-OESameVersion $rel.Tag (Get-OESkip $AppDir)) { return (& $r 'skipped' @{ Tag = $rel.Tag; Page = $rel.Page; Current = $cur }) }
+    # before the network, so a check that fails or is cut short waits an hour; if it can't be saved there is no automatic check
+    try { Set-OESettings $SettingsPath -RetrySoon } catch { if (-not $Force) { return (& $r 'error' @{ Error = $_.Exception.Message; Current = $cur }) } }
+    try { $rel = Get-OELatestRelease 8 }
+    catch { if ($staged) { return (& $r 'ready' @{ Tag = $staged; Current = $cur }) }; return (& $r 'error' @{ Error = $_.Exception.Message; Current = $cur }) }
+    $done = { try { Set-OESettings $SettingsPath -Checked } catch {} }   # finished: not again until tomorrow
+    if ($staged) {
+        if (Test-OESameVersion $staged $rel.Tag) { & $done; return (& $r 'ready' @{ Tag = $staged; Current = $cur }) }
+        [void](Remove-OEOwnDir (Get-OEPaths $AppDir).Next)   # a newer one came out, or this one was withdrawn
+    }
+    if (-not (Test-OENewer $rel.Tag $cur)) { & $done; return (& $r 'uptodate' @{ Tag = $rel.Tag; Current = $cur }) }
+    if (Test-OESameVersion $rel.Tag (Get-OESkip $AppDir)) { & $done; return (& $r 'skipped' @{ Tag = $rel.Tag; Page = $rel.Page; Current = $cur }) }
     $u = Test-OEUpdatable $AppDir
-    if (-not $u.Ok) { return (& $r 'manual' @{ Tag = $rel.Tag; Page = $rel.Page; Reason = $u.Reason; Current = $cur }) }
+    if (-not $u.Ok) { & $done; return (& $r 'manual' @{ Tag = $rel.Tag; Page = $rel.Page; Reason = $u.Reason; Current = $cur }) }
     try { [void](Save-OEUpdate $rel $AppDir) } catch { Write-OELog "download of $($rel.Tag) refused: $($_.Exception.Message)"; return (& $r 'error' @{ Tag = $rel.Tag; Error = $_.Exception.Message; Current = $cur }) }
+    & $done
     Write-OELog "$($rel.Tag) downloaded and verified, waiting for a restart"
     & $r 'ready' @{ Tag = $rel.Tag; Current = $cur }
 }
@@ -455,33 +601,48 @@ function Start-OEHelper([string]$Action, [string]$AppDir, [string]$Page = 'home'
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$copy`"",
         '-OEUpdateAction', $Action, '-OEUpdateApp', "`"$app`"", '-OEUpdatePid', "$WaitPid", '-OEUpdatePage', $Page)
     # not the panel's folder: Windows doesn't rename a folder that is the current one of a running process
-    Start-Process -FilePath $ps -ArgumentList $a -WindowStyle Hidden -WorkingDirectory ([Environment]::SystemDirectory)
+    $h = Start-Process -FilePath $ps -ArgumentList $a -WindowStyle Hidden -WorkingDirectory ([Environment]::SystemDirectory) -PassThru
+    # it says it is running before this process ends: an antivirus or a policy may stop it, and then nobody would open the panel
+    $ready = Join-Path $tmp 'ready'
+    for ($i = 0; $i -lt 150 -and -not $h.HasExited -and -not (Test-Path -LiteralPath $ready); $i++) { Start-Sleep -Milliseconds 100 }
+    if (-not (Test-Path -LiteralPath $ready)) {
+        try { if (-not $h.HasExited) { $h.Kill() } } catch {}
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        Write-OELog 'the helper did not start (an antivirus or a policy?)'
+        throw 'the update helper did not start'
+    }
     Write-OELog "helper started: $Action $app (waits for process $WaitPid)"
 }
 
-# $true if the helper already worked on this folder in the last minutes (it opens the panel again when it can't swap)
-function Test-OEHelperRecent([string]$AppDir, [double]$Minutes = 10) {
+# $true if the helper already worked on this folder today: it opens the panel again when it can't swap, so without
+# this it would go round in circles. "Restart" on the notice tries again whenever the user wants.
+function Test-OEHelperRecent([string]$AppDir, [double]$Hours = 24) {
     $f = (Get-OEPaths $AppDir).Helper
     if (-not (Test-Path -LiteralPath $f)) { return $false }
-    try { $t = [IO.File]::ReadAllText($f).Trim() } catch { return $true }
-    -not (Test-OECheckDue $t ($Minutes / 60))
+    try { $t = [string]@([IO.File]::ReadAllLines($f))[0] } catch { return $true }
+    -not (Test-OECheckDue $t $Hours)
+}
+# how the last try of the helper ended when it could not swap (its second line), e.g. locked
+function Get-OEHelperResult([string]$AppDir) {
+    try { [string]@([IO.File]::ReadAllLines((Get-OEPaths $AppDir).Helper))[1] } catch { '' }
 }
 
 # GUI start, before the panel loads anything: rolls back a new version that keeps failing to open, or hands a waiting
 # update to the helper. Returns handoff (this process must end now so the helper can work), normal or trial.
 function Invoke-OEStartup([string]$AppDir, [string]$Page = 'home') {
+    if (Test-OEMutex $AppDir 'helper') { return 'handoff' }   # opened twice during an update: the helper opens the panel
+    $alone = -not (Test-OEMutex $AppDir 'panel')
+    $script:OEPanelMutex = New-OEMutex $AppDir 'panel'   # until this process ends
+    if (-not $alone) { return 'normal' }   # another panel has this folder open: nothing is counted or swapped now
     $state = Register-OEStart $AppDir
-    if (Test-OEHelperRecent $AppDir) { return $(if ($state -eq 'normal') { 'normal' } else { 'trial' }) }
-    if ($state -eq 'rollback') {
-        Write-OELog "$AppDir did not open its window after several starts: rolling back"
-        Start-OEHelper 'rollback' $AppDir $Page
-        return 'handoff'
-    }
-    if ($state -eq 'normal' -and (Get-OESettings).Enabled -and (Get-OEStaged $AppDir) -and (Test-OEUpdatable $AppDir).Ok) {
-        Start-OEHelper 'swap' $AppDir $Page
-        return 'handoff'
-    }
-    $state
+    if (-not (Test-OEOwnProcess) -or (Test-OEHelperRecent $AppDir)) { return $(if ($state -eq 'normal') { 'normal' } else { 'trial' }) }
+    $action = ''
+    if ($state -eq 'rollback') { $action = 'rollback'; Write-OELog "$AppDir did not open its window after several starts: rolling back" }
+    elseif ($state -eq 'normal' -and (Get-OESettings).Enabled -and (Get-OEStaged $AppDir) -and (Test-OEUpdatable $AppDir).Ok) { $action = 'swap' }
+    if (-not $action) { return $state }
+    Start-OEHelper $action $AppDir $Page
+    if ($script:OEPanelMutex) { $script:OEPanelMutex.Dispose(); $script:OEPanelMutex = $null }
+    'handoff'
 }
 
 # ---------- the helper process
@@ -499,22 +660,30 @@ function Start-OEPanel([string]$AppDir, [string]$Page) {
 }
 
 function Invoke-OEHelper([string]$Action, [string]$AppDir, [int]$WaitPid, [string]$Page) {
-    if ($WaitPid -gt 0) {
-        try { Wait-Process -Id $WaitPid -Timeout 60 -ErrorAction Stop } catch {}
-        if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) { Write-OELog "the panel is still open: $Action skipped"; return }   # closing was cancelled
+    $p = Get-OEPaths $AppDir
+    $busy = New-OEMutex $AppDir 'helper'
+    try {
+        if ($WaitPid -gt 0) {
+            try { Wait-Process -Id $WaitPid -Timeout 60 -ErrorAction Stop } catch {}
+            if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) { Write-OELog "the panel is still open: $Action skipped"; return }
+        }
+        if (Test-OEMutex $AppDir 'panel') { Write-OELog "another panel is open: $Action skipped"; return }
+        $res = if ($Action -eq 'rollback') { Invoke-OERollback $AppDir } else { Invoke-OESwap $AppDir }
+        Write-OELog "$Action $AppDir -> $res"
+        if ($res -notin 'swapped', 'rolledback') { try { [IO.File]::WriteAllLines($p.Helper, [string[]]@((Get-Date).ToUniversalTime().ToString('o'), $res)) } catch {} }
+        # both renames failed half way (a disk problem, an antivirus): put the previous version back, whatever it takes
+        if (-not (Test-Path -LiteralPath $p.App) -and (Test-Path -LiteralPath $p.Prev)) { [void](Rename-OEDir $p.Prev $p.App 120) }
     }
-    $res = if ($Action -eq 'rollback') { Invoke-OERollback $AppDir } else { Invoke-OESwap $AppDir }
-    Write-OELog "$Action $AppDir -> $res"
+    finally { if ($busy) { $busy.Dispose() } }
     $proc = Start-OEPanel $AppDir $Page
     if ($Action -ne 'swap' -or $res -ne 'swapped' -or -not $proc) { return }
     # watch the new version for a few minutes: if it closes before its window opened, go back at once
-    $trial = (Get-OEPaths $AppDir).Trial
     $deadline = (Get-Date).AddMinutes(3)
     try {
-        while ((Get-Date) -lt $deadline -and (Test-Path -LiteralPath $trial)) {
+        while ((Get-Date) -lt $deadline -and (Test-Path -LiteralPath $p.Trial)) {
             if ($proc.HasExited) {
                 Start-Sleep -Milliseconds 500
-                if (Test-Path -LiteralPath $trial) {
+                if ((Test-Path -LiteralPath $p.Trial) -and -not (Test-OEMutex $AppDir 'panel')) {
                     $rb = Invoke-OERollback $AppDir
                     Write-OELog "the new version closed before opening its window: rollback -> $rb"
                     if ($rb -eq 'rolledback') { [void](Start-OEPanel $AppDir $Page) }
@@ -530,6 +699,7 @@ function Invoke-OEHelper([string]$Action, [string]$AppDir, [int]$WaitPid, [strin
 if ($OEUpdateAction) {
     if ($OEUpdateAction -notin 'swap', 'rollback' -or -not $OEUpdateApp) { exit 2 }
     $pg = if ($OEUpdatePage -match '^[A-Za-z0-9_-]{1,40}$') { $OEUpdatePage } else { 'home' }
+    if ($PSScriptRoot) { try { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'ready'), '') } catch {} }   # the panel waits for this before it closes
     try { Invoke-OEHelper $OEUpdateAction $OEUpdateApp $OEUpdatePid $pg }
     catch { Write-OELog "helper failed: $($_.Exception.Message)"; try { [void](Start-OEPanel $OEUpdateApp $pg) } catch {} }
     # this copy lives in a folder of its own in %TEMP%

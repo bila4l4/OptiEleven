@@ -1,6 +1,7 @@
 ﻿# Automatic updates (OptiEleven\Update.ps1): versions, the GitHub redirect, the hash check, the unpacking, and the
 # swap / rollback state machine on temporary folders. Nothing here touches the network (downloads are mocked),
-# the registry or the real install: everything happens under Pester's TestDrive.
+# the registry or the real install: everything happens under Pester's TestDrive (the helper tests also use a folder
+# of their own in TEMP, which the helper deletes).
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -17,6 +18,7 @@ BeforeAll {
         New-Item -ItemType Directory -Path $Dir -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $Dir 'OptiEleven.ps1') -Value "# $Marker"
         Set-Content -LiteralPath (Join-Path $Dir 'Update.ps1') -Value '# lib'
+        Set-Content -LiteralPath (Join-Path $Dir 'files.txt') -Value 'OptiEleven.ps1', 'Update.ps1', 'files.txt', 'version.txt'
         if ($Version) { Set-Content -LiteralPath (Join-Path $Dir 'version.txt') -Value $Version }
         $Dir
     }
@@ -83,7 +85,7 @@ Describe 'GitHub release addresses' {
         $lib | Should -Match ([regex]::Escape("'/releases/tag/([^/?#]+)$'"))
         $lib | Should -Match ([regex]::Escape("'^([0-9a-fA-F]{64}) [ *]?'"))
     }
-    It 'contacts nothing but github.com' {
+    It 'names no address but github.com' {
         $urls = [regex]::Matches([IO.File]::ReadAllText($script:UpdatePath), 'https?://[^\s''"`)]+') | ForEach-Object Value
         @($urls).Count | Should -BeGreaterThan 2
         @($urls | Where-Object { $_ -notlike 'https://github.com/*' -and $_ -notlike 'https://github\.com/*' }) | Should -BeNullOrEmpty   # the second: the regex that reads the redirect
@@ -113,6 +115,23 @@ Describe 'Hash check' {
         [IO.File]::WriteAllText((Join-Path $d 'SHA256SUMS.txt'), "nothing here`n")
         { Assert-OEZipHash $zip (Join-Path $d 'SHA256SUMS.txt') } | Should -Throw '*no single line*'
     }
+    It 'signatures: <Case>' -TestCases @(
+        @{ Case = 'all valid, same signer'; One = 'Valid:CN=A'; Two = 'Valid:CN=A'; Need = 'CN=A'; Want = '' }
+        @{ Case = 'one unsigned'; One = 'Valid:CN=A'; Two = 'NotSigned:'; Need = ''; Want = '*without a valid signature*' }
+        @{ Case = 'one altered'; One = 'Valid:CN=A'; Two = 'HashMismatch:CN=A'; Need = ''; Want = '*without a valid signature*' }
+        @{ Case = 'two signers'; One = 'Valid:CN=A'; Two = 'Valid:CN=B'; Need = ''; Want = '*more than one signer*' }
+        @{ Case = 'another signer than this copy'; One = 'Valid:CN=B'; Two = 'Valid:CN=B'; Need = 'CN=A'; Want = '*expected CN=A*' }
+    ) {
+        param($One, $Two, $Need, $Want)
+        $script:Sig = @{ 'OptiEleven.ps1' = $One; 'Update.ps1' = $Two }
+        Mock Get-AuthenticodeSignature {
+            $f = if ($LiteralPath) { [string]$LiteralPath } else { [string]$FilePath }
+            $st, $cn = $script:Sig[(Split-Path $f -Leaf)].Split(':')
+            [pscustomobject]@{ Path = $f; Status = $st; SignerCertificate = $(if ($cn) { [pscustomobject]@{ Subject = $cn } }) }
+        }
+        $d = New-FakeApp (Join-Path $TestDrive 'sigs') 'v2.4.0'
+        if ($Want) { { Assert-OESignatures $d $Need } | Should -Throw $Want } else { Assert-OESignatures $d $Need | Should -Be 'signed: CN=A' }
+    }
     It 'accepts unsigned scripts unless this copy is signed' {
         $d = New-FakeApp (Join-Path $TestDrive 'sig') 'v2.4.0'
         Assert-OESignatures $d | Should -Be 'unsigned'
@@ -121,13 +140,19 @@ Describe 'Hash check' {
 }
 
 Describe 'Unpacking' {
-    It 'refuses a zip entry that leaves the folder' {
-        $zip = Join-Path $TestDrive 'slip.zip'
+    It 'refuses a zip entry that leaves the folder: <Name>' -TestCases @(@{ Name = '../evil.txt' }, @{ Name = '..\evil.txt' }, @{ Name = 'a/../../slip-other/evil.txt' }, @{ Name = 'C:\evil-optieleven.txt' }) {
+        param($Name)
+        $zip = Join-Path $TestDrive ([guid]::NewGuid().ToString('N') + '.zip')
         $z = [IO.Compression.ZipFile]::Open($zip, 'Create')
-        try { $e = $z.CreateEntry('../evil.txt'); $w = New-Object IO.StreamWriter($e.Open()); $w.Write('x'); $w.Dispose() } finally { $z.Dispose() }
-        $dest = Join-Path $TestDrive 'slip'
-        { Expand-OEZip $zip $dest } | Should -Throw '*unsafe path*'
+        try { $e = $z.CreateEntry($Name); $w = New-Object IO.StreamWriter($e.Open()); $w.Write('x'); $w.Dispose() } finally { $z.Dispose() }
+        { Expand-OEZip $zip (Join-Path $TestDrive 'slip') } | Should -Throw '*unsafe path*'
         Test-Path (Join-Path $TestDrive 'evil.txt') | Should -BeFalse
+    }
+    It 'refuses a zip that unpacks to too much' {
+        $d = Join-Path $TestDrive 'big'; New-Item -ItemType Directory $d -Force | Out-Null
+        $zip = New-FakeRelease $d 'v2.4.0'
+        $keep = $script:OEMaxUnpacked; $script:OEMaxUnpacked = 5
+        try { { Expand-OEZip $zip (Join-Path $d 'out') } | Should -Throw '*not an OptiEleven release*' } finally { $script:OEMaxUnpacked = $keep }
     }
     It 'unpacks a normal release' {
         $d = Join-Path $TestDrive 'unzip'; New-Item -ItemType Directory $d -Force | Out-Null
@@ -148,10 +173,48 @@ Describe 'Where an update may be written' {
     }
     It 'updates a copy in a user folder that has a version, and not one without' {
         $app = New-FakeApp (Join-Path $TestDrive 'w1\app') 'v2.4.0'
-        Test-OEUserCanWrite $app | Should -BeTrue
+        Get-OEFolderProblem $app | Should -Be ''
         (Test-OEUpdatable $app).Ok | Should -BeTrue
         Remove-Item (Join-Path $app 'version.txt')
         (Test-OEUpdatable $app).Reason | Should -Be 'noversion'
+    }
+    It 'reads who else can write: <Case>' -TestCases @(
+        @{ Case = 'user profile'; App = 'ME;FA'; Parent = 'ME;FA'; Want = '' }
+        @{ Case = 'default folder under C:\, open to everyone signed in, like its app'; App = 'AU;0x1301bf'; Parent = 'AU;LC'; Want = '' }
+        @{ Case = 'administrators only'; App = 'BU;FR'; Parent = 'ME;FA'; Want = 'protected' }
+        @{ Case = 'administrators only, users may create folders beside it'; App = 'BU;FR'; Parent = 'AU;LC'; Want = 'protected' }
+        @{ Case = 'only this user in the app, others may plant a folder beside it'; App = 'ME;FA'; Parent = 'AU;LC'; Want = 'shared' }
+        @{ Case = 'only this user in the app, new folders beside it open to others'; App = 'ME;FA'; Parent = 'AU;0x1301bf;IO'; Want = 'shared' }
+        @{ Case = 'another user can change the parent'; App = 'ME;FA'; Parent = 'S-1-5-21-1-2-3-1001;FA'; Want = 'shared' }
+    ) {
+        param($App, $Parent, $Want)
+        function New-Acl([string]$Spec) {
+            $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $x = $Spec.Replace('ME', $me).Split(';')
+            $d = New-Object Security.AccessControl.DirectorySecurity
+            $d.SetSecurityDescriptorSddlForm("O:BAD:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI$(if ($x[2]) { 'IO' });$($x[1]);;;$($x[0]))")
+            $d
+        }
+        $script:AclApp = New-Acl $App; $script:AclParent = New-Acl $Parent
+        Mock Get-Acl { if ($LiteralPath -like '*\app') { $script:AclApp } else { $script:AclParent } }
+        Get-OEFolderProblem (New-FakeApp (Join-Path $TestDrive 'acl\app') 'v2.4.0') | Should -Be $Want
+    }
+    It 'a planted <name>.next beside a protected app is neither offered, used nor deleted' {
+        $app = New-FakeApp (Join-Path $TestDrive 'planted\app') 'v2.4.0'
+        New-FakeApp "$app.next" 'v99.0.0' 'evil' | Out-Null
+        Mock Get-OEFolderProblem { 'protected' }
+        Mock Get-OELatestRelease { Get-OEReleaseInfo 'v2.4.0' }
+        (Invoke-OEUpdateCheck -AppDir $app -SettingsPath (Join-Path $TestDrive 'planted\u.json') -Force).State | Should -Be 'uptodate'
+        Invoke-OESwap $app 1 | Should -Be 'refused'
+        Get-Marker $app | Should -Be '# old'
+        Test-Path "$app.next" | Should -BeTrue
+    }
+    It 'leaves a folder with many other files alone' {
+        $app = New-FakeApp (Join-Path $TestDrive 'mixed\app') 'v2.4.0'
+        $keep = $script:OEMaxExtra; $script:OEMaxExtra = 2
+        try { 1..3 | ForEach-Object { Set-Content (Join-Path $app "photo$_.txt") 'x' }; (Test-OEUpdatable $app).Reason | Should -Be 'mixed' } finally { $script:OEMaxExtra = $keep }
+        Remove-Item (Join-Path $app 'files.txt')
+        (Test-OEUpdatable $app).Reason | Should -Be 'mixed'
     }
     It 'leaves a git checkout alone' {
         $app = New-FakeApp (Join-Path $TestDrive 'repo\OptiEleven') 'v2.4.0'
@@ -198,6 +261,36 @@ Describe 'Download into <name>.next' {
         New-FakeRelease $script:Rel 'v2.6.0' | Out-Null
         { Save-OEUpdate $script:Info $script:App } | Should -Throw '*not v2.5.0*'
     }
+    It 'refuses an unsigned update for a signed copy' {
+        New-FakeRelease $script:Rel 'v2.5.0' | Out-Null
+        Mock Get-OESigner { 'CN=A' }
+        { Save-OEUpdate $script:Info $script:App } | Should -Throw '*not signed*'
+        Test-Path (Get-OEPaths $script:App).Next | Should -BeFalse
+    }
+    It 'after a network error keeps the panel quiet and tries again in an hour, not in a day' {
+        $settings = Join-Path $script:Rel 'update.json'
+        Mock Get-OELatestRelease { throw 'no network' }
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $settings).State | Should -Be 'error'
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $settings).State | Should -Be 'notdue'
+        Test-OECheckDue (Get-OESettings $settings).LastCheck -Now (Get-Date).ToUniversalTime().AddMinutes(61) | Should -BeTrue
+    }
+    It 'does not download again a version that was rolled back' {
+        Write-OEJson (Get-OEPaths $script:App).Skip ([pscustomobject]@{ Version = 'v2.5.0'; Noticed = $true })
+        Mock Get-OELatestRelease { Get-OEReleaseInfo 'v2.5.0' }
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath (Join-Path $script:Rel 'u.json')).State | Should -Be 'skipped'
+        Should -Invoke Invoke-OEDownload -Times 0
+    }
+    It 'replaces a waiting version when a newer one is out, and drops one that was withdrawn' {
+        New-FakeRelease $script:Rel 'v2.5.0' | Out-Null
+        New-FakeApp "$($script:App).next" 'v2.4.5' 'waiting' | Out-Null
+        Mock Get-OELatestRelease { Get-OEReleaseInfo 'v2.5.0' }
+        $u = Join-Path $script:Rel 'u.json'
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $u -Force).Tag | Should -Be 'v2.5.0'
+        Get-OEStaged $script:App | Should -Be 'v2.5.0'
+        Mock Get-OELatestRelease { Get-OEReleaseInfo 'v2.4.0' }
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $u -Force).State | Should -Be 'uptodate'
+        Get-OEStaged $script:App | Should -BeNullOrEmpty
+    }
     It 'reports ready, up to date, or a folder that cannot update itself' {
         $settings = Join-Path $script:Rel 'update.json'
         New-FakeRelease $script:Rel 'v2.5.0' | Out-Null
@@ -230,6 +323,12 @@ Describe 'Settings' {
         (Get-OESettings $f).Enabled | Should -BeFalse
         (Get-OESettings $f).LastCheck | Should -Not -BeNullOrEmpty
     }
+    It 'takes a damaged file as off: it may have said so' {
+        $f = Join-Path $TestDrive 'settings\broken.json'
+        New-Item -ItemType Directory (Split-Path $f) -Force | Out-Null
+        Set-Content $f '{ "Enabled": fal'
+        (Get-OESettings $f).Enabled | Should -BeFalse
+    }
     It 'checks at most once a day' {
         $now = [datetime]::new(2026, 12, 15, 12, 0, 0, [DateTimeKind]::Utc)
         Test-OECheckDue '' -Now $now | Should -BeTrue
@@ -241,6 +340,12 @@ Describe 'Settings' {
 }
 
 Describe 'Swap and rollback' {
+    BeforeAll {
+        function Set-OETrialTime([string]$App, [int]$Minutes) {
+            $f = (Get-OEPaths $App).Trial; $t = Read-OEJson $f
+            $t.Time = (Get-Date).ToUniversalTime().AddMinutes($Minutes).ToString('o'); Write-OEJson $f $t
+        }
+    }
     BeforeEach {
         $script:Base = Join-Path $TestDrive ('swap-' + [guid]::NewGuid().ToString('N'))
         $script:App = New-FakeApp (Join-Path $script:Base 'app') 'v2.4.0' 'old'
@@ -249,7 +354,7 @@ Describe 'Swap and rollback' {
         New-FakeApp $script:P.Next 'v2.5.0' 'new' | Out-Null
     }
     It 'swaps the new version in, keeps the old one, and tells run.ps1' {
-        Invoke-OESwap $script:App 1 | Should -Be 'swapped'
+        Invoke-OESwap $script:App | Should -Be 'swapped'
         Get-Marker $script:App | Should -Be '# new'
         Get-Marker $script:P.Prev | Should -Be '# old'
         Test-Path $script:P.Next | Should -BeFalse
@@ -257,7 +362,7 @@ Describe 'Swap and rollback' {
         (Get-Content (Join-Path $script:Base 'version.txt') -Raw).Trim() | Should -Be 'v2.5.0'
     }
     It 'keeps the previous version until the new window opens, then drops it' {
-        Invoke-OESwap $script:App 1 | Out-Null
+        Invoke-OESwap $script:App | Out-Null
         Register-OEStart $script:App | Should -Be 'trial'
         Confirm-OEStart $script:App | Should -BeTrue
         Test-Path $script:P.Prev | Should -BeFalse
@@ -266,17 +371,19 @@ Describe 'Swap and rollback' {
         Confirm-OEStart $script:App | Should -BeFalse
     }
     It 'rolls back on the third start without a window, and does not take that version again' {
-        Invoke-OESwap $script:App 1 | Out-Null
+        Invoke-OESwap $script:App | Out-Null
         Register-OEStart $script:App | Should -Be 'trial'
         Register-OEStart $script:App | Should -Be 'trial'
+        Register-OEStart $script:App | Should -Be 'trial'   # three starts in a moment: impatient double clicks, not a broken version
+        Set-OETrialTime $script:App -10
         Register-OEStart $script:App | Should -Be 'rollback'
-        Invoke-OERollback $script:App 1 | Should -Be 'rolledback'
+        Invoke-OERollback $script:App | Should -Be 'rolledback'
         Get-Marker $script:App | Should -Be '# old'
         Get-OEVersionAt $script:App | Should -Be 'v2.4.0'
         Test-Path $script:P.Prev | Should -BeFalse
         Test-Path $script:P.Failed | Should -BeFalse
         Test-Path $script:P.Trial | Should -BeFalse
-        (Get-Content (Join-Path $script:Base 'version.txt') -Raw).Trim() | Should -Be 'v2.4.0'
+        (Get-Content (Join-Path $script:Base 'version.txt') -Raw).Trim() | Should -Be 'v2.5.0'   # so run.ps1 doesn't install it again
         Get-OESkip $script:App | Should -Be 'v2.5.0'
         Get-OERollbackNotice $script:App | Should -Be 'v2.5.0'
         Get-OERollbackNotice $script:App | Should -BeNullOrEmpty   # shown once
@@ -303,7 +410,7 @@ Describe 'Swap and rollback' {
         Test-Path $script:P.Trial | Should -BeFalse
     }
     It 'forgets the trial when something else replaced the folder (run.ps1)' {
-        Invoke-OESwap $script:App 1 | Out-Null
+        Invoke-OESwap $script:App | Out-Null
         Set-Content (Join-Path $script:App 'version.txt') 'v2.6.0'
         Register-OEStart $script:App | Should -Be 'normal'
         Test-Path $script:P.Trial | Should -BeFalse
@@ -317,6 +424,40 @@ Describe 'Swap and rollback' {
         Invoke-OESwap $script:App 1 | Should -Be 'busy'
         Get-Content (Join-Path $script:P.Prev 'photo.txt') | Should -Be 'mine'
         Get-Marker $script:App | Should -Be '# old'
+    }
+    It 'keeps the files of the user through a swap, even when the release now has one of that name' {
+        New-Item -ItemType Directory (Join-Path $script:App 'lang') -Force | Out-Null
+        Set-Content (Join-Path $script:App 'my-profile.json') 'mine'
+        Set-Content (Join-Path $script:App 'lang\fr.json') 'mine too'
+        New-Item -ItemType Directory (Join-Path $script:P.Next 'lang') -Force | Out-Null
+        Set-Content (Join-Path $script:P.Next 'lang\fr.json') 'official'
+        Add-Content (Join-Path $script:P.Next 'files.txt') 'lang\fr.json'
+        Set-Content (Join-Path $script:P.Next 'my-profile.json') 'older copy of a failed try'
+        Invoke-OESwap $script:App | Should -Be 'swapped'
+        Confirm-OEStart $script:App | Should -BeTrue
+        Get-Content (Join-Path $script:App 'my-profile.json') | Should -Be 'mine'
+        Get-Content (Join-Path $script:App 'lang\fr.json') | Should -Be 'official'
+        Get-Content (Join-Path $script:App 'lang\fr.json.user') | Should -Be 'mine too'
+    }
+    It 'puts the app back when the second rename fails (<Way>)' -TestCases @(@{ Way = 'swap' }, @{ Way = 'rollback' }) {
+        param($Way)
+        if ($Way -eq 'rollback') { Invoke-OESwap $script:App | Should -Be 'swapped' }
+        $script:FailFrom = if ($Way -eq 'swap') { $script:P.Next } else { $script:P.Prev }
+        Mock Rename-OEDir { if ($From -eq $script:FailFrom) { return $false }; [IO.Directory]::Move($From, $To); $true }
+        $(if ($Way -eq 'swap') { Invoke-OESwap $script:App 1 } else { Invoke-OERollback $script:App 1 }) | Should -Be 'failed'
+        Get-Marker $script:App | Should -Be $(if ($Way -eq 'swap') { '# old' } else { '# new' })
+        Test-Path $script:FailFrom | Should -BeTrue
+    }
+    It 'does not delete through a link' {
+        $real = New-FakeApp (Join-Path $script:Base 'elsewhere') 'v1.0.0' 'precious'
+        New-Item -ItemType Junction -Path $script:P.Prev -Value $real | Out-Null
+        try { Invoke-OESwap $script:App 1 | Should -Be 'busy'; Get-Marker $real | Should -Be '# precious' }
+        finally { [IO.Directory]::Delete($script:P.Prev) }
+    }
+    It 'drops an older download of run.ps1 that would install itself over the new version' {
+        New-FakeApp (Join-Path $script:Base 'next') 'v2.3.0' | Out-Null
+        Invoke-OESwap $script:App | Should -Be 'swapped'
+        Test-Path (Join-Path $script:Base 'next') | Should -BeFalse
     }
     It 'cannot roll back without a previous version' {
         Invoke-OERollback $script:App 1 | Should -Be 'noprev'
@@ -339,7 +480,7 @@ Describe 'The helper process, on a fake app' {
             [IO.File]::WriteAllText((Join-Path $next 'OptiEleven.ps1'), $NewPanel.Replace('BASE', $base))
             $app
         }
-        function Wait-For([scriptblock]$Until) { for ($i = 0; $i -lt 150; $i++) { if (& $Until) { return $true }; Start-Sleep -Milliseconds 200 }; $false }
+        function Wait-For([scriptblock]$Until) { for ($i = 0; $i -lt 450; $i++) { if (& $Until) { return $true }; Start-Sleep -Milliseconds 200 }; $false }
     }
     AfterAll { $env:LOCALAPPDATA = $script:RealLocal }
 
@@ -347,11 +488,12 @@ Describe 'The helper process, on a fake app' {
         $app = New-HelperCase "param(`$Page) Remove-Item -LiteralPath (Join-Path `$PSScriptRoot '.update-trial'); Set-Content -LiteralPath 'BASE\new-opened.txt' `$Page"
         $base = Split-Path $app
         # the 'open panel': a process whose current folder is the app's, like OptiEleven.exe opened with a double click
-        $panel = Start-Process powershell.exe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 3' -WorkingDirectory $app -WindowStyle Hidden -PassThru
+        $panel = Start-Process powershell.exe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 8' -WorkingDirectory $app -WindowStyle Hidden -PassThru
         Push-Location $app
         try { Start-OEHelper 'swap' $app 'cleanup' $panel.Id } finally { Pop-Location }
-        Wait-For { Test-Path "$base\new-opened.txt" } | Should -BeTrue
-        (Get-Content "$base\new-opened.txt") | Should -Be 'cleanup'
+        $panel.HasExited | Should -BeFalse   # the helper is already up and waits for it
+        Wait-For { (Get-Content "$base\new-opened.txt" -ErrorAction SilentlyContinue) -eq 'cleanup' } | Should -BeTrue
+        $panel.HasExited | Should -BeTrue
         Get-OEVersionAt $app | Should -Be 'v2.5.0'
         Get-OEVersionAt "$app.prev" | Should -Be 'v2.4.0'
     }
@@ -363,14 +505,66 @@ Describe 'The helper process, on a fake app' {
         Get-OEVersionAt $app | Should -Be 'v2.4.0'
         Get-OESkip $app | Should -Be 'v2.5.0'
     }
-    It 'does not start again and again when a swap cannot be done' {
-        Mock Start-OEHelper { [IO.File]::WriteAllText((Get-OEPaths $AppDir).Helper, (Get-Date).ToUniversalTime().ToString('o')) }
+    Context 'what a start of the panel decides' {
+        BeforeEach {
+            $script:Case = New-HelperCase 'exit'
+            Mock Test-OEOwnProcess { $true }
+            Mock Start-OEHelper { [IO.File]::WriteAllText((Get-OEPaths $AppDir).Helper, (Get-Date).ToUniversalTime().ToString('o')) }
+        }
+        AfterEach { if ($script:OEPanelMutex) { $script:OEPanelMutex.Dispose(); $script:OEPanelMutex = $null } }
+        It 'hands a waiting update to the helper once, not again and again when it cannot be done' {
+            Invoke-OEStartup $script:Case | Should -Be 'handoff'
+            Should -Invoke Start-OEHelper -Times 1 -Exactly -ParameterFilter { $Action -eq 'swap' }
+            Invoke-OEStartup $script:Case | Should -Be 'normal'   # opened again by the helper: it stays open
+            $script:OEPanelMutex.Dispose()
+            Get-OEStaged $script:Case | Should -Be 'v2.5.0'       # and the update still waits
+            [IO.File]::WriteAllText((Get-OEPaths $script:Case).Helper, (Get-Date).ToUniversalTime().AddHours(-25).ToString('o'))
+            Invoke-OEStartup $script:Case | Should -Be 'handoff'
+        }
+        It 'does nothing when updates are off, or from an open console' {
+            Set-OESettings -Enabled $false
+            try { Invoke-OEStartup $script:Case | Should -Be 'normal' } finally { Set-OESettings -Enabled $true }
+            $script:OEPanelMutex.Dispose()
+            Mock Test-OEOwnProcess { $false }
+            Invoke-OEStartup $script:Case | Should -Be 'normal'
+            Should -Invoke Start-OEHelper -Times 0
+        }
+        It 'does nothing while another panel has the folder open, and the helper neither' {
+            $other = New-OEMutex $script:Case 'panel'
+            try {
+                Invoke-OEStartup $script:Case | Should -Be 'normal'
+                Mock Start-OEPanel { }
+                Invoke-OEHelper 'swap' $script:Case 0 'home'
+                Get-OEVersionAt $script:Case | Should -Be 'v2.4.0'
+                Should -Invoke Start-OEPanel -Times 0
+                Should -Invoke Start-OEHelper -Times 0
+            }
+            finally { $other.Dispose() }
+        }
+        It 'steps aside while the helper works' {
+            $h = New-OEMutex $script:Case 'helper'
+            try { Invoke-OEStartup $script:Case | Should -Be 'handoff'; Should -Invoke Start-OEHelper -Times 0 } finally { $h.Dispose() }
+        }
+        It 'touches nothing while the panel is still open' {
+            Mock Wait-Process { }
+            Mock Start-OEPanel { }
+            Invoke-OEHelper 'swap' $script:Case $PID 'home'
+            Get-OEVersionAt $script:Case | Should -Be 'v2.4.0'
+            Should -Invoke Start-OEPanel -Times 0
+        }
+    }
+    It 'opens the panel as usual when the helper cannot start' {
         $app = New-HelperCase 'exit'
-        Invoke-OEStartup $app | Should -Be 'handoff'
-        Invoke-OEStartup $app | Should -Be 'normal'   # the panel opened again by the helper: it stays open
-        Get-OEStaged $app | Should -Be 'v2.5.0'       # and the update still waits
-        [IO.File]::WriteAllText((Get-OEPaths $app).Helper, (Get-Date).ToUniversalTime().AddMinutes(-11).ToString('o'))
-        Invoke-OEStartup $app | Should -Be 'handoff'
+        Set-Content -LiteralPath (Join-Path $app 'Update.ps1') 'exit 1'   # as if an antivirus had stopped it
+        { Start-OEHelper 'swap' $app 'home' 0 } | Should -Throw '*did not start*'
+        Get-OEVersionAt $app | Should -Be 'v2.4.0'
+    }
+    It 'knows a process that ends with the panel from an open console' {
+        Test-OEOwnProcess 'OptiEleven' @('OptiEleven.exe') | Should -BeTrue
+        Test-OEOwnProcess 'powershell' @('powershell', '-NoProfile', '-File', 'C:\x\OptiEleven.ps1') | Should -BeTrue
+        Test-OEOwnProcess 'powershell' @('powershell', '-NoExit', '-File', 'C:\x\OptiEleven.ps1') | Should -BeFalse
+        Test-OEOwnProcess 'powershell' @('powershell') | Should -BeFalse
+        Test-OEOwnProcess 'powershell_ise' @('powershell_ise') | Should -BeFalse
     }
 }
 
@@ -382,14 +576,21 @@ Describe 'Wiring in the panel and the build' {
         $i | Should -BeLessThan $script:Core.IndexOf('$script:Root       =')
         $script:Core | Should -Match ([regex]::Escape('if (-not ($NoGui -or $Status -or $StatusData -or $Preset -or $Config)'))
     }
-    It 'checks in the background, after the window is on screen' {
+    It 'ends at once on a handoff, and trusts a new version only when its window is on screen' {
+        $ast = [Management.Automation.Language.Parser]::ParseInput($script:Core, [ref]$null, [ref]$null)
+        $if = $ast.Find({ param($a) $a -is [Management.Automation.Language.IfStatementAst] -and $a.Clauses[0].Item1.Extent.Text -match '^\(Invoke-OEStartup .*-eq ''handoff''$' }, $true)
+        $if.Clauses[0].Item2.Statements[0] | Should -BeOfType ([Management.Automation.Language.ReturnStatementAst])
+        $ok = @($ast.FindAll({ param($a) $a -is [Management.Automation.Language.CommandAst] -and $a.GetCommandName() -eq 'Confirm-OEStart' }, $true))
+        $ok.Count | Should -Be 1
+        for ($n = $ok[0].Parent; $n -and -not ($n -is [Management.Automation.Language.InvokeMemberExpressionAst]); $n = $n.Parent) { }
+        $n.Member.Value | Should -Be 'Add_ContentRendered'
         $script:Core | Should -Match 'Start-Bg -Work \{ param\(\$LibText'
-        $script:Core | Should -Match 'Confirm-OEStart \$PSScriptRoot'
     }
     It 'the build writes version.txt only for a vX.Y.Z tag' {
         $b = [IO.File]::ReadAllText((Join-Path $RepoRoot 'build\Build.ps1'))
         $b | Should -Match ([regex]::Escape("-cmatch '^v\d+(\.\d+){1,3}$'"))
         $b | Should -Match "Join-Path \`$app 'version.txt'"
+        $b | Should -Match "Join-Path \`$app 'files.txt'"
     }
     It 'Update.ps1 does nothing when it is only dot-sourced' {
         $tk = $null; $er = $null

@@ -5,6 +5,8 @@
     "No se pudo actualizar: {0}": "Couldn't update: {0}",
     "OptiEleven {0} está lista: reinicia para actualizar.": "OptiEleven {0} is ready: restart to update.",
     "Descargar": "Download",
+    "OptiEleven {0} está lista, pero otro programa usa su carpeta: cierra las ventanas y terminales abiertas en ella y pulsa Reiniciar.": "OptiEleven {0} is ready, but another program is using its folder: close the windows and terminals open in it and press Restart.",
+    "OptiEleven {0} está lista: cierra el panel y ábrelo con OptiEleven.exe para actualizar.": "OptiEleven {0} is ready: close the panel and open it with OptiEleven.exe to update.",
     "Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.": "A new version of OptiEleven ({0}) is out. This folder can't update itself: download it from GitHub.",
     "Tienes la última versión de OptiEleven ({0}).": "You have the latest version of OptiEleven ({0}).",
     "OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.": "OptiEleven {0} didn't start on this PC, so the previous version came back. You can download it from GitHub.",

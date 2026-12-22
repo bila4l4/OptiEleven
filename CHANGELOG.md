@@ -5,7 +5,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 ## Unreleased
 
 - **Automatic updates**: at most once a day the panel asks GitHub whether there is a new version, in the background. A new one is downloaded from its GitHub release, checked against SHA256SUMS.txt (and its signature, once releases are signed), and goes in the next time OptiEleven opens, or at once with **Restart** on the notice. The previous version is kept until the new one opens its window; if it fails to open, OptiEleven goes back to the previous version by itself and doesn't take that version again.
-- Works for the install made with `irm optieleven.app | iex` and for a zip copy in a folder of yours. A copy in Program Files or another folder only administrators can change is never updated in place: it shows a notice with the download link.
+- Works for the install made with `irm optieleven.app | iex` and for a zip copy in a folder of yours. Files of yours inside the folder (an exported profile, a tweak of your own) are kept. A copy in Program Files, in a folder only administrators can change, or mixed with many other files is never updated in place: it shows a notice with the download link.
 - **Settings** (gear button, next to the theme): "Check for updates automatically" (on by default) and "Check now". Turned off, OptiEleven doesn't contact GitHub on its own.
 - Copies of 2.3.0 and older don't have this yet: run `irm optieleven.app | iex` once (or download the new zip) and from then on updates arrive by themselves.
 

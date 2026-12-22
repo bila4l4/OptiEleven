@@ -30,6 +30,8 @@ if (-not ($NoGui -or $Status -or $StatusData -or $Preset -or $Config) -and (Test
         . $script:UpdateLib
         $script:UpdateReady = $true
         if ((Invoke-OEStartup -AppDir $PSScriptRoot -Page $Page) -eq 'handoff') { return }
+        # opened with a double click, the current folder is the app's: Windows would not rename it, nor while a program opened from here runs
+        if (Test-OEOwnProcess) { Set-Location -LiteralPath $env:windir; [Environment]::CurrentDirectory = $env:windir }
     }
     catch { $script:UpdateError = $_.Exception.Message }   # an update problem never keeps the panel from opening
 }
@@ -1851,15 +1853,21 @@ try {
     function Restart-ForUpdate {
         if ($script:Busy) { return }
         if (@(Get-Pending).Count -and [Windows.MessageBox]::Show($window, (T 'Para reiniciar, los cambios sin aplicar de la hoja se pierden.'), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
-        $pg = if ($script:CurrentPage) { $script:CurrentPage } else { 'home' }
-        try { Start-OEHelper 'swap' $PSScriptRoot $pg $PID } catch { Write-Log ((T 'No se pudo actualizar: {0}') -f $_.Exception.Message) 'ERROR'; return }
-        $window.Close()   # the helper waits for this process to end, swaps the folders and opens the new version
+        $script:UpdateRestart = if ($script:CurrentPage) { $script:CurrentPage } else { 'home' }   # the helper starts once the window has closed (end of this file)
+        $window.Close()
+        if ($window.IsVisible) { $script:UpdateRestart = $null }
     }
     function Show-UpdateResult($r, [bool]$Manual) {
         if (-not $r) { return }
         $script:UpdateInfo = $r
         switch ([string]$r.State) {
-            'ready' { Show-UpdateBar 'download-simple' ((T 'OptiEleven {0} está lista: reinicia para actualizar.') -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate } }
+            'ready' {
+                # called from an open console, this process doesn't end with the window: nothing to restart
+                if (-not (Test-OEOwnProcess)) { Show-UpdateBar 'download-simple' ((T 'OptiEleven {0} está lista: cierra el panel y ábrelo con OptiEleven.exe para actualizar.') -f $r.Tag) 'ok'; return }
+                $txt = if ((Get-OEHelperResult $PSScriptRoot) -in 'locked', 'busy') { T 'OptiEleven {0} está lista, pero otro programa usa su carpeta: cierra las ventanas y terminales abiertas en ella y pulsa Reiniciar.' }
+                       else { T 'OptiEleven {0} está lista: reinicia para actualizar.' }
+                Show-UpdateBar 'download-simple' ($txt -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate }
+            }
             'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } }
             'uptodate' { if ($Manual) { Show-UpdateBar 'check' ((T 'Tienes la última versión de OptiEleven ({0}).') -f $r.Current) 'ok' } }
             'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } } }
@@ -1912,7 +1920,8 @@ try {
         $ui.BtnSettings.ContextMenu.IsOpen = $true
     })
     $window.Add_ContentRendered({
-        if (-not $script:UpdateReady) { if ($script:UpdateError) { Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $script:UpdateError) 'WARN' }; return }
+        if ($script:UpdateError) { Write-Log ((T 'No se pudo actualizar: {0}') -f $script:UpdateError) 'WARN' }
+        if (-not $script:UpdateReady) { return }
         try {
             # the window of a new version is on screen: it works, so the previous version is no longer kept
             if (Confirm-OEStart $PSScriptRoot) { Show-UpdateBar 'check' ((T 'OptiEleven se ha actualizado a {0}.') -f (Get-OEVersionAt $PSScriptRoot)) 'ok' }
@@ -2308,8 +2317,8 @@ try {
     # don't close with the booster on without warning: paused services would stay paused
     $window.Add_Closing({
         param($src, $e)
-        # no prompt when switching language: the booster stays on and the new window reads it from boost.json
-        if (-not $script:Relaunch -and $script:BoostFile -and (Test-Path $script:BoostFile) -and $script:IsAdmin) {
+        # no prompt when switching language or updating: the booster stays on and the new window reads it from boost.json
+        if (-not $script:Relaunch -and -not $script:UpdateRestart -and $script:BoostFile -and (Test-Path $script:BoostFile) -and $script:IsAdmin) {
             $r = [Windows.MessageBox]::Show($window, (T "El Game Booster sigue activo: hay servicios pausados y apps cerradas.`n`n¿Restaurarlo todo antes de salir?"), 'OptiEleven', 'YesNoCancel', 'Warning')
             if ($r -eq 'Cancel') { $e.Cancel = $true }
             elseif ($r -eq 'Yes') { try { Stop-Boost } catch { Write-Log "Booster: $($_.Exception.Message)" 'ERROR' } }
@@ -2573,6 +2582,10 @@ try {
     $script:Telemetry.Stop = $true
     # language change: reopens on the same section (if closing was cancelled, the window stays open and this is never reached)
     if ($script:Relaunch) { Start-Panel $script:Relaunch }
+    elseif ($script:UpdateRestart) {
+        # "Restart" on the update notice: the helper waits for this process, swaps the folders and opens the new version
+        try { Start-OEHelper 'swap' $PSScriptRoot $script:UpdateRestart $PID } catch { Start-Panel $script:UpdateRestart }
+    }
 }
 catch {
     $script:LogBox = $null
