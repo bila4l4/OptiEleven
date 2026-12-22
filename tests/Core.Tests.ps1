@@ -14,7 +14,7 @@ BeforeAll {
         foreach ($n in $Names) { if (-not @($defs | Where-Object Name -eq $n).Count) { throw "OptiEleven.ps1 has no function $n" } }
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
-    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Read-Store', 'Write-Store', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
+    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Test-Gone', 'Protect-Folder', 'Read-Store', 'Write-Store', 'Sync-Store', 'Save-Backup', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
 
     # quiet stand-ins that record what the core would do; none of them touches the system
     $script:Logged = New-Object System.Collections.Generic.List[string]
@@ -106,6 +106,27 @@ Describe 'backup.json store' {
     }
 }
 
+Describe 'Two panels open at once' {
+    It 'saving a backup keeps the ones another panel saved after this one read the file' {
+        $script:SecureOk = $true
+        $script:BackupFile = Join-Path $TestDrive 'two\backup.json'
+        New-Item -ItemType Directory (Split-Path $script:BackupFile) -Force | Out-Null
+        $script:Store = [pscustomobject]@{}                       # panel B read an empty store...
+        Set-Content -LiteralPath $script:BackupFile -Value '{"t1":{"Time":"a"}}' -Encoding UTF8   # ...and then panel A applied t1
+        Save-Backup 't2' ([pscustomobject]@{ Time = 'b' })
+        $now = Get-Content -LiteralPath $script:BackupFile -Raw | ConvertFrom-Json
+        $now.t1.Time | Should -Be 'a'
+        $now.t2.Time | Should -Be 'b'
+    }
+    It 'a file that is gone is told apart from one that is there' {
+        $f = Join-Path $TestDrive 'gone.tmp'; Set-Content -LiteralPath $f -Value 'x'
+        Test-Gone $f | Should -BeFalse
+        Remove-Item -LiteralPath $f
+        Test-Gone $f | Should -BeTrue
+        Test-Gone (Join-Path $TestDrive 'no-folder\x') | Should -BeFalse   # its folder cannot be listed: not known, so not gone
+    }
+}
+
 Describe 'Revert only writes what the tweak itself changes (SEC-4)' {
 
     BeforeEach { $script:Calls.Clear(); $script:Logged.Clear() }
@@ -137,6 +158,15 @@ Describe 'Revert only writes what the tweak itself changes (SEC-4)' {
     }
 }
 
+Describe 'Revert without a trusted secure folder' {
+    It 'refuses instead of writing the Windows defaults' {
+        $script:Calls.Clear(); $script:FakeBackup = $null; $script:SecureOk = $false
+        try { { Invoke-RevertTweak @{ Id = 't3'; Reg = @(@{ Path = 'HKCU:\Software\T'; Name = 'A'; Default = 1; Kind = 'DWord' }) } } | Should -Throw }
+        finally { $script:SecureOk = $true }
+        $script:Calls.Count | Should -Be 0
+    }
+}
+
 Describe 'Core source (static)' {
 
     It 'no empty catch on the try that protects the secure folder' {
@@ -151,8 +181,27 @@ Describe 'Core source (static)' {
         $script:CoreText | Should -Not -Match "'theme\.txt', 'games\.json'"
     }
 
-    It 'the cached native DLL is only loaded after Test-TrustedItem' {
-        $script:CoreText | Should -Match 'Test-TrustedItem \$dll'
+    It 'an elevated panel compiles the native code in memory: it neither writes nor loads a cached DLL' {
+        $guard = $script:CoreText.IndexOf("if (`$script:IsAdmin) { throw 'no cache when elevated' }")
+        $guard | Should -BeGreaterThan 0
+        $guard | Should -BeLessThan $script:CoreText.IndexOf('Add-Type -LiteralPath $dll')
+    }
+
+    It 'nothing is read from the old C:\ProgramData\GamingPanel, which any account can create' {
+        $script:CoreText | Should -Not -Match "Join-Path \`$env:ProgramData 'GamingPanel'"
+    }
+
+    It 'a restricted PowerShell is told before anything else runs, without .NET' {
+        $script:CoreText.IndexOf("LanguageMode -ne 'FullLanguage'") | Should -BeLessThan $script:CoreText.IndexOf('[Environment]::Is64BitOperatingSystem')
+        $script:CoreText.IndexOf("LanguageMode -ne 'FullLanguage'") | Should -BeLessThan $script:CoreText.IndexOf("'Update.ps1'")
+    }
+
+    It 'the state check in the background never sets the secure folder aside' {
+        $script:CoreText | Should -Match 'elseif \(\$script:IsAdmin -and -not \$StatusData\) \{\s+try \{\s+Protect-Folder'
+    }
+
+    It 'the message of a failed start shows no stack trace' {
+        $script:CoreText | Should -Not -Match 'MessageBox\]::Show\([^\n]*ScriptStackTrace'
     }
 
     It 'Write-Store writes a .tmp and then replaces' {

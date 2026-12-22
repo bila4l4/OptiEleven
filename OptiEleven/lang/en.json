@@ -2,6 +2,9 @@
   "name": "English",
   "strings": {
     "No se guarda la copia de deshacer: la carpeta segura no es de fiar. Mira los errores del registro.": "The undo backup is not saved: the secure folder can't be trusted. See the errors in the log.",
+    "Otra cuenta de este PC puede cambiar los archivos de OptiEleven, que se ejecutan como administrador. Mejor muévelo a una carpeta que solo pueda cambiar tu cuenta.": "Another account on this PC can change OptiEleven's files, which run as administrator. Better move it to a folder that only your account can change.",
+    "OptiEleven no ha podido abrirse: {0}": "OptiEleven couldn't open: {0}",
+    "Los detalles están en {0}. Abre un reporte en github.com/bila4l4/OptiEleven/issues y pega las últimas líneas de ese archivo.": "The details are in {0}. Open a report at github.com/bila4l4/OptiEleven/issues and paste the last lines of that file.",
     "La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.": "OptiEleven's secure folder can't be trusted: this action can't be done now. See Activity in Expert mode.",
     "La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.": "The old backup (backup.json) in the open folder was not written by the panel as administrator: it is not used.",
     "La copia de deshacer (backup.json) no la escribió el panel como administrador: no se usa ni se escribe.": "The undo backup (backup.json) was not written by the panel as administrator: it is neither used nor written.",
@@ -1078,7 +1081,6 @@
     ["^  quitada: (.*)$", "  removed: $1"],
     ["^  quitado: (.*)$", "  removed: $1"],
     ["^  no se pudo quitar (.*?): (.*)$", "  couldn't remove $1: $2"],
-    ["^Error al iniciar el panel: (.*)$", "Error starting the panel: $1"],
-    ["^Error al iniciar el panel:$", "Error starting the panel:"]
+    ["^Error al iniciar el panel: (.*)$", "Error starting the panel: $1"]
   ]
 }
