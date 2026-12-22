@@ -704,13 +704,24 @@ function Start-OEPanel([string]$AppDir, [string]$Page) {
     Start-Process -FilePath $ps -ArgumentList $a -WindowStyle Hidden -WorkingDirectory ([Environment]::SystemDirectory) -PassThru
 }
 
-function Invoke-OEHelper([string]$Action, [string]$AppDir, [int]$WaitPid, [string]$Page) {
+# Is that process still there? One that is just ending can stay in Windows' list for an instant and refuse to be opened:
+# it counts as running, so this is asked again and again and never only once.
+function Test-OERunning([int]$Id) {
+    try { $q = [Diagnostics.Process]::GetProcessById($Id) } catch { return $false }
+    try { -not $q.HasExited } catch { $true } finally { $q.Dispose() }
+}
+
+function Invoke-OEHelper([string]$Action, [string]$AppDir, [int]$WaitPid, [string]$Page, [int]$WaitSec = 60) {
     $p = Get-OEPaths $AppDir
     $busy = New-OEMutex $AppDir 'helper'
     try {
-        if ($WaitPid -gt 0) {
-            try { Wait-Process -Id $WaitPid -Timeout 60 -ErrorAction Stop } catch {}
-            if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) { Write-OELog "the panel is still open: $Action skipped"; return }
+        $end = (Get-Date).AddSeconds($WaitSec)
+        while ($WaitPid -gt 0 -and (Test-OERunning $WaitPid)) {
+            if ((Get-Date) -lt $end) { Start-Sleep -Milliseconds 100; continue }
+            Write-OELog "the panel is still open: $Action skipped"
+            # a panel with its window holds its mutex. Without it, it was handing over and has no window: the user would see nothing
+            if (-not (Test-OEMutex $AppDir 'panel')) { [void](Start-OEPanel $AppDir $Page) }
+            return
         }
         $say = { param($x) try { [IO.File]::WriteAllLines($p.Helper, [string[]]@((Get-Date).ToUniversalTime().ToString('o'), $x)) } catch {} }
         if (Test-OEMutex $AppDir 'panel') { Write-OELog "another panel is open: $Action skipped"; & $say 'busy'; return }

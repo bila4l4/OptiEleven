@@ -607,11 +607,34 @@ Describe 'The helper process, on a fake app' {
             finally { $h.Dispose() }
         }
         It 'touches nothing while the panel is still open' {
-            Mock Wait-Process { }
             Mock Start-OEPanel { }
-            Invoke-OEHelper 'swap' $script:Case $PID 'home'
+            $open = New-OEMutex $script:Case 'panel'
+            try { Invoke-OEHelper 'swap' $script:Case $PID 'home' 1 } finally { $open.Dispose() }
             Get-OEVersionAt $script:Case | Should -Be 'v2.4.0'
-            Should -Invoke Start-OEPanel -Times 0
+            Should -Invoke Start-OEPanel -Times 0 -Exactly
+        }
+        It 'opens the panel when the one that handed over has no window and does not end' {
+            Mock Start-OEPanel { }
+            Invoke-OEHelper 'swap' $script:Case $PID 'home' 1
+            Get-OEVersionAt $script:Case | Should -Be 'v2.4.0'
+            Should -Invoke Start-OEPanel -Times 1 -Exactly
+        }
+        It 'keeps waiting for a panel that is just ending and cannot be waited for yet' {
+            # seen on a GitHub runner: Wait-Process failed at once, the process was still listed, and nothing opened
+            $script:Asked = 0
+            Mock Wait-Process { throw 'Access is denied' }
+            Mock Get-Process { [pscustomobject]@{ Id = $Id } }
+            Mock Test-OERunning { (++$script:Asked) -lt 4 }
+            Mock Start-OEPanel { }
+            Invoke-OEHelper 'swap' $script:Case 999999 'home'
+            Get-OEVersionAt $script:Case | Should -Be 'v2.5.0'
+            Should -Invoke Start-OEPanel -Times 1 -Exactly
+        }
+        It 'tells a running process from one that ended' {
+            Test-OERunning $PID | Should -BeTrue
+            $p = Start-Process cmd.exe -ArgumentList '/c exit' -WindowStyle Hidden -PassThru
+            $null = $p.Handle; $p.WaitForExit()
+            Test-OERunning $p.Id | Should -BeFalse
         }
     }
     It 'opens the panel as usual when the helper cannot start' {
