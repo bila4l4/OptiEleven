@@ -17,6 +17,15 @@ What changed in each release. The full notes and downloads are on the [releases 
 - Works for the install made with `irm optieleven.app | iex` and for a zip copy in a folder of yours. Files of yours inside the folder (an exported profile, a tweak of your own) are kept. A copy in Program Files, in a folder only administrators can change, or mixed with many other files is never updated in place: it shows a notice with the download link.
 - **Settings** (gear button, next to the theme): "Check for updates automatically" (on by default) and "Check now". Turned off, OptiEleven doesn't contact GitHub on its own.
 - Copies of 2.3.0 and older don't have this yet: run `irm optieleven.app | iex` once (or download the new zip) and from then on updates arrive by themselves.
+- **Undo is refused when the protected folder can't be trusted**: before, without the saved originals it wrote the Windows defaults. The window now says it when that folder failed or was set aside; until now it was only in the log.
+- Two panels open at once no longer lose each other's undo backups, and opening the second one can't set the protected folder aside.
+- A file planted in `C:\ProgramData\GamingPanel` or `C:\ProgramData\OptiEleven` by another account can no longer keep the panel from opening. The theme of the old Gaming Panel is no longer imported.
+- As administrator, PowerShell modules load only from Windows and Program Files, and no compiled helper is kept on disk. A notice appears if another account can change OptiEleven's own files.
+- **Faster start**: tweaks load in about 170 ms instead of 280, and about 390 ms of tweak rows are now built after the window shows instead of before (measured piece by piece on one PC).
+- Clearer start errors: `OptiEleven.exe` opened from inside the zip, PowerShell restricted by a company policy, and any other failure (what happened and where the log is, without a stack trace). A 32-bit PowerShell opens the panel in the 64-bit one.
+- `panel.log` starts again at 1 MB and keeps the previous one as `panel.old.log`.
+- Updates: a power cut right after the new version goes in no longer loses the way back to the previous one.
+- Release builds: GitHub actions pinned by commit, read-only access by default, and a separate job that can only create the draft release.
 
 ## 2.3.0 (2026-12-10)
 
