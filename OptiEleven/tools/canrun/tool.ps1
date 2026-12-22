@@ -309,7 +309,7 @@ function Get-CanRunSpec {
     } catch { $errs += 'ram' }
     try { $s.Build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentBuild } catch { $errs += 'build' }
     try {
-        $cpu = @(& $q Win32_Processor)[0]
+        $cpu = @(try { Get-CimInstance Win32_Processor -Property Name, Architecture -ErrorAction Stop } catch { })[0]   # only what is read: the full query takes ~1 s
         if ($cpu) { $s.Cpu = "$($cpu.Name)".Trim(); $s.IsArm = $cpu.Architecture -eq 12 }
     } catch { $errs += 'cpu' }
     # the machine's own architecture from the registry (read only): unlike $env:PROCESSOR_ARCHITECTURE it doesn't depend on emulation

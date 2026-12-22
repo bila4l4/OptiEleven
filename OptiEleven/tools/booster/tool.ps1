@@ -55,7 +55,15 @@ function Invoke-TrimWorkingSets {
     }
     $n
 }
-function Get-FreeRam { [double](Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB }
+function Get-FreeRam {
+    # available RAM in bytes (GlobalMemoryStatusEx through ComputerInfo): the same figure as Win32_OperatingSystem.FreePhysicalMemory,
+    # in ~0.1 ms instead of ~200 ms of a full CIM query on the window thread. CIM with one property is the fallback.
+    try {
+        if (-not $script:MemInfo) { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop; $script:MemInfo = [Microsoft.VisualBasic.Devices.ComputerInfo]::new() }
+        [double]$script:MemInfo.AvailablePhysicalMemory
+    }
+    catch { [double](Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory).FreePhysicalMemory * 1KB }
+}
 
 # Boost FPS: everything at once before playing
 function Invoke-BoostFps {
@@ -281,10 +289,10 @@ function Stop-Boost {
 }
 
 function Invoke-StandbyPurge {
-    $before = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
+    $before = Get-FreeRam
     $r = [GP.Mem]::PurgeStandby()
     Start-Sleep -Milliseconds 300
-    $after = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
+    $after = Get-FreeRam
     if ($r -eq 0) { Write-Log "Memoria en espera vaciada: $(Format-Size ([math]::Max([double]0, [double]($after - $before)))) más de RAM libre." 'OK' }
     else { Write-Log "No se pudo vaciar la memoria en espera (código $r). Necesita administrador." 'WARN' }
 }
