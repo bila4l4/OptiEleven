@@ -14,7 +14,7 @@ BeforeAll {
         foreach ($n in $Names) { if (-not @($defs | Where-Object Name -eq $n).Count) { throw "OptiEleven.ps1 has no function $n" } }
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
-    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Test-Gone', 'Protect-Folder', 'Read-Store', 'Write-Store', 'Sync-Store', 'Save-Backup', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
+    . ([scriptblock]::Create((Get-CoreFunction 'Test-TrustedItem', 'Test-Gone', 'Protect-Folder', 'Test-OwnItem', 'Move-OldSecure', 'Read-Store', 'Write-Store', 'Sync-Store', 'Save-Backup', 'Get-AllowedBackup', 'Invoke-RevertTweak')))
 
     # quiet stand-ins that record what the core would do; none of them touches the system
     $script:Logged = New-Object System.Collections.Generic.List[string]
@@ -103,6 +103,42 @@ Describe 'backup.json store' {
         $script:SecureOk = $true
         Set-Content -LiteralPath $script:BackupFile -Encoding UTF8 -Value '{"game-dvr":{"Time":"2025-01-02T03:04:05","Reg":[{"Path":"HKCU:\\System\\GameConfigStore","Name":"GameDVR_Enabled","Exists":true,"Value":1,"Kind":"DWord"}],"Svc":[],"Task":[],"Custom":null}}'
         (Read-Store).'game-dvr'.Reg[0].Name | Should -Be 'GameDVR_Enabled'
+    }
+}
+
+Describe 'The secure folder moves out of the data folder' {
+    BeforeEach {
+        $script:Case = Join-Path $TestDrive ('move-' + [guid]::NewGuid().ToString('N'))
+        $script:OldS = Join-Path $script:Case 'OptiEleven\secure'; $script:NewS = Join-Path $script:Case 'OptiEleven.secure'
+        New-Item -ItemType Directory $script:OldS -Force | Out-Null
+        Set-Content (Join-Path $script:OldS 'backup.json') '{}'
+        Mock Test-TrustedItem { $true }
+    }
+    It 'is moved whole, once' {
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeTrue
+        Test-Path $script:OldS | Should -BeFalse
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+    }
+    It 'a new one that already exists is never replaced' {
+        New-Item -ItemType Directory $script:NewS | Out-Null
+        Move-OldSecure $script:OldS $script:NewS | Should -Be ''
+        Test-Path $script:OldS | Should -BeTrue
+        Test-Path (Join-Path $script:NewS 'backup.json') | Should -BeFalse
+    }
+    It 'in a data folder of another account it is not used' {
+        Mock Test-OwnItem { $false }
+        Move-OldSecure $script:OldS $script:NewS | Should -BeLike 'La carpeta segura antigua no es de fiar*'
+        Test-Path $script:NewS | Should -BeFalse
+    }
+    It 'stops instead of starting an empty one when it cannot be moved' {
+        $lock = [IO.File]::Open((Join-Path $script:OldS 'backup.json'), 'Open', 'Read', 'None')
+        try { { Move-OldSecure $script:OldS $script:NewS } | Should -Throw 'no se pudo mover*' } finally { $lock.Dispose() }
+        Test-Path $script:NewS | Should -BeFalse
+        Test-Path (Join-Path $script:OldS 'backup.json') | Should -BeTrue
+    }
+    It 'the secure folder is directly in ProgramData' {
+        $script:CoreText | Should -Match ([regex]::Escape("`$script:Secure     = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven.secure'"))
     }
 }
 
@@ -216,7 +252,7 @@ Describe 'Core source (static)' {
     }
 
     It 'the state check in the background never sets the secure folder aside' {
-        $script:CoreText | Should -Match 'elseif \(\$script:IsAdmin -and -not \$StatusData\) \{\s+try \{\s+Protect-Folder'
+        $script:CoreText | Should -Match 'if \(\$script:IsAdmin -and -not \$StatusData\) \{\s+try \{\s+\$moved = Move-OldSecure'
     }
 
     It 'the message of a failed start shows no stack trace' {

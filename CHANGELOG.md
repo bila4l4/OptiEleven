@@ -18,6 +18,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Settings** (gear button, next to the theme): "Check for updates automatically" (on by default) and "Check now". Turned off, OptiEleven doesn't contact GitHub on its own.
 - Copies of 2.3.0 and older don't have this yet: run `irm optieleven.app | iex` once (or download the new zip) and from then on updates arrive by themselves.
 - **Undo is refused when the protected folder can't be trusted**: before, without the saved originals it wrote the Windows defaults. The window now says it when that folder failed or was set aside; until now it was only in the log.
+- **The protected folder moves** from `%ProgramData%\OptiEleven\secure` to `%ProgramData%\OptiEleven.secure`: inside the open folder, another account could swap it while the panel was open. Your undo backups are moved the first time you open OptiEleven as administrator. OptiEleven 2.3.0 and older don't look there: undo what you want to undo before going back to one of them.
 - Two panels open at once no longer lose each other's undo backups, and opening the second one can't set the protected folder aside.
 - A file planted in `C:\ProgramData\GamingPanel` or `C:\ProgramData\OptiEleven` by another account can no longer keep the panel from opening. The theme of the old Gaming Panel is no longer imported.
 - As administrator, PowerShell modules load only from Windows and Program Files, and no compiled helper is kept on disk. A notice appears if another account can change OptiEleven's own files.

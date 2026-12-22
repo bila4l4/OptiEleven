@@ -2,7 +2,7 @@
 <#
   OptiEleven - reversible optimizations for Windows 11
   - Each tweak saves the original state the first time it is applied
-    (%ProgramData%\OptiEleven\secure\backup.json) and "Revert" restores it.
+    (%ProgramData%\OptiEleven.secure\backup.json) and "Revert" restores it.
   - Usage:
       .\OptiEleven.ps1                          -> opens the panel
       .\OptiEleven.ps1 -Page cleanup            -> opens a section directly (the id in its tool.json: install, startup, cleanup, network, hardware, tools...)
@@ -29,7 +29,7 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
 }
 # a 32-bit PowerShell sees another registry and another System32: open again with the 64-bit one
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-    $ps64 = Join-Path $env:windir 'sysnative\WindowsPowerShell\v1.0\powershell.exe'
+    $ps64 = Join-Path ([Environment]::GetFolderPath('Windows')) 'sysnative\WindowsPowerShell\v1.0\powershell.exe'
     if (Test-Path -LiteralPath $ps64) {
         $a64 = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
         foreach ($k in $PSBoundParameters.Keys) {
@@ -45,7 +45,7 @@ $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.Wind
 # Elevated, modules load only from Windows and Program Files: the usual list starts in Documents, where any program of the
 # user can leave a module with the name of a Windows one. Not in an open console, which would keep the change.
 if ($script:IsAdmin -and ([Diagnostics.Process]::GetCurrentProcess().ProcessName -eq 'OptiEleven' -or @([Environment]::GetCommandLineArgs()) -match '^[-/]f(i(le?)?)?$')) {
-    $env:PSModulePath = "$PSHOME\Modules;$env:ProgramFiles\WindowsPowerShell\Modules"
+    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"   # not $env:ProgramFiles: a program of the user can change it
 }
 
 # ---------- automatic updates (Update.ps1), before anything else loads: a new version downloaded earlier goes in,
@@ -63,15 +63,17 @@ if (-not ($NoGui -or $Status -or $StatusData -or $Preset -or $Config) -and (Test
     catch { $script:UpdateError = $_.Exception.Message }   # an update problem never keeps the panel from opening
 }
 
-$script:Root       = Join-Path $env:ProgramData 'OptiEleven'
+$script:Root       = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven'
 # a link there may have been put by another account: nothing is written through it (log, history and preferences go to the user's folder)
 $script:RootLink = $null
 try { if (([IO.File]::GetAttributes($script:Root)) -band [IO.FileAttributes]::ReparsePoint) { $script:RootLink = $script:Root } } catch {}   # it does not exist yet
 if ($script:RootLink) { $script:Root = Join-Path $env:LOCALAPPDATA 'OptiEleven\data' }
 # What the elevated panel reads and uses to change the system (backups, booster state) goes in a folder that
 # only Administrators and SYSTEM can write; otherwise an unprivileged program could edit it and get
-# the panel to write whatever it wants to the registry on "revert".
-$script:Secure     = Join-Path $script:Root 'secure'
+# the panel to write whatever it wants to the registry on "revert". It is next to the data folder and not inside it: whoever
+# made the data folder (any account can, before the first use) could rename a folder in it and put another in its place, but
+# nobody can do that to a folder of Administrators that is directly in ProgramData.
+$script:Secure     = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven.secure'
 $script:BackupFile = Join-Path $script:Secure 'backup.json'
 $script:LogFile    = Join-Path $script:Root 'panel.log'
 $script:LogBox     = $null
@@ -149,24 +151,53 @@ function Protect-Folder([string]$Path, [switch]$Again) {
     Set-Acl -LiteralPath $Path -AclObject $acl
     if (-not (Test-TrustedItem $Path)) { throw "La carpeta segura no quedó protegida: $Path" }
 }
+# Owned by Administrators, SYSTEM or this account, and not a link
+function Test-OwnItem([string]$Path) {
+    try {
+        if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $o = (Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([Security.Principal.SecurityIdentifier]).Value
+        $o -in 'S-1-5-32-544', 'S-1-5-18', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    }
+    catch { $false }
+}
+# Up to 2.3 the secure folder was inside the data folder. It is moved whole, once, and Protect-Folder checks it in the new
+# place, where nobody can swap it any more. Returns a note if the old one is not used; throws if it could not be moved (then
+# nothing is saved in this session: a new empty folder would hide the backups it has).
+function Move-OldSecure([string]$Old, [string]$New) {
+    if ((Test-Path -LiteralPath $New) -or -not (Test-Path -LiteralPath $Old)) { return '' }
+    if (-not (Test-OwnItem ([IO.Path]::GetDirectoryName($Old))) -or -not (Test-TrustedItem $Old)) { return "La carpeta segura antigua no es de fiar, porque la pudo cambiar otra cuenta: no se usa ($Old)." }
+    try { [IO.Directory]::Move($Old, $New) }
+    catch {
+        if ((Test-Path -LiteralPath $New) -and -not (Test-Path -LiteralPath $Old)) { return '' }   # another panel has just done it
+        throw "no se pudo mover la carpeta segura antigua; cierra otros paneles y vuelve a abrir OptiEleven. $($_.Exception.Message)"
+    }
+    ''
+}
 # $script:SecureOk: secure\ is protected and its contents are the panel's own. Without it nothing in it is read or written.
 $script:SecureOk = $false; $script:SecureErr = ''; $script:SecureNote = ''
-if ($script:RootLink) { $script:SecureErr = "La carpeta de datos es un enlace a otro sitio: $($script:RootLink)" }
+$oldSecure = Join-Path $script:Root 'secure'
 # (the state check in the background only reads: it must not set aside a folder that the panel is writing to)
-elseif ($script:IsAdmin -and -not $StatusData) {
+if ($script:IsAdmin -and -not $StatusData) {
     try {
+        $moved = Move-OldSecure $oldSecure $script:Secure
         Protect-Folder $script:Secure
         $script:SecureOk = $true
+        if ($moved -and -not $script:SecureNote) { $script:SecureNote = $moved }
     }
     catch { $script:SecureOk = $false; $script:SecureErr = $_.Exception.Message }
     # backups from older versions of the panel, which were in the open folder: only if an elevated panel wrote them
     $oldBk = Join-Path $script:Root 'backup.json'
     if ($script:SecureOk -and (Test-Path -LiteralPath $oldBk -ErrorAction SilentlyContinue) -and -not (Test-Path -LiteralPath $script:BackupFile)) {
-        if (Test-TrustedItem $oldBk) { try { Move-Item -LiteralPath $oldBk -Destination $script:BackupFile -ErrorAction Stop } catch { $script:SecureNote = "No se pudo mover la copia antigua (backup.json): $($_.Exception.Message)" } }
+        if ((Test-OwnItem $script:Root) -and (Test-TrustedItem $oldBk)) { try { Move-Item -LiteralPath $oldBk -Destination $script:BackupFile -ErrorAction Stop } catch { $script:SecureNote = "No se pudo mover la copia antigua (backup.json): $($_.Exception.Message)" } }
         else { $script:SecureNote = 'La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.' }
     }
 }
-else { $script:SecureOk = Test-TrustedItem $script:Secure }
+else {
+    # without administrator rights nothing is moved: until an elevated panel opens, the old folder is read where it is
+    if (-not (Test-Path -LiteralPath $script:Secure) -and (Test-Path -LiteralPath $oldSecure -ErrorAction SilentlyContinue)) { $script:Secure = $oldSecure; $script:BackupFile = Join-Path $oldSecure 'backup.json' }
+    $script:SecureOk = Test-TrustedItem $script:Secure
+}
+if ($script:RootLink -and -not $script:SecureNote) { $script:SecureNote = "La carpeta de datos es un enlace a otro sitio: $($script:RootLink)" }
 # panel.log starts again at 1 MB and the last one is kept. Elevated, only if nobody else could have put the file or its folder there.
 if (-not $StatusData) {
     try {

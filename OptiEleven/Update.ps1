@@ -636,7 +636,7 @@ function Start-OEHelper([string]$Action, [string]$AppDir, [string]$Page = 'home'
     [IO.File]::WriteAllText((Get-OEPaths $app).Helper, (Get-Date).ToUniversalTime().ToString('o'))
     $copy = Join-Path $tmp 'Update.ps1'
     Copy-Item -LiteralPath (Join-Path $app 'Update.ps1') -Destination $copy
-    $ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$copy`"",
         '-OEUpdateAction', $Action, '-OEUpdateApp', "`"$app`"", '-OEUpdatePid', "$WaitPid", '-OEUpdatePage', $Page)
     # not the panel's folder: Windows doesn't rename a folder that is the current one of a running process
@@ -695,7 +695,7 @@ function Invoke-OEStartup([string]$AppDir, [string]$Page = 'home') {
 function Start-OEPanel([string]$AppDir, [string]$Page) {
     $exe = Join-Path $AppDir 'OptiEleven.exe'
     $ps1 = Join-Path $AppDir 'OptiEleven.ps1'
-    $ps = Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$ps1`"", '-Page', $Page)
     if (Test-Path -LiteralPath $exe) {
         try { return (Start-Process -FilePath $exe -ArgumentList @('-Page', $Page) -WorkingDirectory ([Environment]::SystemDirectory) -PassThru -ErrorAction Stop) }
