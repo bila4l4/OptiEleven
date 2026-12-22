@@ -290,7 +290,7 @@ function Update-UninstallTotal {
 
 function Invoke-UninstallRemove {
     if (-not (Confirm-Admin)) { return }
-    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
+    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).'), 'OptiEleven', 'OK', 'Warning'); return }
     $sel = Get-UninstallSelected; if (-not $sel.Count -or $script:Busy) { return }
     $by = foreach ($lv in $UnLevels.Keys) { $c = @($sel | Where-Object Level -eq $lv).Count; if ($c) { "  - $(T $UnLevels[$lv].Name): $c" } }
     $msg = (T '¿Borrar los restos marcados?') + "`n`n$($script:UnApp.Name)`n" + ($by -join "`n") + "`n`n" + (T 'Se cierran los programas que se estén ejecutando desde esas carpetas. Se guarda una copia para restaurarlo.')
@@ -377,7 +377,7 @@ function Update-UninstallCopies {
 }
 function Invoke-UninstallCopy($Copy, [string]$Act) {
     if (-not (Confirm-Admin)) { return }
-    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
+    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).'), 'OptiEleven', 'OK', 'Warning'); return }
     if ($script:Busy) { return }
     # a notice can outlive its copy (restored or deleted from the list meanwhile)
     if (-not $Copy -or -not (Test-Path -LiteralPath $Copy.Path)) { Update-UninstallCopies; return }

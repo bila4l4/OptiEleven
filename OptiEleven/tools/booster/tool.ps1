@@ -198,7 +198,7 @@ function Update-BoostView {
 
 function Start-Boost {
     if (-not (Confirm-Admin)) { return }
-    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
+    if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).'), 'OptiEleven', 'OK', 'Warning'); return }
     Set-Busy $true
     # boost.json is written after every change, and again in the finally: if something fails halfway (or the panel
     # is closed), what was already stopped is on record and "Terminar y restaurar" can bring it back

@@ -956,7 +956,7 @@ function Get-AllowedBackup($t, $bk) {
 
 function Invoke-RevertTweak($t) {
     # without the backups, "revert" would write the Windows defaults over what the user had
-    if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.') }
+    if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).') }
     $bk = Get-Backup $t.Id
     # its original values may be in the old folder that is not used: do not write the defaults over that
     if (-not $bk -and $script:OldSecureNote) { throw (T $script:OldSecureNote) }

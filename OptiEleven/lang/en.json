@@ -1011,7 +1011,10 @@
     "Antes de borrar se guarda una copia de todo. Para recuperarla: Desinstalador > Copias de lo borrado (arriba de la lista), o Historial > Ver copias.": "A copy of everything is kept before deleting. To get it back: Uninstaller > Copies of what was removed (top of the list), or History > See copies.",
     "No se pudo leer este programa. Vuelve a la lista y pulsa Buscar de nuevo.": "This program couldn't be read. Go back to the list and press Search again.",
     "No se pudo abrir su desinstalador (puede que falte el archivo). Pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.": "Its uninstaller couldn't be opened (the file may be missing). Press Find leftovers to remove it by force; a copy is kept first.",
-    "No se pudo terminar la búsqueda. Pulsa Buscar restos otra vez; si se repite, los detalles están en Actividad.": "The search couldn't finish. Press Find leftovers again; if it happens again, the details are in Activity."
+    "No se pudo terminar la búsqueda. Pulsa Buscar restos otra vez; si se repite, los detalles están en Actividad.": "The search couldn't finish. Press Find leftovers again; if it happens again, the details are in Activity.",
+    "La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).": "OptiEleven's secure folder can't be trusted: this action can't be done now. See Activity (turn on \"Show technical details\").",
+    "La carpeta segura de OptiEleven no es de fiar: los juegos añadidos a mano no se leen ni se guardan. Mira Actividad (activa «Mostrar detalles técnicos»).": "OptiEleven's secure folder can't be trusted: hand-added games aren't read or saved. See Activity (turn on \"Show technical details\").",
+    "No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).": "Couldn't save the games list. See Activity (turn on \"Show technical details\")."
   },
   "patterns": [
     ["^No se pudo vaciar la caché DNS: (.*)$", "Couldn't flush the DNS cache: $1"],

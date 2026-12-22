@@ -234,7 +234,7 @@ function Invoke-GameSetting([string]$Exe, [string]$Kind, [bool]$On) {
 
 # ---------- page
 function Set-GamesNote([string]$Text, [string]$Brush = 'Red') {
-    # the page's own message line (the log is only visible in Expert mode); $Text comes already translated
+    # the page's own message line (the log is only visible with "Show technical details" on); $Text comes already translated
     $script:GamesNote.Text = $Text
     $script:GamesNote.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $Brush)
     $script:GamesNote.Visibility = if ($Text) { 'Visible' } else { 'Collapsed' }
@@ -376,7 +376,7 @@ function Update-GamesList {
 function Test-GamesStore {
     # the hand-added list is only read and written in a trusted secure folder
     if ($script:SecureOk) { return $true }
-    Set-GamesNote (T 'La carpeta segura de OptiEleven no es de fiar: los juegos añadidos a mano no se leen ni se guardan. Mira Actividad en Modo experto.')
+    Set-GamesNote (T 'La carpeta segura de OptiEleven no es de fiar: los juegos añadidos a mano no se leen ni se guardan. Mira Actividad (activa «Mostrar detalles técnicos»).')
     $false
 }
 
@@ -396,7 +396,7 @@ function Add-GameToList {
     }
     catch {
         Write-Log ((T 'No se pudo guardar la lista de juegos: {0}') -f $_.Exception.Message) 'ERROR'
-        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad en Modo experto.'); return
+        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).'); return
     }
     Set-GamesNote ''
     Update-GamesList
@@ -423,7 +423,7 @@ function Remove-GameFromList($Game) {
     }
     catch {
         Write-Log ((T 'No se pudo guardar la lista de juegos: {0}') -f $_.Exception.Message) 'ERROR'
-        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad en Modo experto.'); return
+        Set-GamesNote (T 'No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).'); return
     }
     Set-GamesNote ''
     Update-GamesList
