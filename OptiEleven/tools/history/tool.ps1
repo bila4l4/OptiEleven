@@ -60,6 +60,14 @@ function Update-HistoryView {
                 [void](Add-At $g $btn 2)
             }
         }
+        # leftovers removed by the uninstaller (also entries written by 1.x): their copy is restored on the Uninstaller page, not here
+        if ($e.source -eq 'uninstall' -and $e.action -eq 'leftovers' -and $e.ok -ne $false) {
+            $btn = New-Btn 'Ver copias'; $btn.VerticalAlignment = 'Center'; $btn.Padding = '14,0'; $btn.MinHeight = 32
+            $btn.ToolTip = T 'Abre el Desinstalador con las copias de lo borrado a la vista.'
+            $btn.IsEnabled = -not $script:Busy
+            $btn.Add_Click({ $script:UnShowCopies = $true; Select-NavKey 'uninstall' })
+            [void](Add-At $g $btn 2)
+        }
         $row.Child = $g
         [void]$b.Children.Add($row)
     }

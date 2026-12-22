@@ -224,3 +224,54 @@ Describe 'Uninstaller: names, dates and what a copy may restore' {
         $script:EngText | Should -Match '\(Get-UserShellFolder \$DownloadsId\), \(Get-UserShellFolder \$SavedGamesId\)'
     }
 }
+
+Describe 'Uninstaller and History: the page (static)' {
+    BeforeAll {
+        $script:Tool = [IO.File]::ReadAllText((Join-Path $script:UnDir 'tool.ps1'), [Text.Encoding]::UTF8)
+        $script:Hist = [IO.File]::ReadAllText((Join-Path $ToolsDir 'history\tool.ps1'), [Text.Encoding]::UTF8)
+        $script:ToolAst = Read-Ast (Join-Path $script:UnDir 'tool.ps1')
+        $null = Read-Ast (Join-Path $ToolsDir 'history\tool.ps1')
+    }
+    It 'the copies go between the search bar and the list, folded, with their count, and the success notice can restore' {
+        $script:Tool | Should -Match 'foreach \(\$x in \$bar, \$script:UnCopies, \$script:UnCount, \$script:UnRowsBox\)'
+        $script:Tool | Should -Match 'New-Text "Copias de lo borrado \(\$\(\$list\.Count\)\)"'
+        $script:Tool | Should -Match 'if \(-not \$script:UnCopiesOpen\) \{ return \}'
+        $script:Tool | Should -Match "New-InfoBar 'check' \`$msg 'ok' 'Restaurar' \{ Invoke-UninstallCopy \`$script:UnLastCopy 'restore' \}"
+    }
+    It 'History offers "Ver copias" on leftover entries, which opens the Uninstaller and restores nothing itself' {
+        $script:Hist | Should -Match "\`$e\.source -eq 'uninstall' -and \`$e\.action -eq 'leftovers'"
+        $script:Hist | Should -Match "New-Btn 'Ver copias'"
+        $script:Hist | Should -Match "\`$script:UnShowCopies = \`$true; Select-NavKey 'uninstall'"
+        $script:Hist | Should -Not -Match 'Restore-Leftovers'
+        $script:Tool | Should -Match 'if \(\$script:UnShowCopies\)'
+    }
+    It 'without administrator rights the buttons stay active and Confirm-Admin asks (D8)' {
+        $script:Tool | Should -Not -Match 'IsEnabled = \$script:IsAdmin'
+        $script:Tool | Should -Not -Match '\$script:IsAdmin -and \$sel\.Count'
+        foreach ($f in 'Invoke-UninstallCopy', 'Invoke-UninstallRemove', 'Invoke-UninstallRun') {
+            $def = $script:ToolAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $f }, $true)
+            $def.Body.EndBlock.Statements[0].Extent.Text | Should -Match 'Confirm-Admin' -Because $f
+        }
+    }
+    It 'names: "Buscar de nuevo", levels by owner, and "Marcar todo" that says what it does' {
+        $script:Tool | Should -Match "New-Btn 'Buscar de nuevo'"
+        $script:Tool | Should -Not -Match "'Volver a leer'"
+        foreach ($n in 'Suyos seguro', 'Probablemente suyos', 'Pueden ser de otro') { $script:Tool | Should -Match "Name = '$n'" }
+        $script:Tool | Should -Match "if \(\`$full\) \{ 'Desmarcar todo' \} else \{ 'Marcar todo' \}"
+    }
+    It 'accessibility: a real Hyperlink, per-item names, focus kept, and the search box registered for Ctrl+F' {
+        $script:Tool | Should -Match '\[Windows\.Documents\.Hyperlink\]::new'
+        $script:Tool | Should -Not -Match 'UnOwn\.Add_MouseLeftButtonUp'
+        $script:Tool | Should -Match "SetName\(\`$r, `"\`$\(T 'Restaurar'\): \`$\(\`$c\.App\)`"\)"
+        $script:Tool | Should -Match "SetName\(\`$x, `"\`$\(T 'Borrar para siempre'\): \`$\(\`$c\.App\)`"\)"
+        $script:Tool | Should -Match '\[void\]\$back\.Focus\(\)'
+        $script:Tool | Should -Match 'if \(\$script:UnChanged\) \{ Read-UninstallList \} else \{ Set-UninstallListFocus \}'
+        $script:Tool | Should -Match '\$script:PageSearch = \$script:UnSearch'
+    }
+    It 'failures can be listed ("Ver cuáles") and every message says what to do next' {
+        $script:Tool | Should -Match "'Ver cuáles' \{ Show-UninstallFailed \}"
+        foreach ($t in 'No se pudo leer este programa. Vuelve a la lista y pulsa Buscar de nuevo.', 'Pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.', 'Pulsa Buscar restos otra vez;') {
+            $script:Tool | Should -Match ([regex]::Escape($t))
+        }
+    }
+}

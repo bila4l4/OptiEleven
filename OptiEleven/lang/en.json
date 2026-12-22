@@ -985,7 +985,20 @@
     "Se ejecutará como administrador. Continúa solo si confías en este programa.": "It will run as administrator. Only continue if you trust this program.",
     "Windows no pudo abrir su desinstalador sin permisos de administrador. Desinstálalo desde Configuración > Aplicaciones, o pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.": "Windows couldn't open its uninstaller without administrator rights. Uninstall it from Settings > Apps, or press Find leftovers to remove it by force; a copy is kept first.",
     "en la copia, en parte": "partly in the copy",
-    "Reinicia para terminar de restaurar": "Restart to finish restoring"
+    "Reinicia para terminar de restaurar": "Restart to finish restoring",
+    "Suyos seguro": "Surely its own",
+    "Probablemente suyos": "Probably its own",
+    "Pueden ser de otro": "May belong to another",
+    "Desmarcar todo": "Untick all",
+    "Ocultar": "Hide",
+    "Ver cuáles": "See which",
+    "Ver copias": "See copies",
+    "Abre el Desinstalador con las copias de lo borrado a la vista.": "Opens the Uninstaller with the copies of what was removed in view.",
+    "Lo que no se pudo hacer:": "What couldn't be done:",
+    "Antes de borrar se guarda una copia de todo. Para recuperarla: Desinstalador > Copias de lo borrado (arriba de la lista), o Historial > Ver copias.": "A copy of everything is kept before deleting. To get it back: Uninstaller > Copies of what was removed (top of the list), or History > See copies.",
+    "No se pudo leer este programa. Vuelve a la lista y pulsa Buscar de nuevo.": "This program couldn't be read. Go back to the list and press Search again.",
+    "No se pudo abrir su desinstalador (puede que falte el archivo). Pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.": "Its uninstaller couldn't be opened (the file may be missing). Press Find leftovers to remove it by force; a copy is kept first.",
+    "No se pudo terminar la búsqueda. Pulsa Buscar restos otra vez; si se repite, los detalles están en Actividad.": "The search couldn't finish. Press Find leftovers again; if it happens again, the details are in Activity."
   },
   "patterns": [
     ["^La carpeta segura no era de fiar \\(la creó otra cuenta o tenía archivos ajenos\\)\\. Se ha apartado como (.*) y se ha creado una nueva\\.$", "The secure folder couldn't be trusted (another account made it or it had files of others). It was set aside as $1 and a new one was made."],
@@ -1107,6 +1120,7 @@
     ["^  quitado: (.*)$", "  removed: $1"],
     ["^  no se pudo quitar (.*?): (.*)$", "  couldn't remove $1: $2"],
     ["^Error al iniciar el panel: (.*)$", "Error starting the panel: $1"],
-    ["^Error al iniciar el panel:$", "Error starting the panel:"]
+    ["^Error al iniciar el panel:$", "Error starting the panel:"],
+    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies of what was removed ($1)"]
   ]
 }

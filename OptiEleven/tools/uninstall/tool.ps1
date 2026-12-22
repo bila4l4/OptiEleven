@@ -6,9 +6,10 @@ $script:UnEngine = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'engine.ps1')
 $script:UnBackups = Join-Path $script:Secure 'uninstall'
 
 $UnLevels = [ordered]@{
-    safe     = @{ Name = 'Seguros'; Desc = 'Están en la carpeta del programa o apuntan a ella.'; Bg = 'GreenSoft'; Fg = 'Green' }
-    moderate = @{ Name = 'Moderados'; Desc = 'Se llaman igual que el programa. Suelen ser sus datos y ajustes: míralos antes.'; Bg = 'AmberSoft'; Fg = 'Amber' }
-    advanced = @{ Name = 'Avanzados'; Desc = 'Nombre parecido o del mismo fabricante. Pueden ser de otro programa: marca solo lo que reconozcas.'; Bg = 'Paper3'; Fg = 'Red' }
+    # named for who the item belongs to, not for risk (Moderate/Advanced already mean risk in the tweaks)
+    safe     = @{ Name = 'Suyos seguro'; Desc = 'Están en la carpeta del programa o apuntan a ella.'; Bg = 'GreenSoft'; Fg = 'Green' }
+    moderate = @{ Name = 'Probablemente suyos'; Desc = 'Se llaman igual que el programa. Suelen ser sus datos y ajustes: míralos antes.'; Bg = 'AmberSoft'; Fg = 'Amber' }
+    advanced = @{ Name = 'Pueden ser de otro'; Desc = 'Nombre parecido o del mismo fabricante. Pueden ser de otro programa: marca solo lo que reconozcas.'; Bg = 'Paper3'; Fg = 'Red' }
 }
 $UnWhy = @{
     dir = 'Carpeta del programa'; prefetch = 'Rastro de ejecución (Prefetch)'; name = 'Se llama como el programa'; publisher = 'Del mismo fabricante'; similar = 'Nombre parecido'
@@ -26,18 +27,28 @@ function New-UninstallPage {
     $script:UnSearch = [Windows.Controls.TextBox]::new(); $script:UnSearch.Style = $window.FindResource('Field'); $script:UnSearch.Height = 36; $script:UnSearch.Margin = '0,0,12,0'
     $script:UnSearch.ToolTip = T 'Buscar un programa'; [Windows.Automation.AutomationProperties]::SetName($script:UnSearch, (T 'Buscar un programa'))
     $script:UnSearch.Add_TextChanged({ Update-UninstallFilter })
+    $script:PageSearch = $script:UnSearch   # Ctrl+F (core) focuses it, Esc empties it
     [void](Add-At $bar $script:UnSearch 0)
     $si = New-Icon 'magnifying-glass' 14 'Muted'; $si.HorizontalAlignment = 'Left'; $si.Margin = '12,0,0,0'; $si.IsHitTestVisible = $false; [void](Add-At $bar $si 0)
-    $re = New-Btn 'Volver a leer'; $re.Add_Click({ Read-UninstallList }); [void](Add-At $bar $re 1)
+    $re = New-Btn 'Buscar de nuevo'; $re.Add_Click({ Read-UninstallList }); [void](Add-At $bar $re 1)
     $script:UnCount = New-Text '' 13 'Muted'; $script:UnCount.Margin = '2,0,0,10'
     $script:UnRowsBox = [Windows.Controls.StackPanel]::new()
-    $script:UnCopies = [Windows.Controls.StackPanel]::new()
-    foreach ($x in $bar, $script:UnCount, $script:UnRowsBox, $script:UnCopies) { [void]$script:UnListView.Children.Add($x) }
+    # the copies (the only undo of a removal) go on top, folded, with their count: not after hundreds of programs
+    $script:UnCopies = [Windows.Controls.StackPanel]::new(); $script:UnCopies.Margin = '0,0,0,12'
+    foreach ($x in $bar, $script:UnCopies, $script:UnCount, $script:UnRowsBox) { [void]$script:UnListView.Children.Add($x) }
     foreach ($x in $script:UnListView, $script:UnDetail) { [void]$root.Children.Add($x) }
     $script:UnRows = @(); $script:UnLoaded = $false
     $root
 }
-function Update-UninstallPage { if (-not $script:UnLoaded) { $script:UnLoaded = $true; Read-UninstallList }; Update-UninstallCopies }
+function Update-UninstallPage {
+    if (-not $script:UnLoaded) { $script:UnLoaded = $true; Read-UninstallList }
+    # opened from History > "Ver copias": the list view with the copies unfolded
+    if ($script:UnShowCopies) {
+        $script:UnShowCopies = $false; $script:UnCopiesOpen = $true
+        if ($script:UnDetail.Visibility -eq 'Visible' -and -not $script:Busy) { $script:UnDetail.Visibility = 'Collapsed'; $script:UnListView.Visibility = 'Visible' }
+    }
+    Update-UninstallCopies
+}
 
 # ---------- list
 function Read-UninstallList {
@@ -72,10 +83,18 @@ function Add-UninstallRows {
         [Windows.Automation.AutomationProperties]::SetName($b, "$(T 'Desinstalar') $($app.Name)")
         [void](Add-At $g $b 3)
         $row.Child = $g
-        [void]$script:UnRowsBox.Children.Add($row); $script:UnRows += @{ Row = $row; App = $app }
+        [void]$script:UnRowsBox.Children.Add($row); $script:UnRows += @{ Row = $row; App = $app; Btn = $b }
     }
     Update-UninstallFilter
     if ($script:UnQueue.Count) { [void]$window.Dispatcher.BeginInvoke([Action] { Add-UninstallRows }, [System.Windows.Threading.DispatcherPriority]::Background) }
+    elseif ($script:UnLastKey) { Set-UninstallListFocus }
+}
+# back from a program: the keyboard returns to its row (or to the search box if it is gone)
+function Set-UninstallListFocus {
+    $key = $script:UnLastKey; $script:UnLastKey = $null
+    $hit = $script:UnRows | Where-Object { $_.App.Key -eq $key -and $_.Row.Visibility -eq 'Visible' } | Select-Object -First 1
+    $target = if ($hit) { $hit.Btn } else { $script:UnSearch }
+    [void]$window.Dispatcher.BeginInvoke([Action] { if ($hit) { $hit.Row.BringIntoView() }; [void]$target.Focus() }.GetNewClosure(), [System.Windows.Threading.DispatcherPriority]::Input)
 }
 function Update-UninstallFilter {
     $q = $script:UnSearch.Text.Trim(); $n = 0
@@ -91,7 +110,10 @@ function Open-UninstallDetail($App) {
     $script:UnApp = $App; $script:UnFacts = $null; $script:UnItems = @()
     $d = $script:UnDetail; $d.Children.Clear(); $script:UnMsg.Children.Clear()
     $script:UnListView.Visibility = 'Collapsed'; $d.Visibility = 'Visible'
+    $script:UnChanged = $false
     $back = New-Btn 'Volver a la lista'; $back.HorizontalAlignment = 'Left'; $back.Margin = '0,0,0,14'; $back.Add_Click({ Close-UninstallDetail }); [void]$d.Children.Add($back)
+    # the "Desinstalar" button that was pressed is now hidden: the keyboard goes to "Volver a la lista"
+    [void]$window.Dispatcher.BeginInvoke([Action] { [void]$back.Focus() }.GetNewClosure(), [System.Windows.Threading.DispatcherPriority]::Input)
     $h = New-Cols @('58', '*')
     $ic = if ($App.Icon) { Get-ExeIcon $App.Icon 40 }
     if (-not $ic) { $ic = New-IconWell 'package' 40 'Cat-Interfaz' }
@@ -117,8 +139,11 @@ function Open-UninstallDetail($App) {
         if ($i -eq 0) {
             $script:UnHow = $sub
             # for the programs that can also be uninstalled with their own window (to choose what to keep, for example)
-            $script:UnOwn = New-Text 'Abrir su propio desinstalador' 13 'AccentEdge'; $script:UnOwn.Cursor = 'Hand'; $script:UnOwn.TextDecorations = 'Underline'; $script:UnOwn.Margin = '0,4,0,0'; $script:UnOwn.HorizontalAlignment = 'Left'; $script:UnOwn.Visibility = 'Collapsed'
-            $script:UnOwn.Add_MouseLeftButtonUp({ Invoke-UninstallRun $false }); [void]$tx.Children.Add($script:UnOwn)
+            # a real Hyperlink: it takes the focus, answers Enter and Narrator reads it as a link
+            $script:UnOwn = [Windows.Controls.TextBlock]::new(); $script:UnOwn.FontSize = 13; $script:UnOwn.Margin = '0,4,0,0'; $script:UnOwn.HorizontalAlignment = 'Left'; $script:UnOwn.Visibility = 'Collapsed'
+            $hl = [Windows.Documents.Hyperlink]::new([Windows.Documents.Run]::new((T 'Abrir su propio desinstalador')))
+            $hl.SetResourceReference([Windows.Documents.TextElement]::ForegroundProperty, 'AccentEdge'); $hl.Add_Click({ Invoke-UninstallRun $false })
+            [void]$script:UnOwn.Inlines.Add($hl); [void]$tx.Children.Add($script:UnOwn)
         }
         [void](Add-At $g $tx 0); $s[2].Margin = '16,0,0,0'; $s[2].MinWidth = 130; $s[2].VerticalAlignment = 'Center'; [void](Add-At $g $s[2] 1)
         $row.Child = $g; [void]$d.Children.Add($row); $i++
@@ -129,7 +154,7 @@ function Open-UninstallDetail($App) {
     Start-Bg -Work { param($A) . ([scriptblock]::Create($A.Engine)); Get-ProgramFacts $A.App $A.All } -ArgList @(@{ Engine = $script:UnEngine; App = $App; All = $script:UnAll }) -Done {
         param($r)
         $script:UnFacts = $r | Select-Object -First 1
-        if (-not $script:UnFacts) { $script:UnStatus.Text = T 'No se pudo leer este programa.'; return }
+        if (-not $script:UnFacts) { $script:UnStatus.Text = T 'No se pudo leer este programa. Vuelve a la lista y pulsa Buscar de nuevo.'; return }
         $own = [bool](Split-UninstallCommand $script:UnApp.Uninstall)
         $script:UnCanRun = $own -or $script:UnFacts.Quiet
         $script:UnHow.Text = T $(if ($script:UnFacts.Quiet) { 'Se desinstala desde aquí, sin abrir el programa.' } elseif ($own) { 'Este programa no admite desinstalarse sin su ventana: se abrirá y tendrás que seguir sus pasos.' } else { 'Este programa no tiene desinstalador: pasa al paso 2 para quitarlo a la fuerza.' })
@@ -139,7 +164,10 @@ function Open-UninstallDetail($App) {
 }
 function Close-UninstallDetail {
     $script:UnDetail.Visibility = 'Collapsed'; $script:UnListView.Visibility = 'Visible'
-    Read-UninstallList; Update-UninstallCopies
+    $script:UnLastKey = if ($script:UnApp) { $script:UnApp.Key }
+    # the list is read again only when something changed: otherwise focus and scroll stay where they were
+    if ($script:UnChanged) { Read-UninstallList } else { Set-UninstallListFocus }
+    Update-UninstallCopies
 }
 
 function Invoke-UninstallRun([bool]$Quiet) {
@@ -164,7 +192,7 @@ function Invoke-UninstallRun([bool]$Quiet) {
         param($r)
         Close-Working $script:UnWork; Set-Busy $false
         $res = $r | Select-Object -First 1
-        if (-not $res) { $script:UnStatus.Text = T 'No se pudo abrir el desinstalador. Puedes buscar los restos y quitarlo a la fuerza.'; return }
+        if (-not $res) { $script:UnStatus.Text = T 'No se pudo abrir su desinstalador (puede que falte el archivo). Pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.'; return }
         if ($script:UnStop.Stop) { $script:UnStatus.Text = T 'Has dejado de esperar. El desinstalador puede seguir en marcha: cuando acabe, pulsa Buscar restos.'; return }
         # 0x41303 / 0x41306: the task without administrator rights never ran (Task Scheduler off or blocked)
         if ($res.Code -in 267011, 267014) {
@@ -177,7 +205,7 @@ function Invoke-UninstallRun([bool]$Quiet) {
             $script:UnStatus.Text = T $(if ($script:UnOwn.Visibility -eq 'Visible') { 'El programa sigue en la lista. Ciérralo si está abierto y prueba otra vez, o abre su propio desinstalador.' } else { 'El programa sigue en la lista: lo has cancelado o aún no ha terminado. Cuando acabe, pulsa Buscar restos.' })
             return
         }
-        Add-History 'uninstall' 'uninstall' "Desinstalado: $($script:UnApp.Name)"
+        Add-History 'uninstall' 'uninstall' "Desinstalado: $($script:UnApp.Name)"; $script:UnChanged = $true
         if ($res.Code -in 3010, 1641) { [void]$script:UnMsg.Children.Add((New-InfoBar 'arrows-clockwise' 'Reinicia el equipo para terminar de desinstalarlo.' 'warn')) }
         Invoke-UninstallScan
     }
@@ -200,14 +228,14 @@ function Invoke-UninstallScan {
         $script:UnRunBtn.IsEnabled = [bool]$script:UnCanRun -and (Test-Path -LiteralPath $script:UnApp.Key); $script:UnScanBtn.IsEnabled = $true
         $script:UnResults.Children.Clear()
         $res = $r | Select-Object -First 1
-        if (-not $res) { $script:UnStatus.Text = T 'No se pudo terminar la búsqueda.'; return }
+        if (-not $res) { $script:UnStatus.Text = T 'No se pudo terminar la búsqueda. Pulsa Buscar restos otra vez; si se repite, los detalles están en Actividad.'; return }
         $script:UnItems = @($res.Items)
         Show-UninstallItems
     }
 }
 
 function Show-UninstallItems {
-    $box = $script:UnResults; $box.Children.Clear(); $script:UnGroups = @()
+    $box = $script:UnResults; $box.Children.Clear(); $script:UnGroups = @(); $script:UnAllBtns = @()
     $n = $script:UnItems.Count
     if (-not $n) { $script:UnStatus.Text = T 'No queda nada de este programa.'; return }
     $script:UnStatus.Text = T "$n restos encontrados"
@@ -219,7 +247,7 @@ function Show-UninstallItems {
         $ds = New-Text $def.Desc 13 'Muted'; $ds.VerticalAlignment = 'Center'; $ds.Margin = '4,0,12,0'; [void](Add-At $hd $ds 1)
         $all = New-Btn 'Marcar todo'; $all.Tag = $lv
         $all.Add_Click({ param($s) $gs = @($script:UnGroups | Where-Object Level -eq $s.Tag); $on = @($gs | Where-Object { -not $_.Switch.IsChecked }).Count -gt 0; foreach ($x in $gs) { $x.Switch.IsChecked = $on }; Update-UninstallTotal })
-        [void](Add-At $hd $all 2); [void]$box.Children.Add($hd)
+        [void](Add-At $hd $all 2); [void]$box.Children.Add($hd); $script:UnAllBtns += [pscustomobject]@{ Level = $lv; Btn = $all; Name = $def.Name }
         # folders one by one; long series of the same thing (100 file types) in a single row
         $groups = foreach ($gr in $its | Group-Object { if ($_.Kind -eq 'Folder' -or $_.Why -in 'entry', 'service', 'task') { "$($_.Kind)$($_.Path)" } else { $_.Why } }) { if ($gr.Count -gt 4) { , @($gr.Group) } else { foreach ($x in $gr.Group) { , @($x) } } }
         foreach ($gi in $groups) {
@@ -241,16 +269,23 @@ function Show-UninstallItems {
         }
     }
     $script:UnDelBtn = New-Btn '' -Primary; $script:UnDelBtn.MinHeight = 44; $script:UnDelBtn.Padding = '24,0'; $script:UnDelBtn.HorizontalAlignment = 'Left'; $script:UnDelBtn.Margin = '0,18,0,0'
-    if (-not $script:IsAdmin) { $script:UnDelBtn.ToolTip = T 'Necesita permisos de administrador'; [Windows.Controls.ToolTipService]::SetShowOnDisabled($script:UnDelBtn, $true) }
+    # without administrator rights it stays active: Confirm-Admin explains and offers to reopen the panel (no silent grey buttons)
+    if (-not $script:IsAdmin) { $script:UnDelBtn.ToolTip = T 'Necesita permisos de administrador' }
     $script:UnDelBtn.Add_Click({ Invoke-UninstallRemove }); [void]$box.Children.Add($script:UnDelBtn)
-    $note = New-Text 'Antes de borrar se guarda una copia de todo. La puedes restaurar o borrar para siempre en la lista de programas.' 13 'Muted'; $note.Margin = '2,8,0,0'; [void]$box.Children.Add($note)
+    $note = New-Text 'Antes de borrar se guarda una copia de todo. Para recuperarla: Desinstalador > Copias de lo borrado (arriba de la lista), o Historial > Ver copias.' 13 'Muted'; $note.Margin = '2,8,0,0'; [void]$box.Children.Add($note)
     Update-UninstallTotal
 }
 function Get-UninstallSelected { @($script:UnGroups | Where-Object { $_.Switch.IsChecked } | ForEach-Object { $_.Items }) }
 function Update-UninstallTotal {
     $sel = Get-UninstallSelected; $sz = [double]($sel | Measure-Object Size -Sum).Sum
     $script:UnDelBtn.Content = T "Borrar $($sel.Count) restos ($(Format-Size $sz))"
-    $script:UnDelBtn.IsEnabled = $script:IsAdmin -and $sel.Count -gt 0 -and -not $script:Busy
+    $script:UnDelBtn.IsEnabled = $sel.Count -gt 0 -and -not $script:Busy
+    # "Marcar todo" says what it will do, and Narrator hears which level it is for
+    foreach ($a in @($script:UnAllBtns)) {
+        $full = @($script:UnGroups | Where-Object { $_.Level -eq $a.Level -and -not $_.Switch.IsChecked }).Count -eq 0
+        $a.Btn.Content = T $(if ($full) { 'Desmarcar todo' } else { 'Marcar todo' })
+        [Windows.Automation.AutomationProperties]::SetName($a.Btn, "$($a.Btn.Content): $(T $a.Name)")
+    }
 }
 
 function Invoke-UninstallRemove {
@@ -277,13 +312,21 @@ function Invoke-UninstallRemove {
         $changes = @(@($res.DonePaths) | Select-Object -First 15 | ForEach-Object { @{ what = $_; before = 'existe'; after = 'en la copia' } }) +
                    @(@($res.PartialPaths) | Select-Object -First 5 | ForEach-Object { @{ what = $_; before = 'existe'; after = 'en la copia, en parte' } })
         Add-History 'uninstall' 'leftovers' $msg -Changes $changes
-        [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok'))
+        $script:UnChanged = $true
+        # the undo right where the user looks: the success notice restores this copy
+        if ($res.Backup) {
+            $script:UnLastCopy = [pscustomobject]@{ Path = $res.Backup; App = $script:UnApp.Name }
+            [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok' 'Restaurar' { Invoke-UninstallCopy $script:UnLastCopy 'restore' }))
+        }
+        else { [void]$script:UnMsg.Children.Add((New-InfoBar 'check' $msg 'ok')) }
         $f = @($res.Failed)
         if ($f.Count) {
             foreach ($x in $f) { Write-Log "No se pudo borrar $($x.path): $($x.error)" 'WARN' }
-            $bar = New-InfoBar 'warning-octagon' "$($f.Count) no se pudieron borrar: están en uso o protegidos. Reinicia el equipo y vuelve a buscar." 'warn'
-            $bar.ToolTip = (@($f | Select-Object -First 15 | ForEach-Object { "$($_.path)  ($($_.error))" }) -join "`n"); [void]$script:UnMsg.Children.Add($bar)
+            $script:UnFailedList = @($f | ForEach-Object { "$($_.path)  ($($_.error))" })
+            $bar = New-InfoBar 'warning-octagon' "$($f.Count) no se pudieron borrar: están en uso o protegidos. Reinicia el equipo y vuelve a buscar." 'warn' 'Ver cuáles' { Show-UninstallFailed }
+            $bar.ToolTip = (@($script:UnFailedList | Select-Object -First 15) -join "`n"); [void]$script:UnMsg.Children.Add($bar)
         }
+        Update-UninstallCopies
         Invoke-UninstallScanQuiet
     }
 }
@@ -297,20 +340,38 @@ function Invoke-UninstallScanQuiet {
         default    { Test-Path -LiteralPath $x.Path } } })
     Show-UninstallItems
 }
+# the full list of what failed (the notice only has room for the count), with the reason of each one
+function Show-UninstallFailed {
+    $l = @($script:UnFailedList); if (-not $l.Count) { return }
+    $more = if ($l.Count -gt 30) { "`n... (+$($l.Count - 30))" } else { '' }
+    [void][Windows.MessageBox]::Show($window, (T 'Lo que no se pudo hacer:') + "`n`n" + (@($l | Select-Object -First 30) -join "`n") + $more, 'OptiEleven', 'OK', 'Information')
+}
 
 # ---------- copies
 function Update-UninstallCopies {
     $b = $script:UnCopies; $b.Children.Clear()
     if ($script:SecureOk -eq $false) { return }
     $list = @(Get-LeftoverBackups $script:UnBackups); if (-not $list.Count) { return }
-    [void]$b.Children.Add((New-Section 'Copias de lo borrado'))
+    # folded header with the count; opening it shows one row per copy
+    $hb = [Windows.Controls.Button]::new(); $hb.Style = $window.FindResource('Btn'); $hb.HorizontalAlignment = 'Left'; $hb.Padding = '12,0'; $hb.MinHeight = 36
+    $hp = [Windows.Controls.StackPanel]::new(); $hp.Orientation = 'Horizontal'
+    $hi = New-Icon 'archive' 14 'Ink2'; $hi.Margin = '0,0,8,0'; $hi.VerticalAlignment = 'Center'; [void]$hp.Children.Add($hi)
+    $ht = New-Text "Copias de lo borrado ($($list.Count))" 14 'Ink' 'SemiBold'; $ht.VerticalAlignment = 'Center'; [void]$hp.Children.Add($ht)
+    $hs = New-Text $(if ($script:UnCopiesOpen) { 'Ocultar' } else { 'Mostrar' }) 13 'Muted'; $hs.Margin = '12,0,0,0'; $hs.VerticalAlignment = 'Center'; [void]$hp.Children.Add($hs)
+    $hb.Content = $hp; [Windows.Automation.AutomationProperties]::SetName($hb, $ht.Text)
+    $hb.Add_Click({ $script:UnCopiesOpen = -not $script:UnCopiesOpen; Update-UninstallCopies })
+    [void]$b.Children.Add($hb)
+    if (-not $script:UnCopiesOpen) { return }
     foreach ($c in $list) {
         $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
         $g = New-Cols @('*', 'Auto', 'Auto'); $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
         $nm = [Windows.Controls.TextBlock]::new(); $nm.Text = $c.App; $nm.FontSize = 14.5; $nm.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Ink'); [void]$tx.Children.Add($nm)
         [void]$tx.Children.Add((New-Text "$($c.Time.ToString('g'))  ·  $(T "$($c.Items.Count) restos")  ·  $(Format-Size $c.Size)" 12.5 'Muted')); [void](Add-At $g $tx 0)
-        $r = New-Btn 'Restaurar'; $r.Margin = '12,0,8,0'; $r.Tag = $c; $r.IsEnabled = $script:IsAdmin; $r.Add_Click({ param($s) Invoke-UninstallCopy $s.Tag 'restore' }); [void](Add-At $g $r 1)
-        $x = New-Btn 'Borrar para siempre'; $x.Tag = $c; $x.IsEnabled = $script:IsAdmin; $x.Add_Click({ param($s) Invoke-UninstallCopy $s.Tag 'delete' }); [void](Add-At $g $x 2)
+        # active also without administrator rights: Confirm-Admin explains and offers to reopen the panel
+        $r = New-Btn 'Restaurar'; $r.Margin = '12,0,8,0'; $r.Tag = $c; $r.Add_Click({ param($s) Invoke-UninstallCopy $s.Tag 'restore' }); [void](Add-At $g $r 1)
+        $x = New-Btn 'Borrar para siempre'; $x.Tag = $c; $x.Add_Click({ param($s) Invoke-UninstallCopy $s.Tag 'delete' }); [void](Add-At $g $x 2)
+        [Windows.Automation.AutomationProperties]::SetName($r, "$(T 'Restaurar'): $($c.App)"); [Windows.Automation.AutomationProperties]::SetName($x, "$(T 'Borrar para siempre'): $($c.App)")
+        if (-not $script:IsAdmin) { foreach ($btn in $r, $x) { $btn.ToolTip = T 'Necesita permisos de administrador' } }
         $row.Child = $g; [void]$b.Children.Add($row)
     }
 }
@@ -318,6 +379,8 @@ function Invoke-UninstallCopy($Copy, [string]$Act) {
     if (-not (Confirm-Admin)) { return }
     if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad en Modo experto.'), 'OptiEleven', 'OK', 'Warning'); return }
     if ($script:Busy) { return }
+    # a notice can outlive its copy (restored or deleted from the list meanwhile)
+    if (-not $Copy -or -not (Test-Path -LiteralPath $Copy.Path)) { Update-UninstallCopies; return }
     $q = if ($Act -eq 'restore') { T '¿Volver a poner todo en su sitio?' } else { T '¿Borrar esta copia para siempre? Ya no se podrá restaurar.' }
     if ([Windows.MessageBox]::Show($window, "$q`n`n$($Copy.App)", 'OptiEleven', 'OKCancel', $(if ($Act -eq 'restore') { 'Question' } else { 'Warning' })) -ne 'OK') { return }
     Set-Busy $true
@@ -334,7 +397,8 @@ function Invoke-UninstallCopy($Copy, [string]$Act) {
         $script:UnMsg.Children.Clear()
         if ($errs.Count) {
             foreach ($e in $errs) { Write-Log "Copia: $e" 'WARN' }
-            $bar = New-InfoBar 'warning-octagon' 'No se pudo terminar. Lo que falta sigue en la copia.' 'warn'; $bar.ToolTip = (@($errs | Select-Object -First 15) -join "`n"); [void]$script:UnMsg.Children.Add($bar)
+            $script:UnFailedList = @($errs)
+            $bar = New-InfoBar 'warning-octagon' 'No se pudo terminar. Lo que falta sigue en la copia.' 'warn' 'Ver cuáles' { Show-UninstallFailed }; $bar.ToolTip = (@($errs | Select-Object -First 15) -join "`n"); [void]$script:UnMsg.Children.Add($bar)
         }
         else {
             $msg = if ($j.Act -eq 'restore') { "Restaurado: $($j.App)" } else { "Copia borrada: $($j.App)" }
