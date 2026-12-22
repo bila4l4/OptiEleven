@@ -2628,23 +2628,40 @@ try {
     $script:Telemetry = [hashtable]::Synchronized(@{ Stop = $false })
     $script:TelePs = [powershell]::Create()
     [void]$script:TelePs.AddScript({
+        # One tick used to cost ~850 ms of WMI work (full Win32_OperatingSystem and two formatted perf classes that
+        # sample twice). Now: RAM from GlobalMemoryStatusEx, CPU from a reused perf counter, GPU from the raw class
+        # with one reused CIM session (~50 ms). Each source falls back to the old query if it can't be opened.
+        $ci = $null; try { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop; $ci = [Microsoft.VisualBasic.Devices.ComputerInfo]::new() } catch {}
+        $cpu = $null; try { $cpu = [Diagnostics.PerformanceCounter]::new('Processor', '% Processor Time', '_Total'); [void]$cpu.NextValue() } catch { $cpu = $null }
+        $cim = @{}; try { $cim.CimSession = New-CimSession -ErrorAction Stop } catch {}
+        $prevGpu = @{}
         while (-not $T.Stop) {
+            if ($T.Paused) { $prevGpu = @{}; Start-Sleep -Milliseconds 500; continue }   # window minimized: nothing to show, no WMI load
             try {
-                $o = Get-CimInstance Win32_OperatingSystem
-                $T.RamTotal = $o.TotalVisibleMemorySize * 1KB; $T.RamUsed = ($o.TotalVisibleMemorySize - $o.FreePhysicalMemory) * 1KB
-                $T.Cpu = [double](Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
-                $g = (Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction SilentlyContinue |
-                      Where-Object Name -like '*engtype_3D' | Measure-Object UtilizationPercentage -Sum).Sum
-                $T.Gpu = [math]::Min(100, [double]$g)
-                $T.Proc = (Get-Process).Count
-                $T.Svc = @(Get-Service -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count
-                $tz = Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($ci) { $T.RamTotal = [double]$ci.TotalPhysicalMemory; $T.RamUsed = $T.RamTotal - [double]$ci.AvailablePhysicalMemory }
+                else { $o = Get-CimInstance Win32_OperatingSystem -Property TotalVisibleMemorySize, FreePhysicalMemory; $T.RamTotal = $o.TotalVisibleMemorySize * 1KB; $T.RamUsed = ($o.TotalVisibleMemorySize - $o.FreePhysicalMemory) * 1KB }
+                $T.Cpu = if ($cpu) { [double]$cpu.NextValue() } else { [double](Get-CimInstance @cim Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -Property PercentProcessorTime).PercentProcessorTime }
+                # GPU: 3D engine busy time (100 ns units) since the last tick, summed over all instances like the formatted class did.
+                # The first tick after start or restore has no previous sample: it keeps the last value (0 at start).
+                $sum = 0.0; $now = @{}; $hadPrev = $prevGpu.Count -gt 0
+                foreach ($g in @(Get-CimInstance @cim Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE '%engtype_3D'" -Property Name, UtilizationPercentage, Timestamp_Sys100NS -ErrorAction SilentlyContinue)) {
+                    $now[$g.Name] = $g; $p = $prevGpu[$g.Name]
+                    if ($p -and $g.Timestamp_Sys100NS -gt $p.Timestamp_Sys100NS -and $g.UtilizationPercentage -ge $p.UtilizationPercentage) {
+                        $sum += 100.0 * ([double]$g.UtilizationPercentage - [double]$p.UtilizationPercentage) / ([double]$g.Timestamp_Sys100NS - [double]$p.Timestamp_Sys100NS)
+                    }
+                }
+                $prevGpu = $now; if ($hadPrev -or $null -eq $T.Gpu) { $T.Gpu = [math]::Max(0, [math]::Min(100, $sum)) }
+                $T.Proc = [Diagnostics.Process]::GetProcesses().Length
+                $n = 0; foreach ($s in [ServiceProcess.ServiceController]::GetServices()) { if ($s.Status -eq 'Running') { $n++ } }; $T.Svc = $n
+                $tz = Get-CimInstance @cim -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1
                 $T.Temp = if ($tz) { [math]::Round($tz.CurrentTemperature / 10 - 273.15) } else { $null }
                 $T.Ready = $true
             }
             catch {}
             Start-Sleep -Milliseconds 1500
         }
+        if ($cim.CimSession) { Remove-CimSession $cim.CimSession -ErrorAction SilentlyContinue }
+        if ($cpu) { $cpu.Dispose() }
     })
     # it starts once the window is on screen: its runspace and WMI queries would only delay it
     $window.Add_ContentRendered({
@@ -2688,6 +2705,8 @@ try {
         $script:Stats.Svc.Text = (T "$($T.Svc)")
     }
     $timer = New-Timer 1.5 $updateStats
+    # minimized: the stats timer stops and the monitor thread pauses; restoring paints at once
+    $window.Add_StateChanged({ $min = $window.WindowState -eq 'Minimized'; $script:Telemetry.Paused = $min; if ($min) { $timer.Stop() } else { $timer.Start(); & $updateStats } })
 
     # ---------- state and change sheet
     $script:Busy = $false
