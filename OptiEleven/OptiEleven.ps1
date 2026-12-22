@@ -1571,6 +1571,7 @@ $BrandColors = @{
     <Grid Grid.Row="1" Grid.Column="1">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid Margin="40,28,36,12">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel>
           <TextBlock x:Name="Crumb" FontSize="14" Foreground="{DynamicResource Ink2}" Margin="0,0,0,4" Cursor="Hand" Visibility="Collapsed"/>
@@ -1772,10 +1773,16 @@ try {
         $ui[$n] = $window.FindName($n)
     }
     $script:LogBox = $ui.Log
-    # small screens and 150-200 % scaling: the minimum never exceeds the work area, and the navigation column narrows below 1000 DIP
+    # small screens and 150-200 % scaling: the minimum never exceeds the work area, the navigation column narrows below 1000 DIP
+    # and, below 1100, the side rail narrows and the preset buttons go under the title (next to it they left it no room)
     $window.MinWidth = [math]::Min($window.MinWidth, $wa.Width - 24); $window.MinHeight = [math]::Min($window.MinHeight, $wa.Height - 24)
     $script:NavCol = $window.FindName('NavCol')
-    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1000) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) } })
+    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1000) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
+        $narrow = $window.ActualWidth -lt 1100
+        $ui.Rail.Width = if ($window.ActualWidth -lt 900) { 220 } elseif ($narrow) { 270 } else { 340 }
+        [Windows.Controls.Grid]::SetRow($ui.PresetBar, [int]$narrow); [Windows.Controls.Grid]::SetColumn($ui.PresetBar, [int](-not $narrow))
+        [Windows.Controls.Grid]::SetColumnSpan($ui.PresetBar, 1 + [int]$narrow); $ui.PresetBar.Margin = if ($narrow) { '0,12,0,0' } else { '20,0,0,0' }
+    })
     # Pro view: keys, services, tasks and paths. Without it, the panel shows only what you need to decide.
     $script:ProFile = Join-Path $script:Root 'pro.txt'
     $script:Pro = Test-Path -LiteralPath $script:ProFile -ErrorAction SilentlyContinue
@@ -2373,7 +2380,7 @@ try {
             $icon = if ($TweakIcons.ContainsKey($t.Id)) { $TweakIcons[$t.Id] } else { 'gear-six' }
             [void](Add-At $grid (New-IconWell $icon 32 "Cat-$($t.Cat)") 0)
             $left = [Windows.Controls.StackPanel]::new(); $left.VerticalAlignment = 'Center'
-            $nm = New-Text $t.Name 14 'Ink'; $nm.TextWrapping = 'NoWrap'; $nm.TextTrimming = 'CharacterEllipsis'
+            $nm = New-Text $t.Name 14 'Ink'; $nm.TextWrapping = 'NoWrap'; $nm.TextTrimming = 'CharacterEllipsis'; $nm.ToolTip = $nm.Text
             $ds = New-Text $t.Desc 12 'Ink2'; $ds.TextWrapping = 'NoWrap'; $ds.TextTrimming = 'CharacterEllipsis'; $ds.ToolTip = $ds.Text
             [void]$left.Children.Add($nm); [void]$left.Children.Add($ds)
             [void](Add-At $grid $left 1)
