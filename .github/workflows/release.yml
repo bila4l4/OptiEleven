@@ -1,5 +1,7 @@
 # Builds OptiEleven with build/Build.ps1 (tests, launcher, native DLL, optional signing, zip + SHA256SUMS.txt).
 # Every run uploads dist/* as a workflow artifact; a pushed tag v* also creates a DRAFT release to review and publish.
+# Published releases reach every installed copy, so: actions are pinned to a commit (Dependabot updates them), and only the
+# job 'release', which runs no code from the repository and has no signing secrets, can write to the repository.
 # Signing is optional: without the secrets below the build is unsigned and still succeeds (see CONTRIBUTING.md).
 name: Build and release
 
@@ -12,26 +14,26 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # gh release create
+  contents: read
+
+env:
+  # ref_name is "12/merge" in a pull request, and an artifact name cannot contain a slash
+  ARTIFACT: OptiEleven-${{ contains(github.ref_name, '/') && github.run_id || github.ref_name }}
 
 jobs:
   build:
     runs-on: windows-latest
     env:
-      SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
-      SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD }}
-      AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-      AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-      AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      # only whether each kind of signing is set up: a step's "if" cannot read secrets, and the values go to the steps that use them
+      HAS_AZURE: ${{ github.event_name != 'pull_request' && secrets.AZURE_SIGNING_ENDPOINT != '' }}
+      HAS_SIGNPATH: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.SIGNPATH_API_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false   # nothing below talks to GitHub with git
 
       - name: Install the Artifact Signing client (only with Azure secrets)
-        if: env.AZURE_SIGNING_ENDPOINT != ''
+        if: env.HAS_AZURE == 'true'
         shell: powershell
         run: |
           nuget install Microsoft.Trusted.Signing.Client -OutputDirectory "$env:RUNNER_TEMP\tsc" -ExcludeVersion -NonInteractive
@@ -40,6 +42,15 @@ jobs:
 
       - name: Build (runs the tests first)
         shell: powershell
+        env:   # empty in a pull request, which runs code that nobody has reviewed yet
+          SIGN_PFX_BASE64: ${{ github.event_name != 'pull_request' && secrets.SIGN_PFX_BASE64 || '' }}
+          SIGN_PFX_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.SIGN_PFX_PASSWORD || '' }}
+          AZURE_SIGNING_ENDPOINT: ${{ github.event_name != 'pull_request' && secrets.AZURE_SIGNING_ENDPOINT || '' }}
+          AZURE_SIGNING_ACCOUNT: ${{ github.event_name != 'pull_request' && secrets.AZURE_SIGNING_ACCOUNT || '' }}
+          AZURE_SIGNING_PROFILE: ${{ github.event_name != 'pull_request' && secrets.AZURE_SIGNING_PROFILE || '' }}
+          AZURE_TENANT_ID: ${{ github.event_name != 'pull_request' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_SECRET || '' }}
         run: ./build/Build.ps1
 
       # ---- SignPath Foundation (free signing for open source). Only on tags v*, and only once the
@@ -47,16 +58,16 @@ jobs:
       # .exe, the native .dll and every .ps1 inside the zip, as .signpath/artifact-configuration.xml says.
       - name: Upload the unsigned zip for SignPath
         id: unsigned
-        if: env.SIGNPATH_API_TOKEN != '' && startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v7
+        if: env.HAS_SIGNPATH == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-${{ github.run_id }}
           path: dist/OptiEleven.zip
           if-no-files-found: error
 
       - name: Sign with SignPath
-        if: env.SIGNPATH_API_TOKEN != '' && startsWith(github.ref, 'refs/tags/v')
-        uses: signpath/github-action-submit-signing-request@v1
+        if: env.HAS_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e # v1.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -68,7 +79,7 @@ jobs:
           output-artifact-directory: signed
 
       - name: Use the signed zip and refresh SHA256SUMS.txt
-        if: env.SIGNPATH_API_TOKEN != '' && startsWith(github.ref, 'refs/tags/v')
+        if: env.HAS_SIGNPATH == 'true'
         shell: powershell
         run: |
           $signed = Get-ChildItem signed -Recurse -Filter OptiEleven.zip | Select-Object -First 1
@@ -82,19 +93,39 @@ jobs:
           $h = (Get-FileHash dist/OptiEleven.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           [IO.File]::WriteAllText((Resolve-Path dist/SHA256SUMS.txt), "$h  OptiEleven.zip`n")
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: OptiEleven-${{ github.ref_name }}
+          name: ${{ env.ARTIFACT }}
           path: |
             dist/OptiEleven.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
+  # No checkout here: this job can write to the repository, so it only handles the two files made by the job above.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write   # gh release create
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: dist
+
+      - name: Check the zip against SHA256SUMS.txt
+        shell: powershell
+        run: |
+          $sums = (Get-Content dist/SHA256SUMS.txt -Raw).Trim()
+          $h = (Get-FileHash dist/OptiEleven.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sums -cne "$h  OptiEleven.zip") { throw "SHA256SUMS.txt does not match OptiEleven.zip ($h)" }
+
       - name: Draft release
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}   # there is no checkout to take it from
           TAG: ${{ github.ref_name }}
         run: |
           $fence = '```'

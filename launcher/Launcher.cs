@@ -3,6 +3,7 @@
 // so anyone (and any antivirus) can read exactly what runs. The manifest asks for administrator, like OptiEleven.cmd.
 // Built by build/Build.ps1 with the C# compiler that ships with .NET Framework 4.8.
 using System;
+using System.Globalization;
 using System.IO;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
@@ -16,8 +17,15 @@ static class Launcher {
     [STAThread]   // the panel is WPF, which needs a single-threaded apartment
     static int Main(string[] args) {
         string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OptiEleven.ps1");
+        if (!File.Exists(script)) {   // opened from inside the zip, or the antivirus moved it
+            bool es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
+            MessageBox.Show(es
+                ? "Falta OptiEleven.ps1 junto a OptiEleven.exe. Si lo has abierto desde dentro del zip, haz clic derecho en el zip > Extraer todo y abre OptiEleven.exe desde la carpeta extra\u00edda. Si ya estaba extra\u00eddo, puede que tu antivirus haya movido el archivo: mira su historial de protecci\u00f3n."
+                : "OptiEleven.ps1 is missing next to OptiEleven.exe. If you opened it from inside the zip, right-click the zip > Extract All and open OptiEleven.exe from the extracted folder. If it was already extracted, your antivirus may have moved the file: check its protection history.",
+                "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
         try {
-            if (!File.Exists(script)) throw new FileNotFoundException("OptiEleven.ps1 is missing from the folder of OptiEleven.exe: " + script);
             var iss = InitialSessionState.CreateDefault();
             iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;   // this process only, like -ExecutionPolicy Bypass
             iss.ApartmentState = ApartmentState.STA;
