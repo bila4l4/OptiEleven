@@ -173,6 +173,45 @@ function Invoke-DiskAction($Nodes, [string]$Act) {
     }
 }
 
+# "Delete for good" of one file or folder. Remove-Item -Recurse in Windows PowerShell 5.1 can go into a junction and
+# delete the target's files (PowerShell#621), and the scan hides junctions, so the user can't see them. This walks the
+# folder itself: a junction or link found inside is removed as a link (RemoveDirectory / DeleteFile on the link), never
+# entered; read-only flags are cleared; folders go last, deepest first. What can't be deleted (in use) stays and the
+# first error is thrown at the end. The background job gets this function as text, so it must not use anything of the panel.
+function Remove-DiskItem {
+    param([string]$Path, [bool]$File)
+    $ro = [IO.FileAttributes]::ReadOnly; $rp = [IO.FileAttributes]::ReparsePoint
+    if ($File) {
+        $f = [IO.FileInfo]::new($Path)
+        if (($f.Attributes -band $ro) -and -not ($f.Attributes -band $rp)) { $f.Attributes = $f.Attributes -bxor $ro }
+        $f.Delete(); return
+    }
+    $root = [IO.DirectoryInfo]::new($Path)
+    if ($root.Attributes -band $rp) { [IO.Directory]::Delete($Path); return }   # the selection is a link: only the link goes
+    $first = $null
+    if ($root.Attributes -band $ro) { $root.Attributes = $root.Attributes -bxor $ro }
+    $dirs =[Collections.Generic.List[IO.DirectoryInfo]]::new(); $dirs.Add($root)
+    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $stack.Push($root)
+    while ($stack.Count) {
+        $d = $stack.Pop()
+        try { $entries = $d.GetFileSystemInfos() } catch { if (-not $first) { $first = $_.Exception.Message }; continue }
+        foreach ($e in $entries) {
+            try {
+                if ($e.Attributes -band $rp) {   # a link: delete the link itself, not what it points to
+                    if ($e -is [IO.DirectoryInfo]) { [IO.Directory]::Delete($e.FullName) } else { [IO.File]::Delete($e.FullName) }
+                    continue
+                }
+                if ($e.Attributes -band $ro) { $e.Attributes = $e.Attributes -bxor $ro }
+                if ($e -is [IO.DirectoryInfo]) { $stack.Push($e); $dirs.Add($e) } else { $e.Delete() }
+            } catch { if (-not $first) { $first = $_.Exception.Message } }
+        }
+    }
+    foreach ($d in @($dirs | Sort-Object { $_.FullName.Length } -Descending)) {
+        try { [IO.Directory]::Delete($d.FullName) } catch { if (-not $first) { $first = $_.Exception.Message } }   # not recursive
+    }
+    if ($first) { throw $first }
+}
+
 # deletes (or re-measures) in the background; what is left on disk is measured again, so the tree adds up even if it fails halfway
 function Start-DiskJob($Nodes, [string]$Act) {
     $script:DiskJobNodes = @($Nodes); $script:DiskJobAct = $Act
@@ -182,6 +221,7 @@ function Start-DiskJob($Nodes, [string]$Act) {
     $items = @($script:DiskJobNodes | ForEach-Object { @{ Path = (Get-DiskPath $_); File = [bool]$_.IsFile } })
     Start-Bg -Work {
         param($A)
+        . ([scriptblock]::Create("function Remove-DiskItem {$($A.Remove)}"))
         foreach ($it in $A.Items) {
             $err = ''
             try {
@@ -190,12 +230,12 @@ function Start-DiskJob($Nodes, [string]$Act) {
                     # AllDialogs: Windows warns if something doesn't fit in the recycle bin, instead of deleting it for good without asking
                     if ($it.File) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($it.Path, 'AllDialogs', 'SendToRecycleBin') }
                     else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($it.Path, 'AllDialogs', 'SendToRecycleBin') }
-                } elseif ($A.Act -eq 'delete') { Remove-Item -LiteralPath $it.Path -Recurse -Force -ErrorAction Stop }
+                } elseif ($A.Act -eq 'delete') { Remove-DiskItem $it.Path $it.File }
             } catch { $err = $_.Exception.Message }
             $left = Test-Path -LiteralPath $it.Path
             @{ Left = $left; Scan = $(if ($left -and -not $it.File) { , [GP.DiskScan]::Scan($it.Path) } else { $null }); Err = $err }
         }
-    } -ArgList @(@{ Act = $Act; Items = $items }) -Done {
+    } -ArgList @(@{ Act = $Act; Items = $items; Remove = ${function:Remove-DiskItem}.ToString() }) -Done {
         param($r)
         Close-Working $script:DiskWork
         if (-not $r) { return }
