@@ -23,6 +23,8 @@ BeforeAll {
     . ([scriptblock]::Create((Import-Functions $script:EngAst 'Get-NormPath', 'Test-Inside', 'Copy-ThenDelete', 'Merge-Back', 'New-BackupName', 'Test-BackupName',
         'Test-FolderHasContent', 'Remove-Leftovers', 'Restore-Leftovers', 'ConvertFrom-InstallDate', 'Test-RegFileScope', 'Test-ProtectedLocation',
         'Test-RemovableKey', 'Test-RemovableItem', 'Remove-LeftoverBackup')))
+    # engine.ps1 sets this at file level; only its functions are loaded here
+    $WinDir = Split-Path -Parent ([Environment]::SystemDirectory)
 
     # a folder of a fake program, in TestDrive
     function New-FakeFolder([string]$Path) {
@@ -273,5 +275,20 @@ Describe 'Uninstaller and History: the page (static)' {
         foreach ($t in 'No se pudo leer este programa. Vuelve a la lista y pulsa Buscar de nuevo.', 'Pulsa Buscar restos para quitarlo a la fuerza; antes se guarda una copia.', 'Pulsa Buscar restos otra vez;') {
             $script:Tool | Should -Match ([regex]::Escape($t))
         }
+    }
+}
+
+Describe 'Uninstaller: its own data is never a leftover' {
+    It 'OptiEleven.secure is in $SharedInside, so a program''s leftovers never include it' {
+        $a = $script:EngAst.Find({ param($n) $n -is [Management.Automation.Language.AssignmentStatementAst] -and "$($n.Left)" -eq '$SharedInside' }, $true)
+        $a | Should -Not -BeNullOrEmpty
+        $vals = @($a.Right.FindAll({ param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value)
+        $vals | Should -Contain 'OptiEleven.secure'
+        $vals | Should -Contain 'OptiEleven'
+    }
+    It 'the Windows folder comes from [Environment]::SystemDirectory, not $env:SystemRoot' {
+        $code = ($script:EngText -split "`n" | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+        $code | Should -Not -Match '\$env:SystemRoot'
+        $code | Should -Match '\[Environment\]::SystemDirectory'
     }
 }

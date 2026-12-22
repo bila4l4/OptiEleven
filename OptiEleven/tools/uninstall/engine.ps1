@@ -2,6 +2,9 @@
 # No window code and no core functions (only GP.ClassScan, compiled by OptiEleven.ps1): tool.ps1 also runs this file's text in the background, and the tests load it alone.
 # Levels: safe (proven by a path inside the program's folder), moderate (exact name match), advanced (similar name or publisher).
 
+# The Windows folder from the API, not from $env:SystemRoot, which the environment of the process can change.
+$WinDir = Split-Path -Parent ([Environment]::SystemDirectory)
+
 function Get-NormName([string]$s) {
     if (-not $s) { return '' }
     $s = $s.ToLowerInvariant() -replace '\((x64|x86|64-bit|32-bit|user|machine)[^)]*\)|\b(x64|x86|64-bit|32-bit|64 bit|32 bit|version)\b', '' -replace '\bv?\d+(\.\d+)+\S*', ''
@@ -24,7 +27,7 @@ function Split-UninstallCommand([string]$Cmd) {
     $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim())
     if (-not $c) { return $null }
     if ($c -match '(?i)msiexec(\.exe)?"?\s.*?(\{[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\})') {
-        return @{ File = "$env:SystemRoot\System32\msiexec.exe"; Args = "/x $($Matches[2])" }
+        return @{ File = "$([Environment]::SystemDirectory)\msiexec.exe"; Args = "/x $($Matches[2])" }
     }
     if ($c -match '^"([^"]+)"\s*(.*)$') { return @{ File = $Matches[1]; Args = $Matches[2] } }
     if ($c -match '(?i)^(.+?\.(exe|com|bat|cmd))(?:\s+(.*))?$') { return @{ File = $Matches[1]; Args = [string]$Matches[3] } }
@@ -35,7 +38,7 @@ function Split-UninstallCommand([string]$Cmd) {
 # documented switch (Chromium browsers, WinRAR, Visual Studio, Docker Desktop). An unknown uninstaller
 # never gets a made-up switch: it could ignore it or do something else.
 function Get-QuietCommand($App) {
-    $msi = @{ File = "$env:SystemRoot\System32\msiexec.exe"; Args = '' }
+    $msi = @{ File = "$([Environment]::SystemDirectory)\msiexec.exe"; Args = '' }
     if ($App.Msi) { $msi.Args = "/x $($App.KeyName) /qn /norestart"; return $msi }
     $c = Split-UninstallCommand $App.Uninstall
     if ($c -and $c.File -eq $msi.File) { $msi.Args = "$($c.Args) /qn /norestart"; return $msi }
@@ -69,7 +72,7 @@ function Get-QuietCommand($App) {
 }
 # path of the program in a command line (service, task, Run value)
 function Get-CommandPath([string]$Cmd) {
-    $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim()) -replace '^\\\?\?\\', '' -replace '^(?i)\\SystemRoot\\', "$env:SystemRoot\"
+    $c = [Environment]::ExpandEnvironmentVariables(([string]$Cmd).Trim()) -replace '^\\\?\?\\', '' -replace '^(?i)\\SystemRoot\\', "$WinDir\"
     if ($c -match '^"([^"]+)"') { return Get-NormPath $Matches[1] }
     if ($c -match '(?i)^(.+?\.(exe|dll|sys|com|bat|cmd|ocx))\b') { return Get-NormPath $Matches[1] }
     Get-NormPath $c
@@ -104,7 +107,7 @@ function Get-InstalledPrograms($Roots = $UninstallRoots) {
             $dir = $loc
             if (-not $dir) {   # no InstallLocation: the folder of its icon or its uninstaller
                 foreach ($f in $icon, $(if ($cmd) { Get-NormPath $cmd.File })) {
-                    if (-not $f -or (Test-Inside $f $env:SystemRoot) -or $f -match '(?i)\\(Package Cache|InstallShield Installation Information|Temp)\\') { continue }
+                    if (-not $f -or (Test-Inside $f $WinDir) -or $f -match '(?i)\\(Package Cache|InstallShield Installation Information|Temp)\\') { continue }
                     $dir = [IO.Path]::GetDirectoryName($f)
                     if ((Split-Path $dir -Leaf) -match '(?i)^(unins\w*|bin|_?uninst\w*)$') { $dir = [IO.Path]::GetDirectoryName($dir) }
                     break
@@ -129,7 +132,7 @@ function Get-ProtectedFolders {
     if ($script:ProtectedFolders) { return $script:ProtectedFolders }
     $e = [Environment]
     $script:ProtectedFolders = @(@(
-        $env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:CommonProgramFiles, ${env:CommonProgramFiles(x86)}, $env:ProgramData, $env:PUBLIC
+        $WinDir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:CommonProgramFiles, ${env:CommonProgramFiles(x86)}, $env:ProgramData, $env:PUBLIC
         $env:USERPROFILE, (Split-Path $env:USERPROFILE), $env:APPDATA, $env:LOCALAPPDATA, "$env:USERPROFILE\AppData\LocalLow", "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Temp"
         "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\Microsoft", "$env:APPDATA\Microsoft", "$env:USERPROFILE\AppData\LocalLow\Microsoft", "$env:ProgramData\Microsoft", "$env:ProgramData\Package Cache", "$env:ProgramData\Packages"
         "$env:ProgramFiles\WindowsApps", "$env:ProgramFiles\Windows Defender", "$env:ProgramFiles\Microsoft", "${env:ProgramFiles(x86)}\Microsoft", "${env:ProgramFiles(x86)}\Microsoft\Edge", "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView"
@@ -141,10 +144,10 @@ function Get-ProtectedFolders {
     ) | Where-Object { $_ } | ForEach-Object { Get-NormPath $_ } | Where-Object { $_ } | Select-Object -Unique)
     $script:ProtectedFolders
 }
-$SharedInside = @('Windows', 'Microsoft', 'WindowsApps', 'Packages', 'Package Cache', 'OptiEleven')
+$SharedInside = @('Windows', 'Microsoft', 'WindowsApps', 'Packages', 'Package Cache', 'OptiEleven', 'OptiEleven.secure')
 # folders whose whole content belongs to Windows or to the panel (only a .pf in Prefetch is allowed)
 function Test-SystemOwned([string]$p) {
-    foreach ($d in $env:SystemRoot, "$env:ProgramData\Microsoft", "$env:LOCALAPPDATA\Microsoft\Windows", "$env:APPDATA\Microsoft\Windows", "$env:ProgramFiles\WindowsApps", "$env:LOCALAPPDATA\Packages", "$env:ProgramData\OptiEleven", "$env:LOCALAPPDATA\OptiEleven",
+    foreach ($d in $WinDir, "$env:ProgramData\Microsoft", "$env:LOCALAPPDATA\Microsoft\Windows", "$env:APPDATA\Microsoft\Windows", "$env:ProgramFiles\WindowsApps", "$env:LOCALAPPDATA\Packages", "$env:ProgramData\OptiEleven", "$env:LOCALAPPDATA\OptiEleven",
         "$env:SystemDrive\`$Recycle.Bin", "$env:SystemDrive\System Volume Information", "$env:SystemDrive\Recovery", "$env:SystemDrive\Boot") {
         if (Test-Inside $p (Get-NormPath $d)) { return $true }
     }
@@ -163,11 +166,11 @@ function Test-ReparsePath([string]$Path) {
 function Test-RemovablePath([string]$Path, [string[]]$OtherDirs = @()) {
     $p = Get-NormPath $Path
     if (-not $p -or $p.Length -le 3) { return $false }
-    if ($p -match ('(?i)^' + [regex]::Escape("$env:SystemRoot\Prefetch\") + '[^\\]+\.pf$')) { return -not (Test-ReparsePath $p) }
+    if ($p -match ('(?i)^' + [regex]::Escape("$WinDir\Prefetch\") + '[^\\]+\.pf$')) { return -not (Test-ReparsePath $p) }
     # shortcuts live in the Start menu, inside a system-owned folder
     $isLink = $p -match '(?i)\.lnk$'
     if (-not $isLink -and (Test-SystemOwned $p)) { return $false }
-    if ($isLink -and (Test-Inside $p $env:SystemRoot)) { return $false }
+    if ($isLink -and (Test-Inside $p $WinDir)) { return $false }
     foreach ($f in Get-ProtectedFolders) { if (Test-Inside $f $p) { return $false } }          # it is, or contains, a protected folder
     foreach ($o in $OtherDirs) { if ($o -and (Test-Inside $o $p)) { return $false } }           # another program lives there
     -not (Test-ReparsePath $p)
@@ -191,7 +194,7 @@ function Test-RemovableKey([string]$Key) {
 function Test-ProtectedLocation([string]$File) {
     $p = Get-NormPath $File
     if (-not $p) { return $false }
-    foreach ($d in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, ${env:ProgramFiles(Arm)}, $env:SystemRoot) {
+    foreach ($d in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, ${env:ProgramFiles(Arm)}, $WinDir) {
         $n = Get-NormPath $d
         if ($n -and $n.Length -gt 3 -and (Test-Inside $p $n)) { return $true }
     }
@@ -287,7 +290,7 @@ function Find-Leftovers($App, $F, $Progress) {
     & $step 'files'
     if ($useDir -and (Test-Path -LiteralPath $dir)) { & $add 'Folder' $dir $dl 'dir' }
     if ($dl -eq 'safe') {
-        Get-ChildItem -LiteralPath "$env:SystemRoot\Prefetch" -Filter *.pf -File -ErrorAction SilentlyContinue | Where-Object { $F.Exes -contains ($_.BaseName -replace '-[0-9A-F]+$', '') } |
+        Get-ChildItem -LiteralPath "$WinDir\Prefetch" -Filter *.pf -File -ErrorAction SilentlyContinue | Where-Object { $F.Exes -contains ($_.BaseName -replace '-[0-9A-F]+$', '') } |
             ForEach-Object { & $add 'File' $_.FullName $(if ($_.BaseName -match '^(?i)(setup|install|uninstall|unins\d*|update|updater|launcher|helper|crashpad_handler|python|node|java|javaw)\.exe-') { 'moderate' } else { 'safe' }) 'prefetch' }
     }
     # folders with its name where programs keep their data
@@ -389,7 +392,7 @@ function Find-Leftovers($App, $F, $Progress) {
 # Files go to <backup>\files (same drive: instant), registry keys to .reg files, tasks to XML, values to backup.json.
 function ConvertTo-RegExe([string]$Key) { $Key -replace '^HKLM:\\', 'HKLM\' -replace '^HKCU:\\', 'HKCU\' }
 # runs a Windows command without output; with 'Stop', PowerShell 5.1 takes anything written to stderr (reg import's "OK") as an error
-function Invoke-Quiet([string]$Exe) { $ErrorActionPreference = 'Continue'; & "$env:SystemRoot\System32\$Exe" @args *> $null }
+function Invoke-Quiet([string]$Exe) { $ErrorActionPreference = 'Continue'; & "$([Environment]::SystemDirectory)\$Exe" @args *> $null }
 function Export-RegKey([string]$Key, [string]$File) {
     Invoke-Quiet reg.exe export (ConvertTo-RegExe $Key) $File /y
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $File)) { throw "reg export: $Key" }
