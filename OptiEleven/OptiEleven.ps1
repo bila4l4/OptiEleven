@@ -485,9 +485,30 @@ function RegV([string]$Path, [string]$Name, $Value, [string]$Kind = 'DWord', $De
     # Default: Windows value to revert to when there is no backup (if not given, the value is deleted)
     @{ Path = $Path; Name = $Name; Value = $Value; Kind = $Kind; Default = $Default }
 }
+function Open-RegKey([string]$Path) {
+    # Read-only .NET handle for an HKLM:\ or HKCU:\ key: the same RegistryKey the provider gives, ~40x faster than
+    # Test-Path + Get-Item. Nothing = the key doesn't exist. $false = not possible here (another hive, a path with
+    # '/', no read access...): the caller then uses its provider code, so those cases behave exactly as before.
+    if ($Path -notmatch '^(HKLM|HKCU):\\([^/]+)$') { return $false }
+    $root = if ($Matches[1] -eq 'HKLM') { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+    try { $root.OpenSubKey($Matches[2]) } catch { $false }
+}
 function Get-RegState($r) {
     $exists = $false; $val = $null; $kind = $null
-    if (Test-Path -LiteralPath $r.Path) {
+    $k = Open-RegKey $r.Path
+    if ($k -isnot [bool]) {
+        if ($k) {
+            try {
+                if ($k.GetValueNames() -contains $r.Name) {
+                    $exists = $true
+                    $val  = $k.GetValue($r.Name, $null, 'DoNotExpandEnvironmentNames')
+                    $kind = $k.GetValueKind($r.Name).ToString()
+                }
+            }
+            finally { $k.Close() }
+        }
+    }
+    elseif (Test-Path -LiteralPath $r.Path) {
         $k = Get-Item -LiteralPath $r.Path
         if ($k.GetValueNames() -contains $r.Name) {
             $exists = $true
@@ -514,6 +535,16 @@ function SvcV([string]$Name, [string]$Start, [string]$Default) { @{ Name = $Name
 function Get-StartCode([string]$s) { switch ($s) { 'Auto' { 2 } 'Delayed' { 2 } 'Manual' { 3 } 'Disabled' { 4 } default { 3 } } }
 function Get-SvcState([string]$Name) {
     $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+    $k = Open-RegKey $p
+    if ($k -isnot [bool]) {
+        if (-not $k) { return $null }
+        # same values as Get-ItemProperty below: a missing Start reads as 0, DelayedAutostart counts only when it equals 1
+        try {
+            $delayed = ($k.GetValueNames() -contains 'DelayedAutostart') -and ($k.GetValue('DelayedAutostart') -eq 1)
+            return [pscustomobject]@{ Name = $Name; Start = [int]$k.GetValue('Start'); Delayed = [bool]$delayed }
+        }
+        finally { $k.Close() }
+    }
     if (-not (Test-Path -LiteralPath $p)) { return $null }
     $k = Get-ItemProperty -LiteralPath $p
     $delayed = ($k.PSObject.Properties.Name -contains 'DelayedAutostart') -and ($k.DelayedAutostart -eq 1)

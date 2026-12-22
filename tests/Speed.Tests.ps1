@@ -60,3 +60,34 @@ Describe 'Installed-app cache stays honest' {
         }
     }
 }
+
+Describe 'Registry reads through .NET keep the provider for every other case' {
+    BeforeAll { . ([scriptblock]::Create((Get-SpeedFunction 'Open-RegKey'))) }
+    # only paths the fast path refuses: those return before any registry access
+    It 'Open-RegKey refuses <Path> so the caller uses the provider' -ForEach @(
+        @{ Path = 'Registry::HKEY_CURRENT_USER\Environment' }
+        @{ Path = 'HKCR:\Directory' }
+        @{ Path = 'HKU:\.DEFAULT' }
+        @{ Path = 'HKCU:\Software/Microsoft' }
+        @{ Path = 'HKLM:' }
+        @{ Path = 'HKLM:\' }
+        @{ Path = '' }
+    ) {
+        $k = Open-RegKey $Path
+        $k | Should -BeOfType ([bool])
+        $k | Should -BeFalse
+    }
+    It 'Get-RegState and Get-SvcState still hold their provider code as the fallback' {
+        $rs = Get-SpeedFunction 'Get-RegState'
+        $rs | Should -Match 'Open-RegKey \$r\.Path'
+        $rs | Should -Match 'elseif \(Test-Path -LiteralPath \$r\.Path\) \{\s+\$k = Get-Item -LiteralPath \$r\.Path'
+        $rs | Should -Match "GetValue\(\`$r\.Name, \`$null, 'DoNotExpandEnvironmentNames'\)"
+        $ss = Get-SpeedFunction 'Get-SvcState'
+        $ss | Should -Match 'Open-RegKey \$p'
+        $ss | Should -Match '\$k = Get-ItemProperty -LiteralPath \$p'
+    }
+    It 'the fast path only opens keys read-only' {
+        Get-SpeedFunction 'Open-RegKey' | Should -Match '\.OpenSubKey\(\$Matches\[2\]\)'
+        Get-SpeedFunction 'Open-RegKey' | Should -Not -Match 'OpenSubKey\([^)]*,'
+    }
+}
