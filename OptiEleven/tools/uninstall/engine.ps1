@@ -221,7 +221,7 @@ function Test-RemovableItem($Item, [string[]]$OtherDirs = @()) {
         'RegKey'   { return Test-RemovableKey $Item.Path }
         'RegValue' { return $Item.Path -match '^(?i)(HKLM|HKCU):\\SOFTWARE\\(WOW6432Node\\)?Microsoft\\Windows\\CurrentVersion\\Run(Once)?$' -or
                             $Item.Path -eq 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules' }
-        'Service'  { return $Item.Path -match '^[^\\/*?]+$' }
+        'Service'  { return $Item.Path -match '^[^\\/*?]+$' -and $Item.Path -notmatch '^\.+$' }   # '..' would point at the Services key itself
         'Task'     { return $Item.Path -like '\*' -and $Item.Path -notlike '\Microsoft\*' }
     }
     $false
@@ -416,17 +416,26 @@ function Copy-ThenDelete([string]$From, [string]$To) {
 # only when the original now has the same file (same size and time, 2 s for FAT drives); one that differs (changed since,
 # or made again by a reinstall, e.g. a fresh settings file) stays in the copy and the error keeps the entry, so the
 # user's version is never lost. Links inside the copy are never entered.
+# The folder in place is often one other users can write (C:\Games\X, a ProgramData folder): a junction they put there
+# would send the copy, made as administrator, into another folder (robocopy writes through junctions on the destination).
+# So it is copied here file by file, and each folder on both sides is checked for links right before it is used.
 function Merge-Back([string]$From, [string]$To) {
-    Invoke-Quiet robocopy.exe $From $To /E /COPY:DAT /XJ /XC /XN /XO /R:0 /W:0 /NFL /NDL /NJH /NJS /NP
-    if ($LASTEXITCODE -ge 8) { throw "robocopy $LASTEXITCODE" }
+    $From = $From.TrimEnd('\'); $To = $To.TrimEnd('\')
     $kept = 0
-    $stack = [Collections.Generic.Stack[IO.DirectoryInfo]]::new(); $stack.Push([IO.DirectoryInfo]::new($From))
+    $stack = [Collections.Generic.Stack[string]]::new(); $stack.Push('')
     while ($stack.Count) {
-        foreach ($e in $stack.Pop().GetFileSystemInfos()) {
+        $rel = $stack.Pop(); $src = $From + $rel; $dst = $To + $rel
+        if ((Test-ReparsePath $src) -or (Test-ReparsePath $dst)) { $kept++; continue }
+        if (-not [IO.Directory]::Exists($dst)) { [void][IO.Directory]::CreateDirectory($dst) }
+        foreach ($e in [IO.DirectoryInfo]::new($src).GetFileSystemInfos()) {
             if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { $kept++; continue }
-            if ($e -is [IO.DirectoryInfo]) { $stack.Push($e); continue }
-            $t = [IO.FileInfo]::new($To + $e.FullName.Substring($From.TrimEnd('\').Length))
-            if ($t.Exists -and $t.Length -eq $e.Length -and [Math]::Abs(($t.LastWriteTimeUtc - $e.LastWriteTimeUtc).TotalSeconds) -le 2) { [IO.File]::Delete($e.FullName) }
+            if ($e -is [IO.DirectoryInfo]) { $stack.Push("$rel\$($e.Name)"); continue }
+            $t = [IO.FileInfo]::new("$dst\$($e.Name)")
+            if (-not $t.Exists) {   # missing: copied (never over anything), keeping its time, then judged like the others
+                if (Test-ReparsePath $dst) { $kept++; continue }
+                try { [IO.File]::Copy($e.FullName, $t.FullName, $false); $t.Refresh() } catch { $kept++; continue }
+            }
+            if ($t.Exists -and -not ($t.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $t.Length -eq $e.Length -and [Math]::Abs(($t.LastWriteTimeUtc - $e.LastWriteTimeUtc).TotalSeconds) -le 2) { [IO.File]::Delete($e.FullName) }
             else { $kept++ }
         }
     }

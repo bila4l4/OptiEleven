@@ -22,7 +22,7 @@ BeforeAll {
     $script:EngText = [IO.File]::ReadAllText($script:EngPath, [Text.Encoding]::UTF8)
     . ([scriptblock]::Create((Import-Functions $script:EngAst 'Get-NormPath', 'Test-Inside', 'Copy-ThenDelete', 'Merge-Back', 'New-BackupName', 'Test-BackupName',
         'Test-FolderHasContent', 'Remove-Leftovers', 'Restore-Leftovers', 'ConvertFrom-InstallDate', 'Test-RegFileScope', 'Test-ProtectedLocation',
-        'Test-RemovableKey', 'Test-RemovableItem', 'Remove-LeftoverBackup')))
+        'Test-RemovableKey', 'Test-RemovableItem', 'Remove-LeftoverBackup', 'Test-ReparsePath')))
     # engine.ps1 sets this at file level; only its functions are loaded here
     $WinDir = Split-Path -Parent ([Environment]::SystemDirectory)
 
@@ -139,6 +139,21 @@ Describe 'Uninstaller: a locked file while removing never loses the copy (RC-1)'
         Get-Content -LiteralPath (Join-Path $r.Backup 'files\1\z.txt') | Should -Be 'z'
         Test-Path -LiteralPath (Join-Path $r.Backup 'files\1\a.txt') | Should -BeFalse
         @((Read-Manifest $r.Backup).items)[0].partial | Should -BeTrue
+    }
+    It 'restoring a partial folder never writes through a junction that someone put in the folder in place' {
+        $src = Join-Path $TestDrive 'game8'; $root = Join-Path $TestDrive 'root8'; $sys = Join-Path $TestDrive 'sys8'
+        New-FakeFolder $src; New-Item -ItemType Directory -Path $sys -Force | Out-Null
+        function Move-Any([string]$From, [string]$To) { Copy-Item -LiteralPath $From -Destination $To -Recurse; Remove-Item -LiteralPath (Join-Path $From 'a.txt'), (Join-Path $From 'sub') -Recurse; throw [IO.IOException]::new('partial: z.txt is in use') }
+        $r = Remove-Leftovers $script:FakeApp @([pscustomobject]@{ Kind = 'Folder'; Path = $src; Name = $null; Level = 'safe'; Why = 'dir'; Size = [double]1 }) $script:NoOthers $root
+        # another user, who could write the program's folder, makes "sub" a junction to a system folder before the restore
+        New-Item -ItemType Junction -Path (Join-Path $src 'sub') -Value $sys | Out-Null
+        function Invoke-Quiet { throw 'robocopy must not be used to merge back' }
+        $errs = @(Restore-Leftovers $r.Backup)
+        $errs.Count | Should -Be 1
+        $errs[0] | Should -BeLike '*exists:*'
+        Test-Path -LiteralPath (Join-Path $sys 'b.txt') | Should -BeFalse
+        Get-Content -LiteralPath (Join-Path $src 'a.txt') | Should -Be 'a'
+        Get-Content -LiteralPath (Join-Path $r.Backup 'files\1\sub\b.txt') | Should -Be 'b'
     }
     It 'static: the delete after the copy is wrapped as partial, and the manifest entry is only dropped when it is not partial' {
         $script:EngText | Should -Match 'try \{ \[IO\.Directory\]::Delete\(\$From, \$true\) \} catch \{ throw \[IO\.IOException\]::new\("partial: '

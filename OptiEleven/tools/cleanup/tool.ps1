@@ -66,6 +66,24 @@ function Get-CleanTree {
     if ($Dirs) { $found | Sort-Object { $_.FullName.Length } -Descending }
 }
 
+# Checked right before each delete: $Path is under $Dir and neither it nor any folder between it and $Dir (nor $Dir)
+# is a link NOW. The walk above lists everything first, and in C:\Windows\Temp any user can swap a folder of theirs for
+# a junction in the meantime, which would send the delete (run as administrator) to the folder it points to.
+# The background job gets this function as text too.
+function Test-CleanPath {
+    param([string]$Path, [string]$Dir)
+    try { $root = [IO.Path]::GetFullPath($Dir).TrimEnd('\') } catch { return $false }   # as Get-CleanTree's FullName has it
+    if (-not $Path.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    $p = $Path
+    while ($p.Length -ge $root.Length) {
+        try { if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { return $false } } catch { return $false }
+        if ($p.Equals($root, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        $p = [IO.Path]::GetDirectoryName($p)
+        if (-not $p) { return $false }
+    }
+    $false
+}
+
 function Get-PathBytes([string]$Path) {
     try {   # system folders may deny access: they count as 0
         if (-not (Test-Path -LiteralPath $Path -ErrorAction Stop)) { return 0 }
@@ -101,6 +119,7 @@ function Start-CleanJob([object[]]$Items, [scriptblock]$OnTick, [scriptblock]$Do
     Start-Bg -Work {
         param($A, $P)
         . ([scriptblock]::Create("function Get-CleanTree {$($A.Tree)}"))   # the same walker as the panel: never enters links
+        . ([scriptblock]::Create("function Test-CleanPath {$($A.Check)}"))
         foreach ($j in $A.Jobs) {
             $P.Current = $j.Name; $P.CurrentId = $j.Id; $P.Index++
             # only the services this job stops are started again: Boost FPS may have paused them on purpose
@@ -114,19 +133,20 @@ function Start-CleanJob([object[]]$Items, [scriptblock]$OnTick, [scriptblock]$Do
                     if (-not $item) { continue }
                     $files = if ($item.PSIsContainer) { Get-CleanTree $path } else { $item }
                     foreach ($file in $files) {
+                        if ($item.PSIsContainer -and -not (Test-CleanPath $file.FullName $path)) { continue }   # a link appeared on the way: left alone
                         $len = [double]$file.Length
                         try { [IO.File]::Delete($file.FullName) }
                         catch { try { [IO.File]::SetAttributes($file.FullName, 'Normal'); [IO.File]::Delete($file.FullName) } catch { continue } }   # in use: stays
                         $P.Bytes += $len; $P.Files++
                     }
                     if ($item.PSIsContainer) {   # folders left empty, deepest first
-                        Get-CleanTree $path -Dirs | ForEach-Object { try { [IO.Directory]::Delete($_.FullName) } catch {} }   # not recursive: only empty ones go
+                        Get-CleanTree $path -Dirs | ForEach-Object { if (Test-CleanPath $_.FullName $path) { try { [IO.Directory]::Delete($_.FullName) } catch {} } }   # not recursive: only empty ones go
                     }
                 }
             }
             finally { foreach ($svc in $stopped) { Start-Service $svc -ErrorAction SilentlyContinue } }
         }
-    } -ArgList @(@{ Jobs = $jobs; Tree = ${function:Get-CleanTree}.ToString() }) -Progress $P -OnTick $OnTick -Done { & $script:CleanJob.Done $script:CleanJob.P }
+    } -ArgList @(@{ Jobs = $jobs; Tree = ${function:Get-CleanTree}.ToString(); Check = ${function:Test-CleanPath}.ToString() }) -Progress $P -OnTick $OnTick -Done { & $script:CleanJob.Done $script:CleanJob.P }
 }
 function Update-CleanTotal {
     $t = 0; $n = 0; $max = 1

@@ -7,9 +7,11 @@ BeforeAll {
     $tk = $null; $er = $null
     $script:ClAst = [Management.Automation.Language.Parser]::ParseFile($script:ClPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw 'cleanup\tool.ps1 does not parse' }
-    $def = $script:ClAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq 'Get-CleanTree' }
-    if (-not $def) { throw 'cleanup\tool.ps1 has no Get-CleanTree' }
-    . ([scriptblock]::Create($def.Extent.Text))
+    foreach ($fn in 'Get-CleanTree', 'Test-CleanPath') {
+        $def = $script:ClAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $fn }
+        if (-not $def) { throw "cleanup\tool.ps1 has no $fn" }
+        . ([scriptblock]::Create($def.Extent.Text))
+    }
     function Get-FunctionAst([string]$Name) {
         $script:ClAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $Name }, $true)
     }
@@ -67,5 +69,43 @@ Describe 'Start-CleanJob (static)' {
         $text | Should -Match "Status -eq 'Running'"
         $text | Should -Match 'foreach \(\$svc in \$stopped\) \{ Start-Service'
         $text | Should -Not -Match 'foreach \(\$svc in \$j\.Services\) \{ Start-Service'
+    }
+}
+
+Describe 'Test-CleanPath (checked right before each delete)' {
+
+    BeforeAll {
+        # TestDrive\wt\{own\f.tmp}; later "own" is swapped for a junction to TestDrive\sys (as a user could in C:\Windows\Temp)
+        $script:Wt = Join-Path $TestDrive 'wt'
+        $script:Sys = Join-Path $TestDrive 'sys'
+        New-Item -ItemType Directory -Path (Join-Path $script:Wt 'own'), $script:Sys -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:Wt 'own\f.tmp') -Value 'f'
+        Set-Content -LiteralPath (Join-Path $script:Sys 'f.tmp') -Value 'system file'
+    }
+
+    It 'allows a file whose folders up to the cleaned folder are real folders' {
+        Test-CleanPath (Join-Path $script:Wt 'own\f.tmp') $script:Wt | Should -BeTrue
+        Test-CleanPath (Join-Path $script:Wt 'own\f.tmp') ($script:Wt + '\') | Should -BeTrue
+    }
+
+    It 'refuses a path outside the cleaned folder' {
+        Test-CleanPath (Join-Path $script:Sys 'f.tmp') $script:Wt | Should -BeFalse
+        Test-CleanPath ($script:Wt + 'x\f.tmp') $script:Wt | Should -BeFalse
+    }
+
+    It 'refuses once a folder on the way became a junction after the walk' {
+        $listed = @(Get-CleanTree $script:Wt | ForEach-Object FullName)
+        $listed | Should -Contain (Join-Path $script:Wt 'own\f.tmp')
+        Remove-Item -LiteralPath (Join-Path $script:Wt 'own') -Recurse -Force
+        New-Item -ItemType Junction -Path (Join-Path $script:Wt 'own') -Value $script:Sys | Out-Null
+        foreach ($f in $listed) { Test-CleanPath $f $script:Wt | Should -BeFalse }
+        Get-Content -LiteralPath (Join-Path $script:Sys 'f.tmp') | Should -Be 'system file'
+    }
+
+    It 'static: the delete job checks every file and folder with it, and gets it as text' {
+        $text = (Get-FunctionAst 'Start-CleanJob').Extent.Text
+        $text | Should -Match 'if \(\$item\.PSIsContainer -and -not \(Test-CleanPath \$file\.FullName \$path\)\) \{ continue \}'
+        $text | Should -Match 'if \(Test-CleanPath \$_\.FullName \$path\) \{ try \{ \[IO\.Directory\]::Delete'
+        $text | Should -Match 'Check = \$\{function:Test-CleanPath\}'
     }
 }
