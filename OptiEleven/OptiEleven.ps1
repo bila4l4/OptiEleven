@@ -672,9 +672,11 @@ $DebloatApps = @(
     # an app Windows pushed from one a user installed from the Store on purpose. Those are removed by hand.
 )
 function Get-DebloatPresent([string[]]$List) {
-    # names from the list that are still installed (with wildcards)
-    $names = if ($script:AppxNames) { $script:AppxNames } else { @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name) }
-    @($List | Where-Object { $pat = $_; $names | Where-Object { $_ -like $pat } | Select-Object -First 1 })
+    # names from the list that are still installed (with wildcards). The package list (~200 ms) is read once and kept:
+    # the status check sends it to the window, and Invoke-Tweaks / Remove-AppList drop it so decisions read it live.
+    if (-not $script:AppxNames) { $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name) }
+    # same result as "-like" (case-insensitive wildcards), with plain loops instead of a pipeline inside a pipeline
+    @(foreach ($pat in $List) { $w = [Management.Automation.WildcardPattern]::new($pat, 'IgnoreCase'); foreach ($n in $script:AppxNames) { if ($w.IsMatch($n)) { $pat; break } } })
 }
 function Remove-AppList([string[]]$List) {
     $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)
@@ -689,6 +691,7 @@ function Remove-AppList([string[]]$List) {
             catch { Write-Log "  no se pudo quitar el paquete aprovisionado $($pk.DisplayName): $($_.Exception.Message)" 'WARN' }
         }
     }
+    $script:AppxNames = $null   # the installed apps changed: the next check reads them again
 }
 
 
@@ -969,6 +972,7 @@ function New-RestorePoint {
 
 function Invoke-Tweaks($List, [string]$Mode) {
     Sync-Store
+    $script:AppxNames = $null   # "already applied?" reads the installed apps live, not the list cached for the detail view
     $reboot = $false; $ok = 0; $fail = 0
     foreach ($t in $List) {
         $chg = $null
@@ -1094,6 +1098,8 @@ $CustomDiff = @{
 if ($StatusData) {
     # one object per tweak: { Id, Applied } (true / false / null when it can't be checked); read by Update-Status
     $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+    # the package list goes to the window too (reserved id, no tweak can use it): its app cards then don't read it again on every click
+    [pscustomobject]@{ Id = '__appx'; Names = $script:AppxNames }
     foreach ($t in $Tweaks) { [pscustomobject]@{ Id = $t.Id; Applied = $(try { Test-Tweak $t } catch { $null }) } }
     return
 }
@@ -2744,7 +2750,11 @@ try {
         Start-Bg -Work { param($A) & $A.Script -StatusData } -ArgList @(@{ Script = $PSCommandPath }) -Done {
             param($r)
             $script:StatusRunning = $false
-            $map = @{}; foreach ($x in @($r)) { if ($x -and $x.Id) { $map[[string]$x.Id] = $x.Applied } }
+            $map = @{}
+            foreach ($x in @($r)) {
+                if (-not $x -or -not $x.Id) { continue }
+                if ($x.Id -eq '__appx') { $script:AppxNames = @($x.Names) } else { $map[[string]$x.Id] = $x.Applied }
+            }
             if ($map.Count) {
                 foreach ($row in @($script:Rows.Values)) {
                     $row.Applied = $map[[string]$row.Tweak.Id]

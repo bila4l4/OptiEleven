@@ -1,0 +1,62 @@
+﻿# Speed changes that must keep the exact behaviour: the new code is taken from OptiEleven.ps1 through the AST
+# (nothing else of the script runs) and compared with the code it replaced on the same inputs. No registry, no Appx.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    $script:SpeedAst = [Management.Automation.Language.Parser]::ParseFile($CorePath, [ref]$null, [ref]$null)
+    $script:SpeedText = [IO.File]::ReadAllText($CorePath, [Text.Encoding]::UTF8)
+    function Get-SpeedFunction([string]$Name) {
+        $f = $script:SpeedAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $Name }, $true)
+        if (-not $f) { throw "OptiEleven.ps1 has no function $Name" }
+        $f.Extent.Text
+    }
+}
+
+Describe 'Get-DebloatPresent (cached package names, loops instead of nested pipelines)' {
+    BeforeAll {
+        # the package list never comes from the PC here: the cache is filled before every call
+        function Get-AppxPackage { throw 'Get-AppxPackage must not run in this test' }
+        . ([scriptblock]::Create((Get-SpeedFunction 'Get-DebloatPresent')))
+        # the code it replaced, word for word
+        function Get-DebloatPresentOld([string[]]$List, [string[]]$names) {
+            @($List | Where-Object { $pat = $_; $names | Where-Object { $_ -like $pat } | Select-Object -First 1 })
+        }
+        $script:Names = @('Microsoft.BingNews', 'microsoft.xboxapp', 'Microsoft.XboxGamingOverlay', 'Clipchamp.Clipchamp', 'Foo[1]', 'A.B', 'MicrosoftTeams')
+    }
+    It 'gives the same patterns, in the same order, as the old code for <Case>' -ForEach @(
+        @{ Case = 'exact names';          List = @('Microsoft.BingNews', 'A.B') }
+        @{ Case = 'case and wildcards';   List = @('MICROSOFT.XBOX*', '*clipchamp', 'Microsoft.Xbox?pp') }
+        @{ Case = 'nothing installed';    List = @('Nope', 'Nope*') }
+        @{ Case = 'escaped brackets';     List = @('Foo`[1`]', 'Foo[1]') }
+        @{ Case = 'duplicates kept';      List = @('Microsoft.BingNews', 'Microsoft.BingNews') }
+        @{ Case = 'empty list';           List = @() }
+    ) {
+        $script:AppxNames = $script:Names
+        $new = @(Get-DebloatPresent $List)
+        $old = @(Get-DebloatPresentOld $List $script:Names)
+        ($new -join '|') | Should -BeExactly ($old -join '|')
+        $new.Count | Should -Be $old.Count
+    }
+    It 'reads the list again when it was dropped, and keeps it after' {
+        $script:AppxNames = $null
+        function Get-AppxPackage { [pscustomobject]@{ Name = 'Microsoft.BingNews' } }
+        @(Get-DebloatPresent @('Microsoft.Bing*')) | Should -Be @('Microsoft.Bing*')
+        $script:AppxNames | Should -Be @('Microsoft.BingNews')
+    }
+}
+
+Describe 'Installed-app cache stays honest' {
+    It 'Invoke-Tweaks and Remove-AppList drop the cached package list' {
+        Get-SpeedFunction 'Invoke-Tweaks' | Should -Match '\$script:AppxNames = \$null'
+        Get-SpeedFunction 'Remove-AppList' | Should -Match '\$script:AppxNames = \$null'
+    }
+    It 'the status check sends the package list under a reserved id the window reads' {
+        $script:SpeedText | Should -Match "\[pscustomobject\]@\{ Id = '__appx'; Names = \`$script:AppxNames \}"
+        $script:SpeedText | Should -Match "if \(\`$x\.Id -eq '__appx'\) \{ \`$script:AppxNames = @\(\`$x\.Names\) \}"
+    }
+    It 'no tweak uses the reserved id __appx' {
+        foreach ($f in Get-ChildItem -LiteralPath $TweaksDir -Filter '*.tweak.json' -Recurse) {
+            (Read-JsonFile $f.FullName).id | Should -Not -Be '__appx'
+        }
+    }
+}
