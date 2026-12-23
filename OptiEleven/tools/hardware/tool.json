@@ -12,8 +12,8 @@
                   "en":  "My PC"
               },
     "summary":  {
-                    "es":  "Procesador, gráfica, memoria y discos.",
-                    "en":  "Processor, graphics, memory and drives."
+                    "es":  "Procesador, gráfica, memoria y discos. Con revisión para jugar.",
+                    "en":  "Processor, graphics, memory and drives. With a gaming check."
                 },
     "icon":  "laptop",
     "color": "Cat-Sistema",
@@ -34,6 +34,11 @@
                      "gpu",
                      "ram",
                      "specs",
-                     "equipo"
+                     "equipo",
+                     "hz",
+                     "monitor",
+                     "driver",
+                     "revisión para jugar",
+                     "gaming check"
                  ]
 }

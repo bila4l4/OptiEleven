@@ -31,8 +31,8 @@ BeforeAll {
 
 Describe 'Tweak manifests' {
 
-    It 'there are 60 tweak files' {
-        $script:TweakFiles.Count | Should -Be 60
+    It 'there are 61 tweak files' {
+        $script:TweakFiles.Count | Should -Be 61
     }
 
     It 'every tweak .json parses' {

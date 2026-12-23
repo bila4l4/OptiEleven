@@ -183,10 +183,83 @@ Describe 'Import-Tweaks' {
         $TweakPresets['competitive'] | Should -Be 'C'
     }
 
-    It 'loads all 60 real tweak files with no warnings' {
+    It 'loads all 61 real tweak files with no warnings' {
         $script:Logged.Clear()
         $list = @(Import-Tweaks $TweaksDir)
         $script:Logged | Should -BeNullOrEmpty
-        $list.Count | Should -Be 60
+        $list.Count | Should -Be 61
+    }
+}
+
+Describe 'Xbox: no "ms-gamingoverlay" pop-up after removing the apps' {
+    BeforeAll {
+        # the real tweaks, with the value moved to the test key and nothing uninstalled
+        $script:Removed = 0
+        function Remove-AppList($List) { $script:Removed++ }
+        function Get-DebloatPresent($List) { @() }
+        $XboxApps = @('Test.Xbox')
+        $all = Import-Tweaks $TweaksDir
+        $fix = $all | Where-Object { $_.Id -eq 'app-xbox-popup' }
+        $xbox = $all | Where-Object { $_.Id -eq 'app-xbox' }
+        $dvr = $all | Where-Object { $_.Id -eq 'game-dvr' }
+        $script:RealReg = if ($fix) { @($fix.Reg) } else { @() }
+        if ($fix) { $fix.Reg = @(RegV $script:Key 'AppCaptureEnabled' 0 'DWord') }
+        $Tweaks = $all
+    }
+    BeforeEach { $script:Removed = 0; Remove-RegValue $script:Key 'AppCaptureEnabled'; $script:Store = [pscustomobject]@{}; Remove-Item $script:BackupFile -ErrorAction SilentlyContinue }
+
+    It 'is a tweak of its own that can be undone, and touches nothing that game-dvr sets' {
+        $fix | Should -Not -BeNullOrEmpty
+        $fix.Irreversible | Should -BeNullOrEmpty
+        @($script:RealReg | ForEach-Object { "$($_.Path)\$($_.Name)=$($_.Value)" }) | Should -Be 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR\AppCaptureEnabled=0'
+        @($dvr.Reg | Where-Object { $_.Name -eq 'AppCaptureEnabled' }) | Should -BeNullOrEmpty
+    }
+    It 'removing the apps turns capture off, and reverting puts back the value it had' {
+        Set-RegValue $script:Key 'AppCaptureEnabled' 1 'DWord'
+        Invoke-ApplyTweak $xbox
+        $script:Removed | Should -Be 1
+        (Get-RegState $fix.Reg[0]).Value | Should -Be 0
+        & $xbox.Custom.Revert $null
+        (Get-RegState $fix.Reg[0]).Value | Should -Be 1
+    }
+    It 'removes the value on revert if it did not exist' {
+        Invoke-ApplyTweak $xbox
+        (Get-RegState $fix.Reg[0]).Value | Should -Be 0
+        & $xbox.Custom.Revert $null
+        (Get-RegState $fix.Reg[0]).Exists | Should -BeFalse
+    }
+    It 'leaves a capture the user had already turned off as it was, also on revert' {
+        Set-RegValue $script:Key 'AppCaptureEnabled' 0 'DWord'
+        Invoke-ApplyTweak $xbox
+        & $xbox.Custom.Revert $null
+        (Get-RegState $fix.Reg[0]).Value | Should -Be 0
+    }
+    It 'reverting both in one go keeps the value it had' {
+        Set-RegValue $script:Key 'AppCaptureEnabled' 1 'DWord'
+        Invoke-ApplyTweak $xbox
+        [void](Invoke-Tweaks @($Tweaks | Where-Object { $_.Id -like 'app-xbox*' }) 'Revert')
+        (Get-RegState $fix.Reg[0]).Value | Should -Be 1
+    }
+    It 'shows the value among the changes of removing the apps' {
+        . ([scriptblock]::Create((Get-EngineCode)))   # $CustomDiff in this scope, next to the stand-ins
+        function Get-DebloatPresent($List) { @('Test.Xbox') }
+        Set-RegValue $script:Key 'AppCaptureEnabled' 1 'DWord'
+        $lines = Get-TweakDiff $xbox $false
+        $lines.Count | Should -Be 2
+        ($lines | ForEach-Object { "$($_.Kind) $($_.Before)>$($_.After)" }) -join ',' | Should -Be 'app instalada>eliminada,reg 1 (DWord)>0 (DWord)'
+    }
+    It 'works alone, for those who removed the apps with an older version' {
+        Test-Tweak $xbox | Should -BeTrue
+        Test-Tweak $fix | Should -BeFalse
+        Invoke-ApplyTweak $fix
+        Test-Tweak $fix | Should -BeTrue
+        $script:Removed | Should -Be 0
+    }
+    It 'a problem with the value does not hide that the apps were removed' {
+        $ErrorActionPreference = 'Stop'   # like the app
+        $good = $fix.Reg; $fix.Reg = @(RegV 'HKXX:\nowhere' 'AppCaptureEnabled' 0 'DWord')
+        try { { Invoke-ApplyTweak $xbox } | Should -Not -Throw } finally { $fix.Reg = $good }
+        $script:Removed | Should -Be 1
+        ($script:Logged -join "`n") | Should -Match 'WARN .*ms-gamingoverlay'
     }
 }

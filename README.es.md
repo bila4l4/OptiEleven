@@ -30,7 +30,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 ## Por qué OptiEleven
 
 - **Ves antes de aplicar.** Cada ajuste enseña los valores del registro, servicios y tareas que cambia, con el valor de ahora y el de después: pulsa *Más info* en un ajuste con el interruptor **Mostrar detalles técnicos** activado (abajo del menú; algunos mensajes lo llaman *Modo experto*).
-- **Los ajustes se pueden deshacer.** La primera vez que aplicas un ajuste se guarda cómo estaba, y **Historial** puede deshacerlo aunque hayan pasado meses. 6 de los 60 ajustes quitan apps o componentes de Windows y no se pueden deshacer desde el panel; están marcados como *Sin vuelta atrás*. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
+- **Los ajustes se pueden deshacer.** La primera vez que aplicas un ajuste se guarda cómo estaba, y **Historial** puede deshacerlo aunque hayan pasado meses. 6 de los 61 ajustes quitan apps o componentes de Windows y no se pueden deshacer desde el panel; están marcados como *Sin vuelta atrás*. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
 - **Las tareas del PC en un solo sitio.** Liberar memoria, limpiar el disco, instalar apps, arreglar la red y reparar Windows sin buscar por Configuración.
 - **Sin instalación y sin telemetría propia.** Es PowerShell + WPF. Los scripts están en texto plano junto al exe: léelos, ejecútalos y borra la carpeta.
 
@@ -45,11 +45,11 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | **Instalar** | Más de 100 apps con winget, con sus logos y actualizar todo, o un instalador de un solo archivo para otro PC. |
 | **Red** | DNS con un clic (Cloudflare, Google, Quad9), latencia y test de velocidad. |
 | **Reparar** | DISM + SFC, comprobar disco, restablecer la red, Windows Update y la Store, caché de iconos e informe de batería. |
-| **Sistema** | El hardware de tu PC, ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
+| **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz de la pantalla, módulos de memoria, fecha del driver de la gráfica), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta o ajuste por su nombre. |
 
-60 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
+61 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
 
 <table>
 <tr>

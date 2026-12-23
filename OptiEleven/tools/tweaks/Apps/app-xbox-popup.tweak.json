@@ -1,0 +1,37 @@
+{
+    "id":  "app-xbox-popup",
+    "kind":  "tweak",
+    "category":  "Apps",
+    "order":  585,
+    "name":  {
+                 "es":  "Quitar el aviso de la Game Bar",
+                 "en":  "Stop the Game Bar pop-up"
+             },
+    "summary":  {
+                    "es":  "Si quitaste las apps de Xbox y sale «ms-gamingoverlay» al jugar.",
+                    "en":  "If you removed the Xbox apps and \u0027ms-gamingoverlay\u0027 shows up in games."
+                },
+    "risk":  "safe",
+    "presets":  [
+
+                ],
+    "requiresAdmin":  true,
+    "reboot":  false,
+    "reversible":  true,
+    "undo":  {
+                 "type":  "snapshot"
+             },
+    "actions":  [
+                    {
+                        "registry":  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+                        "name":  "AppCaptureEnabled",
+                        "type":  "DWord",
+                        "value":  0,
+                        "default":  null
+                    }
+                ],
+    "details":  {
+                    "es":  "Sin la Game Bar, Windows puede pedir una app para abrir el vínculo «ms-gamingoverlay» al empezar un juego. Esto apaga la captura de Windows, que es lo que la llama. Si aún tienes la Game Bar, no podrás grabar clips con ella. No quita el aviso «ms-gamebar» que pueden abrir algunos mandos.",
+                    "en":  "Without Game Bar, Windows may ask for an app to open the \u0027ms-gamingoverlay\u0027 link when a game starts. This turns off Windows capture, which is what calls it. If you still have Game Bar, you won\u0027t be able to record clips with it. It doesn\u0027t stop the \u0027ms-gamebar\u0027 pop-up that some controllers can open."
+                }
+}

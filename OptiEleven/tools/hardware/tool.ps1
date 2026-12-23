@@ -63,6 +63,99 @@ function Get-HardwareReport {
     $sections
 }
 
+# ---------- gaming check: screens below their refresh rate, a single memory module, an old graphics driver. Only reads.
+# not a real card (same list as "Can my PC run it?"): virtual adapters and the basic display driver
+function Test-RealAdapter([string]$Pnp, [string]$Inf) { $Pnp -and $Pnp -notmatch 'VEN_1414|VEN_15AD|\A(VMBUS|ROOT|SWD)\\' -and $Inf -ne 'display.inf' }
+
+function Get-GameCheckData {
+    # $null = that part could not be read
+    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null }
+    try { $d.Monitors = @([GP.Display]::Read()) } catch {}
+    try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity -ErrorAction Stop) } catch {}
+    try { $d.Gpus = @(Get-CimInstance Win32_VideoController -Property Name, PNPDeviceID, InfFilename, DriverDate -ErrorAction Stop) } catch {}
+    $d
+}
+
+# one row per screen, one for the memory and one per card. State: ok, warn, or unknown (never "ok" for something unread)
+function Get-GameCheck($Data, [datetime]$Now) {
+    $row = { param($Kind, $State, $Title, $Text, $Uri, $Button) [pscustomobject]@{ Kind = $Kind; State = $State; Title = $Title; Text = $Text; Uri = $Uri; Button = $Button } }
+    $display = 'ms-settings:display-advanced', 'Abrir pantalla'
+    $updates = 'ms-settings:windowsupdate-optionalupdates', 'Ver actualizaciones'
+
+    $screens = @($Data.Monitors | Where-Object { $_ -and (Test-RealAdapter $_.Adapter) })
+    if (-not $screens.Count) { & $row 'screen' 'unknown' (T 'Pantalla: sin datos') (T 'Windows no dice a qué frecuencia va. Míralo en la configuración avanzada de pantalla.') @display }
+    foreach ($m in $screens) {
+        $name = "$(if ($m.Primary) { T 'Pantalla principal' } else { T 'Otra pantalla' }) ($($m.Width) x $($m.Height))"
+        if ($m.Hz -le 1 -or $m.MaxHz -le 1) {   # 0 and 1 mean "the hardware's default", not a rate
+            & $row 'screen' 'unknown' ((T '{0}: sin datos') -f $name) (T 'Windows no dice a qué frecuencia va. Míralo en la configuración avanzada de pantalla.') @display
+        }
+        elseif ($m.MaxHz - $m.Hz -gt 1) {   # 1 Hz apart is the same rate: 59.94 is reported as 59 and as 60
+            & $row 'screen' 'warn' ((T '{0}: va a {1} Hz y puede ir a {2} Hz') -f $name, $m.Hz, $m.MaxHz) (T 'Elige la frecuencia más alta en la configuración avanzada de pantalla. Si tienes activada la frecuencia dinámica, Windows puede mostrar aquí un valor más bajo y estar bien.') @display
+        }
+        else { & $row 'screen' 'ok' ("${name}: $($m.Hz) Hz") (T 'Es la frecuencia más alta que ofrece a esta resolución.') }
+    }
+
+    $ram = @($Data.Memory | Where-Object { $_ -and $_.Capacity -gt 0 })
+    if (-not $ram.Count) { & $row 'memory' 'unknown' (T 'Memoria: sin datos') (T 'Windows no dice cuántos módulos hay. Míralo en el Administrador de tareas, en Rendimiento > Memoria.') }
+    elseif ($ram.Count -eq 1) {
+        & $row 'memory' 'warn' ((T 'Memoria: un solo módulo de {0:N0} GB') -f ($ram[0].Capacity / 1GB)) (T 'Es probable que frene los juegos: con dos módulos iguales la memoria suele ir más rápida (doble canal). No es seguro: algunos portátiles llevan memoria soldada o informan mal de los módulos. Mira en el manual si queda una ranura libre antes de comprar.')
+    }
+    else { & $row 'memory' 'ok' ((T 'Memoria: {0} módulos') -f $ram.Count) (T 'Hay más de un módulo, lo normal para jugar.') }
+
+    $cards = @($Data.Gpus | Where-Object { $_ -and (Test-RealAdapter $_.PNPDeviceID $_.InfFilename) })
+    if (-not $cards.Count) { & $row 'driver' 'unknown' (T 'Driver de la gráfica: sin datos') (T 'No se ha encontrado una gráfica con su propio driver. Si tienes una, instala el de la web de NVIDIA, AMD o Intel.') @updates }
+    foreach ($g in $cards) {
+        $date = $g.DriverDate
+        # some drivers carry a made-up date (Windows' own say 2006), and with the clock wrong the date is in the future
+        if (-not $date -or $date.Year -lt 2007 -or $date -gt $Now.AddDays(2)) {
+            & $row 'driver' 'unknown' ((T '{0}: driver sin fecha fiable') -f $g.Name) (T 'No se puede saber si es antiguo. Compara tu versión con la de la web de NVIDIA, AMD o Intel.') @updates; continue
+        }
+        $title = (T '{0}: driver del {1}') -f $g.Name, $date.ToString('dd/MM/yyyy')
+        if ($date.Date -lt $Now.Date.AddMonths(-12)) { & $row 'driver' 'warn' $title (T 'Tiene más de 12 meses. Instala el último desde la web de NVIDIA, AMD o Intel, o desde la del fabricante si es un portátil. Si no hay uno más nuevo para tu gráfica, está bien así.') @updates }
+        else { & $row 'driver' 'ok' $title (T 'Tiene menos de 12 meses.') }
+    }
+}
+
+function New-GameCheckCard {
+    $script:GcBtn = New-Btn 'Comprobar'
+    $script:GcBtn.MinWidth = 96
+    $script:GcBody = [Windows.Controls.StackPanel]::new()
+    $script:GcBtn.Add_Click({
+        $script:GcBtn.IsEnabled = $false
+        $script:GcBody.Children.Clear(); [void]$script:GcBody.Children.Add((New-Loader (T 'Comprobando...')))
+        $work = [scriptblock]::Create("function Get-GameCheckData {`n${function:Get-GameCheckData}`n}`nGet-GameCheckData")
+        Start-Bg $work @() { param($r)
+            $script:GcBtn.IsEnabled = $true
+            $script:GcBody.Children.Clear()
+            foreach ($c in @(Get-GameCheck $r[0] (Get-Date))) { [void]$script:GcBody.Children.Add((New-GameCheckRow $c)) }
+            Start-FadeIn $script:GcBody
+        }
+    })
+    $sp = [Windows.Controls.StackPanel]::new(); $sp.Margin = '0,0,0,16'
+    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira los Hz de la pantalla, los módulos de memoria y la fecha del driver de la gráfica. No cambia nada.' $script:GcBtn))
+    [void]$sp.Children.Add($script:GcBody)
+    $sp
+}
+
+function New-GameCheckRow($c) {
+    $chip = switch ($c.State) { 'ok' { New-Chip 'Bien' 'GreenSoft' 'Green' } 'warn' { New-Chip 'Mejorable' 'AmberSoft' 'Amber' } default { New-Chip 'Sin datos' 'Paper3' 'Ink2' } }
+    $chip.HorizontalAlignment = 'Left'; $chip.VerticalAlignment = 'Top'
+    $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
+    $g = New-Cols @('104', '*', 'Auto')
+    [void](Add-At $g $chip 0)
+    $tx = [Windows.Controls.StackPanel]::new()
+    [void]$tx.Children.Add((New-Text $c.Title 14 'Ink' 'SemiBold'))
+    $d = New-Text $c.Text 13 'Ink2'; $d.Margin = '0,2,0,0'; [void]$tx.Children.Add($d)
+    [void](Add-At $g $tx 1)
+    if ($c.Uri) {
+        $b = New-Btn $c.Button; $b.Margin = '16,0,0,0'; $b.VerticalAlignment = 'Center'; $b.Tag = $c.Uri
+        $b.Add_Click({ param($s) Start-Process $s.Tag })
+        [void](Add-At $g $b 2)
+    }
+    $row.Child = $g
+    $row
+}
+
 function New-HardwarePage {
     $root = [Windows.Controls.StackPanel]::new()
     $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,0,0,4'
@@ -71,6 +164,7 @@ function New-HardwarePage {
     [void](Add-At $bar $t 0)
     $bCopy = New-Btn 'Copiar informe' -Primary
     [void](Add-At $bar $bCopy 1)
+    [void]$root.Children.Add((New-GameCheckCard))
     [void]$root.Children.Add($bar)
 
     $bCopy.IsEnabled = $false

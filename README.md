@@ -30,7 +30,7 @@ English · [Español](README.es.md)
 ## Why OptiEleven
 
 - **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after: press *More info* on a tweak with the **Show technical details** switch on (at the bottom of the menu; some messages call it *Expert mode*).
-- **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 6 of the 60 tweaks remove apps or Windows components and can't be undone from the panel; they are labelled *No undo*. See [what can't be undone](#what-cant-be-undone).
+- **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 6 of the 61 tweaks remove apps or Windows components and can't be undone from the panel; they are labelled *No undo*. See [what can't be undone](#what-cant-be-undone).
 - **One place for the PC chores.** Free memory, clean up disk space, install apps, fix the network and repair Windows without hunting through Settings.
 - **No install, no telemetry of its own.** It's PowerShell + WPF. The scripts sit in plain text next to the exe: read them, run them, delete the folder.
 
@@ -45,11 +45,11 @@ English · [Español](README.es.md)
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency and a speed test. |
 | **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. |
-| **System** | Your PC's hardware, Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
+| **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate, memory modules, graphics driver date), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |
 
-60 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
+61 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
 
 <table>
 <tr>

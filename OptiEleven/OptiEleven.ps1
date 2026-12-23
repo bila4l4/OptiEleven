@@ -377,6 +377,46 @@ namespace GP {
     }    public static class Ws {
         [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
     }
+    // screens in use: the refresh rate now and the highest one offered at the same resolution (My PC, gaming check). Only reads.
+    public static class Display {
+        public class Screen { public string Adapter; public bool Primary; public int Width, Height, Hz, MaxHz; }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Device {
+            public int Size;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Text;
+            public int Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+        }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Mode {   // DEVMODEW
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+            public short SpecVersion, DriverVersion, Size, DriverExtra; public int Fields, X, Y, Orientation, FixedOutput;
+            public short Color, Duplex, YResolution, TTOption, Collate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+            public short LogPixels; public int Bits, Width, Height, Flags, Hz;
+            public int IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+        }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevicesW(string name, int i, ref Device d, int flags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string name, int i, ref Mode m);
+        static Mode NewMode() { var m = new Mode(); m.Size = (short)Marshal.SizeOf(typeof(Mode)); return m; }
+        public static System.Collections.Generic.List<Screen> Read() {
+            var r = new System.Collections.Generic.List<Screen>();
+            for (int i = 0; ; i++) {
+                var d = new Device(); d.Size = Marshal.SizeOf(typeof(Device));
+                if (!EnumDisplayDevicesW(null, i, ref d, 0)) return r;
+                if ((d.Flags & 1) == 0 || (d.Flags & 8) != 0) continue;   // not part of the desktop, or a mirroring driver
+                var s = new Screen(); s.Adapter = d.Id; s.Primary = (d.Flags & 4) != 0; r.Add(s);
+                var now = NewMode();
+                if (!EnumDisplaySettingsW(d.Name, -1, ref now)) continue;   // -1: the current mode. Unread: Hz stays 0
+                s.Width = now.Width; s.Height = now.Height; s.Hz = now.Hz;
+                for (int n = 0; ; n++) {
+                    var m = NewMode();
+                    if (!EnumDisplaySettingsW(d.Name, n, ref m)) break;
+                    if (m.Width == now.Width && m.Height == now.Height && (m.Flags & 2) == 0 && m.Hz > s.MaxHz) s.MaxHz = m.Hz;   // 2: interlaced
+                }
+            }
+        }
+    }
     public static class Mem {
         [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
         [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr h, int access, out IntPtr token);
@@ -813,6 +853,22 @@ function Get-EdgeSetup {
 }
 $EdgePol = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
 $XboxApps = @('Microsoft.GamingApp', 'Microsoft.XboxApp', 'Microsoft.XboxGamingOverlay', 'Microsoft.XboxSpeechToTextOverlay', 'Microsoft.Xbox.TCUI', 'Microsoft.XboxGameCallableUI')
+# without Game Bar, Windows asks for an app to open 'ms-gamingoverlay' when a game starts, unless capture is off. It is a tweak
+# of its own (app-xbox is not undoable, so it keeps no backup); app-xbox applies and reverts it too. Its "order" goes before
+# app-xbox: reverting both must restore the saved value first, not find it already used.
+function Get-XboxPopupTweak { $Tweaks | Where-Object { $_.Id -eq 'app-xbox-popup' } | Select-Object -First 1 }
+function Set-XboxPopupFix {
+    $fix = Get-XboxPopupTweak
+    if (-not $fix -or (Test-Tweak $fix)) { return }
+    # the apps are already gone: a failure here is a warning, not a failed removal
+    try { $chg = Get-ChangeList $fix $false; Invoke-ApplyTweak $fix; Add-History 'tweak' 'apply' '' $fix.Id $true $chg }
+    catch { Write-Log "No se pudo evitar el aviso de ms-gamingoverlay: $($_.Exception.Message)" 'WARN' }
+}
+function Undo-XboxPopupFix {
+    $fix = Get-XboxPopupTweak
+    if (-not $fix -or -not (Get-Backup $fix.Id)) { return }
+    $chg = Get-ChangeList $fix $true; Invoke-RevertTweak $fix; Add-History 'tweak' 'revert' '' $fix.Id $true $chg
+}
 $PhoneApps = @('Microsoft.YourPhone', 'MicrosoftWindows.CrossDevice')
 # old optional components: capability name and the file that shows whether it is still installed
 $OldCapabilities = @(
@@ -881,7 +937,7 @@ $TweakIcons = @{
     'priv-input' = 'microphone-slash'; 'priv-feedback' = 'chat-circle-dots'; 'priv-edge' = 'browser'; 'priv-office' = 'microsoft-word-logo'
     'priv-devtools' = 'terminal-window'; 'priv-findmy' = 'crosshair'; 'svc-manual' = 'toggle-left'; 'svc-diag' = 'stethoscope'; 'svc-netdisc' = 'devices'
     'svc-iphelper' = 'globe-simple'; 'perf-hibernate' = 'moon-stars'; 'ui-spotlight' = 'sun-horizon'; 'ui-taskbar' = 'layout'
-    'app-phonelink' = 'device-mobile'; 'app-capabilities' = 'puzzle-piece'; 'app-xbox' = 'game-controller'; 'app-edge' = 'x-circle'
+    'app-phonelink' = 'device-mobile'; 'app-capabilities' = 'puzzle-piece'; 'app-xbox' = 'game-controller'; 'app-xbox-popup' = 'monitor-play'; 'app-edge' = 'x-circle'
     'lat-priosep' = 'ranking'; 'lat-usb' = 'usb'; 'lat-pcie' = 'plugs-connected'; 'lat-cores' = 'cpu'; 'lat-nagle' = 'network'; 'lat-msi' = 'lightning'; 'lat-memcomp' = 'arrows-in'
 }
 
@@ -1111,7 +1167,8 @@ $CustomDiff = @{
                          New-DiffLine 'reg' 'HKCU\Software\Classes\CLSID\{86ca1aa0...}\InprocServer32' $(if ($e) { "'' (REG_SZ)" } else { '(no existe)' }) $(if ($rev) { '(no existe)' } else { "'' (REG_SZ)" }) }
     'app-debloat'    = { param($bk, $rev) Get-AppDiff $DebloatApps $rev }
     'app-phonelink'  = { param($bk, $rev) Get-AppDiff $PhoneApps $rev }
-    'app-xbox'       = { param($bk, $rev) Get-AppDiff $XboxApps $rev }
+    'app-xbox'       = { param($bk, $rev) Get-AppDiff $XboxApps $rev
+                         $fix = Get-XboxPopupTweak; if ($fix -and (-not $rev -or (Get-Backup $fix.Id))) { (Get-TweakDiff $fix $rev) } }
     'app-onedrive'   = { param($bk, $rev) $e = (Test-Path "$env:LOCALAPPDATA\Microsoft\OneDrive\OneDrive.exe") -or (Test-Path "$env:ProgramFiles\Microsoft OneDrive\OneDrive.exe")
                          New-DiffLine 'app' 'winget Microsoft.OneDrive' $(if ($e) { 'instalado' } else { 'no instalado' }) $(if ($rev) { $(if ($e) { 'instalado' } else { 'no instalado' }) } else { 'desinstalado' }) }
     'app-edge'       = { param($bk, $rev) $e = Test-Path "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
@@ -1705,7 +1762,7 @@ foreach ($c in @($ToolCats | Sort-Object { [int]$_.order })) {
     foreach ($it in $items) { $it.Def.Parent = $hub; $Pages[$it.Key] = $it.Def }
 }
 # core pages: all tweaks together (with filters), backups and profiles, and the activity log (with technical details)
-$Pages['all'] = @{ Tab = 'all'; Label = 'Todos los ajustes'; Title = 'Todos los ajustes'; Desc = 'Los 60 ajustes en una lista, con filtros por grupo.' }
+$Pages['all'] = @{ Tab = 'all'; Label = 'Todos los ajustes'; Title = 'Todos los ajustes'; Desc = 'Los 61 ajustes en una lista, con filtros por grupo.' }
 $Pages['tools'] = @{ Label = 'Copias y perfiles'; Icon = 'archive'; Title = 'Copias y perfiles'; Desc = 'Punto de restauración, perfiles para otros equipos y copias de seguridad.'; Parent = 'c-system'; Color = 'Cat-Sistema' }
 $Pages['log'] = @{ Label = 'Actividad'; Icon = 'scroll'; Title = 'Actividad'; Desc = 'Lo que ha hecho el panel en esta sesión.'; Parent = 'c-system'; Color = 'Cat-Sistema'; ProOnly = $true }
 if ($Pages.Contains('c-system')) { [void]$Pages['c-system'].Hub.Add('tools'); [void]$Pages['c-system'].Hub.Add('log') }
@@ -2803,7 +2860,7 @@ try {
         $ui.BtnApply.IsEnabled = $script:IsAdmin -and $pend.Count -gt 0 -and -not $script:Busy
         $ui.BtnDiscard.IsEnabled = $pend.Count -gt 0 -and -not $script:Busy
     }
-    # Checking the 60 tweaks takes seconds (registry, services, tasks, installed apps), so it runs in the background:
+    # Checking the 61 tweaks takes seconds (registry, services, tasks, installed apps), so it runs in the background:
     # the script runs itself with -StatusData in a runspace and the window only paints the result.
     function Update-Status {
         $ui.LedgerSub.Text = T 'Comprobando el estado...'

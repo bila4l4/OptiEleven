@@ -1,0 +1,102 @@
+﻿# Gaming check of "My PC": the verdicts on made-up data (no WMI, no display, no window) and that reading the screens only reads.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    $script:HwPath = Join-Path $ToolsDir 'hardware\tool.ps1'
+    $tk = $null; $er = $null
+    $script:HwAst = [Management.Automation.Language.Parser]::ParseFile($script:HwPath, [ref]$tk, [ref]$er)
+    if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
+    $pure = 'Test-RealAdapter', 'Get-GameCheck'
+    $defs = @($script:HwAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
+    $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
+    if ($missing.Count) { throw "tool.ps1 is missing: $($missing -join ', ')" }
+    . ([scriptblock]::Create(($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"))
+    function T([string]$Text) { $Text }
+
+    $script:Now = [datetime]'2026-12-23'
+    function New-Mon($Hz, $Max, $Adapter = 'PCI\VEN_10DE&DEV_2684', $Primary = $true) { [pscustomobject]@{ Adapter = $Adapter; Primary = $Primary; Width = 2560; Height = 1440; Hz = $Hz; MaxHz = $Max } }
+    function New-Gpu($Date, $Pnp = 'PCI\VEN_10DE&DEV_2684', $Inf = 'oem1.inf', $Name = 'GeForce') { [pscustomobject]@{ Name = $Name; PNPDeviceID = $Pnp; InfFilename = $Inf; DriverDate = $Date } }
+    function New-Ram([int]$Count) { @(for ($i = 0; $i -lt $Count; $i++) { [pscustomobject]@{ Capacity = [uint64]8GB } }) }
+    # rows of one kind ('screen', 'memory', 'driver'); whatever is not given is fine
+    function Get-Rows([string]$Kind, $Monitors = @(New-Mon 144 144), $Memory = (New-Ram 2), $Gpus = @(New-Gpu ([datetime]'2026-11-01'))) {
+        @(Get-GameCheck ([pscustomobject]@{ Monitors = $Monitors; Memory = $Memory; Gpus = $Gpus }) $script:Now | Where-Object Kind -eq $Kind)
+    }
+}
+
+Describe 'Gaming check: screens' {
+    It 'warns when a screen is below the highest rate it offers, and opens the Windows page' {
+        $r = @(Get-Rows 'screen' -Monitors @(New-Mon 60 144))
+        $r.Count | Should -Be 1
+        $r[0].State | Should -Be 'warn'
+        $r[0].Title | Should -Match '60 Hz.*144 Hz'
+        $r[0].Uri | Should -Be 'ms-settings:display-advanced'
+    }
+    It 'is fine at the highest rate' { (Get-Rows 'screen')[0].State | Should -Be 'ok' }
+    It 'takes 59 and 60 Hz, or 143 and 144, as the same rate (59.94 and 143.98 are cut)' {
+        (Get-Rows 'screen' -Monitors @(New-Mon 59 60))[0].State | Should -Be 'ok'
+        (Get-Rows 'screen' -Monitors @(New-Mon 143 144))[0].State | Should -Be 'ok'
+    }
+    It 'checks every screen on its own' {
+        (Get-Rows 'screen' -Monitors @((New-Mon 144 144), (New-Mon 60 75 -Primary $false))).State -join ',' | Should -Be 'ok,warn'
+    }
+    It 'says so when the rate cannot be read (0 and 1 mean "hardware default")' {
+        foreach ($hz in 0, 1) { (Get-Rows 'screen' -Monitors @(New-Mon $hz 144))[0].State | Should -Be 'unknown' }
+        (Get-Rows 'screen' -Monitors @(New-Mon 60 0))[0].State | Should -Be 'unknown'
+    }
+    It 'says so when no screen can be read' {
+        foreach ($none in $null, @()) { $r = @(Get-Rows 'screen' -Monitors $none); $r.Count | Should -Be 1; $r[0].State | Should -Be 'unknown' }
+    }
+    It 'leaves out the screens of virtual adapters' {
+        $r = @(Get-Rows 'screen' -Monitors @((New-Mon 144 144), (New-Mon 30 240 -Adapter 'Root\MttVDD' -Primary $false)))
+        $r.State -join ',' | Should -Be 'ok'
+    }
+}
+
+Describe 'Gaming check: memory' {
+    It 'one module is a likely limit, not a certainty' {
+        $r = @(Get-Rows 'memory' -Memory (New-Ram 1))
+        $r[0].State | Should -Be 'warn'
+        $r[0].Text | Should -Match 'probable'
+        $r[0].Text | Should -Match 'soldada'
+    }
+    It 'two or more are fine' { (Get-Rows 'memory' -Memory (New-Ram 2))[0].State | Should -Be 'ok'; (Get-Rows 'memory' -Memory (New-Ram 4))[0].State | Should -Be 'ok' }
+    It 'says so when the modules cannot be read' {
+        foreach ($none in $null, @(), @([pscustomobject]@{ Capacity = $null })) { (Get-Rows 'memory' -Memory $none)[0].State | Should -Be 'unknown' }
+    }
+}
+
+Describe 'Gaming check: graphics driver' {
+    It 'warns past 12 months, and says the threshold' {
+        $r = @(Get-Rows 'driver' -Gpus @(New-Gpu ([datetime]'2025-12-22')))
+        $r[0].State | Should -Be 'warn'
+        $r[0].Text | Should -Match '12 meses'
+        (Get-Rows 'driver' -Gpus @(New-Gpu ([datetime]'2025-12-23')))[0].State | Should -Be 'ok'
+    }
+    It 'does not trust a missing, impossible or future date' {
+        foreach ($d in $null, [datetime]'1968-07-18', [datetime]'2006-06-21', [datetime]'2027-06-01') { (Get-Rows 'driver' -Gpus @(New-Gpu $d))[0].State | Should -Be 'unknown' }
+    }
+    It 'ignores virtual and basic display adapters' {
+        $old = [datetime]'2024-01-01'
+        $fake = @((New-Gpu $old 'ROOT\DISPLAY\0000'), (New-Gpu $old 'SWD\X\1'), (New-Gpu $old 'VMBUS\{X}'), (New-Gpu $old 'PCI\VEN_1414&DEV_1'), (New-Gpu $old 'PCI\VEN_15AD&DEV_1'), (New-Gpu $old 'PCI\VEN_10DE&DEV_1' 'display.inf'))
+        $r = @(Get-Rows 'driver' -Gpus (@($fake) + @(New-Gpu ([datetime]'2026-11-01'))))
+        $r.State -join ',' | Should -Be 'ok'
+        (Get-Rows 'driver' -Gpus $fake).State -join ',' | Should -Be 'unknown'
+    }
+    It 'says so when the cards cannot be read' { (Get-Rows 'driver' -Gpus $null)[0].State | Should -Be 'unknown' }
+}
+
+Describe 'Gaming check: reading' {
+    It 'reads the screens of this PC, never above their maximum' {
+        # the whole block, like Uninstall.Tests.ps1: a part of it would clash with that file's types in the same process
+        if (-not ('GP.ClassScan' -as [type])) { Add-Type -TypeDefinition ([regex]::Match([IO.File]::ReadAllText($CorePath, [Text.Encoding]::UTF8), "(?s)\$GpSource = @'\r?\n(.+?)\r?\n'@").Groups[1].Value) }
+        foreach ($m in [GP.Display]::Read()) {
+            $m.Hz | Should -BeGreaterOrEqual 0
+            if ($m.Hz -gt 1) { $m.MaxHz | Should -BeGreaterOrEqual $m.Hz }
+        }
+    }
+    It 'only reads: no command of the check writes anything, and the screen mode is never set' {
+        [IO.File]::ReadAllText($CorePath) | Should -Not -Match 'ChangeDisplaySettings|SetDisplayConfig'
+        $cmds = $script:HwAst.FindAll({ param($a) $a -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() }
+        @($cmds | Where-Object { $_ -match '^(Set|Remove|New-Item|Stop|Invoke-WebRequest|Invoke-RestMethod|Restart|Enable|Disable)' }) | Should -BeNullOrEmpty
+    }
+}
