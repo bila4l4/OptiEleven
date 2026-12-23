@@ -79,18 +79,19 @@ function Get-GameCheckData {
 # one row per screen, one for the memory and one per card. State: ok, warn, or unknown (never "ok" for something unread)
 function Get-GameCheck($Data, [datetime]$Now) {
     $row = { param($Kind, $State, $Title, $Text, $Uri, $Button) [pscustomobject]@{ Kind = $Kind; State = $State; Title = $Title; Text = $Text; Uri = $Uri; Button = $Button } }
+    # Windows 11 may stop at Display, one step before Advanced display: the texts say the whole path
     $display = 'ms-settings:display-advanced', 'Abrir pantalla'
     $updates = 'ms-settings:windowsupdate-optionalupdates', 'Ver actualizaciones'
 
     $screens = @($Data.Monitors | Where-Object { $_ -and (Test-RealAdapter $_.Adapter) })
-    if (-not $screens.Count) { & $row 'screen' 'unknown' (T 'Pantalla: sin datos') (T 'Windows no dice a qué frecuencia va. Míralo en la configuración avanzada de pantalla.') @display }
+    if (-not $screens.Count) { & $row 'screen' 'unknown' (T 'Pantalla: sin datos') (T 'Windows no dice a qué frecuencia va. Míralo en Pantalla > Pantalla avanzada.') @display }
     foreach ($m in $screens) {
         $name = "$(if ($m.Primary) { T 'Pantalla principal' } else { T 'Otra pantalla' }) ($($m.Width) x $($m.Height))"
         if ($m.Hz -le 1 -or $m.MaxHz -le 1) {   # 0 and 1 mean "the hardware's default", not a rate
-            & $row 'screen' 'unknown' ((T '{0}: sin datos') -f $name) (T 'Windows no dice a qué frecuencia va. Míralo en la configuración avanzada de pantalla.') @display
+            & $row 'screen' 'unknown' ((T '{0}: sin datos') -f $name) (T 'Windows no dice a qué frecuencia va. Míralo en Pantalla > Pantalla avanzada.') @display
         }
         elseif ($m.MaxHz - $m.Hz -gt 1) {   # 1 Hz apart is the same rate: 59.94 is reported as 59 and as 60
-            & $row 'screen' 'warn' ((T '{0}: va a {1} Hz y puede ir a {2} Hz') -f $name, $m.Hz, $m.MaxHz) (T 'Elige la frecuencia más alta en la configuración avanzada de pantalla. Si tienes activada la frecuencia dinámica, Windows puede mostrar aquí un valor más bajo y estar bien.') @display
+            & $row 'screen' 'warn' ((T '{0}: va a {1} Hz y puede ir a {2} Hz') -f $name, $m.Hz, $m.MaxHz) (T 'Entra en Pantalla > Pantalla avanzada y elige la frecuencia más alta. Si tienes activada la frecuencia dinámica, Windows puede mostrar aquí un valor más bajo y estar bien.') @display
         }
         else { & $row 'screen' 'ok' ("${name}: $($m.Hz) Hz") (T 'Es la frecuencia más alta que ofrece a esta resolución.') }
     }
