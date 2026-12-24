@@ -10,7 +10,7 @@
          OptiEleven\native\OptiEleven-Apps.exe    assets\installer.cs, as a stub the panel appends the app list to
        so users' PCs no longer run Add-Type or csc.exe for these
     4. adds LICENSE, THIRD-PARTY.md, files.txt and (for a vX.Y.Z tag) version.txt, signs with build\Sign.ps1 (skipped when there is no certificate)
-    5. writes dist\OptiEleven.zip and dist\SHA256SUMS.txt
+    5. writes dist\OptiEleven.zip, dist\OptiEleven-Setup.exe (build\Setup.ps1: the installer, with that zip inside) and dist\SHA256SUMS.txt
   Usage:  powershell -ExecutionPolicy Bypass -File build\Build.ps1 [-SkipTests]
 #>
 param([switch]$SkipTests)
@@ -118,15 +118,12 @@ try {
     Write-Step 'Signing'
     & (Join-Path $PSScriptRoot 'Sign.ps1') -Path $app
 
-    Write-Step 'Zip and SHA256SUMS.txt'
+    Write-Step 'Zip, installer and SHA256SUMS.txt'
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
     $zip = Join-Path $dist 'OptiEleven.zip'
-    $sums = Join-Path $dist 'SHA256SUMS.txt'
-    Remove-Item -LiteralPath $zip, $sums -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $zip, (Join-Path $dist 'OptiEleven-Setup.exe'), (Join-Path $dist 'SHA256SUMS.txt') -Force -ErrorAction SilentlyContinue
     Compress-Archive -LiteralPath $app -DestinationPath $zip   # the zip root holds the OptiEleven folder
-    $lines = foreach ($f in @($zip)) { '{0}  {1}' -f (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $f -Leaf) }
-    [IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"))
-    Get-Content -LiteralPath $sums
+    & (Join-Path $PSScriptRoot 'Setup.ps1') -Dist $dist
     Write-Step "Done: $dist"
 }
 finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }

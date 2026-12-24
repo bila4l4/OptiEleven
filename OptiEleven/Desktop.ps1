@@ -37,6 +37,16 @@ function Set-OEStartMenu([string]$AppDir, [string]$Programs = [Environment]::Get
     catch { "error: $($_.Exception.Message)" }
 }
 
+# OptiEleven-Setup.exe leaves an entry in Settings > Apps; this keeps its version right after an automatic update
+function Sync-OEInstalledVersion([string]$AppDir, [string]$Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven') {
+    try {
+        $e = Get-ItemProperty -LiteralPath $Key -ErrorAction Stop
+        $v = [IO.File]::ReadAllText((Join-Path $AppDir 'version.txt')).Trim().TrimStart('v')
+        if ($e.InstallLocation -eq $AppDir -and $e.DisplayVersion -ne $v) { Set-ItemProperty -LiteralPath $Key -Name DisplayVersion -Value $v }
+    }
+    catch {}   # not installed with it, or a copy with no version
+}
+
 # ---------- the icon next to the clock (OptiEleven-Tray.exe). Stop-OETray is in Update.ps1: the update helper needs it too.
 # Through Explorer, so it runs without the administrator rights of the panel. It comes with the panel until the user turns it off
 # (trayoff.txt); turning it on again, or opening the exe, deletes that note.

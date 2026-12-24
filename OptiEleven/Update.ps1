@@ -488,11 +488,11 @@ function Get-OESkip([string]$AppDir) { $j = Read-OEJson (Get-OEPaths $AppDir).Sk
 
 # Swaps <name>.next in: <name> becomes <name>.prev, <name>.next becomes <name>. The whole folder is renamed, so a
 # locked file leaves everything as it was instead of half replaced. The user's own files go along.
-# Returns swapped, nothing, refused, busy, locked or failed.
-function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
+# -Any (OptiEleven-Setup.exe) also takes the same version again. Returns swapped, nothing, refused, busy, locked or failed.
+function Invoke-OESwap([string]$AppDir, [int]$Retries = 20, [switch]$Any) {
     $p = Get-OEPaths $AppDir
     if (-not (Test-OEUpdatable $AppDir).Ok) { return 'refused' }
-    $new = Get-OEStaged $AppDir
+    $new = if ($Any) { Get-OEVersionAt $p.Next } else { Get-OEStaged $AppDir }
     if (-not $new) { return 'nothing' }
     # an old copy with files of the user that never came back (see Restore-OEExtras): first here, so they go into the new version too
     if (-not (Restore-OEExtras $p.Prev $p.App)) { return 'busy' }
