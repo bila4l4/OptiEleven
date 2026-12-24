@@ -56,7 +56,7 @@ function New-FpsHero {
     [void](Add-At $top $well 0)
     $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'; $tx.Margin = '18,0,18,0'
     $h = New-Text 'Boost FPS' 20 'Ink' 'SemiBold'; $h.FontFamily = $window.FindResource('Display')
-    $d = New-Text 'Un clic antes de jugar: libera memoria, cierra lo que sobra en segundo plano, pone la energía al máximo y hace la limpieza completa.' 14 'Ink2'; $d.Margin = '0,4,0,0'; $d.MaxWidth = 620; $d.HorizontalAlignment = 'Left'
+    $d = New-Text 'Un clic antes de jugar: libera memoria, cierra lo que sobra en segundo plano, pone la energía al máximo y hace la limpieza completa. Se nota si a tu PC le falta memoria o procesador: compruébalo con Medir FPS.' 14 'Ink2'; $d.Margin = '0,4,0,0'; $d.MaxWidth = 620; $d.HorizontalAlignment = 'Left'
     [void]$tx.Children.Add($h); [void]$tx.Children.Add($d)
     [void](Add-At $top $tx 1)
     $script:FpsBtn = New-Btn 'Boost FPS' -Primary
@@ -78,14 +78,14 @@ function New-FpsHero {
         $cell = [Windows.Controls.Border]::new(); $cell.CornerRadius = 8; $cell.Padding = '14,10'; $cell.Margin = $(if ($i -lt 3) { '0,0,10,0' } else { '0' })
         $cell.SetResourceReference($BgProp, 'Paper3')
         $cg = New-Cols @('Auto', '*')
-        $ci = New-Icon $st[1] 22 'Accent'; $ci.Margin = '0,0,12,0'
+        $ci = New-Icon $st[1] 20 'Accent'; $ci.Margin = '0,0,10,0'
         [void](Add-At $cg $ci 0)
-        $cs = [Windows.Controls.StackPanel]::new()
-        $lab = New-Text $st[2] 12.5 'Muted'; $lab.TextWrapping = 'NoWrap'
-        $val = New-Mono '--' 18 'Ink'; $val.FontWeight = 'SemiBold'; $val.Margin = '0,2,0,0'
-        [void]$cs.Children.Add($lab); [void]$cs.Children.Add($val)
-        [void](Add-At $cg $cs 1)
-        $cell.Child = $cg
+        $val = New-Mono '--' 18 'Ink'; $val.FontWeight = 'SemiBold'
+        [void](Add-At $cg $val 1)
+        # the label has the whole width of the cell: next to the icon it was cut in a narrow window
+        $lab = New-Text $st[2] 12.5 'Muted'; $lab.Margin = '0,4,0,0'
+        $cs = [Windows.Controls.StackPanel]::new(); [void]$cs.Children.Add($cg); [void]$cs.Children.Add($lab)
+        $cell.Child = $cs
         [void](Add-At $grid $cell $i)
         $script:FpsSteps[$st[0]] = $val; $i++
     }

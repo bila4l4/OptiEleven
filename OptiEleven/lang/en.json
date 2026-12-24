@@ -733,7 +733,7 @@
     "No volver a mostrar": "Don't show again",
     "Entendido": "Got it",
     "Boost FPS": "Boost FPS",
-    "Un clic antes de jugar: libera memoria, cierra lo que sobra en segundo plano, pone la energía al máximo y hace la limpieza completa.": "One click before you play: frees memory, closes what's idling in the background, maxes out power and runs the full cleanup.",
+    "Un clic antes de jugar: libera memoria, cierra lo que sobra en segundo plano, pone la energía al máximo y hace la limpieza completa. Se nota si a tu PC le falta memoria o procesador: compruébalo con Medir FPS.": "One click before you play: frees memory, closes what's idling in the background, maxes out power and runs the full cleanup. It shows if your PC is short of memory or processor: check it with Measure FPS.",
     "RAM liberada": "RAM freed",
     "Apps cerradas": "Apps closed",
     "Servicios pausados": "Services paused",
