@@ -21,7 +21,7 @@ BeforeAll {
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
     . ([scriptblock]::Create((Import-Functions $script:EngAst 'Get-WingetResult', 'Test-WingetId', 'Get-WingetInstallArgs')))
-    . ([scriptblock]::Create((Import-Functions $script:ToolAst 'Test-AppMatch')))
+    . ([scriptblock]::Create((Import-Functions $script:ToolAst 'Test-AppMatch', 'Get-InstalledApps')))
 
     # the catalog is a literal: only hashtables, arrays and strings, so evaluating its text runs nothing else
     $cat = @($script:ToolAst.EndBlock.Statements | Where-Object {
@@ -140,6 +140,24 @@ Describe 'page safety' {
         $script:ToolText | Should -Not -Match "optieleven-winget\.json"
         $script:ToolText | Should -Match "'optieleven-winget-' \+ \[guid\]::NewGuid\(\)"
         $script:ToolText | Should -Not -Match 'Remove-Item \$A\.File'
+    }
+
+    It 'building the page again does not forget an install that is running' {
+        $m = [regex]::Match($script:ToolText, '(?s)function New-AppsPage \{(.+?)AppBtnInstall\.Add_Click')
+        $m.Success | Should -BeTrue
+        $m.Groups[1].Value | Should -Not -Match 'App(Running|Packing) = \$false'
+    }
+
+    It 'the apps this PC has: only the ones of the list, and none while it is not known' {
+        $AppCatalog = $script:Catalog
+        $script:AppInstalled = @('Valve.Steam', 'Someone.NotInTheList', 'Git.Git')
+        @(Get-InstalledApps).Id | Sort-Object | Should -Be @('Git.Git', 'Valve.Steam')
+        $script:AppInstalled = $null
+        @(Get-InstalledApps).Count | Should -Be 0
+    }
+
+    It 'a scheduled task that vanished is an error, not an installed app' {
+        foreach ($c in 'Start-ScheduledTask', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo') { $script:EngText | Should -Match "$c\b[^|\r\n)]*-ErrorAction Stop" }
     }
 
     It 'each group grid of app cards is added to the page' {

@@ -40,13 +40,14 @@ function Invoke-WingetLimited([string[]]$WingetArgs) {
     $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $name -Action $act -Principal $pr -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Force -ErrorAction Stop | Out-Null
     try {
-        Start-ScheduledTask -TaskName $name
+        # Stop: a task that somebody deleted must not count as 0, which means installed
+        Start-ScheduledTask -TaskName $name -ErrorAction Stop
         $t0 = [DateTime]::Now
         # 0x41301 = running, 0x41303 = not run yet: keep waiting, up to 30 minutes (the second one only a minute, in case the task never starts)
         do {
             Start-Sleep -Milliseconds 700
-            $t = Get-ScheduledTask -TaskName $name
-            $res = [uint32]($t | Get-ScheduledTaskInfo).LastTaskResult
+            $t = Get-ScheduledTask -TaskName $name -ErrorAction Stop
+            $res = [uint32]($t | Get-ScheduledTaskInfo -ErrorAction Stop).LastTaskResult
             $run = [string]$t.State -in 'Running', 'Queued' -or $res -eq 0x41301
             $sec = ([DateTime]::Now - $t0).TotalSeconds
         } while (($run -and $sec -lt 1800) -or ($res -eq 0x41303 -and $sec -lt 60))

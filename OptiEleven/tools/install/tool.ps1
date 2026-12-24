@@ -197,7 +197,10 @@ function Update-AppBar {
     $script:AppBtnPack.IsEnabled = $n -gt 0 -and -not $script:AppPacking
     $script:AppBtnClear.IsEnabled = $n -gt 0 -and -not $script:AppRunning
     $script:AppBtnUpgrade.IsEnabled = -not $script:AppRunning
+    $script:AppBtnMine.IsEnabled = -not $script:AppRunning -and @(Get-InstalledApps).Count -gt 0
 }
+# the apps of the list that this PC has; empty while it is not known
+function Get-InstalledApps { @(foreach ($grp in $AppCatalog.Values) { foreach ($a in $grp) { if ($script:AppInstalled -contains $a.Id) { $a } } }) }
 
 function Start-AppScan {
     # what's installed, according to winget; in a background runspace (Start-Job started a whole PowerShell process and froze the page)
@@ -225,6 +228,7 @@ function Start-AppScan {
         $ok = $x -and $null -ne $x.Ids
         $script:AppInstalled = $(if ($ok) { @($x.Ids) } else { $null })
         foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
+        Update-AppBar
         if (-not $ok) {
             # unknown is not "0 installed": every card stays without a state and the line says why
             $why = switch ([string]$(if ($x) { $x.Why })) {
@@ -488,8 +492,7 @@ function New-AppsPage {
     $script:AppSel = New-Object 'System.Collections.Generic.HashSet[string]'
     $script:AppCards = @{}
     $script:AppInstalled = $null
-    $script:AppRunning = $false
-    $script:AppPacking = $false
+    # AppRunning and AppPacking are not reset: the page can be built again in the middle of an install, and a second one must not start
 
     # header like Ninite's: you pick, and you get an installer with everything
     $hero = [Windows.Controls.Border]::new(); $hero.CornerRadius = 8; $hero.Padding = '20,18'; $hero.Margin = '0,0,0,6'; $hero.BorderThickness = 1
@@ -517,8 +520,17 @@ function New-AppsPage {
     $script:AppBtnPack.ToolTip = (T 'Guarda un solo archivo que instala lo elegido en otro PC con winget, como Ninite.')
     $script:AppBtnClear = New-Btn 'Limpiar selección'; $script:AppBtnClear.MinHeight = 44
     $script:AppBtnClear.ToolTip = (T 'Desmarca todas las apps elegidas.')
+    $script:AppBtnMine = New-Btn 'Marcar las que tengo'; $script:AppBtnMine.MinHeight = 44
+    $script:AppBtnMine.ToolTip = (T 'Para llevarte tus apps a otro PC o recuperarlas después de formatear.')
+    $script:AppBtnMine.Add_Click({
+        $mine = @(Get-InstalledApps)
+        foreach ($a in $mine) { [void]$script:AppSel.Add($a.Id) }
+        foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
+        Update-AppBar
+        Set-AppStatus ((T 'Marcadas las {0} que tienes. Pulsa Crear instalador y guárdalo en un USB o en la nube: en otro PC, o después de formatear, las instala todas.') -f $mine.Count)
+    })
     # the primary one first; 8 px between buttons and between wrapped rows
-    foreach ($b in $script:AppBtnInstall, $script:AppBtnUpgrade, $script:AppBtnPack, $script:AppBtnClear) { $b.Margin = '0,0,8,8'; [void]$btns.Children.Add($b) }
+    foreach ($b in $script:AppBtnInstall, $script:AppBtnUpgrade, $script:AppBtnPack, $script:AppBtnMine, $script:AppBtnClear) { $b.Margin = '0,0,8,8'; [void]$btns.Children.Add($b) }
     [void]$hg.Children.Add($btns)
     $hero.Child = $hg
     [void]$root.Children.Add($hero)
