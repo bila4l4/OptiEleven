@@ -6,8 +6,8 @@ BeforeAll {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir 'fps\tool.ps1'), [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $script:Pm = [IO.File]::ReadAllText((Join-Path $ToolsDir 'fps\tool.ps1'))
-    $defs = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -in 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-FpsLimitText', 'Get-CpuTimes', 'Get-BusyApps', 'Get-BusyText', 'Get-FpsChange', 'Read-FpsList', 'Save-FpsList', 'Invoke-FpsCapture' })
-    $defs.Count | Should -Be 12
+    $defs = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -in 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-FpsLimitText', 'Get-CpuTimes', 'Get-BusyApps', 'Get-BusyText', 'Get-FpsChange', 'Read-FpsList', 'Save-FpsList', 'Invoke-FpsCapture', 'Add-LoadSample', 'Get-LoadText' })
+    $defs.Count | Should -Be 14
     . ([scriptblock]::Create(($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"))
     function New-Group([string]$Name, [int]$Id, [int]$Frames) { $t = [Collections.Generic.List[double]]::new(); for ($i = 0; $i -lt $Frames; $i++) { $t.Add(10) }; [pscustomobject]@{ Name = $Name; ProcessId = $Id; Times = $t } }
 }
@@ -97,6 +97,28 @@ Describe 'Measure FPS: other programs' {
     It 'reads the processor time of this PC, protected programs too' {
         $t = Get-CpuTimes; $t.Count | Should -BeGreaterThan 20
         @($t.Keys | Where-Object { $_ -like "$PID|*" }).Count | Should -Be 1
+    }
+}
+Describe 'Measure FPS: memory and heat' {
+    BeforeAll { function T($s) { $s } }
+    It 'says nothing when all is well, nor in a measurement saved by an older version' {
+        Get-LoadText ([pscustomobject]@{ Vram = 80; VramGb = 8; FreeGb = 9.5; Temp = 71 }) | Should -Be ''
+        Get-LoadText ([pscustomobject]@{ Vram = $null; VramGb = $null; FreeGb = $null; Temp = $null }) | Should -Be ''
+        Get-LoadText ([pscustomobject]@{ Fps = 60 }) | Should -Be ''
+    }
+    It 'warns of a full card, of no RAM left and of a hot card, one per line' {
+        $t = Get-LoadText ([pscustomobject]@{ Vram = 98; VramGb = 8; FreeGb = 0.4; Temp = 88.2 })
+        @($t -split "`n").Count | Should -Be 3; $t | Should -Match '98% de 8 GB'; $t | Should -Match '88 '
+    }
+    It 'keeps the worst of several samples' {
+        $script:n = 0; $gb = 1GB
+        function Test-OwnCard($Name) { $Name -like 'GeForce*' }
+        function Get-FreeRam { @(6, 0.5, 3)[$script:n] * 1GB }
+        function Get-CimInstance { [pscustomobject]@{ DedicatedUsage = @(4, 7.9, 5)[$script:n] * 1GB } }
+        $src = (Get-Item function:Add-LoadSample).ScriptBlock.ToString().Replace('[GP.Gpu]::Read()', '(Get-FakeCard)')
+        function Get-FakeCard { [pscustomobject]@{ Name = 'Radeon(TM) Graphics'; Luid = 'a'; Memory = 1GB; Temperature = 99 }; [pscustomobject]@{ Name = 'GeForce RTX'; Luid = 'b'; Memory = 8GB; Temperature = @(60, 80, 75)[$script:n] } }
+        $l = @{}; foreach ($i in 0..2) { $script:n = $i; & ([scriptblock]::Create($src)) $l }
+        $l.Vram | Should -Be 99; $l.VramGb | Should -Be 8; $l.FreeGb | Should -Be 0.5; $l.Temp | Should -Be 80
     }
 }
 Describe 'Measure FPS: the saved list' {

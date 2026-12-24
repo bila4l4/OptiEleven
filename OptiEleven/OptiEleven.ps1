@@ -438,6 +438,47 @@ namespace GP {
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int id);
         public static int ProcessId() { int id = 0; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id; }
     }
+    // name, memory and temperature of each graphics card, from the driver: what Task Manager shows. No administrator rights needed
+    public static class Gpu {
+        [StructLayout(LayoutKind.Sequential)] struct Info { public uint Handle; public uint Low; public int High; public uint Sources; public int Precise; }
+        [StructLayout(LayoutKind.Sequential)] struct Adapters { public uint Count; public IntPtr Items; }
+        [StructLayout(LayoutKind.Sequential)] struct Query { public uint Handle; public int Type; public IntPtr Data; public int Size; }
+        [StructLayout(LayoutKind.Sequential)] struct Perf { public uint Index; public ulong MemClock, MaxMemClock, MaxMemClockOC, MemBandwidth, PcieBandwidth; public uint Fan, Power, Temperature; public byte State; }
+        [DllImport("gdi32.dll")] static extern int D3DKMTEnumAdapters2(ref Adapters l);
+        [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref Query q);
+        [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref uint handle);
+        // Luid: as in the names of the Windows counters. Temperature: in degrees, 0 when the driver does not say it
+        public class Card { public string Name = ""; public string Luid; public double Memory; public double Temperature; }
+        static bool ask(uint handle, int type, IntPtr buf, int size) {
+            var q = new Query { Handle = handle, Type = type, Data = buf, Size = size };
+            return D3DKMTQueryAdapterInfo(ref q) == 0;
+        }
+        public static Card[] Read() {
+            var r = new System.Collections.Generic.List<Card>(); int each = Marshal.SizeOf(typeof(Info));
+            var l = new Adapters(); if (D3DKMTEnumAdapters2(ref l) != 0 || l.Count == 0) return r.ToArray();
+            l.Items = Marshal.AllocHGlobal((int)l.Count * each);
+            var buf = Marshal.AllocHGlobal(2080);
+            try {
+                if (D3DKMTEnumAdapters2(ref l) != 0) return r.ToArray();
+                for (int i = 0; i < l.Count; i++) {
+                    var a = (Info)Marshal.PtrToStructure(new IntPtr(l.Items.ToInt64() + i * each), typeof(Info));
+                    var c = new Card { Luid = string.Format("luid_0x{0:X8}_0x{1:X8}", a.High, a.Low) };
+                    for (int k = 0; k < 2080; k += 8) Marshal.WriteInt64(buf, k, 0);
+                    if (ask(a.Handle, 8, buf, 2080)) c.Name = Marshal.PtrToStringUni(buf);              // KMTQAITYPE_ADAPTERREGISTRYINFO
+                    if (ask(a.Handle, 3, buf, 24)) c.Memory = Marshal.ReadInt64(buf);                   // KMTQAITYPE_GETSEGMENTSIZE: its own memory
+                    Marshal.StructureToPtr(new Perf(), buf, false);
+                    if (ask(a.Handle, 62, buf, Marshal.SizeOf(typeof(Perf)))) {                         // KMTQAITYPE_ADAPTERPERFDATA: tenths of a degree
+                        var t = ((Perf)Marshal.PtrToStructure(buf, typeof(Perf))).Temperature / 10.0;
+                        if (t >= 10 && t <= 125) c.Temperature = t;
+                    }
+                    D3DKMTCloseAdapter(ref a.Handle);
+                    r.Add(c);
+                }
+            }
+            finally { Marshal.FreeHGlobal(buf); Marshal.FreeHGlobal(l.Items); }
+            return r.ToArray();
+        }
+    }
     // screens in use: the refresh rate now and the highest one offered at the same resolution (My PC, gaming check). Only reads.
     public static class Display {
         public class Screen { public string Adapter; public bool Primary; public int Width, Height, Hz, MaxHz; }
@@ -2962,8 +3003,9 @@ try {
                 $T.Proc = [Diagnostics.Process]::GetProcesses().Length
                 if ($svcNet) { $n = 0; foreach ($s in [ServiceProcess.ServiceController]::GetServices()) { if ($s.Status -eq 'Running') { $n++ } }; $T.Svc = $n }
                 else { $T.Svc = @(Get-Service -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count }
-                $tz = Get-CimInstance @cim -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1
-                $T.Temp = if ($tz) { [math]::Round($tz.CurrentTemperature / 10 - 273.15) } else { $null }
+                # of the graphics card (with two, the one with more memory). The one Windows gives for the board needs administrator rights and is often a fixed number
+                $hot = @([GP.Gpu]::Read() | Where-Object Temperature | Sort-Object Memory -Descending)[0]
+                $T.Temp = if ($hot) { [math]::Round($hot.Temperature) } else { $null }
                 $T.Ready = $true
             }
             catch {}
@@ -2999,14 +3041,14 @@ try {
 
     $script:Stats = [ordered]@{}
     $StatColors = @{ Cpu = 'Ink'; Gpu = 'Ink'; Ram = 'Ink'; Temp = 'Ink'; Proc = 'Ink'; Svc = 'Ink'; Tweaks = 'Ink' }
-    foreach ($s in @(@('Cpu', 'CPU'), @('Gpu', 'GPU'), @('Ram', 'RAM'), @('Temp', 'Temperatura'), @('Proc', 'Procesos'), @('Svc', 'Servicios'), @('Tweaks', 'Ajustes aplicados'))) {
+    foreach ($s in @(@('Cpu', 'CPU'), @('Gpu', 'GPU'), @('Ram', 'RAM'), @('Temp', 'Temperatura GPU'), @('Proc', 'Procesos'), @('Svc', 'Servicios'), @('Tweaks', 'Ajustes aplicados'))) {
         $l = New-Text $s[1] 12 'Ink2'; $l.Margin = '0,0,6,0'; $l.VerticalAlignment = 'Center'
         $v = New-Text '--' 12 $StatColors[$s[0]] 'SemiBold'; $v.TextWrapping = 'NoWrap'; $v.Margin = '0,0,20,0'; $v.VerticalAlignment = 'Center'
         [void]$ui.StatList.Children.Add($l); [void]$ui.StatList.Children.Add($v)
         $script:Stats[$s[0]] = $v
         if ($s[0] -in 'Proc', 'Svc') { $script:ProOnly += $l, $v }   # not needed in the simple view
+        if ($s[0] -eq 'Temp') { $v.Tag = $l; $l.Visibility = $v.Visibility = 'Collapsed' }   # only on screen while the driver says it
     }
-    $script:Stats.Temp.ToolTip = T 'Windows solo da la temperatura con permisos de administrador, y no en todos los equipos.'
     $updateStats = {
         $T = $script:Telemetry
         if (-not $T.Ready) { return }
@@ -3016,7 +3058,7 @@ try {
         # no Update-HomeStats here: the Home ring uses none of these live values, and redrawing it every tick
         # rebuilt its legend and restarted its 0.9 s animation on the UI thread. Home recalculates on open,
         # after each status check (Update-Pending) and after "Free up".
-        $script:Stats.Temp.Text = if ($null -ne $T.Temp) { "$($T.Temp) °C" } else { T 'n/d' }
+        $script:Stats.Temp.Text = "$($T.Temp) °C"; $script:Stats.Temp.Visibility = $script:Stats.Temp.Tag.Visibility = $(if ($null -ne $T.Temp) { 'Visible' } else { 'Collapsed' })
         # plain numbers skip T: no entry or pattern of the language files matches them, so T only spent time looking
         $script:Stats.Proc.Text = "$($T.Proc)"
         $script:Stats.Svc.Text = "$($T.Svc)"

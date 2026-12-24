@@ -99,6 +99,26 @@ function Get-BusyText($Busy) {
     if ($list) { (T 'Mientras jugabas, otros programas gastaban procesador: {0}.') -f ($list -join ', ') } else { '' }
 }
 
+# the worst seen so far of what makes a game stutter: how full the memory of its card is, how hot the card got and how little RAM was left.
+# The card's memory only counts in a card of its own: the graphics inside the processor use the RAM, and theirs is always full
+function Add-LoadSample([hashtable]$L) {
+    $cards = @([GP.Gpu]::Read() | Sort-Object Memory -Descending)
+    $hot = $cards | Where-Object Temperature | Select-Object -First 1
+    if ($hot) { $L.Temp = [math]::Max([double]$L.Temp, $hot.Temperature) }
+    $own = $cards | Where-Object { $_.Memory -and (Test-OwnCard $_.Name) } | Select-Object -First 1
+    if ($own) {
+        $used = (Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory -Filter "Name LIKE '$($own.Luid)%'" -Property DedicatedUsage | Measure-Object DedicatedUsage -Sum).Sum
+        $L.Vram = [math]::Max([double]$L.Vram, [math]::Round(100 * $used / $own.Memory)); $L.VramGb = [math]::Round($own.Memory / 1GB)
+    }
+    $free = Get-FreeRam
+    if ($free -gt 0 -and (-not $L.FreeGb -or $free / 1GB -lt $L.FreeGb)) { $L.FreeGb = [math]::Round($free / 1GB, 1) }
+}
+function Get-LoadText($M) {
+    @(if ($M.Vram -ge 95) { (T 'La memoria de la gráfica se llenó ({0}% de {1} GB), y eso puede dar tirones: baja la calidad de las texturas.') -f [int]$M.Vram, [int]$M.VramGb }
+      if ($null -ne $M.FreeGb -and $M.FreeGb -lt 1) { (T 'Casi no quedó memoria RAM libre ({0:N1} GB), y eso da tirones: cierra otros programas antes de jugar.') -f [double]$M.FreeGb }
+      if ($M.Temp -ge 85) { (T 'La gráfica llegó a {0} °C, y tan caliente puede bajar su velocidad: quita el polvo y deja que le entre aire.') -f [int]$M.Temp }) -join "`n"
+}
+
 # change against the measurement before of the same game, in %. Under 3% it is called equal: two runs of the same thing differ by that much.
 function Get-FpsChange([double]$Now, [double]$Before) {
     if ($Before -le 0) { return $null }
@@ -112,7 +132,7 @@ function Read-FpsList([string]$File) {
     @(@($raw) | Where-Object { $_ -and $_.Game -and $_.Fps -gt 0 })
 }
 function Save-FpsList([string]$File, [object[]]$List) {
-    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks, Gpu, Limit, Busy) -Depth 4 } else { '[]' }
+    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks, Gpu, Limit, Busy, Vram, VramGb, FreeGb, Temp) -Depth 4 } else { '[]' }
     [IO.File]::WriteAllText("$File.tmp", $json, [Text.UTF8Encoding]::new($false))
     if (Test-Path -LiteralPath $File) { [IO.File]::Replace("$File.tmp", $File, [NullString]::Value) } else { [IO.File]::Move("$File.tmp", $File) }
 }
@@ -135,7 +155,7 @@ function Invoke-FpsCapture($A, $P) {
         $si = [Diagnostics.ProcessStartInfo]::new($A.Exe, $Arguments)
         $si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.RedirectStandardError = $true; $si.WorkingDirectory = [Environment]::SystemDirectory
         [Diagnostics.Process]::Start($si) }
-    $front = @{}; $cpu = $null
+    $front = @{}; $cpu = $null; $load = @{}; $next = 0
     $proc = & $run "--output_file `"$($A.Csv)`" --v1_metrics --no_track_input --no_console_stats --session_name OptiEleven --stop_existing_session --delay $($A.Delay) --timed $($A.Seconds) --terminate_after_timed"
     try {
         $err = $proc.StandardError.ReadToEndAsync()
@@ -149,6 +169,7 @@ function Invoke-FpsCapture($A, $P) {
             if ($P.Stage -eq 'wait') { $P.Stage = 'record'; [System.Media.SystemSounds]::Asterisk.Play() }
             $P.Left = [math]::Max(0, [math]::Ceiling($end - $t))
             if ($t -lt $end) { $id = [GP.Front]::ProcessId(); if ($id) { $front[$id] = 1 + $front[$id] } }
+            if ($t -lt $end -and $t -ge $next) { $next = $t + 5; try { Add-LoadSample $load } catch {} }   # not more often: it costs ~30 ms of processor
         }
         if (-not $proc.HasExited) {
             # killed, it would leave its trace session open in Windows: it is asked to close it
@@ -167,7 +188,8 @@ function Invoke-FpsCapture($A, $P) {
         $gpu = [math]::Min(100, [math]::Round(100 * $g.Gpu / (1000 * $s.Seconds)))
         $hz = @(); try { $hz = @([GP.Display]::Read() | ForEach-Object Hz) } catch {}
         return @{ Game = $g.Name; Fps = $s.Fps; Low = $s.Low; Seconds = $s.Seconds; Gpu = $gpu; Limit = (Get-FpsLimit $gpu $s.Fps $hz)
-            Busy = @(if ($after) { Get-BusyApps $cpu $after $cpuSec ([Environment]::ProcessorCount) $g.Name $A.Own }) }
+            Busy = @(if ($after) { Get-BusyApps $cpu $after $cpuSec ([Environment]::ProcessorCount) $g.Name $A.Own })
+            Vram = $load.Vram; VramGb = $load.VramGb; FreeGb = $load.FreeGb; Temp = $load.Temp }
     }
     finally { $proc.Dispose(); if (Test-Path -LiteralPath $A.Csv) { Remove-Item -LiteralPath $A.Csv -Force -ErrorAction SilentlyContinue } }
 }
@@ -184,7 +206,7 @@ function Start-FpsCapture {
     }
     $script:FpsRun = [hashtable]::Synchronized(@{ Stage = ''; Left = 0; Cancel = $false })
     $script:FpsMeasure.Content = T 'Cancelar'
-    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-CpuTimes', 'Get-BusyApps', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-CpuTimes', 'Get-BusyApps', 'Test-OwnCard', 'Get-FreeRam', 'Add-LoadSample', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
     $work = [scriptblock]::Create("param(`$A, `$P)`n$($fns -join "`n")`nInvoke-FpsCapture `$A `$P")
     $a = @{ Exe = $exe; Url = $FpsPm.Url; Hash = $FpsPm.Hash; Csv = (Join-Path $script:Secure 'fps.csv'); Delay = $FpsDelay; Seconds = $FpsSeconds; Own = $PID }
     Start-Bg $work @($a) -Progress $script:FpsRun -OnTick { param($P)
@@ -212,7 +234,7 @@ function Complete-FpsCapture($R) {
         }
         Set-FpsNote $text $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
     }
-    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount; Gpu = $R.Gpu; Limit = $R.Limit; Busy = @($R.Busy) }
+    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount; Gpu = $R.Gpu; Limit = $R.Limit; Busy = @($R.Busy); Vram = $R.Vram; VramGb = $R.VramGb; FreeGb = $R.FreeGb; Temp = $R.Temp }
     try { $list = @(@($new) + @(Read-FpsList $script:FpsFile) | Select-Object -First 50); Save-FpsList $script:FpsFile $list }
     catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
     Write-Log "Medir FPS: $($R.Game), $($R.Fps) FPS de media y $($R.Low) en el 1% más lento." 'OK'
@@ -229,8 +251,9 @@ function New-FpsRow($M, $Before, [bool]$Newest) {
     [void]$tx.Children.Add((New-Text ($M.Game -replace '\.exe$', '') 14.5 'Ink' 'SemiBold'))
     $when = try { ([datetime]$M.Time).ToString('g') } catch { '' }
     if ($null -ne $M.Tweaks) { $when += ' · ' + ((T '{0} ajustes') -f $M.Tweaks) }   # how many were on: tells which change made the difference
+    if ($M.Temp) { $when += ' · ' + ((T 'gráfica a {0} °C') -f [int]$M.Temp) }
     [void]$tx.Children.Add((New-Text $when 13 'Muted'))
-    $more = @((Get-FpsLimitText ([string]$M.Limit) $M.Gpu -Tip:$Newest), (Get-BusyText $M.Busy) | Where-Object { $_ }) -join "`n"
+    $more = @((Get-FpsLimitText ([string]$M.Limit) $M.Gpu -Tip:$Newest), (Get-LoadText $M), (Get-BusyText $M.Busy) | Where-Object { $_ }) -join "`n"
     if ($more) {   # on a line of its own, as wide as the row
         foreach ($h in 1, 2) { $rd = [Windows.Controls.RowDefinition]::new(); $rd.Height = [Windows.GridLength]::Auto; $g.RowDefinitions.Add($rd) }
         $lt = New-Text $more 13 'Ink2'; $lt.Margin = '0,8,0,0'
