@@ -59,9 +59,11 @@ It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **co
 - `OptiEleven-Tray.exe`, the optional icon next to the clock (`launcher/Tray.cs` and `TrayWindow.cs`). It has no administrator rights; its Boost button opens `OptiEleven.exe -QuickBoost`, and Windows asks.
 - `native/OptiEleven.Native.dll`, the `$GpSource` block of `OptiEleven.ps1`, and `native/OptiEleven-Apps.exe`, the app installer stub (`assets/installer.cs`). Users' PCs load these instead of compiling. Each carries the hash of its source; if the source changed, the panel compiles it as before, which is also what happens in a git checkout.
 
-Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip` and `dist/SHA256SUMS.txt`.
+Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip`, `dist/OptiEleven-Setup.exe` and `dist/SHA256SUMS.txt`.
 
-`.github/workflows/release.yml` runs the same script on `windows-latest` for pushes to `main`, pull requests, manual runs and tags `v*`. Every run uploads the zip and the sums as a workflow artifact. A tag also creates a **draft** release with both files and the hashes in the notes; review it and publish it by hand.
+`OptiEleven-Setup.exe` (`build/Setup.ps1`, `launcher/Setup.cs`) is the same zip inside a small program. It unpacks it and calls `Install-OECopy` in `OptiEleven/Setup.ps1`, which uses the same swap as the updater. `OptiEleven-Setup.exe -Quiet` installs without a window and `-Uninstall` removes.
+
+`.github/workflows/release.yml` runs the same script on `windows-latest` for pushes to `main`, pull requests, manual runs and tags `v*`. Every run uploads the installer, the zip and the sums as a workflow artifact. A tag also creates a **draft** release with those files and the hashes in the notes; review it and publish it by hand.
 
 ### Signing
 
@@ -72,7 +74,7 @@ Signing is optional. With no secrets the build prints `signing skipped (no certi
 
 Optional: `SIGN_TIMESTAMP_URL`. Once releases are signed, the one-line launcher refuses scripts whose signature isn't valid.
 
-- **SignPath Foundation** (the one this project uses): free signing for open source, done by SignPath's service, not by `Sign.ps1`. On tags `v*` the workflow uploads the unsigned zip, sends a signing request and waits, then replaces the zip with the signed one, checks every signature and rewrites `SHA256SUMS.txt`. Set the secret `SIGNPATH_API_TOKEN` and the repository variable `SIGNPATH_ORGANIZATION_ID`. Optional variables: `SIGNPATH_PROJECT_SLUG` (default `OptiEleven`), `SIGNPATH_SIGNING_POLICY` (default `release-signing`) and `SIGNPATH_ARTIFACT_CONFIGURATION` (default `initial`). The artifact configuration to paste into SignPath is in [.signpath/artifact-configuration.xml](.signpath/artifact-configuration.xml).
+- **SignPath Foundation** (the one this project uses): free signing for open source, done by SignPath's service, not by `Sign.ps1`. On tags `v*` the workflow uploads the unsigned zip, sends a signing request and waits, then replaces the zip with the signed one, checks every signature and rewrites `SHA256SUMS.txt`. Set the secret `SIGNPATH_API_TOKEN` and the repository variable `SIGNPATH_ORGANIZATION_ID`. Optional variables: `SIGNPATH_PROJECT_SLUG` (default `OptiEleven`), `SIGNPATH_SIGNING_POLICY` (default `release-signing`) and `SIGNPATH_ARTIFACT_CONFIGURATION` (default `initial`). The artifact configuration to paste into SignPath is in [.signpath/artifact-configuration.xml](.signpath/artifact-configuration.xml). The installer needs a second one, with the slug `setup`, from [.signpath/setup-configuration.xml](.signpath/setup-configuration.xml): it is built from the signed zip and signed in its own request.
 
 ## Style
 

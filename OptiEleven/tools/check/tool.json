@@ -1,0 +1,47 @@
+{
+    "id": "check",
+    "kind": "tool",
+    "category": "start",
+    "order": 5,
+    "name": {
+        "es": "Revisar mi PC",
+        "en": "Check my PC"
+    },
+    "title": {
+        "es": "Revisar mi PC",
+        "en": "Check my PC"
+    },
+    "summary": {
+        "es": "Virus, basura, arranque, fallos y archivos raros, con un plan que apruebas tú.",
+        "en": "Viruses, junk, startup, crashes and odd files, with a plan you approve."
+    },
+    "icon": "stethoscope",
+    "color": "Cat-Interfaz",
+    "view": "New-CheckPage",
+    "risk": "safe",
+    "requiresAdmin": false,
+    "reversible": true,
+    "undo": {
+        "type": "none",
+        "note": {
+            "es": "Mirar no cambia nada. Los ajustes se deshacen desde Historial; los archivos basura borrados no vuelven.",
+            "en": "Looking changes nothing. Tweaks are undone from History; deleted junk files do not come back."
+        }
+    },
+    "keywords": [
+        "revisar",
+        "check",
+        "antivirus",
+        "defender",
+        "malware",
+        "ia",
+        "ai",
+        "claude",
+        "inteligencia artificial",
+        "artificial intelligence",
+        "archivos raros",
+        "odd files",
+        "diagnostico",
+        "diagnosis"
+    ]
+}

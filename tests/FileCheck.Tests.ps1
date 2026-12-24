@@ -1,5 +1,5 @@
 ﻿# "Check a file" tool: the pure helpers (VirusTotal URLs, Defender verdict) and a static safety check.
-# Only reads tools/filecheck/tool.ps1: the helpers are extracted from its AST and dot-sourced, so no page,
+# Only reads tools/filecheck (tool.ps1 and engine.ps1): the helpers are extracted from their AST and dot-sourced, so no page,
 # WPF, MpCmdRun or Defender cmdlet ever runs.
 
 BeforeAll {
@@ -9,7 +9,8 @@ BeforeAll {
     $script:FcAst = [Management.Automation.Language.Parser]::ParseFile($script:FcPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $pure = 'Get-VtFileUrl', 'Get-VtSearchUrl', 'Get-DefenderVerdict', 'Get-DefenderThreatName'
-    $code = @($script:FcAst.EndBlock.Statements |
+    $engine = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir 'filecheck\engine.ps1'), [ref]$tk, [ref]$er)
+    $code = @(@($script:FcAst.EndBlock.Statements) + @($engine.EndBlock.Statements) |
         Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name } |
         ForEach-Object { $_.Extent.Text })
     if ($code.Count -ne $pure.Count) { throw 'tool.ps1 is missing one of the pure helpers' }

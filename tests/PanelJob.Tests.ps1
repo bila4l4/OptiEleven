@@ -13,7 +13,7 @@ BeforeAll {
     if (-not $script:Text.Contains($real)) { throw 'the data folder line changed: this test must not write to the real one' }
     $script:Core = Join-Path $script:App 'OptiEleven.ps1'
     [IO.File]::WriteAllText($script:Core, $script:Text.Replace($real, "'$($script:Data)'"), [Text.UTF8Encoding]::new($true))
-    [IO.File]::WriteAllText((Join-Path $script:App 'tools\tweaks\t.tweak.json'), (@{ id = 'job-test'; kind = 'tweak'; category = 'Interfaz'; order = 1; name = 'Job test'; summary = 'x'; risk = 'safe'; presets = @(); reversible = $true; undo = 'x'; reboot = $true
+    [IO.File]::WriteAllText((Join-Path $script:App 'tools\tweaks\t.tweak.json'), (@{ id = 'job-test'; kind = 'tweak'; category = 'Interfaz'; order = 1; name = 'Job test'; summary = 'x'; risk = 'safe'; presets = @('recommended'); reversible = $true; undo = 'x'; reboot = $true
         actions = @(@{ registry = $script:Key; name = 'v'; value = 5; type = 'DWord' }) } | ConvertTo-Json -Depth 5))
     function Invoke-Job([string]$Do, [hashtable]$Params = @{}, [string[]]$Engines = @()) {
         $P = [hashtable]::Synchronized(@{ Log = [Collections.Concurrent.ConcurrentQueue[string]]::new(); Detail = ''; Fraction = 0.0 })
@@ -51,6 +51,13 @@ Describe 'Jobs of the panel' {
         $r = Invoke-Job 'Invoke-TweakChanges' @{ Apply = @(); Revert = @('job-test') }
         $r.Result.Fails | Should -Be 0
         (Get-ItemProperty $script:Key).v | Should -Be 1
+    }
+    It 'fixes a plan of Check my PC with the engines it names, and gives each step back' {
+        New-Item -Path $script:Key -Force | Out-Null; Set-ItemProperty -LiteralPath $script:Key -Name v -Value 1 -Type DWord
+        $plan = @(@{ Id = 'tweaks'; Tweaks = @('job-test') }, @{ Id = 'startup'; Approved = 'HKCU:\none'; Name = 'none' }, @{ Id = 'format-c' })
+        $r = Invoke-Job 'Invoke-CheckAll' @{ Plan = $plan } @('startup', 'cleanup', 'filecheck', 'check' | ForEach-Object { Join-Path $script:App "tools\$_\engine.ps1" })
+        @($r.Result.Steps | ForEach-Object { "$($_.Id) $($_.Ok)" }) | Should -Be @('startup False', 'tweaks True')
+        (Get-ItemProperty $script:Key).v | Should -Be 5; $r.Log | Should -Match 'format-c'
     }
 }
 

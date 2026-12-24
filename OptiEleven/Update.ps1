@@ -352,7 +352,7 @@ function Test-OEMutex([string]$AppDir, [string]$Kind) {
 function New-OEMutex([string]$AppDir, [string]$Kind) { try { New-Object Threading.Mutex $false, (Get-OEMutexName $AppDir $Kind) } catch { $null } }
 
 # The icon next to the clock and its window (OptiEleven-Tray.exe) run from the app folder: they are asked to close before a swap or a
-# rollback, or the old copy could not be removed. The panel that opens afterwards starts the icon again (tray.txt). Only programs of
+# rollback, or the old copy could not be removed. The panel that opens afterwards starts the icon again, unless the user removed it. Only programs of
 # this folder, and one that doesn't answer in time is ended: it does no work of its own that could be cut.
 function Stop-OETray([string]$AppDir, [int]$WaitSec = 5) {
     $app = (Get-OEPaths $AppDir).App
@@ -488,11 +488,11 @@ function Get-OESkip([string]$AppDir) { $j = Read-OEJson (Get-OEPaths $AppDir).Sk
 
 # Swaps <name>.next in: <name> becomes <name>.prev, <name>.next becomes <name>. The whole folder is renamed, so a
 # locked file leaves everything as it was instead of half replaced. The user's own files go along.
-# Returns swapped, nothing, refused, busy, locked or failed.
-function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
+# -Any (OptiEleven-Setup.exe) also takes the same version again. Returns swapped, nothing, refused, busy, locked or failed.
+function Invoke-OESwap([string]$AppDir, [int]$Retries = 20, [switch]$Any) {
     $p = Get-OEPaths $AppDir
     if (-not (Test-OEUpdatable $AppDir).Ok) { return 'refused' }
-    $new = Get-OEStaged $AppDir
+    $new = if ($Any) { Get-OEVersionAt $p.Next } else { Get-OEStaged $AppDir }
     if (-not $new) { return 'nothing' }
     # an old copy with files of the user that never came back (see Restore-OEExtras): first here, so they go into the new version too
     if (-not (Restore-OEExtras $p.Prev $p.App)) { return 'busy' }

@@ -2,6 +2,14 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 2.6.0 (2026-12-24)
+
+- **OptiEleven-Setup.exe**, a one-file installer: download it, open it, and the panel appears. It installs for your user, adds the Start menu shortcut, and Settings > Apps > Installed apps can remove it. The PowerShell line and the zip still work, and an installed copy updates itself like the others.
+- **Check my PC**, a new page: one button asks Windows Defender about viruses, adds up the junk files and reads the startup programs, the free space, the recent crashes and the odd files in your folders (a program that pretends to be a document, a script in Downloads). It shows a plan with the safe fixes ticked, and nothing changes until you press the button once. Tweaks go to History as always. Odd files are shown, never deleted: Defender decides if they are a virus. Your documents and photos are never part of the plan.
+- **Optional AI in Check my PC**, with your own Claude key: it explains the result in plain words, answers questions and ticks the fixes it would do. It has fixed limits: it reads the text of the check, it has no tools, it can't run commands, open files, turn Defender off or apply anything. You can see the exact text before it is sent, without folders, your user name or the name of the PC. Without a key, nothing is sent and the check works the same.
+- **The icon next to the clock** now appears when you open OptiEleven and stays when you close the window. Its small window is new: memory and temporary files at a glance, Quick Boost, the apps it will close, and shortcuts to the check, cleanup, FPS and repairs. Right-click it to remove it; it doesn't start with Windows unless you turn that on.
+- **New website**: real pictures of the app, the download in one click with what to press if Windows warns, dark mode, and English or Spanish by the language of your browser. It loads nothing from other sites and has a content security policy.
+
 ## 2.5.0 (2026-12-24)
 
 - **Measure FPS**, a new tool: records one minute of the game in front and shows its average FPS and its slowest 1%, next to the time before, with the number of tweaks that were on, so you can see whether a change helped on your PC. It also says what holds the game back: the graphics card, the refresh rate of the screen, or the processor (or an FPS limit), and what to do about it, and which other programs were using the processor while you played. It warns when the memory of the graphics card filled up, when almost no RAM was left and when the card got very hot, three usual causes of stutter. It uses [PresentMon](https://github.com/GameTechDev/PresentMon) (Intel, MIT), which reads the frame events of Windows and doesn't touch the game. It is downloaded from GitHub the first time, only if you agree, and its SHA256 is checked every time before it runs.

@@ -1,4 +1,4 @@
-# Builds OptiEleven with build/Build.ps1 (tests, launcher, native DLL, optional signing, zip + SHA256SUMS.txt).
+# Builds OptiEleven with build/Build.ps1 (tests, launcher, native DLL, optional signing, zip, installer + SHA256SUMS.txt).
 # Every run uploads dist/* as a workflow artifact; a pushed tag v* also creates a DRAFT release to review and publish.
 # Published releases reach every installed copy, so: actions are pinned to a commit (Dependabot updates them), and only the
 # job 'release', which runs no code from the repository and has no signing secrets, can write to the repository.
@@ -78,7 +78,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed
 
-      - name: Use the signed zip and refresh SHA256SUMS.txt
+      - name: Use the signed zip, also inside the installer
         if: env.HAS_SIGNPATH == 'true'
         shell: powershell
         run: |
@@ -90,18 +90,63 @@ jobs:
           $bad = Get-ChildItem $x -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll', '.ps1' -and $_.Name -ne 'OptiEleven-Apps.exe' } |
                  Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' }
           if ($bad) { $bad | ForEach-Object { "not signed: $($_.FullName)" }; exit 1 }
-          $h = (Get-FileHash dist/OptiEleven.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText((Resolve-Path dist/SHA256SUMS.txt), "$h  OptiEleven.zip`n")
+          ./build/Setup.ps1
+
+      - name: Upload the unsigned installer for SignPath
+        id: unsignedsetup
+        if: env.HAS_SIGNPATH == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-setup-${{ github.run_id }}
+          path: dist/OptiEleven-Setup.exe
+          if-no-files-found: error
+
+      - name: Sign the installer with SignPath
+        if: env.HAS_SIGNPATH == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'OptiEleven' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.unsignedsetup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Use the signed installer and refresh SHA256SUMS.txt
+        if: env.HAS_SIGNPATH == 'true'
+        shell: powershell
+        run: |
+          $signed = Get-ChildItem signed-setup -Recurse -Filter OptiEleven-Setup.exe | Select-Object -First 1
+          if (-not $signed -or (Get-AuthenticodeSignature -LiteralPath $signed.FullName).Status -ne 'Valid') { throw 'SignPath returned no signed OptiEleven-Setup.exe' }
+          Copy-Item -LiteralPath $signed.FullName -Destination dist/OptiEleven-Setup.exe -Force
+          ./build/Setup.ps1 -SumsOnly
+
+      # the real installer, on this clean machine: in, again over itself, and out without leaving anything
+      - name: Try the installer
+        shell: powershell
+        run: |
+          $app = "$env:LOCALAPPDATA\OptiEleven\app"; $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven'
+          foreach ($i in 1, 2) {
+            $p = Start-Process dist/OptiEleven-Setup.exe -ArgumentList '-Quiet' -Wait -PassThru
+            if ($p.ExitCode -ne 0 -or -not (Test-Path "$app\OptiEleven.exe") -or -not (Test-Path $key)) { throw "install $i failed ($($p.ExitCode))" }
+          }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\OptiEleven.lnk")) { throw 'no Start menu entry' }
+          $p = Start-Process "$env:LOCALAPPDATA\OptiEleven\Uninstall.exe" -ArgumentList '-Uninstall', '-Quiet' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
+          foreach ($x in "$env:LOCALAPPDATA\OptiEleven", $key, "$([Environment]::GetFolderPath('Programs'))\OptiEleven.lnk") { if (Test-Path $x) { throw "left behind: $x" } }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT }}
           path: |
             dist/OptiEleven.zip
+            dist/OptiEleven-Setup.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
-  # No checkout here: this job can write to the repository, so it only handles the two files made by the job above.
+  # No checkout here: this job can write to the repository, so it only handles the three files made by the job above.
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
@@ -114,12 +159,12 @@ jobs:
           name: ${{ env.ARTIFACT }}
           path: dist
 
-      - name: Check the zip against SHA256SUMS.txt
+      - name: Check the files against SHA256SUMS.txt
         shell: powershell
         run: |
           $sums = (Get-Content dist/SHA256SUMS.txt -Raw).Trim()
-          $h = (Get-FileHash dist/OptiEleven.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($sums -cne "$h  OptiEleven.zip") { throw "SHA256SUMS.txt does not match OptiEleven.zip ($h)" }
+          $now = @(foreach ($f in 'OptiEleven.zip', 'OptiEleven-Setup.exe') { "$((Get-FileHash dist/$f -Algorithm SHA256).Hash.ToLowerInvariant())  $f" }) -join "`n"
+          if ($sums -cne $now) { throw "SHA256SUMS.txt does not match:`n$now" }
 
       - name: Draft release
         shell: powershell
@@ -132,5 +177,5 @@ jobs:
           $sums = (Get-Content dist/SHA256SUMS.txt -Raw).Trim()
           $notes = "SHA256 checksums (the one-line launcher checks them before installing):`n`n$fence`n$sums`n$fence`n"
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\notes.md", $notes)
-          gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes-file "$env:RUNNER_TEMP\notes.md" dist/OptiEleven.zip dist/SHA256SUMS.txt
+          gh release create $env:TAG --draft --verify-tag --title $env:TAG --notes-file "$env:RUNNER_TEMP\notes.md" dist/OptiEleven-Setup.exe dist/OptiEleven.zip dist/SHA256SUMS.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

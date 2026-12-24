@@ -87,7 +87,16 @@ Describe 'Icon next to the clock' {
         @(Get-ChildItem -LiteralPath $st).Count | Should -Be 0
         $script:Tray::SetStartup($st, $true); $d = Join-Path $TestDrive 'note'; New-Item -ItemType Directory -Path $d | Out-Null; Set-Content -LiteralPath "$d\tray.txt" -Value x
         Clear-OETray $d $st
-        @(Get-ChildItem -LiteralPath $st, $d).Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $st, $d | ForEach-Object Name) | Should -Be @('trayoff.txt')
+        Test-OETrayWanted $d | Should -BeFalse   # turned off once, the panel does not bring it back
+    }
+    It 'counts what opens with Windows like Task Manager, and the temp folder without following links' {
+        . ([scriptblock]::Create((Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\OptiEleven\tools\startup\engine.ps1') -Raw)))
+        $script:Win::CountStartup() | Should -Be @(Get-StartupEntries | Where-Object Enabled).Count
+        $a = Join-Path $TestDrive 'size\a'; $b = Join-Path $TestDrive 'size\b'; New-Item -ItemType Directory -Path $a, $b -Force | Out-Null
+        [IO.File]::WriteAllBytes("$a\1.bin", (New-Object byte[] 1000)); [IO.File]::WriteAllBytes("$b\2.bin", (New-Object byte[] 5000))
+        New-Item -ItemType Junction -Path "$a\link" -Target $b | Out-Null
+        $script:Win::FolderSize($a) | Should -Be 1000
     }
     It 'reads only the result of its own boost' {
         $f = Join-Path $TestDrive 'quickboost.json'
@@ -106,6 +115,7 @@ Describe 'An update with the icon open' {
         New-TrayApp $app 'v1.0.0'; New-TrayApp "$app.next" 'v1.1.0'
         $script:P = Start-TrayApp $app
         Test-OEMutex $app 'tray' | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $TestDrive 'local\OptiEleven\trayoff.txt') | Should -BeFalse   # opening it turns it on again
         Test-OEMutex $app 'panel' | Should -BeFalse   # the icon does not count as an open panel: that would stop every update
         Invoke-OESwap $app | Should -Be 'swapped'
         $script:P.WaitForExit(2000) | Should -BeTrue
