@@ -1572,6 +1572,13 @@ $BrandColors = @{
     </Style>
 
     <!-- tweak or action card (Windows SettingsCard): radius 4, thin border, lightens and lifts a little on hover -->
+    <!-- a card or a text that works as a button: looks like its content, and the keyboard and screen readers reach it -->
+    <Style x:Key="FocusRing"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-2" RadiusX="6" RadiusY="6" StrokeThickness="2" Stroke="{DynamicResource Ink}"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="Bare" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="RuleRow" TargetType="Border">
       <Setter Property="Background" Value="{DynamicResource Card}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}"/>
@@ -1726,13 +1733,13 @@ $BrandColors = @{
       </Grid>
       <Grid DockPanel.Dock="Bottom" Margin="4,8,4,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Margin="0,0,6,0" Background="{DynamicResource Subtle}" MinHeight="32">
+        <Button x:Name="BtnAdmin" Style="{StaticResource Bare}" Margin="0,0,6,0"><Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Background="{DynamicResource Subtle}" MinHeight="32">
           <Grid VerticalAlignment="Center">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <ContentControl x:Name="AdminIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <TextBlock x:Name="AdminTitle" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </Grid>
-        </Border>
+        </Border></Button>
         <Button x:Name="BtnTheme" Grid.Column="1" Style="{StaticResource Btn}" Padding="9,0" AutomationProperties.Name="Cambiar tema">
           <ContentControl x:Name="ThemeIcon" Focusable="False"/>
         </Button>
@@ -1760,7 +1767,7 @@ $BrandColors = @{
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel>
-          <TextBlock x:Name="Crumb" FontSize="14" Foreground="{DynamicResource Ink2}" Margin="0,0,0,4" Cursor="Hand" Visibility="Collapsed"/>
+          <Button x:Name="BtnCrumb" Style="{StaticResource Bare}" HorizontalAlignment="Left" Margin="0,0,0,4" Cursor="Hand" Visibility="Collapsed"><TextBlock x:Name="Crumb" FontSize="14" Foreground="{DynamicResource Ink2}"/></Button>
           <StackPanel Orientation="Horizontal"><ContentControl x:Name="PageIcon" Focusable="False" Margin="0,0,14,0" VerticalAlignment="Center"/><TextBlock x:Name="PageTitle" FontFamily="{StaticResource Display}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
           <TextBlock x:Name="PageDesc" Foreground="{DynamicResource Ink2}" FontSize="14" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left"/>
         </StackPanel>
@@ -1947,7 +1954,7 @@ try {
     $window.Height = [math]::Min($window.Height, $wa.Height - 24)
     $window.Width  = [math]::Min($window.Width, $wa.Width - 24)
     $ui = @{}
-    foreach ($n in 'Root', 'TitleRow', 'TitleMark', 'Layer', 'SearchBox', 'SearchHint', 'SearchKey', 'SearchPopup', 'SearchList', 'Crumb', 'InfoHost', 'Nav', 'BrandMark', 'BtnLang', 'LangIcon', 'LangCode', 'ProRow', 'ProIcon', 'ProSwitch', 'LedgerStats','AdminChip', 'AdminIcon', 'AdminTitle', 'BtnTheme', 'ThemeIcon', 'BtnSettings', 'SettingsIcon','PageIcon', 'PageTitle', 'PageDesc', 'PresetBar', 'BtnRec', 'BtnComp',
+    foreach ($n in 'Root', 'TitleRow', 'TitleMark', 'Layer', 'SearchBox', 'SearchHint', 'SearchKey', 'SearchPopup', 'SearchList', 'Crumb', 'BtnCrumb', 'InfoHost', 'Nav', 'BrandMark', 'BtnLang', 'LangIcon', 'LangCode', 'ProRow', 'ProIcon', 'ProSwitch', 'LedgerStats','BtnAdmin', 'AdminChip', 'AdminIcon', 'AdminTitle', 'BtnTheme', 'ThemeIcon', 'BtnSettings', 'SettingsIcon','PageIcon', 'PageTitle', 'PageDesc', 'PresetBar', 'BtnRec', 'BtnComp',
                    'Tabs', 'TabScroll', 'TweakPage', 'TweakList', 'ToolsPage', 'ToolGrid', 'LogPage', 'Log', 'ModulePage', 'ModuleHost', 'Rail', 'Detail',
                    'Ledger', 'LedgerSub', 'LedgerCount', 'LedgerApply', 'LedgerRevert', 'LedgerReboot', 'LedgerGrid', 'LedgerList', 'BtnDiscard', 'BtnApply',
                    'StatList', 'QueuePill', 'QueueText') {
@@ -2078,6 +2085,11 @@ try {
         $g
     }
     function Add-At($Grid, $El, [int]$Col) { [Windows.Controls.Grid]::SetColumn($El, $Col); [void]$Grid.Children.Add($El); $El }
+    # makes a card work as a button ($Do gets it as the first argument, with $Tag in it)
+    function New-Bare($Content, [string]$Name, $Tag, [scriptblock]$Do) {
+        $b = [Windows.Controls.Button]::new(); $b.Style = $window.FindResource('Bare'); $b.Content = $Content; $b.Tag = $Tag
+        [Windows.Automation.AutomationProperties]::SetName($b, (T $Name)); $b.Add_Click($Do); $b
+    }
     function New-Switch { $s = [Windows.Controls.Primitives.ToggleButton]::new(); $s.Style = $window.FindResource('Switch'); $s.VerticalAlignment = 'Center'; $s }
     function New-Timer([double]$Seconds, [scriptblock]$Tick) {
         $t = New-Object System.Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromSeconds($Seconds); $t.Add_Tick($Tick); $t
@@ -2495,7 +2507,7 @@ try {
         catch { Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $_.Exception.Message) 'WARN' }
     })
 
-    if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Admin'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.') }
+    if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Admin'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.'); $ui.BtnAdmin.Focusable = $false }
     else {
         # without admin rights everything is visible but nothing applies: the chip offers to reopen the panel as administrator
         $ui.AdminIcon.Content = (New-Icon 'lock-simple' 16 'Ink2')
@@ -2505,7 +2517,8 @@ try {
         $lk = [Windows.Documents.Run]::new((T 'Reiniciar como admin')); $lk.SetResourceReference([Windows.Documents.TextElement]::ForegroundProperty, 'AccentEdge'); $lk.FontWeight = 'SemiBold'
         $ui.AdminTitle.Inlines.Add($lk)
         $ui.AdminChip.Cursor = 'Hand'; $ui.AdminChip.ToolTip = (T 'Vuelve a abrir el panel con permisos para aplicar cambios.')
-        $ui.AdminChip.Add_MouseLeftButtonUp({ Restart-AsAdmin })
+        [Windows.Automation.AutomationProperties]::SetName($ui.BtnAdmin, (T 'Reiniciar como admin'))
+        $ui.BtnAdmin.Add_Click({ Restart-AsAdmin })
     }
     # every action that changes the PC starts with this: without administrator rights the panel only shows things
     # (tests\ReadOnly.Tests.ps1 checks that none is missing)
@@ -2546,7 +2559,7 @@ try {
         $sp = [Windows.Controls.StackPanel]::new()
         foreach ($k in $Pages[$Key].Hub) {
             $pg = $Pages[$k]; if (-not $pg -or ($pg.ProOnly -and -not $script:Pro)) { continue }
-            $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow'); $row.Cursor = 'Hand'; $row.Tag = $k; $row.Padding = '16,14,16,14'
+            $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow'); $row.Cursor = 'Hand'; $row.Padding = '16,14,16,14'
             $g = New-Cols @('40', '*', 'Auto', 'Auto')
             [void](Add-At $g (New-IconWell $pg.Icon 32 $pg.Color) 0)
             $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
@@ -2561,11 +2574,11 @@ try {
             }
             $ch = New-Icon 'chevron' 12 'Ink2'; $ch.Margin = '8,0,0,0'; [void](Add-At $g $ch 3)
             $row.Child = $g
-            $row.Add_MouseLeftButtonUp({ param($src) Select-NavKey ([string]$src.Tag) })
-            [void]$sp.Children.Add($row)
+            [void]$sp.Children.Add((New-Bare $row $pg.Label $k { param($src) Select-NavKey ([string]$src.Tag) }))
         }
         $sp
-    }    $script:TabParts = [ordered]@{}
+    }
+    $script:TabParts = [ordered]@{}
     foreach ($key in @(@('all') + @($Pages.Keys | Where-Object { $_ -ne 'all' }))) {   # "Todos" (All) first
         $pg = $Pages[$key]; if (-not $pg.Tab) { continue }
         $tb = [Windows.Controls.Primitives.ToggleButton]::new(); $tb.Style = $window.FindResource('TabToggle'); $tb.Tag = $key
@@ -3099,7 +3112,7 @@ try {
         $parent = if ($pg.Parent) { $Pages[$pg.Parent] }
         $ui.PageIcon.Content = if ($pg.Icon) { New-IconWell $pg.Icon 40 $(if ($pg.Color) { $pg.Color } elseif ($parent) { $parent.Color }) } else { $null }
         $multi = $parent -and @($parent.Hub | Where-Object { $Pages[$_] -and -not ($Pages[$_].ProOnly -and -not $script:Pro) }).Count -gt 1
-        if ($multi) { $ui.Crumb.Text = "$(T $parent.Title)  ›"; $ui.Crumb.Tag = $pg.Parent; $ui.Crumb.Visibility = 'Visible' } else { $ui.Crumb.Visibility = 'Collapsed' }
+        if ($multi) { $ui.Crumb.Text = "$(T $parent.Title)  ›"; $ui.Crumb.Tag = $pg.Parent; [Windows.Automation.AutomationProperties]::SetName($ui.BtnCrumb, (T $parent.Title)); $ui.BtnCrumb.Visibility = 'Visible' } else { $ui.BtnCrumb.Visibility = 'Collapsed' }
         $ui.PageDesc.Visibility = if ($pg.Desc) { 'Visible' } else { 'Collapsed' }
         Start-FadeIn $ui.PageTitle 0 4; Start-FadeIn $ui.PageDesc 30 4
         $isModule = [bool]$pg.Module -or [bool]$pg.Hub
@@ -3145,7 +3158,7 @@ try {
     }
     $script:PageSearches = @{}
     $ui.Nav.Add_SelectionChanged({ Update-NavColors; if ($ui.Nav.SelectedItem) { Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { [string]$ui.Nav.SelectedItem.Tag }) } })
-    $ui.Crumb.Add_MouseLeftButtonUp({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
+    $ui.BtnCrumb.Add_Click({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
     function Select-Preset([string]$Code, [string]$Label) {
         $n = 0
         foreach ($row in $script:Rows.Values) {

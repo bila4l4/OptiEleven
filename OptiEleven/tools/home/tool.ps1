@@ -183,7 +183,7 @@ function Update-HomeStats {
     $script:RingLegend.Children.Clear()
     for ($i = 0; $i -lt $RingParts.Count; $i++) {
         $f = $script:RingVals[$RingParts[$i].Id].F
-        $it = [Windows.Controls.Border]::new(); $it.Padding = '10,5'; $it.Margin = '2'; $it.CornerRadius = 4; $it.Cursor = 'Hand'; $it.Tag = $i
+        $it = [Windows.Controls.Border]::new(); $it.Padding = '10,5'; $it.Margin = '2'; $it.CornerRadius = 4; $it.Cursor = 'Hand'; $it.Tag = $i   # the hover handlers use it
         $it.Background = [Windows.Media.Brushes]::Transparent
         $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
         $dot = [Windows.Shapes.Ellipse]::new(); $dot.Width = 8; $dot.Height = 8; $dot.Margin = '0,0,7,0'; $dot.VerticalAlignment = 'Center'
@@ -194,8 +194,7 @@ function Update-HomeStats {
         $it.Child = $sp
         $it.Add_MouseEnter({ param($s) $s.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, "Soft$($RingParts[[int]$s.Tag].Color)"); Set-RingHover ([int]$s.Tag) })
         $it.Add_MouseLeave({ param($s) $s.Background = [Windows.Media.Brushes]::Transparent; Set-RingHover -1 })
-        $it.Add_MouseLeftButtonUp({ param($s) Select-NavKey $RingParts[[int]$s.Tag].Go })
-        [void]$script:RingLegend.Children.Add($it)
+        [void]$script:RingLegend.Children.Add((New-Bare $it $RingParts[$i].Name $i { param($s) Select-NavKey $RingParts[[int]$s.Tag].Go }))
     }
     Set-RingHover $(if ($null -ne $script:RingHoverAt) { $script:RingHoverAt } else { -1 })   # a refresh while hovering keeps that segment's detail
     Start-RingAnimation

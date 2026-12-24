@@ -368,7 +368,6 @@ function New-DiskPage {
     foreach ($dr in [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }) {
         $used = [double]($dr.TotalSize - $dr.TotalFreeSpace)
         $card = [Windows.Controls.Border]::new(); $card.Style = $window.FindResource('Row'); $card.Margin = '0,0,12,12'; $card.Padding = '18,16'; $card.Cursor = 'Hand'
-        $card.Tag = @($dr.RootDirectory.FullName, $used)
         $cs = [Windows.Controls.StackPanel]::new()
         $hd = New-Cols @('Auto', '*')
         [void](Add-At $hd (New-IconWell 'hard-drives' 40 'Cat-Apps') 0)
@@ -385,8 +384,7 @@ function New-DiskPage {
         $track.Child = $tg; [void]$cs.Children.Add($track)
         $go = New-Text 'Analizar  →' 13 'AccentEdge' 'SemiBold'; $go.Margin = '0,10,0,0'; [void]$cs.Children.Add($go)
         $card.Child = $cs
-        $card.Add_MouseLeftButtonUp({ param($src, $e) Start-DiskScan ([string]$src.Tag[0]) ([double]$src.Tag[1]) })
-        [void]$grid.Children.Add($card)
+        [void]$grid.Children.Add((New-Bare $card $label @($dr.RootDirectory.FullName, $used) { param($src) Start-DiskScan ([string]$src.Tag[0]) ([double]$src.Tag[1]) }))
     }
     [void]$root.Children.Add($grid)
     $script:DiskBody = [Windows.Controls.StackPanel]::new()
