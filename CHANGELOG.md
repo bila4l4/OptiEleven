@@ -2,7 +2,7 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## 2.6.0 (2026-12-24)
+## 2.6.0 (2026-12-25)
 
 - **OptiEleven-Setup.exe**, a one-file installer: download it, open it, and the panel appears. It installs for your user, adds the Start menu shortcut, and Settings > Apps > Installed apps can remove it. The PowerShell line and the zip still work, and an installed copy updates itself like the others.
 - **Check my PC**, a new page: one button asks Windows Defender about viruses, adds up the junk files and reads the startup programs, the free space, the recent crashes and the odd files in your folders (a program that pretends to be a document, a script in Downloads). It shows a plan with the safe fixes ticked, and nothing changes until you press the button once. Tweaks go to History as always. Odd files are shown, never deleted: Defender decides if they are a virus. Your documents and photos are never part of the plan.
