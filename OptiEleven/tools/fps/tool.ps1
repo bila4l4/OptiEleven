@@ -145,7 +145,7 @@ function Invoke-FpsCapture($A, $P) {
 
 # ---------- the page
 function Start-FpsCapture {
-    if ($script:FpsRun) { $script:FpsRun.Cancel = $true; $script:FpsBtn.IsEnabled = $false; return }   # the same button cancels
+    if ($script:FpsRun) { $script:FpsRun.Cancel = $true; $script:FpsMeasure.IsEnabled = $false; return }   # the same button cancels
     if (-not (Confirm-Admin)) { return }
     if (-not $script:SecureOk) { Set-FpsNote 'La carpeta segura no se pudo proteger: no se puede medir ahora. Mira Actividad.' 'Red'; return }
     $exe = Join-Path $script:Secure $FpsPm.File
@@ -154,7 +154,7 @@ function Start-FpsCapture {
         if ([Windows.MessageBox]::Show($window, (T $msg), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
     }
     $script:FpsRun = [hashtable]::Synchronized(@{ Stage = ''; Left = 0; Cancel = $false })
-    $script:FpsBtn.Content = T 'Cancelar'
+    $script:FpsMeasure.Content = T 'Cancelar'
     $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
     $work = [scriptblock]::Create("param(`$A, `$P)`n$($fns -join "`n")`nInvoke-FpsCapture `$A `$P")
     $a = @{ Exe = $exe; Url = $FpsPm.Url; Hash = $FpsPm.Hash; Csv = (Join-Path $script:Secure 'fps.csv'); Delay = $FpsDelay; Seconds = $FpsSeconds; Own = $PID }
@@ -166,7 +166,7 @@ function Start-FpsCapture {
             'read' { Set-FpsNote 'Calculando...' }
         }
     } -Done { param($r)
-        $script:FpsRun = $null; $script:FpsBtn.IsEnabled = $true; $script:FpsBtn.Content = T 'Medir'
+        $script:FpsRun = $null; $script:FpsMeasure.IsEnabled = $true; $script:FpsMeasure.Content = T 'Medir'
         Complete-FpsCapture $(if ($r) { $r[-1] })
     }
 }
@@ -242,9 +242,9 @@ function Update-FpsList {
 function New-FpsPage {
     $script:FpsFile = Join-Path $script:Secure 'fps.json'
     $root = [Windows.Controls.StackPanel]::new()
-    $script:FpsBtn = New-Btn $(if ($script:FpsRun) { 'Cancelar' } else { 'Medir' }) -Primary; $script:FpsBtn.MinWidth = 96
-    $script:FpsBtn.Add_Click({ Start-FpsCapture })
-    [void]$root.Children.Add((New-ActionRow 'pulse' 'Medir un juego' 'Abre el juego, pulsa Medir y vuelve a él. Se mide un minuto, sin tocar el juego.' $script:FpsBtn))
+    $script:FpsMeasure = New-Btn $(if ($script:FpsRun) { 'Cancelar' } else { 'Medir' }) -Primary; $script:FpsMeasure.MinWidth = 96
+    $script:FpsMeasure.Add_Click({ Start-FpsCapture })
+    [void]$root.Children.Add((New-ActionRow 'pulse' 'Medir un juego' 'Abre el juego, pulsa Medir y vuelve a él. Se mide un minuto, sin tocar el juego.' $script:FpsMeasure))
     $script:FpsNote = New-Text '' 14 'Muted'; $script:FpsNote.Margin = '0,10,0,0'; $script:FpsNote.Visibility = 'Collapsed'
     try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:FpsNote, 'Polite') } catch {}   # .NET 4.7.1 and later
     [void]$root.Children.Add($script:FpsNote)

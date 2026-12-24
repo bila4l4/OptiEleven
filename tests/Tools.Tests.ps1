@@ -103,6 +103,24 @@ Describe 'Network and Home' {
     }
 }
 
+Describe 'Tools do not step on each other' {
+    It 'no two tools write the same $script: variable, except the ones made to be shared' {
+        # all the tools run in one scope: with the same name, the page opened last would take over the button of the other
+        $shared = 'PageSearch', 'CleanPending', 'CrPrefill', 'UnShowCopies'
+        $owner = @{}
+        foreach ($f in Get-ChildItem $ToolsDir -Recurse -Filter *.ps1) {
+            $tool = $f.Directory.Name
+            foreach ($m in [regex]::Matches([IO.File]::ReadAllText($f.FullName), '\$script:(\w+)\s*\+?=')) {
+                $n = $m.Groups[1].Value.ToLowerInvariant()
+                if (-not $owner[$n]) { $owner[$n] = @{} }; $owner[$n][$tool] = 1
+            }
+        }
+        $both = @($owner.Keys | Where-Object { $owner[$_].Count -gt 1 -and $shared -notcontains $_ } | ForEach-Object { "$_ ($($owner[$_].Keys -join ', '))" })
+        $both | Should -BeNullOrEmpty
+        $owner.Count | Should -BeGreaterThan 50
+    }
+}
+
 Describe 'Lag test' {
     BeforeAll {
         function T([string]$Text) { $Text }
