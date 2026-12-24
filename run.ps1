@@ -118,6 +118,22 @@
         $true
     }
 
+    # a power cut in the middle of an update can leave the app only under its backup name: put the newest copy back
+    if (-not (Test-Path -LiteralPath $app)) {
+        $back = foreach ($n in 'app.prev', 'app.old') {
+            $d = Join-Path $home_ $n; $vf = Join-Path $d 'version.txt'
+            if (-not (Test-Path -LiteralPath (Join-Path $d 'OptiEleven.ps1')) -or -not (Test-Path -LiteralPath $vf)) { continue }
+            if ((Get-Item -LiteralPath $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $v = "$(Get-Content -LiteralPath $vf -TotalCount 1)".Trim().TrimStart('v') -as [version]
+            if ($v) { [pscustomobject]@{ Path = $d; Version = $v } }
+        }
+        $back = $back | Sort-Object Version -Descending | Select-Object -First 1
+        if ($back) {
+            try { Rename-Item -LiteralPath $back.Path -NewName 'app' -ErrorAction Stop; Write-Step 'An update was cut short: the previous version is back.' }
+            catch { Write-Step "An update was cut short and $($back.Path) could not be renamed to 'app': $($_.Exception.Message)"; return }
+        }
+    }
+
     # an update downloaded last time goes in now, before opening
     if (Test-Path (Join-Path $next 'OptiEleven.ps1')) {
         if (Use-Next) { Write-Step "Updated to $((Get-Content $verFile -Raw).Trim())." }
@@ -143,8 +159,10 @@
     else {
         Write-Step 'Downloading OptiEleven...'
         $latest = Get-Latest
-        if (-not $latest) { Write-Host ''; return }
-        if (-not (Save-Release $latest $app)) { Write-Host ''; return }
+        if (-not $latest -or -not (Save-Release $latest $app)) {
+            Write-Step "Nothing was installed. Try again in a minute, or download OptiEleven.zip from https://github.com/$repo/releases/latest and run OptiEleven.exe."
+            Write-Host ''; return
+        }
         Copy-Item (Join-Path $app 'version.txt') $verFile -Force
         Write-Step "Installed OptiEleven $($latest.Tag) in $app"
         Open-Panel

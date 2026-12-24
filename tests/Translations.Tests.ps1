@@ -52,6 +52,11 @@ Describe 'English translation' {
         Test-Translated 'Texto que nadie ha traducido' | Should -BeFalse
     }
 
+    It 'no key has a line break: T translates line by line, so it would never be found' {
+        $lang = [IO.File]::ReadAllText($LangPath, [Text.Encoding]::UTF8)
+        @([regex]::Matches($lang, '(?m)^\s*"(?:[^"\\]|\\.)*?\\n(?:[^"\\]|\\.)*"\s*:') | ForEach-Object Value) | Should -BeNullOrEmpty
+    }
+
     It 'every constant text passed to T, New-Text, New-Btn, New-Section, New-Chip or Write-Log is in en.json' {
         $missing = @($script:Texts | Where-Object { -not (Test-Translated $_.Text) } | Group-Object Text | ForEach-Object {
             "$($_.Name)   [$((@($_.Group | ForEach-Object Where) | Select-Object -First 3) -join ', ')]" })
