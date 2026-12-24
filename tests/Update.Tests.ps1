@@ -658,7 +658,7 @@ Describe 'Wiring in the panel and the build' {
         $i = $script:Core.IndexOf('. $script:UpdateLib')
         $i | Should -BeGreaterThan 0
         $i | Should -BeLessThan $script:Core.IndexOf('$script:Root       =')
-        $script:Core | Should -Match ([regex]::Escape('if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $Preset -or $Config)'))
+        $script:Core | Should -Match ([regex]::Escape('if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config)'))
     }
     It 'ends at once on a handoff, and trusts a new version only when its window is on screen' {
         $ast = [Management.Automation.Language.Parser]::ParseInput($script:Core, [ref]$null, [ref]$null)

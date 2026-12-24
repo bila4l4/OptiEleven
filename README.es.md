@@ -48,6 +48,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz de la pantalla, módulos de memoria, fecha del driver de la gráfica), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta o ajuste por su nombre. |
+| **Boost rápido** | Icono opcional junto al reloj (botón del engranaje): cierra las apps que elijas, libera memoria y borra temporales. Luego las vuelve a abrir. |
 
 61 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
 
@@ -115,10 +116,13 @@ Otras opciones:
 
 Deshaz los ajustes que quieras recuperar (desde **Historial**, o desactívalos y aplica), y borra `%LOCALAPPDATA%\OptiEleven` (la app) y `%ProgramData%\OptiEleven` (historial y registro) y `%ProgramData%\OptiEleven.secure` (copias de seguridad, las copias del Desinstalador y la lista de Mis juegos), y la clave del registro `HKLM\SOFTWARE\OptiEleven`.
 
+OptiEleven crea un acceso directo para tu usuario en el menú Inicio la primera vez que se abre. Para quitarlo, busca OptiEleven en Inicio, haz clic derecho > **Abrir ubicación de archivo** y borra el acceso directo. No vuelve a aparecer.
+
 Antes de borrar:
 
 - Apaga los interruptores de **Mis juegos**: esos ajustes son por juego, están en el registro y Historial no los deshace.
 - Termina cualquier sesión de juego abierta (**Terminar y restaurar**).
+- Si tienes el icono junto al reloj, haz clic derecho en él > **Quitar este icono**.
 - Al borrar `%ProgramData%\OptiEleven.secure` también se borran los estados originales guardados, así que deshaz antes los ajustes.
 
 Si usaste el zip, borra también su carpeta.
@@ -137,7 +141,7 @@ Si algo sale mal, mira [Problemas frecuentes](#problemas-frecuentes) y [cómo av
 ### Qué no se puede deshacer
 
 - **6 ajustes**, marcados como *Sin vuelta atrás*: Quitar apps preinstaladas, Quitar componentes antiguos, Desinstalar OneDrive, Quitar Enlace móvil, Desinstalar Edge y Quitar apps de Xbox. *Recomendado* incluye el primero, y *Avanzado* los cuatro primeros: desactívalos antes en la lista si no los quieres. La confirmación los vuelve a nombrar. **`-Preset … -NoGui` no enseña ninguna lista ni pregunta nada**: los quita directamente.
-- **Los archivos que borras** con Limpiar, **Liberar memoria** (temporales), **Boost FPS** en Sesión de juego (limpieza completa, y vacía la papelera) o *Eliminar para siempre* en Espacio en disco, y las copias del Desinstalador cuando las borras.
+- **Los archivos que borras** con Limpiar, **Boost rápido** (temporales, sin la papelera), **Liberar memoria** (temporales), **Boost FPS** en Sesión de juego (limpieza completa, y vacía la papelera) o *Eliminar para siempre* en Espacio en disco, y las copias del Desinstalador cuando las borras.
 - **Las apps que instalas o actualizas** con Instalar apps (**Actualizar todo** también actualiza apps que no están en su lista).
 - **Las reparaciones**: ejecutan las herramientas de Windows (DISM, SFC, restablecer la red...).
 - **Un programa que desinstalas**: sus restos quedan en una copia que puedes restaurar (Historial → **Ver copias**), pero el programa hay que volver a instalarlo.

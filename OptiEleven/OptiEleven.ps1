@@ -17,7 +17,10 @@ param(
     [switch]$NoGui,
     [switch]$Status,
     [switch]$StatusData,  # internal: the panel runs itself with this in the background to check every tweak without freezing the window
-    [hashtable]$PanelJob  # internal: and with this to run one action that changes the PC (Start-PanelJob)
+    [hashtable]$PanelJob, # internal: and with this to run one action that changes the PC (Start-PanelJob)
+    [ValidateSet('run', 'undo')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
+    [string]$BoostToken,
+    [string]$CloseApps
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,9 +56,9 @@ if ($script:IsAdmin -and ([Diagnostics.Process]::GetCurrentProcess().ProcessName
 # or a new version that keeps failing to open is rolled back. A helper process does it once this one has ended.
 $script:UpdateLib = Join-Path $PSScriptRoot 'Update.ps1'
 $script:UpdateReady = $false
-if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $Preset -or $Config) -and (Test-Path -LiteralPath $script:UpdateLib)) {
+if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config) -and (Test-Path -LiteralPath $script:UpdateLib)) {
     try {
-        . $script:UpdateLib
+        . $script:UpdateLib; . (Join-Path $PSScriptRoot 'Desktop.ps1')
         $script:UpdateReady = $true
         if ((Invoke-OEStartup -AppDir $PSScriptRoot -Page $Page) -eq 'handoff') { return }
         # opened with a double click, the current folder is the app's: Windows would not rename it, nor while a program opened from here runs
@@ -574,7 +577,20 @@ function Write-Log([string]$Msg, [string]$Level = 'INFO') {
 }
 
 # what a job is doing, for the working overlay of the window
-function Set-JobStage([string]$Text, [double]$Fraction) { if ($PanelJob) { $PanelJob.Progress.Detail = T $Text; $PanelJob.Progress.Fraction = $Fraction } }
+function Set-JobStage([string]$Text, [double]$Fraction) {
+    if ($PanelJob) { $PanelJob.Progress.Detail = T $Text; $PanelJob.Progress.Fraction = $Fraction }
+    elseif ($QuickBoost) { Write-QuickBoost @{ Stage = T $Text; Fraction = $Fraction } }
+}
+# what the Boost window reads. In the folder only administrators write: no other program can fake it
+function Write-QuickBoost([hashtable]$Data) {
+    $o = @{ Token = $BoostToken; Done = $false; Stage = ''; Fraction = 0.0; Error = ''; Ram = 0; Disk = 0; Apps = 0; Left = $false }
+    foreach ($k in $Data.Keys) { $o[$k] = $Data[$k] }
+    # another program may be reading it (an antivirus, for example): a message that can't be written never stops the boost
+    for ($i = 0; $i -lt 20; $i++) {
+        try { [IO.File]::WriteAllText((Join-Path $script:Secure 'quickboost.json'), ($o | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false)); return }
+        catch { if (-not $o.Done) { return }; Start-Sleep -Milliseconds 100 }
+    }
+}
 function Format-Size([double]$Bytes) {
     if ($Bytes -ge 1GB) { '{0:N1} GB' -f ($Bytes / 1GB) } elseif ($Bytes -ge 1MB) { '{0:N0} MB' -f ($Bytes / 1MB) }
     elseif ($Bytes -gt 0) { '{0:N0} KB' -f ($Bytes / 1KB) } else { '0 MB' }
@@ -1275,6 +1291,21 @@ if ($PanelJob) {
     foreach ($e in @($PanelJob.Engines)) { if ($e) { . $e } }
     $jp = $PanelJob.Params
     & $PanelJob.Do @jp
+    return
+}
+if ($QuickBoost) {
+    if (-not $script:IsAdmin -or $script:SecureOk -eq $false -or $BoostToken -notmatch '^[0-9a-f]{32}$') { return }   # the window says that it couldn't be done
+    $lock = $null
+    try {
+        # counts as an open panel, so an update waits until it ends
+        . $script:UpdateLib; $lock = New-OEMutex $PSScriptRoot 'panel'
+        foreach ($e in 'booster', 'cleanup') { . (Join-Path $PSScriptRoot "tools\$e\engine.ps1") }
+        $r = if ($QuickBoost -eq 'undo') { Set-JobStage 'Devolviendo todo a como estaba' 0.3; Stop-BoostSession; @{ Left = [bool](Get-BoostState) } }
+             else { Invoke-QuickBoost @("$CloseApps" -split ',') }
+        $r.Done = $true; Write-QuickBoost $r
+    }
+    catch { Write-Log "Boost rápido: $($_.Exception.Message)" 'ERROR'; try { Write-QuickBoost @{ Done = $true; Error = $_.Exception.Message } } catch {} }
+    finally { if ($lock) { $lock.Dispose() } }
     return
 }
 if ($Status) {
@@ -2403,6 +2434,14 @@ try {
     $ui.SettingsIcon.Content = (New-Icon 'gear-six' 16 'Ink')
     $setMenu = [Windows.Controls.ContextMenu]::new()
     $setMenu.PlacementTarget = $ui.BtnSettings; $setMenu.Placement = 'Top'
+    # the icon next to the clock (OptiEleven-Tray.exe), off until the user turns it on
+    function Switch-TrayIcon {
+        if (-not $script:UpdateReady) { return }
+        if (Test-OEMutex $PSScriptRoot 'tray') { [void](Stop-OETray $PSScriptRoot); Clear-OETray; Write-Log 'Icono de Boost quitado.'; return }
+        if (-not (Test-OEOwnDesktop)) { [void][Windows.MessageBox]::Show($window, (T 'OptiEleven está abierto con otra cuenta de Windows. Para poner el icono, abre OptiEleven-Tray.exe en su carpeta.'), 'OptiEleven', 'OK', 'Information'); return }
+        Start-OETray $PSScriptRoot
+        [void][Windows.MessageBox]::Show($window, ((T 'El icono de OptiEleven está junto al reloj. Windows lo guarda dentro de la flecha: arrástralo fuera para verlo siempre.') + "`n`n" + (T 'Haz clic en él para el Boost rápido. Con el botón derecho puedes hacer que se abra al iniciar Windows o quitarlo.')), 'OptiEleven', 'OK', 'Information')
+    }
     $miAuto = [Windows.Controls.MenuItem]::new(); $miAuto.Header = T 'Buscar actualizaciones automáticamente'
     $miAuto.Add_Click({
         param($sender)
@@ -2412,13 +2451,17 @@ try {
     $miNow = [Windows.Controls.MenuItem]::new(); $miNow.Header = T 'Buscar ahora'
     $miNow.Add_Click({ Start-UpdateCheck -Manual })
     $miVer = [Windows.Controls.MenuItem]::new(); $miVer.IsEnabled = $false
-    foreach ($mi in @($miAuto, $miNow, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
+    $miTray = [Windows.Controls.MenuItem]::new(); $miTray.Header = T 'Icono de Boost junto al reloj'
+    $miTray.Add_Click({ Switch-TrayIcon })
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'OptiEleven-Tray.exe'))) { $miTray.Visibility = 'Collapsed' }   # a git checkout has no exe
+    foreach ($mi in @($miAuto, $miNow, $miTray, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
         $on = $false; $ver = $null
         if ($script:UpdateReady) { try { $on = (Get-OESettings).Enabled; $ver = Get-OEVersionAt $PSScriptRoot } catch {} }
         $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
         $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
+        $miTray.Icon = $(if ($script:UpdateReady -and (Test-OEMutex $PSScriptRoot 'tray')) { New-Icon 'check' 14 'Accent' } else { $null })
         $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
         $ui.BtnSettings.ContextMenu.IsOpen = $true
     })
@@ -3174,6 +3217,7 @@ try {
         $timer.Start(); & $updateStats
         # the shortcut of the Start menu, once per user (Desktop.ps1)
         Start-Bg -Work { param($Lib, $App) . $Lib; Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
+        try { if ($script:UpdateReady -and (Test-Path -LiteralPath (Join-Path $script:OEDesktopData 'tray.txt')) -and -not (Test-OEMutex $PSScriptRoot 'tray')) { Start-OETray $PSScriptRoot } } catch {}   # an update closed it
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
         if (-not $script:IsAdmin) { Write-Log 'Sin permisos de administrador: solo se muestra el estado.' 'WARN' }

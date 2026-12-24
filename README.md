@@ -48,6 +48,7 @@ English · [Español](README.es.md)
 | **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate, memory modules, graphics driver date), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |
+| **Quick Boost** | Optional icon next to the clock (gear button): closes the apps you choose, frees memory and deletes temporary files. Then it opens them again. |
 
 61 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
 
@@ -115,10 +116,13 @@ Other options:
 
 Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (history and log) and `%ProgramData%\OptiEleven.secure` (backups, the Uninstaller's copies and the My games list), and the registry key `HKLM\SOFTWARE\OptiEleven`.
 
+OptiEleven adds a shortcut to your user's Start menu the first time it opens. To remove it, search for OptiEleven in Start, right-click > **Open file location** and delete the shortcut. It doesn't come back.
+
 Before deleting:
 
 - Turn off the switches in **My games**: those settings are per game, live in the registry and History can't undo them.
 - End any open game session (**Finish and restore**).
+- If you have the icon next to the clock, right-click it > **Remove this icon**.
 - Deleting `%ProgramData%\OptiEleven.secure` also deletes the saved original states, so undo the tweaks first.
 
 If you used the zip, delete its folder too.
@@ -137,7 +141,7 @@ If something goes wrong, see [Common problems](#common-problems) and [how to rep
 ### What can't be undone
 
 - **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again. **`-Preset … -NoGui` shows no list and asks nothing**: it removes them straight away.
-- **Files you delete** with Cleanup, **Free up memory** (temp files), **Boost FPS** in Game session (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
+- **Files you delete** with Cleanup, **Quick Boost** (temporary files, not the Recycle Bin), **Free up memory** (temp files), **Boost FPS** in Game session (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
 - **Apps you install or update** with Install apps (**Update all** also updates apps that aren't in its list).
 - **Repairs**: they run Windows' own tools (DISM, SFC, network reset...).
 - **A program you uninstall**: its leftovers are kept in a copy you can restore (History → **See copies**), but the program has to be installed again.

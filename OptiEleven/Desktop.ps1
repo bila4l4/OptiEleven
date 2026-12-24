@@ -1,4 +1,4 @@
-﻿# OptiEleven outside its window: the shortcut in the Start menu. Only functions, and the paths they write to are parameters (the tests use others).
+﻿# OptiEleven outside its window: the shortcut in the Start menu and the icon next to the clock. Only functions, and the paths they write to are parameters (the tests use others).
 
 $script:OEDesktopData = Join-Path $env:LOCALAPPDATA 'OptiEleven'
 
@@ -35,4 +35,16 @@ function Set-OEStartMenu([string]$AppDir, [string]$Programs = [Environment]::Get
         $did
     }
     catch { "error: $($_.Exception.Message)" }
+}
+
+# ---------- the icon next to the clock (OptiEleven-Tray.exe). Stop-OETray is in Update.ps1: the update helper needs it too.
+# Through Explorer, so it runs without the administrator rights of the panel. It leaves tray.txt while the user wants it: an update
+# closes the icon and the next panel starts it again.
+function Start-OETray([string]$AppDir) {
+    $exe = Join-Path $AppDir 'OptiEleven-Tray.exe'
+    if (Test-Path -LiteralPath $exe) { Start-Process -FilePath (Join-Path $env:windir 'explorer.exe') -ArgumentList "`"$exe`"" }
+}
+# turned off: not started again by the panel nor with Windows
+function Clear-OETray([string]$Data = $script:OEDesktopData, [string]$Startup = [Environment]::GetFolderPath('Startup')) {
+    foreach ($f in (Join-Path $Data 'tray.txt'), (Join-Path $Startup 'OptiEleven Boost.lnk')) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
 }

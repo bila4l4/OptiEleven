@@ -153,6 +153,29 @@ function Stop-BoostSession {
     Add-History 'booster' 'stop' 'Booster terminado: todo vuelve a como estaba.'
 }
 
+# The Boost button of the icon next to the clock (OptiEleven.ps1 -QuickBoost). Closes the open apps that were chosen (put back like
+# any booster session), frees the memory and does the cleanup marked by default in Cleanup, which leaves the recycle bin alone. No
+# services and no power mode: nobody is told to end a session here. With a session already on, nothing else is closed.
+function Invoke-QuickBoost([string[]]$Apps) {
+    $before = Get-FreeRam; $closed = 0
+    $open = @($BoostApps | Where-Object { $Apps -contains $_.Name -and (Get-Process -Name $_.Proc -ErrorAction SilentlyContinue) } | ForEach-Object { $_.Name })
+    if ($open -and -not (Get-BoostState)) {
+        Set-JobStage 'Cerrando apps...' 0.1
+        Start-BoostSession $open @() $false $false
+        $closed = @((Get-BoostState).Apps | Where-Object { $_ }).Count
+    }
+    Set-JobStage 'Liberando memoria RAM...' 0.3
+    [void](Invoke-FreeMemory)
+    $ram = [math]::Max([double]0, [double]((Get-FreeRam) - $before))
+    Set-JobStage 'Limpiando el disco...' 0.5
+    $w = Get-CleanWork @($CleanItems | Where-Object { $_.On })
+    & $CleanJobWork $w.A $w.P
+    foreach ($n in @($w.P.Notes)) { Write-Log $n[0] $n[1] }
+    $msg = "Boost rápido: $(Format-Size $ram) más de RAM libre y $(Format-Size $w.P.Bytes) de disco limpiados. Apps cerradas: $closed."
+    Write-Log $msg 'OK'; Add-History 'booster' 'quick-boost' $msg
+    @{ Ram = $ram; Disk = $w.P.Bytes; Apps = $closed }
+}
+
 function Invoke-StandbyPurge {
     $before = Get-FreeRam
     $r = [GP.Mem]::PurgeStandby()
