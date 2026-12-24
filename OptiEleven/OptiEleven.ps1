@@ -2527,7 +2527,7 @@ try {
     $ui.SettingsIcon.Content = (New-Icon 'gear-six' 16 'Ink')
     $setMenu = [Windows.Controls.ContextMenu]::new()
     $setMenu.PlacementTarget = $ui.BtnSettings; $setMenu.Placement = 'Top'
-    # the icon next to the clock (OptiEleven-Tray.exe), off until the user turns it on
+    # the icon next to the clock (OptiEleven-Tray.exe): it comes with the panel until the user turns it off
     function Switch-TrayIcon {
         if (-not $script:UpdateReady) { return }
         if (Test-OEMutex $PSScriptRoot 'tray') { [void](Stop-OETray $PSScriptRoot); Clear-OETray; Write-Log 'Icono de Boost quitado.'; return }
@@ -3350,7 +3350,7 @@ try {
         $timer.Start(); & $updateStats
         # the shortcut of the Start menu, once per user (Desktop.ps1)
         Start-Bg -Work { param($Lib, $App) . ([scriptblock]::Create([IO.File]::ReadAllText($Lib))); Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
-        try { if ($script:UpdateReady -and (Test-Path -LiteralPath (Join-Path $script:OEDesktopData 'tray.txt')) -and -not (Test-OEMutex $PSScriptRoot 'tray')) { Start-OETray $PSScriptRoot } } catch {}   # an update closed it
+        try { if ($script:UpdateReady -and (Test-OETrayWanted) -and (Test-OEOwnDesktop) -and -not (Test-OEMutex $PSScriptRoot 'tray')) { Start-OETray $PSScriptRoot } } catch {}
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
         if (-not $script:IsAdmin) { Write-Log 'Sin permisos de administrador: solo se muestra el estado.' 'WARN' }

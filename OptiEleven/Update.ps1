@@ -352,7 +352,7 @@ function Test-OEMutex([string]$AppDir, [string]$Kind) {
 function New-OEMutex([string]$AppDir, [string]$Kind) { try { New-Object Threading.Mutex $false, (Get-OEMutexName $AppDir $Kind) } catch { $null } }
 
 # The icon next to the clock and its window (OptiEleven-Tray.exe) run from the app folder: they are asked to close before a swap or a
-# rollback, or the old copy could not be removed. The panel that opens afterwards starts the icon again (tray.txt). Only programs of
+# rollback, or the old copy could not be removed. The panel that opens afterwards starts the icon again, unless the user removed it. Only programs of
 # this folder, and one that doesn't answer in time is ended: it does no work of its own that could be cut.
 function Stop-OETray([string]$AppDir, [int]$WaitSec = 5) {
     $app = (Get-OEPaths $AppDir).App

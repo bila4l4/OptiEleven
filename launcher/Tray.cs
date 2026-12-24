@@ -1,4 +1,5 @@
-// OptiEleven-Tray.exe - the icon next to the clock and its small Boost window. Optional: it only runs if the user turns it on.
+// OptiEleven-Tray.exe - the icon next to the clock and its small window. It comes with the panel until the user removes it, and
+// it starts with Windows only if the user asks for that.
 // It has no administrator rights and changes nothing by itself. Boost opens OptiEleven.exe -QuickBoost, for which Windows asks
 // permission; that process does the work with the same code as the panel and leaves the result in the folder that only
 // administrators can write.
@@ -96,15 +97,16 @@ public static class Tray {
         var f = StartupLink(dir);
         if (on) GP.Link.Save(f, Path.Combine(App, "OptiEleven-Tray.exe"), "OptiEleven Boost", null); else if (File.Exists(f)) File.Delete(f);
     }
-    static void Open(string exe, string args) {
+    public static void Open(string exe, string args) {
         try { Process.Start(new ProcessStartInfo(Path.Combine(App, exe), args) { UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory }); }
         catch (Win32Exception) { }   // the user said no to the administrator prompt
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void RunIcon(EventWaitHandle quit) {
         Application.EnableVisualStyles();
-        var note = Path.Combine(Data, "tray.txt");   // the panel starts the icon again while this file is there
-        try { Directory.CreateDirectory(Data); File.WriteAllText(note, App); } catch { }
+        string note = Path.Combine(Data, "tray.txt"), off = Path.Combine(Data, "trayoff.txt");   // off: the panel does not start the icon again
+        bool first = !File.Exists(note);
+        try { Directory.CreateDirectory(Data); File.WriteAllText(note, App); File.Delete(off); } catch { }
         var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         using (var ni = new NotifyIcon()) {
             var menu = new ContextMenu();
@@ -116,11 +118,12 @@ public static class Tray {
             };
             menu.Popup += delegate { auto.Checked = File.Exists(StartupLink(startup)); };
             menu.MenuItems.AddRange(new[] { boost, new MenuItem(T("Abrir OptiEleven"), delegate { Open("OptiEleven.exe", ""); }), new MenuItem("-"), auto,
-                new MenuItem(T("Quitar este icono"), delegate { try { SetStartup(startup, false); File.Delete(note); } catch { } Application.Exit(); }) });
+                new MenuItem(T("Quitar este icono"), delegate { try { File.WriteAllText(off, ""); File.Delete(note); SetStartup(startup, false); } catch { } Application.Exit(); }) });
             try { ni.Icon = new Icon(Path.Combine(App, "assets\\optieleven.ico"), SystemInformation.SmallIconSize); } catch { ni.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             ni.Text = "OptiEleven - " + T("Boost rápido"); ni.ContextMenu = menu;
             ni.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Open("OptiEleven-Tray.exe", "-window"); };
             ni.Visible = true;
+            if (first) ni.ShowBalloonTip(10000, "OptiEleven", T("Haz clic en este icono para el Boost rápido. Si no lo ves, está dentro de la flecha junto al reloj: arrástralo fuera."), ToolTipIcon.None);
             var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             ThreadPool.RegisterWaitForSingleObject(quit, delegate { ui.Post(delegate { Application.Exit(); }, null); }, null, -1, true);
             Application.Run();

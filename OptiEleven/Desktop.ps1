@@ -38,13 +38,15 @@ function Set-OEStartMenu([string]$AppDir, [string]$Programs = [Environment]::Get
 }
 
 # ---------- the icon next to the clock (OptiEleven-Tray.exe). Stop-OETray is in Update.ps1: the update helper needs it too.
-# Through Explorer, so it runs without the administrator rights of the panel. It leaves tray.txt while the user wants it: an update
-# closes the icon and the next panel starts it again.
+# Through Explorer, so it runs without the administrator rights of the panel. It comes with the panel until the user turns it off
+# (trayoff.txt); turning it on again, or opening the exe, deletes that note.
+function Test-OETrayWanted([string]$Data = $script:OEDesktopData) { -not (Test-Path -LiteralPath (Join-Path $Data 'trayoff.txt')) }
 function Start-OETray([string]$AppDir) {
     $exe = Join-Path $AppDir 'OptiEleven-Tray.exe'
     if (Test-Path -LiteralPath $exe) { Start-Process -FilePath (Join-Path $env:windir 'explorer.exe') -ArgumentList "`"$exe`"" }
 }
 # turned off: not started again by the panel nor with Windows
 function Clear-OETray([string]$Data = $script:OEDesktopData, [string]$Startup = [Environment]::GetFolderPath('Startup')) {
+    [void][IO.Directory]::CreateDirectory($Data); [IO.File]::WriteAllText((Join-Path $Data 'trayoff.txt'), '')
     foreach ($f in (Join-Path $Data 'tray.txt'), (Join-Path $Startup 'OptiEleven Boost.lnk')) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
 }
