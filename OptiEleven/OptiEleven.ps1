@@ -3226,7 +3226,7 @@ try {
     $window.Add_ContentRendered({
         $timer.Start(); & $updateStats
         # the shortcut of the Start menu, once per user (Desktop.ps1)
-        Start-Bg -Work { param($Lib, $App) . $Lib; Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
+        Start-Bg -Work { param($Lib, $App) . ([scriptblock]::Create([IO.File]::ReadAllText($Lib))); Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
         try { if ($script:UpdateReady -and (Test-Path -LiteralPath (Join-Path $script:OEDesktopData 'tray.txt')) -and -not (Test-OEMutex $PSScriptRoot 'tray')) { Start-OETray $PSScriptRoot } } catch {}   # an update closed it
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
