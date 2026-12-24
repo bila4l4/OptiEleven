@@ -77,10 +77,20 @@ Describe 'The window thread does no slow work' {
 }
 
 Describe 'Color of the left panel' {
-    It 'is painted by the panel itself, solid in both themes' {
-        $script:Text | Should -Match '<Border Grid\.Row="1" Grid\.RowSpan="2" Grid\.ColumnSpan="3" Background="\{DynamicResource Side\}"/>'
-        $sides = @([regex]::Matches($script:Text, "\bSide = '(#[0-9a-fA-F]+)'") | ForEach-Object { $_.Groups[1].Value })
-        $sides.Count | Should -Be 2   # Light and Dark, and no translucent one for Mica
-        foreach ($s in $sides) { $s.Length | Should -Be 7 }
+    It 'stays when the window is disabled while it works (the template of Windows paints a disabled list white)' {
+        foreach ($m in [regex]::Matches($script:Text, '<ListBox [^>]+>')) { $m.Value | Should -Match 'Template="\{StaticResource PlainList\}"' }
+        $t = [regex]::Match($script:Text, '(?s)<ControlTemplate x:Key="PlainList".+?</ControlTemplate>').Value
+        $t | Should -Not -BeNullOrEmpty
+        Add-Type -AssemblyName PresentationFramework
+        $xaml = '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#202020" Width="60" Height="60"><Grid.Resources>' + $t + '</Grid.Resources><ListBox Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" IsEnabled="False"/></Grid>'
+        $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.Open()   # WPF needs it
+        $ps = [powershell]::Create(); $ps.Runspace = $rs
+        try {
+            $px = $ps.AddScript({ param($x) $g = [Windows.Markup.XamlReader]::Parse($x); $s = [Windows.Size]::new(60, 60); $g.Measure($s); $g.Arrange([Windows.Rect]::new($s)); $g.UpdateLayout()
+                $b = [Windows.Media.Imaging.RenderTargetBitmap]::new(60, 60, 96, 96, [Windows.Media.PixelFormats]::Pbgra32); $b.Render($g); $p = [byte[]]::new(4); $b.CopyPixels([Windows.Int32Rect]::new(30, 30, 1, 1), $p, 4, 0); $p[2] }).AddArgument($xaml).Invoke()
+            $ps.Streams.Error | Should -BeNullOrEmpty
+            $px[0] | Should -Be 0x20
+        }
+        finally { $ps.Dispose(); $rs.Dispose() }
     }
 }

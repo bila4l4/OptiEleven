@@ -1327,7 +1327,7 @@ $Themes = @{
                Grid = '#ededed'; Track = '#d1d1d1'; KeyLight = '#00ffffff'; Wash = '#e1f1ef'
                'Cat-Privacidad' = '#2e6bb5'; 'Cat-Servicios' = '#0d7a72'; 'Cat-Rendimiento' = '#b3541e'; 'Cat-Latencia' = '#b07d00'
                'Cat-Juegos' = '#2f8a3e'; 'Cat-Actualizaciones' = '#4f6bb0'; 'Cat-Interfaz' = '#a8466f'; 'Cat-Apps' = '#7a5a2e'; 'Cat-Sistema' = '#7048c2'; 'Cat-Tools' = '#5c5c5c'
-               Mica = @{ Paper = '#00000000'; Layer = '#80ffffff'; LayerEdge = '#0f000000'; Card = '#b3ffffff'; CardEdge = '#0f000000'; CardHover = '#80f9f9f9'; Glass = '#b3ffffff'; GlassEdge = '#0f000000'; GlassHi = '#80f9f9f9' } }
+               Mica = @{ Paper = '#00000000'; Side = '#00000000'; Layer = '#80ffffff'; LayerEdge = '#0f000000'; Card = '#b3ffffff'; CardEdge = '#0f000000'; CardHover = '#80f9f9f9'; Glass = '#b3ffffff'; GlassEdge = '#0f000000'; GlassHi = '#80f9f9f9' } }
     Dark  = @{ Dark = $true; Paper = '#202020'; Side = '#202020'; Layer = '#272727'; LayerEdge = '#1c1c1c'; Paper2 = '#2b2b2b'; Paper3 = '#383838'
                Card = '#2d2d2d'; CardEdge = '#383838'; CardHover = '#323232'; Control = '#2d2d2d'; ControlEdge = '#404040'; ControlHover = '#353535'
                Subtle = '#0fffffff'; Flyout = '#2c2c2c'; Disabled = '#6e6e6e'
@@ -1338,7 +1338,7 @@ $Themes = @{
                Grid = '#2a2a2a'; Track = '#4a4a4a'; KeyLight = '#00ffffff'; Wash = '#173a37'
                'Cat-Privacidad' = '#6ca6e8'; 'Cat-Servicios' = '#4cc3b6'; 'Cat-Rendimiento' = '#e8925a'; 'Cat-Latencia' = '#e5c04a'
                'Cat-Juegos' = '#6ccb7a'; 'Cat-Actualizaciones' = '#8fa7e8'; 'Cat-Interfaz' = '#e58ab8'; 'Cat-Apps' = '#c9a46a'; 'Cat-Sistema' = '#b39af0'; 'Cat-Tools' = '#a0a0a0'
-               Mica = @{ Paper = '#00000000'; Layer = '#4c3a3a3a'; LayerEdge = '#19000000'; Card = '#0dffffff'; CardEdge = '#19000000'; CardHover = '#15ffffff'; Glass = '#0dffffff'; GlassEdge = '#19000000'; GlassHi = '#15ffffff' } }
+               Mica = @{ Paper = '#00000000'; Side = '#00000000'; Layer = '#4c3a3a3a'; LayerEdge = '#19000000'; Card = '#0dffffff'; CardEdge = '#19000000'; CardHover = '#15ffffff'; Glass = '#0dffffff'; GlassEdge = '#19000000'; GlassHi = '#15ffffff' } }
 }# each brand's real color (Simple Icons); in the dark theme, black brands switch to the light ink
 $BrandColors = @{
     'brand-steam' = '#000000'; 'brand-epicgames' = '#313131'; 'brand-gogdotcom' = '#86328a'; 'brand-ea' = '#000000'; 'brand-ubisoft' = '#000000'
@@ -1363,6 +1363,12 @@ $BrandColors = @{
         Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
   <Window.Resources>
+    <!-- the template of Windows paints a disabled list white: the whole left side went white in the dark theme while the panel worked -->
+    <ControlTemplate x:Key="PlainList" TargetType="ListBox">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+        <ScrollViewer Focusable="False"><ItemsPresenter/></ScrollViewer>
+      </Border>
+    </ControlTemplate>
     <SolidColorBrush x:Key="Paper" Color="#f3f3f3"/>
     <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
@@ -1651,9 +1657,6 @@ $BrandColors = @{
       <TextBlock Text="OptiEleven" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Ink2}"/>
     </StackPanel>
 
-    <!-- solid background of everything below the title bar: left to Mica, its color was whatever Windows painted behind (white at times in the dark theme) -->
-    <Border Grid.Row="1" Grid.RowSpan="2" Grid.ColumnSpan="3" Background="{DynamicResource Side}"/>
-
     <!-- navigation pane -->
     <DockPanel Grid.Row="1" Margin="8,6,8,10">
       <Grid DockPanel.Dock="Top" Margin="8,4,4,12">
@@ -1680,7 +1683,7 @@ $BrandColors = @{
         </Border>
         <Popup x:Name="SearchPopup" PlacementTarget="{Binding ElementName=SearchBox}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True" VerticalOffset="4">
           <Border Background="{DynamicResource Flyout}" BorderBrush="{DynamicResource RuleStrong}" BorderThickness="1" CornerRadius="8" Padding="4" Width="420" MaxHeight="440">
-            <ListBox x:Name="SearchList" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            <ListBox x:Name="SearchList" Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
           </Border>
         </Popup>
       </Grid>
@@ -1709,7 +1712,7 @@ $BrandColors = @{
           <ToggleButton x:Name="ProSwitch" Grid.Column="2" Style="{StaticResource Switch}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="Mostrar detalles técnicos"/>
         </Grid>
       </Border>
-      <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <ListBox x:Name="Nav" Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     </DockPanel>
 
     <!-- content: a slightly lighter layer over Mica, with the top corner rounded -->
@@ -2207,17 +2210,6 @@ try {
 
     # ---------- theme
     function Get-Luma([string]$Hex) { $c = [Windows.Media.ColorConverter]::ConvertFromString($Hex); (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255 }
-    # the title bar is the only part Windows paints: dark or light, and in the same color as the rest of the window
-    function Set-TitleBar {
-        $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
-        if ($h -eq [IntPtr]::Zero) { return }
-        $th = $Themes[$script:ThemeName]
-        $v = [int]$th.Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4)
-        if ($script:Mica) {
-            $c = [Windows.Media.Color][Windows.Media.ColorConverter]::ConvertFromString($th.Side)
-            $v = $c.R + 256 * $c.G + 65536 * $c.B; [void][GP.Dwm]::DwmSetWindowAttribute($h, 35, [ref]$v, 4)   # DWMWA_CAPTION_COLOR
-        }
-    }
     function Set-Theme([string]$Name) {
         $th = $Themes[$Name]; $script:ThemeName = $Name
         # All colors go into a new dictionary that replaces the old one in one go: changing the resources
@@ -2242,14 +2234,14 @@ try {
         $oldRd = $script:ThemeDict
         $window.Resources.MergedDictionaries.Add($rd); $script:ThemeDict = $rd
         if ($oldRd) { [void]$window.Resources.MergedDictionaries.Remove($oldRd) }
-        Set-TitleBar
+        $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
+        if ($h -ne [IntPtr]::Zero) { $v = [int]$th.Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) }
         $ui.ThemeIcon.Content = if ($th.Dark) { New-Icon 'sun' 16 'Ink' } else { New-Icon 'moon' 16 'Ink' }
         $ui.BtnTheme.ToolTip = T $(if ($th.Dark) { 'Tema claro' } else { 'Tema oscuro' })
         try { Set-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -Value $Name } catch {}
     }
-    # Windows 11 22H2 or later: the window draws its own title bar and Windows only the buttons of it. For that WPF has to make
-    # its background transparent there and extend the frame over the whole window (WindowChrome). Mica itself is not used any more:
-    # the panel's color then depended on Windows, which painted it white when the window did not answer or lost its dark mark.
+    # Mica (Windows 11 22H2 or later): Windows paints the background with the blurred desktop color. WPF has to make
+    # its background transparent and extend the frame over the whole window (WindowChrome); Windows draws the title bar buttons.
     $script:Mica = [Environment]::OSVersion.Version.Build -ge 22621 -and -not $env:OPTIELEVEN_NO_MICA
     if ($script:Mica) {
         $chrome = [Windows.Shell.WindowChrome]::new()
@@ -2262,8 +2254,9 @@ try {
     }
     $window.Add_SourceInitialized({
         $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
-        Set-TitleBar
+        $v = [int]$Themes[$script:ThemeName].Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4)
         if ($script:Mica) {
+            $m = 2; [void][GP.Dwm]::DwmSetWindowAttribute($h, 38, [ref]$m, 4)   # DWMWA_SYSTEMBACKDROP_TYPE = Mica
             [Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [Windows.Media.Colors]::Transparent
         }
     })
