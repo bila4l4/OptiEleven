@@ -399,6 +399,30 @@
           </div>
         </article>
       </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3 data-t="c6h">Measures the FPS of your games</h3>
+          <p data-t="c6p">Records a minute of play before and after a change and tells you if it helped.</p>
+          <div class="panel">
+            <div class="mock">
+              <div class="mock-row"><svg class="ic" style="color:#b3541e"><use href="#i-gauge"/></svg>Average FPS<b>142</b></div>
+              <div class="mock-row"><svg class="ic" style="color:#b3541e"><use href="#i-gauge"/></svg>Slowest 1%<b>97</b></div>
+              <div class="mock-row"><svg class="ic" style="color:#2f8a3e"><use href="#i-gauge"/></svg>Against last time<b>Same</b></div>
+            </div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6">
+          <h3 data-t="c7h">Reads why your PC crashed</h3>
+          <p data-t="c7p">Blue screens, sudden restarts, driver and disk errors of the last 30 days, in plain words.</p>
+          <div class="panel">
+            <div class="mock">
+              <div class="mock-row"><svg class="ic" style="color:#b07d00"><use href="#i-warning-octagon"/></svg>Graphics driver failures<b>3</b></div>
+              <div class="mock-row"><svg class="ic" style="color:#b07d00"><use href="#i-warning-octagon"/></svg>Blue screens<b>2</b></div>
+              <div class="mock-row"><svg class="ic" style="color:#2f8a3e"><use href="#i-warning-octagon"/></svg>Disk errors<b>0</b></div>
+            </div>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 
@@ -464,7 +488,7 @@
         <div class="faq span-6 start-7">
           <div class="faq__item"><h3 data-t="q1">Is OptiEleven free?</h3><p data-t="a1">Yes. It is open source under the MIT licence, with no account, ads or paid tier.</p></div>
           <div class="faq__item"><h3 data-t="q2">Why does Windows warn about the download?</h3><p data-t="a2">Releases are not code-signed yet, so SmartScreen may ask before it runs. The install line checks the downloaded zip against the release's SHA256 list.</p></div>
-          <div class="faq__item"><h3 data-t="q3">Does OptiEleven send any data?</h3><p data-t="a3">Nothing about you or your PC. It has no telemetry of its own. At most once a day it asks GitHub (github.com, which can see your IP) whether there is a new version and, if there is, downloads it from that GitHub release and checks its SHA256 before installing it (turn it off with the gear button &gt; Check for updates automatically). Apart from that it goes online only to download releases, apps you pick and the speed test, and to ask the Steam store about a game when you press Search in "Can my PC run it?" (the search text and the game id; Valve can see your IP, never your hardware). OptiEleven is not affiliated with Valve or Steam.</p></div>
+          <div class="faq__item"><h3 data-t="q3">Does OptiEleven send any data?</h3><p data-t="a3">Nothing about you or your PC. It has no telemetry of its own. At most once a day it asks GitHub (github.com, which can see your IP) whether there is a new version and, if there is, downloads it from that GitHub release and checks its SHA256 before installing it (turn it off with the gear button &gt; Check for updates automatically). Apart from that it goes online only to download releases, apps you pick and the frame counter of Measure FPS (after asking), for the speed test, and to ask the Steam store about a game when you press Search in "Can my PC run it?" (the search text and the game id; Valve can see your IP, never your hardware). OptiEleven is not affiliated with Valve or Steam.</p></div>
           <div class="faq__item"><h3 data-t="q4">Can I read the OptiEleven code first?</h3><p data-t="a4">Yes. The scripts sit in plain text next to the exe, and the install script is on GitHub.</p></div>
           <div class="faq__item"><h3 data-t="q5">How do I uninstall OptiEleven?</h3><p data-t="a5">Undo the tweaks you want back from History, then delete the OptiEleven folders in AppData and ProgramData.</p></div>
           <div class="faq__item"><h3 data-t="q6">Which Windows versions does OptiEleven support?</h3><p data-t="a6">Windows 11 22H2 or later. PowerShell 5.1 and .NET already come with Windows, so nothing else is installed.</p></div>
@@ -525,6 +549,8 @@
       c2h: 'Libera memoria de un clic', c2p: 'Recorta la RAM, vacía los temporales y limpia la caché DNS. No cambia ningún ajuste.',
       c3h: 'Instala más de 100 apps', c3p: 'Elígelas con sus logos reales y winget las instala, o actualízalas todas a la vez.',
       c5h: 'Repara Windows y la red', c5p: 'DISM y SFC, revisión del disco, DNS de un clic y reinicio de red, de Windows Update y de la Store.',
+      c6h: 'Mide los FPS de tus juegos', c6p: 'Graba un minuto de partida antes y después de un cambio y te dice si ha servido.',
+      c7h: 'Lee por qué se cerró tu PC', c7p: 'Pantallas azules, reinicios de golpe y errores de drivers y de disco de los últimos 30 días, en palabras normales.',
       termLabel: 'DISM y SFC terminando una reparación',
       unH: 'Un desinstalador que encuentra los restos',
       unP: 'Ejecuta el desinstalador de cada programa, sin su ventana cuando el instalador lo permite. Después busca las carpetas, claves del registro, servicios, tareas y reglas del firewall que se quedaron.',
@@ -541,7 +567,7 @@
       fqH: 'Preguntas', fqP: '¿Algo más? Abre un issue en GitHub y se responde allí.', fqLink: 'Abrir un issue', repoSub: 'Código, versiones e issues en GitHub',
       q1: '¿OptiEleven es gratis?', a1: 'Sí. Es de código abierto con licencia MIT, sin cuenta, anuncios ni versión de pago.',
       q2: '¿Por qué avisa Windows al descargarlo?', a2: 'Las versiones aún no están firmadas, así que SmartScreen puede preguntar antes de abrirlo. La línea de instalación comprueba el zip descargado con la lista SHA256 de la versión.',
-      q3: '¿OptiEleven envía algún dato?', a3: 'Nada sobre ti ni sobre tu PC. No tiene telemetría propia. Como mucho una vez al día pregunta a GitHub (github.com, que puede ver tu IP) si hay una versión nueva y, si la hay, la descarga de esa release de GitHub y comprueba su SHA256 antes de instalarla (se desactiva en el botón del engranaje &gt; Buscar actualizaciones automáticamente). Aparte de eso solo se conecta para descargar versiones, las apps que elijas y la prueba de velocidad, y para preguntar a la tienda de Steam por un juego cuando pulsas Buscar en «¿Lo mueve mi PC?» (el texto buscado y el id del juego; Valve puede ver tu IP, nunca tu hardware). OptiEleven no está afiliado a Valve ni a Steam.',
+      q3: '¿OptiEleven envía algún dato?', a3: 'Nada sobre ti ni sobre tu PC. No tiene telemetría propia. Como mucho una vez al día pregunta a GitHub (github.com, que puede ver tu IP) si hay una versión nueva y, si la hay, la descarga de esa release de GitHub y comprueba su SHA256 antes de instalarla (se desactiva en el botón del engranaje &gt; Buscar actualizaciones automáticamente). Aparte de eso solo se conecta para descargar versiones, las apps que elijas y el contador de Medir FPS (después de preguntarte), para la prueba de velocidad, y para preguntar a la tienda de Steam por un juego cuando pulsas Buscar en «¿Lo mueve mi PC?» (el texto buscado y el id del juego; Valve puede ver tu IP, nunca tu hardware). OptiEleven no está afiliado a Valve ni a Steam.',
       q4: '¿Puedo leer el código de OptiEleven antes?', a4: 'Sí. Los scripts están en texto plano junto al exe, y el script de instalación está en GitHub.',
       q5: '¿Cómo desinstalo OptiEleven?', q6: '¿Qué versiones de Windows admite OptiEleven?', a6: 'Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows, así que no se instala nada más.', a5: 'Deshaz desde el Historial los ajustes que quieras recuperar y borra las carpetas OptiEleven de AppData y ProgramData.',
       clH: 'Descarga OptiEleven para Windows 11', clP: 'Gratis y de código abierto. En inglés y español, claro y oscuro.',
@@ -703,6 +729,22 @@
         $true
     }
 
+    # a power cut in the middle of an update can leave the app only under its backup name: put the newest copy back
+    if (-not (Test-Path -LiteralPath $app)) {
+        $back = foreach ($n in 'app.prev', 'app.old') {
+            $d = Join-Path $home_ $n; $vf = Join-Path $d 'version.txt'
+            if (-not (Test-Path -LiteralPath (Join-Path $d 'OptiEleven.ps1')) -or -not (Test-Path -LiteralPath $vf)) { continue }
+            if ((Get-Item -LiteralPath $d -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            $v = "$(Get-Content -LiteralPath $vf -TotalCount 1)".Trim().TrimStart('v') -as [version]
+            if ($v) { [pscustomobject]@{ Path = $d; Version = $v } }
+        }
+        $back = $back | Sort-Object Version -Descending | Select-Object -First 1
+        if ($back) {
+            try { Rename-Item -LiteralPath $back.Path -NewName 'app' -ErrorAction Stop; Write-Step 'An update was cut short: the previous version is back.' }
+            catch { Write-Step "An update was cut short and $($back.Path) could not be renamed to 'app': $($_.Exception.Message)"; return }
+        }
+    }
+
     # an update downloaded last time goes in now, before opening
     if (Test-Path (Join-Path $next 'OptiEleven.ps1')) {
         if (Use-Next) { Write-Step "Updated to $((Get-Content $verFile -Raw).Trim())." }
@@ -728,8 +770,10 @@
     else {
         Write-Step 'Downloading OptiEleven...'
         $latest = Get-Latest
-        if (-not $latest) { Write-Host ''; return }
-        if (-not (Save-Release $latest $app)) { Write-Host ''; return }
+        if (-not $latest -or -not (Save-Release $latest $app)) {
+            Write-Step "Nothing was installed. Try again in a minute, or download OptiEleven.zip from https://github.com/$repo/releases/latest and run OptiEleven.exe."
+            Write-Host ''; return
+        }
         Copy-Item (Join-Path $app 'version.txt') $verFile -Force
         Write-Step "Installed OptiEleven $($latest.Tag) in $app"
         Open-Panel
