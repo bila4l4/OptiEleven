@@ -111,6 +111,10 @@
         $old = Join-Path $home_ 'app.old'
         if (Test-Path $old) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
         if (Test-Path $old) { return $false }
+        # the icon next to the clock (2.5 and later) runs from that folder: it is asked to close, and the panel starts it again
+        if (Test-Path (Join-Path $app 'OptiEleven-Tray.exe')) {
+            try { . ([scriptblock]::Create([IO.File]::ReadAllText((Join-Path $app 'Update.ps1')))); [void](Stop-OETray $app) } catch {}
+        }
         if (Test-Path $app) { try { Rename-Item -LiteralPath $app -NewName 'app.old' -ErrorAction Stop } catch { return $false } }
         Move-Item -LiteralPath $next -Destination $app
         Copy-Item (Join-Path $app 'version.txt') $verFile -Force -ErrorAction SilentlyContinue

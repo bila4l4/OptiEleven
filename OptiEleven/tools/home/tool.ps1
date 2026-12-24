@@ -206,33 +206,28 @@ function Update-HomeStats {
 function Invoke-HomeFreeUp {
     if (-not (Confirm-Admin)) { return }
     if ($script:Busy) { return }
-    $ramBefore = Get-FreeRam
-    $script:FreeWork = Show-Working (T 'Liberando memoria') (T 'Liberando memoria RAM...'); Set-WorkingProgress $script:FreeWork 0.1
     Set-Busy $true
-    $async = $false
-    try {
-        [void](Invoke-TrimWorkingSets)
-        Start-Sleep -Milliseconds 400
-        if ($script:IsAdmin) { Invoke-StandbyPurge }
-        $script:FreeRam = [math]::Max([double]0, [double]((Get-FreeRam) - $ramBefore))
-        $dnsOk = $false; try { ipconfig /flushdns | Out-Null; $dnsOk = ($LASTEXITCODE -eq 0) } catch {}   # ipconfig doesn't throw: its exit code tells
-        if (-not $dnsOk) { Write-Log 'No se pudo vaciar la caché DNS.' 'WARN' }
-        $script:FreeWork.Detail.Text = T 'Borrando archivos temporales...'; Set-WorkingProgress $script:FreeWork 0.4; Update-Ui
-        $items = @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win', 'dumps' -and ($script:IsAdmin -or -not $_.Admin) })
-        Start-CleanJob $items -OnTick {
-            param($P)
-            if ($P.Current) { Set-WorkingProgress $script:FreeWork (0.4 + 0.6 * ([math]::Max(0, $P.Index - 1) + 0.5) / [math]::Max(1, $P.Count)) }
-        } -Done {
-            param($P)
-            Close-Working $script:FreeWork; Set-Busy $false
-            $msg = "Liberados $(Format-Size $script:FreeRam) de RAM y $(Format-Size $P.Bytes) de disco."
-            Write-Log $msg 'OK'; Add-History 'home' 'free-up' $msg
-            $script:FreeResult.Text = T $msg; $script:FreeResult.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Accent')
-            Update-HomeStats
-        }
-        $async = $true
+    $script:FreeWork = Show-Working (T 'Liberando memoria') (T 'Liberando memoria RAM...'); Set-WorkingProgress $script:FreeWork 0.1
+    Start-PanelJob 'Invoke-FreeMemory' @{ Dns = $true } 'booster' -Work $script:FreeWork -Done {
+        param($r)
+        $script:FreeRam = [double]$r.Ram
+        $script:FreeWork.Detail.Text = T 'Borrando archivos temporales...'; Set-WorkingProgress $script:FreeWork 0.4
+        Start-HomeClean
     }
-    finally { if (-not $async) { Close-Working $script:FreeWork; Set-Busy $false } }
+}
+function Start-HomeClean {
+    if (-not (Confirm-Admin)) { return }
+    Start-CleanJob @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win', 'dumps' }) -OnTick {
+        param($P)
+        if ($P.Current) { Set-WorkingProgress $script:FreeWork (0.4 + 0.6 * ([math]::Max(0, $P.Index - 1) + 0.5) / [math]::Max(1, $P.Count)) }
+    } -Done {
+        param($P)
+        Close-Working $script:FreeWork; Set-Busy $false
+        $msg = "Liberados $(Format-Size $script:FreeRam) de RAM y $(Format-Size $P.Bytes) de disco."
+        Write-Log $msg 'OK'; Add-History 'home' 'free-up' $msg
+        $script:FreeResult.Text = T $msg; $script:FreeResult.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Accent')
+        Update-HomeStats
+    }
 }
 
 function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Button, [scriptblock]$Action, [switch]$Primary) {

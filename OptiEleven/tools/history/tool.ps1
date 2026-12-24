@@ -78,9 +78,5 @@ function Undo-HistoryTweak([string]$Id) {
     if (-not (Confirm-Admin)) { return }
     $msg = (T '¿Deshacer este ajuste?') + "`n`n" + (T $row.Tweak.Name) + "`n" + (T 'Vuelven los valores que había antes de aplicarlo.')
     if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
-    $reboot = $false
-    Set-Busy $true
-    try { $reboot = Invoke-Tweaks @($row.Tweak) 'Revert' } finally { Set-Busy $false; Update-Status }
-    Update-HistoryView
-    if ($reboot) { [void][Windows.MessageBox]::Show($window, (T 'Algunos cambios necesitan reiniciar el equipo.'), 'OptiEleven', 'OK', 'Information') }
+    Start-TweakChanges @{ Apply = @(); Revert = @($Id) }   # History is redrawn when the status check after it ends
 }
