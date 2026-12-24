@@ -101,7 +101,7 @@ function New-HomePage {
     $fsp = [Windows.Controls.StackPanel]::new(); $fsp.Orientation = 'Horizontal'
     $fi = New-BtnIcon 'lightning' 18; $fi.Margin = '0,0,10,0'; [void]$fsp.Children.Add($fi)
     $ft = [Windows.Controls.TextBlock]::new(); $ft.Text = T 'Liberar memoria'; $ft.VerticalAlignment = 'Center'; [void]$fsp.Children.Add($ft)
-    $free.Content = $fsp; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'
+    $free.Content = $fsp; Set-BtnLabel $free $ft; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'
     $free.Add_Click({ Invoke-HomeFreeUp })
     [void]$root.Children.Add($free)
     $script:FreeResult = New-Text 'RAM, temporales y caché DNS. No cambia ningún ajuste.' 12.5 'Ink2'; $script:FreeResult.HorizontalAlignment = 'Center'; $script:FreeResult.Margin = '0,6,0,0'
@@ -115,7 +115,7 @@ function New-HomePage {
         $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
         $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink' }); $ic.Margin = '0,0,8,0'; [void]$sp.Children.Add($ic)
         $tl = [Windows.Controls.TextBlock]::new(); $tl.Text = T $pg.Label; $tl.VerticalAlignment = 'Center'; [void]$sp.Children.Add($tl)
-        $b.Content = $sp
+        $b.Content = $sp; Set-BtnLabel $b $tl
         $b.Add_Click({ param($s) Select-NavKey ([string]$s.Tag) })
         [void]$cats.Children.Add($b)
     }

@@ -2085,6 +2085,8 @@ try {
         $g
     }
     function Add-At($Grid, $El, [int]$Col) { [Windows.Controls.Grid]::SetColumn($El, $Col); [void]$Grid.Children.Add($El); $El }
+    # an icon with a text next to it has no name for a screen reader: it takes the one of the text, also when it changes
+    function Set-BtnLabel($Btn, $Text) { [Windows.Automation.AutomationProperties]::SetLabeledBy($Btn, $Text) }
     # makes a card work as a button ($Do gets it as the first argument, with $Tag in it)
     function New-Bare($Content, [string]$Name, $Tag, [scriptblock]$Do) {
         $b = [Windows.Controls.Button]::new(); $b.Style = $window.FindResource('Bare'); $b.Content = $Content; $b.Tag = $Tag
@@ -2133,7 +2135,10 @@ try {
         [void]$sp.Children.Add((New-Text $Title 14.5 'Ink' 'SemiBold'))
         if ($Desc) { $d = New-Text $Desc 13.5 'Muted'; $d.Margin = '0,2,0,0'; [void]$sp.Children.Add($d) }
         [void](Add-At $g $sp 1)
-        if ($Action) { $Action.Margin = '16,0,0,0'; $Action.VerticalAlignment = 'Center'; [void](Add-At $g $Action 2) }
+        if ($Action) {
+            $Action.Margin = '16,0,0,0'; $Action.VerticalAlignment = 'Center'; [void](Add-At $g $Action 2)
+            foreach ($x in @($Action) + @($Action.Children)) { if ($x -is [Windows.Controls.Primitives.ToggleButton]) { [Windows.Automation.AutomationProperties]::SetName($x, (T $Title)) } }
+        }
         $row.Child = $g
         $row
     }
@@ -2353,12 +2358,13 @@ try {
     $ui.BtnLang.ContextMenu = $langMenu
     $ui.BtnLang.Add_Click({ $ui.BtnLang.ContextMenu.IsOpen = $true })
 
+    [Windows.Automation.AutomationProperties]::SetName($ui.Log, (T 'Actividad'))
     # ---------- preset buttons: large, with an icon, like the Boost FPS one
     foreach ($pb in @(@($ui.BtnRec, 'shield-check', 'Recomendado'), @($ui.BtnComp, 'lightning', 'Avanzado'))) {
         $c = [Windows.Controls.StackPanel]::new(); $c.Orientation = 'Horizontal'
         $i = New-BtnIcon $pb[1] 19; $i.Margin = '0,0,9,0'
         $l = [Windows.Controls.TextBlock]::new(); $l.Text = T $pb[2]; $l.VerticalAlignment = 'Center'
-        [void]$c.Children.Add($i); [void]$c.Children.Add($l); $pb[0].Content = $c
+        [void]$c.Children.Add($i); [void]$c.Children.Add($l); $pb[0].Content = $c; Set-BtnLabel $pb[0] $l
     }
 
     # ---------- notice on open

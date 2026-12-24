@@ -314,7 +314,7 @@ function Show-DiskResult([string]$Root) {
         $bc = [Windows.Controls.StackPanel]::new(); $bc.Orientation = 'Horizontal'
         $bi = New-BtnIcon $it[2] 15; $bi.Margin = '0,0,7,0'
         $bl = [Windows.Controls.TextBlock]::new(); $bl.Text = T $it[1]; $bl.VerticalAlignment = 'Center'
-        [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $b.Content = $bc
+        [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $b.Content = $bc; Set-BtnLabel $b $bl
         if ($it[0] -eq 'delete') { $b.SetResourceReference([Windows.Controls.Control]::ForegroundProperty, 'Red') }
         $b.Add_Click({ param($s) Invoke-DiskAction (Get-DiskSelNodes) ([string]$s.Tag) })
         [void]$tools.Children.Add($b); $script:DiskTools += $b

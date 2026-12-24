@@ -96,7 +96,7 @@ function New-CleanerPage {
     $bc = [Windows.Controls.StackPanel]::new(); $bc.Orientation = 'Horizontal'
     $bi = New-BtnIcon 'broom' 20; $bi.Margin = '0,0,10,0'
     $bl = [Windows.Controls.TextBlock]::new(); $bl.Text = T 'Limpiar ahora'; $bl.VerticalAlignment = 'Center'
-    [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $script:CleanBtn.Content = $bc
+    [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $script:CleanBtn.Content = $bc; Set-BtnLabel $script:CleanBtn $bl
     if (-not $script:IsAdmin) { $script:CleanBtn.ToolTip = (T 'Necesita permisos de administrador') }
     foreach ($x in $bAll, $bScan, $script:CleanBtn) { [void]$btns.Children.Add($x) }
     [void](Add-At $hg $btns 2)

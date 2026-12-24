@@ -64,7 +64,7 @@ function New-FpsHero {
     $bc = [Windows.Controls.StackPanel]::new(); $bc.Orientation = 'Horizontal'
     $bi = New-BtnIcon 'lightning' 20; $bi.Margin = '0,0,10,0'
     $bl = [Windows.Controls.TextBlock]::new(); $bl.Text = 'Boost FPS'; $bl.VerticalAlignment = 'Center'
-    [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $script:FpsBtn.Content = $bc
+    [void]$bc.Children.Add($bi); [void]$bc.Children.Add($bl); $script:FpsBtn.Content = $bc; Set-BtnLabel $script:FpsBtn $bl
     if (-not $script:IsAdmin) { $script:FpsBtn.IsEnabled = $false; $script:FpsBtn.ToolTip = (T 'Necesita permisos de administrador') }
     $script:FpsBtn.Add_Click({ Invoke-BoostFps })
     [void](Add-At $top $script:FpsBtn 2)

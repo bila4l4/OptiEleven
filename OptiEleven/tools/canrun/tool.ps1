@@ -653,7 +653,7 @@ function Show-CanRunSearch($r) {
     foreach ($it in $items) {
         $b = [Windows.Controls.Button]::new(); $b.Style = $window.FindResource('Btn'); $b.Margin = '0,0,8,8'; $b.Tag = $it.Id
         $tb = [Windows.Controls.TextBlock]::new(); $tb.Text = $it.Name   # remote text: only ever into .Text
-        $b.Content = $tb
+        $b.Content = $tb; Set-BtnLabel $b $tb
         $b.Add_Click({ param($src) Start-CanRunDetails $src.Tag })
         [void]$script:CrResults.Children.Add($b)
     }
