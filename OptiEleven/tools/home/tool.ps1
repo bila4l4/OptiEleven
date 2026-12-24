@@ -245,7 +245,7 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
 }
 
 # a failing disk, hardware errors or blue screens of the last days, and what costs nothing to fix: a screen below its refresh rate or plugged into the motherboard,
-# or memory below the speed it is sold at
+# or memory below the speed it is sold at. Also a Windows disk almost full
 function Add-HomeCheck {
     $c = @($script:HomeCheck)
     for ($i = $c.Count - 1; $i -ge 0; $i--) {
@@ -255,6 +255,7 @@ function Add-HomeCheck {
             [void]$script:HomeInfo.Children.Add((New-InfoBar 'hard-drive' "$($c[$i].Title). $($c[$i].Text)" 'warn' 'Ver' $go)); continue
         }
         if ($c[$i].Level) { $script:HomeSug.Children.Insert(0, (New-Suggestion 'warning-octagon' $c[$i].Title $c[$i].Text 'Ver' { Select-NavKey 'crashes' })); continue }
+        if ($c[$i].Kind -eq 'space') { $script:HomeSug.Children.Insert(0, (New-Suggestion 'hard-drive' $c[$i].Title (T 'Windows y los juegos necesitan sitio para actualizarse. Mira qué carpetas ocupan más.') 'Ver' { Select-NavKey 'disk' })); continue }
         $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' { Open-GameCheck }))
     }
 }
@@ -317,7 +318,7 @@ function Update-HomeView {
         Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
             $d = @($r)[-1]; if (-not $d) { return }
             $bad = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad')
-            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed', 'cable') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
+            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed', 'cable', 'space') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
             $script:HomeCheck = $bad + $game
             Add-HomeCheck
         }
