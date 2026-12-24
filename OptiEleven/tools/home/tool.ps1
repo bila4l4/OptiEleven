@@ -256,13 +256,17 @@ function Add-HomeCheck {
     $c = @($script:HomeCheck)
     for ($i = $c.Count - 1; $i -ge 0; $i--) {
         # the only one that can lose the user's files: on top of the page, not among the suggestions
-        if ($c[$i].Kind -eq 'disk') { [void]$script:HomeInfo.Children.Add((New-InfoBar 'hard-drive' "$($c[$i].Title). $($c[$i].Text)" 'warn' 'Ver' { Select-NavKey 'crashes' })); continue }
+        if ($c[$i].Kind -eq 'disk') {
+            $go = if ($c[$i].Level) { { Select-NavKey 'crashes' } } else { { Open-GameCheck } }
+            [void]$script:HomeInfo.Children.Add((New-InfoBar 'hard-drive' "$($c[$i].Title). $($c[$i].Text)" 'warn' 'Ver' $go)); continue
+        }
         if ($c[$i].Level) { $script:HomeSug.Children.Insert(0, (New-Suggestion 'warning-octagon' $c[$i].Title $c[$i].Text 'Ver' { Select-NavKey 'crashes' })); continue }
-        $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' {
-            Select-NavKey 'hardware'
-            $script:GcBtn.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
-        }))
+        $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' { Open-GameCheck }))
     }
+}
+function Open-GameCheck {
+    Select-NavKey 'hardware'
+    $script:GcBtn.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
 }
 
 # the tweaks that Windows (or another program) undid, marked in the sheet: Apply puts them back
@@ -318,7 +322,9 @@ function Update-HomeView {
         $fns = 'Get-GameCheckData', 'Read-CrashEvents' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
         Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
             $d = @($r)[-1]; if (-not $d) { return }
-            $script:HomeCheck = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad') + @(Get-GameCheck $d.Game (Get-Date) | Where-Object { $_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed' })
+            $bad = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad')
+            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
+            $script:HomeCheck = $bad + $game
             Add-HomeCheck
         }
     }

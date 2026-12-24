@@ -69,11 +69,13 @@ function Test-RealAdapter([string]$Pnp, [string]$Inf) { $Pnp -and $Pnp -notmatch
 
 function Get-GameCheckData {
     # $null = that part could not be read
-    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $null }
+    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $null; Disks = $null; Free = $null; Size = $null }
     try { $d.Monitors = @([GP.Display]::Read()) } catch {}
     try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity, PartNumber, ConfiguredClockSpeed, FormFactor -ErrorAction Stop) } catch {}
     try { $d.Gpus = @(Get-CimInstance Win32_VideoController -Property Name, PNPDeviceID, InfFilename, DriverDate -ErrorAction Stop) } catch {}
     try { Add-Type -AssemblyName System.Windows.Forms; $s = [Windows.Forms.SystemInformation]::PowerStatus; if (-not ($s.BatteryChargeStatus -band 128)) { $d.Power = "$($s.PowerLineStatus)" } } catch {}   # 128: no battery
+    try { $d.Disks = @(Get-CimInstance -Namespace root\Microsoft\Windows\Storage -ClassName MSFT_PhysicalDisk -Property FriendlyName, HealthStatus -ErrorAction Stop) } catch {}
+    try { $v = [IO.DriveInfo]::new($env:SystemDrive); $d.Free = $v.AvailableFreeSpace; $d.Size = $v.TotalSize } catch {}
     $d
 }
 
@@ -91,7 +93,8 @@ function Get-RatedSpeed([string]$Part) {
     0
 }
 
-# one row per screen, one for the memory and one per card. State: ok, warn, or unknown (never "ok" for something unread)
+# one row per screen, one for the memory and one per card, and the disks. State: ok, warn, bad (a disk that is failing), or unknown
+# (never "ok" for something unread)
 function Get-GameCheck($Data, [datetime]$Now) {
     $row = { param($Kind, $State, $Title, $Text, $Uri, $Button) [pscustomobject]@{ Kind = $Kind; State = $State; Title = $Title; Text = $Text; Uri = $Uri; Button = $Button } }
     # Windows 11 may stop at Display, one step before Advanced display: the texts say the whole path
@@ -143,6 +146,17 @@ function Get-GameCheck($Data, [datetime]$Now) {
         if ($date.Date -lt $Now.Date.AddMonths(-12)) { & $row 'driver' 'warn' $title (T 'Tiene más de 12 meses. Instala el último desde la web de NVIDIA, AMD o Intel, o desde la del fabricante si es un portátil. Si no hay uno más nuevo para tu gráfica, está bien así.') @updates }
         else { & $row 'driver' 'ok' $title (T 'Tiene menos de 12 meses.') }
     }
+
+    # HealthStatus is what the disk says of itself (SMART): 0 = healthy, 1 = warning, 2 = failing, 5 = it doesn't say
+    $disks = @($Data.Disks | Where-Object { $_ })
+    $ill = @($disks | Where-Object { $_.HealthStatus -in 1, 2 })
+    foreach ($x in $ill) { & $row 'disk' 'bad' ((T 'El disco {0} avisa de que está fallando') -f $x.FriendlyName.Trim()) (T 'Haz copia de lo importante ya y cámbialo.') }
+    if (-not @($disks | Where-Object { $_.HealthStatus -eq 0 }).Count) { if (-not $ill.Count) { & $row 'disk' 'unknown' (T 'Discos: sin datos') (T 'Windows no dice si están bien.') } }
+    elseif (-not $ill.Count) { & $row 'disk' 'ok' (T 'Discos: ninguno avisa de fallos') (T 'Es lo que dicen los propios discos. Aun así, ten copia de lo importante.') }
+    # both limits: a tenth of a 2 TB disk is plenty
+    if ($Data.Size -and $Data.Free -lt 50GB -and $Data.Free -lt $Data.Size * 0.1) {
+        & $row 'space' 'warn' ((T 'Disco de Windows casi lleno: quedan {0:N0} GB') -f ($Data.Free / 1GB)) (T 'Un SSD casi lleno escribe más despacio, y Windows y los juegos necesitan sitio para actualizarse. Mira Limpieza y Espacio en disco.')
+    }
 }
 
 function New-GameCheckCard {
@@ -161,13 +175,13 @@ function New-GameCheckCard {
         }
     })
     $sp = [Windows.Controls.StackPanel]::new(); $sp.Margin = '0,0,0,16'
-    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira los Hz de la pantalla, los módulos y la velocidad de la memoria y la fecha del driver de la gráfica. No cambia nada.' $script:GcBtn))
+    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira la pantalla, la memoria, el driver de la gráfica y los discos. No cambia nada.' $script:GcBtn))
     [void]$sp.Children.Add($script:GcBody)
     $sp
 }
 
 function New-GameCheckRow($c) {
-    $chip = switch ($c.State) { 'ok' { New-Chip 'Bien' 'GreenSoft' 'Green' } 'warn' { New-Chip 'Mejorable' 'AmberSoft' 'Amber' } default { New-Chip 'Sin datos' 'Paper3' 'Ink2' } }
+    $chip = switch ($c.State) { 'ok' { New-Chip 'Bien' 'GreenSoft' 'Green' } 'warn' { New-Chip 'Mejorable' 'AmberSoft' 'Amber' } 'bad' { New-Chip 'Urgente' 'RedSoft' 'Red' } default { New-Chip 'Sin datos' 'Paper3' 'Ink2' } }
     $chip.HorizontalAlignment = 'Left'; $chip.VerticalAlignment = 'Top'
     $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
     $g = New-Cols @('104', '*', 'Auto')

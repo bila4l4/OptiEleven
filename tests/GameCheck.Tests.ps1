@@ -111,6 +111,29 @@ Describe 'Gaming check: graphics driver' {
     It 'says so when the cards cannot be read' { (Get-Rows 'driver' -Gpus $null)[0].State | Should -Be 'unknown' }
 }
 
+Describe 'Gaming check: disks' {
+    BeforeAll {
+        function New-Disk([int]$Health, $Name = 'Disk') { [pscustomobject]@{ FriendlyName = $Name; HealthStatus = $Health } }
+        function Get-DiskRows($Disks, $Free = 400GB, $Size = 1000GB, $Kind = 'disk') {
+            @(Get-GameCheck ([pscustomobject]@{ Monitors = @(); Memory = @(); Gpus = @(); Disks = $Disks; Free = $Free; Size = $Size }) $script:Now | Where-Object Kind -eq $Kind)
+        }
+    }
+    It 'health <H> is urgent, and the healthy one next to it adds no row' -ForEach @(@{ H = 1 }, @{ H = 2 }) {
+        $r = @(Get-DiskRows @((New-Disk 0), (New-Disk $H 'Old one ')))
+        $r.Count | Should -Be 1; $r[0].State | Should -Be 'bad'; $r[0].Title | Should -Match 'Old one avisa'
+    }
+    It 'healthy disks are one row, also with a USB stick that says nothing' {
+        $r = @(Get-DiskRows @((New-Disk 0), (New-Disk 0), (New-Disk 5))); $r.Count | Should -Be 1; $r[0].State | Should -Be 'ok'
+    }
+    It 'not read, or none says anything: unknown, never fine' {
+        (Get-DiskRows $null)[0].State | Should -Be 'unknown'; (Get-DiskRows @(New-Disk 5))[0].State | Should -Be 'unknown'
+    }
+    It 'space: <Free> of <Size> GB, warns <Warn>' -ForEach @(
+        @{ Free = 31; Size = 476; Warn = $true }, @{ Free = 60; Size = 476; Warn = $false }, @{ Free = 90; Size = 2000; Warn = $false }, @{ Free = 20; Size = 119; Warn = $false }, @{ Free = 0; Size = 119; Warn = $true }
+    ) { @(Get-DiskRows @(New-Disk 0) ($Free * 1GB) ($Size * 1GB) 'space').Count | Should -Be ([int]$Warn) }
+    It 'space that could not be read says nothing' { @(Get-DiskRows @(New-Disk 0) $null $null 'space').Count | Should -Be 0 }
+}
+
 Describe 'Gaming check: reading' {
     It 'reads the screens of this PC, never above their maximum' {
         # the whole block, like Uninstall.Tests.ps1: a part of it would clash with that file's types in the same process
