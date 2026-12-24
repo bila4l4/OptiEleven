@@ -47,7 +47,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | **Reparar** | DISM + SFC, comprobar disco, restablecer la red, Windows Update y la Store, caché de iconos e informe de batería. **Cierres y reinicios** dice en claro por qué se cerró un juego o se reinició el PC. |
 | **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz y cable de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica, estado de los discos), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
-| **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta o ajuste por su nombre. |
+| **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta, ajuste, reparación o app para instalar, por su nombre o por lo que te pasa («pantalla azul», «disco lleno»). |
 | **Boost rápido** | Icono opcional junto al reloj (botón del engranaje): cierra las apps que elijas, libera memoria y borra temporales. Luego las vuelve a abrir. |
 
 61 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.

@@ -47,7 +47,7 @@ English · [Español](README.es.md)
 | **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. **Crashes and restarts** says in plain words why a game closed or the PC restarted. |
 | **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate and cable, memory modules and speed, graphics driver date, disk health), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
-| **Search** | **Ctrl+K** finds any tool or tweak by name. |
+| **Search** | **Ctrl+K** finds any tool, tweak, repair or app to install, by name or by what is wrong ("blue screen", "disk full"). |
 | **Quick Boost** | Optional icon next to the clock (gear button): closes the apps you choose, frees memory and deletes temporary files. Then it opens them again. |
 
 61 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.

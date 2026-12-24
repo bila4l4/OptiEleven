@@ -2,7 +2,7 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## Unreleased
+## 2.5.0 (2026-12-24)
 
 - **Measure FPS**, a new tool: records one minute of the game in front and shows its average FPS and its slowest 1%, next to the time before, with the number of tweaks that were on, so you can see whether a change helped on your PC. It also says what holds the game back: the graphics card, the refresh rate of the screen, or the processor (or an FPS limit), and what to do about it, and which other programs were using the processor while you played. It warns when the memory of the graphics card filled up, when almost no RAM was left and when the card got very hot, three usual causes of stutter. It uses [PresentMon](https://github.com/GameTechDev/PresentMon) (Intel, MIT), which reads the frame events of Windows and doesn't touch the game. It is downloaded from GitHub the first time, only if you agree, and its SHA256 is checked every time before it runs.
 - **Boost icon next to the clock** (off until you turn it on in the gear menu): click it for **Quick Boost**, a small window that closes the apps you choose, frees memory and deletes temporary files, and shows how much of each it freed. It lists what is open before closing it, and **Finish and restore** opens it again. It asks for administrator permission each time, leaves the recycle bin alone and pauses no services. The icon stays when the panel is closed, can start with Windows if you want (right click), and is removed from its own menu. An update closes it and starts it again.
