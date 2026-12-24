@@ -44,7 +44,7 @@ English · [Español](README.es.md)
 | **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency and a speed test. |
-| **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. |
+| **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. **Crashes and restarts** says in plain words why a game closed or the PC restarted. |
 | **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate, memory modules, graphics driver date), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |

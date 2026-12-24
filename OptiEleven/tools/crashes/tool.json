@@ -1,0 +1,42 @@
+{
+    "id": "crashes",
+    "kind": "tool",
+    "category": "repair",
+    "order": 20,
+    "name": {
+        "es": "Cierres y reinicios",
+        "en": "Crashes and restarts"
+    },
+    "title": {
+        "es": "Cierres y reinicios",
+        "en": "Crashes and restarts"
+    },
+    "summary": {
+        "es": "Por qué se cierra un juego o se reinicia el PC.",
+        "en": "Why a game closes or the PC restarts."
+    },
+    "icon": "stethoscope",
+    "color": "Cat-Interfaz",
+    "view": "New-CrashesPage",
+    "risk": "safe",
+    "requiresAdmin": false,
+    "reversible": true,
+    "undo": {
+        "type": "none",
+        "note": {
+            "es": "Solo lee, no cambia nada.",
+            "en": "Only reads, changes nothing."
+        }
+    },
+    "keywords": [
+        "crash",
+        "cuelgue",
+        "pantallazo azul",
+        "bsod",
+        "reinicio",
+        "se cierra",
+        "error",
+        "whea",
+        "eventos"
+    ]
+}

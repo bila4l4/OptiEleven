@@ -1,4 +1,4 @@
-# Measure FPS: the numbers on made-up recordings. PresentMon itself is not run here.
+﻿# Measure FPS: the numbers on made-up recordings. PresentMon itself is not run here.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')

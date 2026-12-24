@@ -2334,12 +2334,12 @@ try {
         catch { Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $_.Exception.Message) 'WARN' }
     })
 
-    if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Administrador'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.') }
+    if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Admin'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.') }
     else {
         # without admin rights everything is visible but nothing applies: the chip offers to reopen the panel as administrator
         $ui.AdminIcon.Content = (New-Icon 'lock-simple' 16 'Ink2')
         $ui.AdminTitle.Inlines.Clear()
-        $ui.AdminTitle.Inlines.Add([Windows.Documents.Run]::new((T 'Sin permisos de administrador')))
+        $ui.AdminTitle.Inlines.Add([Windows.Documents.Run]::new((T 'Solo lectura')))
         $ui.AdminTitle.Inlines.Add([Windows.Documents.LineBreak]::new())
         $lk = [Windows.Documents.Run]::new((T 'Reiniciar como admin')); $lk.SetResourceReference([Windows.Documents.TextElement]::ForegroundProperty, 'AccentEdge'); $lk.FontWeight = 'SemiBold'
         $ui.AdminTitle.Inlines.Add($lk)
