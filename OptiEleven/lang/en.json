@@ -1056,6 +1056,7 @@
     "No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).": "Couldn't save the games list. See Activity (turn on \"Show technical details\")."
   },
   "patterns": [
+    ["^No se pudo crear el acceso directo del menú Inicio: ?(.*)$", "Couldn't create the Start menu shortcut: $1"],
     ["^No has dado permiso de administrador: «(.+)» no se ha ejecutado y no ha cambiado nada\\.$", "You didn't give administrator permission: \"$1\" did not run and nothing changed."],
     ["^No se pudo abrir la consola de «(.+?)»: (.*)$", "Couldn't open the console of \"$1\": $2"],
     ["^No se pudo evitar el aviso de ms-gamingoverlay: (.+)$", "Couldn't stop the ms-gamingoverlay pop-up: $1"],

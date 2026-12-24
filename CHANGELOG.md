@@ -4,6 +4,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 
 ## Unreleased
 
+- **In the Start menu and Windows search**: OptiEleven puts its shortcut there, with its icon, the first time it opens, however you installed it (the PowerShell line, the zip or an automatic update). Only for your user, without administrator rights. If you delete it, it doesn't come back.
 - **The window no longer freezes while it works**: applying and reverting tweaks, the restore point, the booster, Free up memory, the recycle bin, the DNS change and the Explorer restart ran on the window's own thread. Now they run in the background, with what is being done on screen. In a test with fake tweaks that take 7 seconds, the longest freeze went from 7.2 seconds to 0.2. The panel can't be closed in the middle of a change: it asks you to wait.
 - **Repairs open an administrator console**: Repair Windows files, Check the disk, Reset the network, Reset Windows Update and Clean old components ask Windows for permission when the panel doesn't have it (their buttons were off), and the console says whether it runs as administrator. If you say no, the panel says that nothing was done. Repair the Microsoft Store, Rebuild the icon cache and the battery report work on your own account and don't ask.
 - **The left side keeps its color**: it was transparent and Windows painted it, white at times in the dark theme. The panel now paints it itself, so the desktop no longer shows through (Mica).

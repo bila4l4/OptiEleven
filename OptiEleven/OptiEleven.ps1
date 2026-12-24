@@ -276,6 +276,53 @@ namespace GP {
         // own taskbar identity: without it, Windows groups the window with PowerShell and shows its icon
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
     }
+    // Shortcuts (.lnk) with the taskbar identity of the panel. Not WScript.Shell: it breaks paths with characters outside the
+    // language of Windows (a user folder in another alphabet), and it can't write the identity.
+    public static class Link {
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class CShellLink { }
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        interface IShellLinkW {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder file, int max, IntPtr data, uint flags);
+            void GetIDList(out IntPtr l); void SetIDList(IntPtr l);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int max);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int max);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int max);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
+            void GetHotkey(out short k); void SetHotkey(short k); void GetShowCmd(out int c); void SetShowCmd(int c);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder s, int max, out int i);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int i);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, uint r); void Resolve(IntPtr h, uint f);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
+        }
+        [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PropKey { public Guid Id; public uint Pid; }
+        [StructLayout(LayoutKind.Sequential)] struct PropVar { public ushort Type; public ushort A, B, C; public IntPtr Value; public IntPtr More; }
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+        interface IPropertyStore { void GetCount(out uint n); void GetAt(uint i, out PropKey k); void GetValue(ref PropKey k, out PropVar v); void SetValue(ref PropKey k, ref PropVar v); void Commit(); }
+        public static void Save(string lnk, string target, string description, string appId) {
+            object o = new CShellLink();
+            try {
+                var l = (IShellLinkW)o;
+                l.SetPath(target); l.SetWorkingDirectory(System.IO.Path.GetDirectoryName(target)); l.SetDescription(description); l.SetIconLocation(target, 0);
+                if (!string.IsNullOrEmpty(appId)) {
+                    var k = new PropKey { Id = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Pid = 5 };   // System.AppUserModel.ID
+                    var v = new PropVar { Type = 31, Value = Marshal.StringToCoTaskMemUni(appId) };
+                    try { var st = (IPropertyStore)o; st.SetValue(ref k, ref v); st.Commit(); } finally { Marshal.FreeCoTaskMem(v.Value); }
+                }
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Save(lnk, true);
+            }
+            finally { Marshal.ReleaseComObject(o); }
+        }
+        public static string Target(string lnk) {
+            object o = new CShellLink();
+            try {
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Load(lnk, 0);
+                var s = new System.Text.StringBuilder(1024); ((IShellLinkW)o).GetPath(s, s.Capacity, IntPtr.Zero, 0); return s.ToString();
+            }
+            finally { Marshal.ReleaseComObject(o); }
+        }
+    }
     // Disk space (like WinDirStat): full folder tree with sizes, the large files in each folder and a
     // summary by extension. FindFirstFileEx with "large fetch" (the same as WinDirStat) and one top-level
     // folder per core in parallel. The window reads the counters live.
@@ -3132,6 +3179,8 @@ try {
 
     $window.Add_ContentRendered({
         $timer.Start(); & $updateStats
+        # the shortcut of the Start menu, once per user (Desktop.ps1)
+        Start-Bg -Work { param($Lib, $App) . $Lib; Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
         if (-not $script:IsAdmin) { Write-Log 'Sin permisos de administrador: solo se muestra el estado.' 'WARN' }
