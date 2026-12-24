@@ -2241,6 +2241,10 @@ try {
         $script:UpdateBar = New-InfoBar $Icon $Text $Tone $Button $OnButton
         $ui.InfoHost.Children.Insert(0, $script:UpdateBar)
     }
+    function Show-ReleaseNotes {
+        $v = "$(Get-OEVersionAt $PSScriptRoot)".TrimStart('v')
+        if ($v -match '^\d+(\.\d+){1,3}$') { Start-Process "https://github.com/bila4l4/OptiEleven/releases/tag/v$v" }
+    }
     function Restart-ForUpdate {
         if ($script:Busy) { return }
         if (Test-OEOtherPanel $PSScriptRoot) {
@@ -2319,7 +2323,7 @@ try {
         if (-not $script:UpdateReady) { return }
         try {
             # the window of a new version is on screen: it works, so the previous version is no longer kept
-            if (Confirm-OEStart $PSScriptRoot) { Show-UpdateBar 'check' ((T 'OptiEleven se ha actualizado a {0}.') -f (Get-OEVersionAt $PSScriptRoot)) 'ok' }
+            if (Confirm-OEStart $PSScriptRoot) { Show-UpdateBar 'check' ((T 'OptiEleven se ha actualizado a {0}.') -f (Get-OEVersionAt $PSScriptRoot)) 'ok' 'Ver novedades' { Show-ReleaseNotes } }
             $rb = Get-OERollbackNotice $PSScriptRoot
             if ($rb) { Show-UpdateBar 'warning-octagon' ((T 'La actualización a OptiEleven {0} no arrancó: se ha vuelto a la versión anterior.') -f $rb) 'warn' }
             # these files run as administrator: say it if another account can change them (another user's folder, C:\ or a shared one)
