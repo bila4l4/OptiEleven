@@ -304,10 +304,92 @@ function New-SpeedTestCard {
     $card.Child = $sp
     $card
 }
+
+# ---------- lag test: pings the router and the internet at the same time, to tell in which of the two stretches packets are lost
+$LagWork = {
+    param($A, $P)
+    $router = [Collections.Generic.List[double]]::new(); $net = [Collections.Generic.List[double]]::new()
+    $pr = [Net.NetworkInformation.Ping]::new(); $pn = [Net.NetworkInformation.Ping]::new()
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    # five a second for 20 seconds; when they are lost each one takes a whole second, so there are fewer
+    for ($i = 0; $i -lt 100 -and $sw.Elapsed.TotalSeconds -lt 25; $i++) {
+        $P.Left = [math]::Max(0, [math]::Ceiling(20 - $sw.Elapsed.TotalSeconds)); $t0 = $sw.ElapsedMilliseconds
+        $tr = $tn = $null
+        try { if ($A.Gateway) { $tr = $pr.SendPingAsync($A.Gateway, 1000) } } catch {}
+        try { $tn = $pn.SendPingAsync('1.1.1.1', 1000) } catch {}
+        foreach ($x in @($tr, $router), @($tn, $net)) {
+            if (-not $x[0]) { continue }
+            $ms = -1; try { if ($x[0].Wait(2000) -and "$($x[0].Result.Status)" -eq 'Success') { $ms = $x[0].Result.RoundtripTime } } catch {}
+            $x[1].Add($ms)
+        }
+        $rest = 200 - ($sw.ElapsedMilliseconds - $t0); if ($rest -gt 0) { Start-Sleep -Milliseconds $rest }
+    }
+    @{ Router = $router.ToArray(); Net = $net.ToArray() }
+}
+
+# -1 = lost. High is the 95th percentile: what the bad moments look like, without a single odd ping deciding it
+function Get-LagStats([double[]]$Times) {
+    $ok = @($Times | Where-Object { $_ -ge 0 } | Sort-Object)
+    $s = [pscustomobject]@{ Sent = @($Times).Count; Answers = $ok.Count; Loss = 0.0; Ping = $null; High = $null; Bad = $false }
+    if ($s.Sent) { $s.Loss = [math]::Round(100 * ($s.Sent - $ok.Count) / $s.Sent, 1) }
+    if ($ok.Count) {
+        $s.Ping = $ok[[int][math]::Floor(($ok.Count - 1) / 2)]; $s.High = $ok[[int][math]::Floor(($ok.Count - 1) * 0.95)]
+        $s.Bad = $s.Loss -ge 2 -or ($s.High - $s.Ping) -ge 30   # one lost ping in a hundred is chance
+    }
+    $s
+}
+# where the trouble is. A router can answer pings late and still pass the traffic well, so it only counts when the internet fails too
+function Get-LagVerdict($Router, $Net, [bool]$Wifi) {
+    if (-not $Net.Answers) {
+        if ($Router.Answers) { return @{ State = 'warn'; Text = 'El router responde, pero internet no: no hay conexión o tu red bloquea el ping.' } }
+        return @{ State = 'warn'; Text = 'No responde nadie: no hay conexión o tu red bloquea el ping.' }
+    }
+    if (-not $Net.Bad) { return @{ State = 'ok'; Text = 'Tu conexión va estable: si un juego da tirones en línea, mira el servidor del juego o los FPS.' } }
+    if (-not $Router.Answers) { return @{ State = 'warn'; Text = 'Hay cortes, pero tu router no contesta al ping: no se puede saber si están en tu casa o fuera.' } }
+    if (-not $Router.Bad) { return @{ State = 'warn'; Text = 'En tu casa va bien: los cortes están fuera, en tu operador o más allá. Repítelo a otra hora y, si sigue igual, enséñale estos números a tu operador.' } }
+    if ($Wifi) { return @{ State = 'warn'; Text = 'Los cortes empiezan en tu casa, entre el PC y el router. Con Wi-Fi es lo más habitual: prueba con cable, acércate al router o usa la banda de 5 GHz.' } }
+    @{ State = 'warn'; Text = 'Los cortes empiezan en tu casa, entre el PC y el router: prueba con otro cable o en otro puerto del router.' }
+}
+function Get-LagLine([string]$Name, $S) {
+    if (-not $S.Answers) { return (T '{0}: sin respuesta') -f $Name }
+    (T '{0}: {1} ms, en los peores momentos {2} ms, {3}% perdido') -f $Name, $S.Ping, $S.High, $S.Loss
+}
+
+function Start-LagTest {
+    if ($script:LagRunning) { return }
+    $script:LagRunning = $true; $script:LagBtn.IsEnabled = $false
+    $script:LagOut.Visibility = 'Visible'; $script:LagLines.Text = ''; $script:LagSays.Text = ''
+    $gw = $script:NetAdapters | Where-Object Gateway | Select-Object -First 1
+    $script:LagWifi = [bool]($gw.Desc -match 'Wi-?Fi|Wireless|WLAN|802\.11')
+    Start-Bg -Work $LagWork -ArgList @(@{ Gateway = [string]@($gw.Gateway)[0] }) -Progress ([hashtable]::Synchronized(@{ Left = 20 })) -OnTick {
+        param($P)
+        $script:LagLines.Text = (T 'Midiendo: quedan {0} s. No descargues nada mientras tanto.') -f $P.Left
+    } -Done {
+        param($r)
+        $script:LagRunning = $false; $script:LagBtn.IsEnabled = $true
+        $r = @($r | Where-Object { $_ })[-1]
+        if (-not $r) { $script:LagLines.Text = T 'No se pudo medir. Mira Actividad para ver el motivo.'; return }
+        $router = Get-LagStats $r.Router; $net = Get-LagStats $r.Net
+        $lines = @((Get-LagLine (T 'Router') $router), (Get-LagLine 'Internet (1.1.1.1)' $net))
+        $script:LagLines.Text = $lines -join "`n"
+        $v = Get-LagVerdict $router $net $script:LagWifi
+        $script:LagSays.Text = T $v.Text; $script:LagSays.SetResourceReference($FgProp, $(if ($v.State -eq 'ok') { 'Green' } else { 'Amber' }))
+        Write-Log ((T 'Prueba de lag: {0}') -f ($lines -join '; ')) 'OK'
+    }
+}
+
 function New-NetworkPage {
     $root = [Windows.Controls.StackPanel]::new()
     $script:NetLatency = @{}
     [void]$root.Children.Add((New-SpeedTestCard))
+    $script:LagBtn = New-Btn 'Medir'; $script:LagBtn.MinWidth = 96; $script:LagBtn.IsEnabled = -not $script:LagRunning
+    $script:LagBtn.Add_Click({ Start-LagTest })
+    [void]$root.Children.Add((New-ActionRow 'pulse' 'Prueba de lag' 'Mira durante 20 segundos si se pierden datos, y si es en tu casa o fuera de ella.' $script:LagBtn))
+    $script:LagLines = New-Text '' 14 'Ink2'; $script:LagSays = New-Text '' 14 'Ink' 'Medium'; $script:LagSays.Margin = '0,6,0,0'
+    $script:LagOut = [Windows.Controls.StackPanel]::new(); $script:LagOut.Margin = '0,10,0,18'
+    if (-not $script:LagRunning) { $script:LagOut.Visibility = 'Collapsed' }
+    try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:LagSays, 'Polite') } catch {}   # .NET 4.7.1 and later
+    [void]$script:LagOut.Children.Add($script:LagLines); [void]$script:LagOut.Children.Add($script:LagSays); [void]$root.Children.Add($script:LagOut)
 
     $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,0,0,16'
     $t = New-Text 'Cambiar de DNS no baja el ping del juego: acelera la búsqueda de servidores y la carga de webs y launchers.' 14 'Muted'

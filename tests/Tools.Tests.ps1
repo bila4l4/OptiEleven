@@ -71,6 +71,39 @@ Describe 'Network and Home' {
     }
 }
 
+Describe 'Lag test' {
+    BeforeAll {
+        function T([string]$Text) { $Text }
+        foreach ($f in 'Get-LagStats', 'Get-LagVerdict', 'Get-LagLine') { . ([scriptblock]::Create((Get-ToolFunction 'network' $f).Extent.Text)) }
+        function New-Times([int]$Good, [int]$Lost, [double]$Ms = 10) { [double[]](@(1..$Good | ForEach-Object { $Ms }) + @(for ($i = 0; $i -lt $Lost; $i++) { -1 })) }
+        $script:Fine = Get-LagStats (New-Times 100 0); $script:Cut = Get-LagStats (New-Times 95 5); $script:Mute = Get-LagStats ([double[]](@(-1) * 20))
+    }
+    It 'counts what was lost, and one in a hundred is chance' {
+        $script:Cut.Loss | Should -Be 5; $script:Cut.Bad | Should -BeTrue
+        (Get-LagStats (New-Times 99 1)).Bad | Should -BeFalse
+        $script:Fine.Ping | Should -Be 10; $script:Fine.Bad | Should -BeFalse
+    }
+    It 'a tenth of slow pings is bad, a single one is not' {
+        (Get-LagStats ([double[]](@(10) * 90 + @(80) * 10))).Bad | Should -BeTrue
+        (Get-LagStats ([double[]](@(10) * 99 + @(400)))).Bad | Should -BeFalse
+    }
+    It 'nothing answers, or nothing was sent' {
+        $script:Mute.Answers | Should -Be 0; $script:Mute.Loss | Should -Be 100
+        (Get-LagStats @()).Sent | Should -Be 0
+        Get-LagLine 'Router' $script:Mute | Should -Be 'Router: sin respuesta'
+    }
+    It 'says where: <Case>' -ForEach @(
+        @{ Case = 'all fine'; R = 'Fine'; N = 'Fine'; Wifi = $true; Say = 'estable' }
+        @{ Case = 'a router slow to answer pings, with the internet fine, is not a problem'; R = 'Cut'; N = 'Fine'; Wifi = $true; Say = 'estable' }
+        @{ Case = 'home, Wi-Fi'; R = 'Cut'; N = 'Cut'; Wifi = $true; Say = 'Wi-Fi' }
+        @{ Case = 'home, cable'; R = 'Cut'; N = 'Cut'; Wifi = $false; Say = 'otro cable' }
+        @{ Case = 'the provider'; R = 'Fine'; N = 'Cut'; Wifi = $true; Say = 'operador' }
+        @{ Case = 'a router that never answers'; R = 'Mute'; N = 'Cut'; Wifi = $true; Say = 'no se puede saber' }
+        @{ Case = 'no internet'; R = 'Fine'; N = 'Mute'; Wifi = $true; Say = 'internet no' }
+        @{ Case = 'no connection'; R = 'Mute'; N = 'Mute'; Wifi = $true; Say = 'No responde nadie' }
+    ) { (Get-LagVerdict (Get-Variable $R -Scope Script -ValueOnly) (Get-Variable $N -Scope Script -ValueOnly) $Wifi).Text | Should -Match $Say }
+}
+
 Describe 'Home: tweaks undone by Windows' {
     It 'marks only the ones that were applied with the panel and are off now' {
         . ([scriptblock]::Create((Get-ToolFunction 'home' 'Select-OutsideTweaks').Extent.Text))
