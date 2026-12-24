@@ -39,15 +39,16 @@ English · [Español](README.es.md)
 | | |
 |---|---|
 | **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
-| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
+| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Measure FPS** (a game's FPS before and after a change, and what holds it back), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
 | **Privacy** | Telemetry, ads and suggestions, Copilot and Recall, activity history, Bing in Start and diagnostic services. |
 | **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
-| **Network** | DNS in one click (Cloudflare, Google, Quad9), latency and a speed test. |
-| **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. |
-| **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate, memory modules, graphics driver date), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
+| **Network** | DNS in one click (Cloudflare, Google, Quad9), latency, a speed test and a lag test that says if the drops are at home or outside. |
+| **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. **Crashes and restarts** says in plain words why a game closed or the PC restarted. |
+| **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate and cable, memory modules and speed, graphics driver date, disk health), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |
+| **Quick Boost** | Optional icon next to the clock (gear button): closes the apps you choose, frees memory and deletes temporary files. Then it opens them again. |
 
 61 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
 
@@ -115,10 +116,13 @@ Other options:
 
 Undo the tweaks you want back (from **History**, or turn them off and apply), then delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (history and log) and `%ProgramData%\OptiEleven.secure` (backups, the Uninstaller's copies and the My games list), and the registry key `HKLM\SOFTWARE\OptiEleven`.
 
+OptiEleven adds a shortcut to your user's Start menu the first time it opens. To remove it, search for OptiEleven in Start, right-click > **Open file location** and delete the shortcut. It doesn't come back.
+
 Before deleting:
 
 - Turn off the switches in **My games**: those settings are per game, live in the registry and History can't undo them.
 - End any open game session (**Finish and restore**).
+- If you have the icon next to the clock, right-click it > **Remove this icon**.
 - Deleting `%ProgramData%\OptiEleven.secure` also deletes the saved original states, so undo the tweaks first.
 
 If you used the zip, delete its folder too.
@@ -137,7 +141,7 @@ If something goes wrong, see [Common problems](#common-problems) and [how to rep
 ### What can't be undone
 
 - **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again. **`-Preset … -NoGui` shows no list and asks nothing**: it removes them straight away.
-- **Files you delete** with Cleanup, **Free up memory** (temp files), **Boost FPS** in Game session (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
+- **Files you delete** with Cleanup, **Quick Boost** (temporary files, not the Recycle Bin), **Free up memory** (temp files), **Boost FPS** in Game session (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
 - **Apps you install or update** with Install apps (**Update all** also updates apps that aren't in its list).
 - **Repairs**: they run Windows' own tools (DISM, SFC, network reset...).
 - **A program you uninstall**: its leftovers are kept in a copy you can restore (History → **See copies**), but the program has to be installed again.
@@ -150,7 +154,7 @@ Releases are built from this repository by [GitHub Actions](.github/workflows/re
 - Committers and reviewers: [bila4l4](https://github.com/bila4l4)
 - Approvers: [bila4l4](https://github.com/bila4l4)
 
-Privacy: OptiEleven has no telemetry and, apart from the daily update check, only connects when you ask it to. Automatic updates: at most once a day OptiEleven contacts GitHub (github.com) to check whether there is a new version (if that fails, it can try again an hour later). That is one HTTPS request that sends nothing about you or your PC (GitHub can see your IP). If there is a new version, it downloads it from that same GitHub release, checks it against the release's SHA256SUMS.txt and installs it the next time you open the panel, keeping the previous version until the new one opens (in a folder it can't safely update, it only shows a notice with the link). Files you add to the folder are kept; changes to the files that come with OptiEleven are not. Turn it off with the gear button > "Check for updates automatically". Apart from that, the only network connections are the ones you start: downloading or updating OptiEleven, opening Install apps (winget reads what's installed) or installing and updating apps with winget, the Uninstall OneDrive tweak (winget), measuring DNS latency (a ping to your router and to each DNS server), the speed test (speed.cloudflare.com), the Windows repairs that use the network (DISM, Store reset) and searching the Steam store in "Can my PC run it?" after you allow it there. "Check a file" only opens a VirusTotal page in your browser with the file's hash (or the link you typed) in its address: the file is never uploaded, but a link you search reaches VirusTotal. Its Defender scan may check Microsoft's cloud or send samples to Microsoft, depending on your Windows Security settings. "Can my PC run it?" asks first, remembers your choice (you can change it on that page) and then contacts the Steam store (store.steampowered.com, run by Valve) only when you press Search there: it sends the text you searched and the app id of the game you pick, and Valve can see your IP; your hardware is never sent. Pasting requirements uses no network. OptiEleven is not affiliated with Valve or Steam.
+Privacy: OptiEleven has no telemetry and, apart from the daily update check, only connects when you ask it to. Automatic updates: at most once a day OptiEleven contacts GitHub (github.com) to check whether there is a new version (if that fails, it can try again an hour later). That is one HTTPS request that sends nothing about you or your PC (GitHub can see your IP). If there is a new version, it downloads it from that same GitHub release, checks it against the release's SHA256SUMS.txt and installs it the next time you open the panel, keeping the previous version until the new one opens (in a folder it can't safely update, it only shows a notice with the link). Files you add to the folder are kept; changes to the files that come with OptiEleven are not. Turn it off with the gear button > "Check for updates automatically". Apart from that, the only network connections are the ones you start: downloading or updating OptiEleven, opening Install apps (winget reads what's installed) or installing and updating apps with winget, the Uninstall OneDrive tweak (winget), measuring DNS latency (a ping to your router and to each DNS server), the lag test (pings to your router and to 1.1.1.1), the speed test (speed.cloudflare.com), PresentMon for Measure FPS (downloaded once from github.com after you accept it), the Windows repairs that use the network (DISM, Store reset) and searching the Steam store in "Can my PC run it?" after you allow it there. "Check a file" only opens a VirusTotal page in your browser with the file's hash (or the link you typed) in its address: the file is never uploaded, but a link you search reaches VirusTotal. Its Defender scan may check Microsoft's cloud or send samples to Microsoft, depending on your Windows Security settings. "Can my PC run it?" asks first, remembers your choice (you can change it on that page) and then contacts the Steam store (store.steampowered.com, run by Valve) only when you press Search there: it sends the text you searched and the app id of the game you pick, and Valve can see your IP; your hardware is never sent. Pasting requirements uses no network. OptiEleven is not affiliated with Valve or Steam.
 
 ## Common problems
 

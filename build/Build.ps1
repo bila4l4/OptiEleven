@@ -5,6 +5,7 @@
     2. takes the committed files (git archive HEAD), so uncommitted changes are never released
     3. compiles with the C# compiler of .NET Framework 4.8 (part of Windows), nothing to install:
          OptiEleven\OptiEleven.exe                launcher (launcher\Launcher.cs)
+         OptiEleven\OptiEleven-Tray.exe           icon next to the clock (launcher\Tray.cs, TrayWindow.cs)
          OptiEleven\native\OptiEleven.Native.dll  the $GpSource block of OptiEleven.ps1
          OptiEleven\native\OptiEleven-Apps.exe    assets\installer.cs, as a stub the panel appends the app list to
        so users' PCs no longer run Add-Type or csc.exe for these
@@ -90,6 +91,13 @@ try {
     $sma = [PSObject].Assembly.Location   # System.Management.Automation of Windows PowerShell 5.1, from the GAC
     Invoke-Csc @('/target:winexe', "/out:$(Join-Path $app 'OptiEleven.exe')", "/win32manifest:$(Join-Path $launcher 'app.manifest')", "/win32icon:$icon",
         "/r:$sma", '/r:System.Windows.Forms.dll', (Join-Path $launcher 'Launcher.cs'))
+
+    # the icon next to the clock: no administrator rights and no PowerShell in it. $gpFile gives it GP.Link and GP.Dwm
+    Write-Step 'Tray icon OptiEleven-Tray.exe'
+    $wpf = Join-Path (Split-Path $csc) 'WPF'
+    Invoke-Csc (@('/target:winexe', "/out:$(Join-Path $app 'OptiEleven-Tray.exe')", "/win32manifest:$(Join-Path $launcher 'tray.manifest')", "/win32icon:$icon") +
+        @('System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', "$wpf\WindowsBase.dll", "$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll" | ForEach-Object { "/r:$_" }) +
+        @((Join-Path $launcher 'Tray.cs'), (Join-Path $launcher 'TrayWindow.cs'), $gpFile))
 
     Copy-Item (Join-Path $src 'LICENSE'), (Join-Path $src 'THIRD-PARTY.md') -Destination $app
 

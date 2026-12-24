@@ -8,7 +8,7 @@ BeforeAll {
     $script:GmAst = [Management.Automation.Language.Parser]::ParseFile($script:GmPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $pure = 'Get-GameExeLeaf', 'Test-GameExe', 'Read-Utf8Text', 'Read-SteamLibraries', 'Read-ManualGames', 'Select-GameList',
-        'Read-GameListFile', 'Remove-ManualGame', 'Save-GameListFile', 'Get-GpuPrefValue'
+        'Read-GameListFile', 'Remove-ManualGame', 'Save-GameListFile', 'Get-GpuPrefValue', 'Select-SlowDrive'
     $defs = @($script:GmAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing pure helpers: $($missing -join ', ')" }
@@ -109,6 +109,16 @@ Describe 'Select-GameList' {
             [pscustomobject]@{ Name = 'Nothing'; Store = 'GOG'; Exe = $null }))
         $l.Count | Should -Be 1
         $l[0].Store | Should -Be 'Steam'
+    }
+}
+
+Describe 'Select-SlowDrive' {
+
+    It 'gives only the letters of mechanical disks, never of one that does not say what it is' {
+        $d = @(0, 1, 2, 3 | ForEach-Object { [pscustomobject]@{ DeviceId = "$_"; MediaType = (4, 3, 0, 3)[$_] } })
+        $p = @(@{ L = 'C'; N = 0 }, @{ L = 'D'; N = 1 }, @{ L = [char]0; N = 1 }, @{ L = 'E'; N = 2 }, @{ L = 'F'; N = 3 } | ForEach-Object { [pscustomobject]@{ DriveLetter = [char]$_.L; DiskNumber = [uint32]$_.N } })
+        (Select-SlowDrive $d $p) -join '' | Should -Be 'DF'
+        @(Select-SlowDrive @() $p).Count | Should -Be 0
     }
 }
 

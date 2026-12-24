@@ -67,16 +67,48 @@ function Get-HardwareReport {
 # not a real card (same list as "Can my PC run it?"): virtual adapters and the basic display driver
 function Test-RealAdapter([string]$Pnp, [string]$Inf) { $Pnp -and $Pnp -notmatch 'VEN_1414|VEN_15AD|\A(VMBUS|ROOT|SWD)\\' -and $Inf -ne 'display.inf' }
 
+# a card of its own, not the one inside the processor. By name: Windows doesn't tell them apart
+function Test-OwnCard([string]$Name) { $Name -match 'NVIDIA|GeForce|Radeon (\(TM\) )?(RX|PRO W)|Radeon VII|Arc.*\b[AB]\d{3}\b' -and $Name -notmatch 'Vega (\d|1[01])\b' }
+
 function Get-GameCheckData {
     # $null = that part could not be read
-    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null }
+    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $null; Disks = $null; Free = $null; Size = $null; Tower = $false }
     try { $d.Monitors = @([GP.Display]::Read()) } catch {}
-    try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity -ErrorAction Stop) } catch {}
+    try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity, PartNumber, ConfiguredClockSpeed, FormFactor -ErrorAction Stop) } catch {}
     try { $d.Gpus = @(Get-CimInstance Win32_VideoController -Property Name, PNPDeviceID, InfFilename, DriverDate -ErrorAction Stop) } catch {}
+    try { Add-Type -AssemblyName System.Windows.Forms; $s = [Windows.Forms.SystemInformation]::PowerStatus; if (-not ($s.BatteryChargeStatus -band 128)) { $d.Power = "$($s.PowerLineStatus)" } } catch {}   # 128: no battery
+    try { $d.Tower = $null -eq $d.Power -and @((Get-CimInstance Win32_SystemEnclosure -Property ChassisTypes -ErrorAction Stop).ChassisTypes | Where-Object { $_ -in 3, 4, 5, 6, 7 }).Count -gt 0 } catch {}   # not a laptop nor an all-in-one
+    try { $d.Disks = @(Get-CimInstance -Namespace root\Microsoft\Windows\Storage -ClassName MSFT_PhysicalDisk -Property FriendlyName, HealthStatus -ErrorAction Stop) } catch {}
+    try { $v = [IO.DriveInfo]::new($env:SystemDrive); $d.Free = $v.AvailableFreeSpace; $d.Size = $v.TotalSize } catch {}
     $d
 }
 
-# one row per screen, one for the memory and one per card. State: ok, warn, or unknown (never "ok" for something unread)
+# the speed a memory kit for gaming is sold at, from its part number. 0 when it isn't one of these: laptop memory and basic kits
+# have no XMP or EXPO profile, so there is nothing to turn on
+function Get-RatedSpeed([string]$Part) {
+    switch -Regex ($Part.Trim()) {
+        '^F[45]-(\d{4})[CJ]' { return [int]$Matches[1] }                      # G.Skill   F4-3200C16D-16GVK, F5-6000J3038F16G
+        '^CM(?!SX)\w+M\d[A-Z](\d{4})[CZ]\d' { return [int]$Matches[1] }      # Corsair   CMK32GX5M2B6000C36
+        '^(?:KF|HX)[45](\d{2})C' { return 100 * [int]$Matches[1] }           # Kingston  KF432C16BB/8
+        '^KHX(\d{4})C' { return [int]$Matches[1] }                           #           KHX3200C16D4/8GX
+        '^BL\d+G(\d{2})C\d{2}U' { return 100 * [int]$Matches[1] }            # Crucial   BL8G32C16U4B
+        '^TEAMGROUP-UD[45]-(\d{4})' { return [int]$Matches[1] }              # Team      TEAMGROUP-UD4-3600
+    }
+    0
+}
+
+# the drivers page of who made the card, by the maker's number in its PCI id: address and button text; nothing for another maker
+function Get-DriverSite([string]$PnpId) {
+    $who = switch -Regex ($PnpId) {
+        'VEN_10DE' { 'NVIDIA', 'https://www.nvidia.com/en-us/drivers/'; break }
+        'VEN_1002' { 'AMD', 'https://www.amd.com/en/support/download/drivers.html'; break }
+        'VEN_8086' { 'Intel', 'https://www.intel.com/content/www/us/en/support/detect.html'; break }
+    }
+    if ($who) { $who[1], ((T 'Web de {0}') -f $who[0]) }
+}
+
+# one row per screen, one for the memory and one per card, and the disks. State: ok, warn, bad (a disk that is failing), or unknown
+# (never "ok" for something unread)
 function Get-GameCheck($Data, [datetime]$Now) {
     $row = { param($Kind, $State, $Title, $Text, $Uri, $Button) [pscustomobject]@{ Kind = $Kind; State = $State; Title = $Title; Text = $Text; Uri = $Uri; Button = $Button } }
     # Windows 11 may stop at Display, one step before Advanced display: the texts say the whole path
@@ -95,6 +127,16 @@ function Get-GameCheck($Data, [datetime]$Now) {
         }
         else { & $row 'screen' 'ok' ("${name}: $($m.Hz) Hz") (T 'Es la frecuencia más alta que ofrece a esta resolución.') }
     }
+    # a tower with a graphics card, and the cable of the screen in the socket of the motherboard (the graphics inside the processor).
+    # Not in a laptop: there it is how it is built
+    if ($Data.Tower) {
+        $own = $Data.Gpus | Where-Object { $_ -and (Test-OwnCard $_.Name) } | Select-Object -First 1
+        $main = $screens | Where-Object Primary | Select-Object -First 1
+        $drives = if ($main) { $Data.Gpus | Where-Object { $_ -and "$($_.PNPDeviceID)".StartsWith($main.Adapter, 'OrdinalIgnoreCase') } | Select-Object -First 1 }
+        if ($own -and $drives -and -not (Test-OwnCard $drives.Name)) {
+            & $row 'cable' 'warn' (T 'La pantalla está enchufada a la placa base, no a la gráfica') ((T 'Tienes una {0}, pero la imagen sale por {1}. Apaga el PC y pasa el cable de la pantalla a la gráfica: sus salidas están más abajo, por detrás.') -f $own.Name, $drives.Name)
+        }
+    }
 
     $ram = @($Data.Memory | Where-Object { $_ -and $_.Capacity -gt 0 })
     if (-not $ram.Count) { & $row 'memory' 'unknown' (T 'Memoria: sin datos') (T 'Windows no dice cuántos módulos hay. Míralo en el Administrador de tareas, en Rendimiento > Memoria.') }
@@ -103,17 +145,41 @@ function Get-GameCheck($Data, [datetime]$Now) {
     }
     else { & $row 'memory' 'ok' ((T 'Memoria: {0} módulos') -f $ram.Count) (T 'Hay más de un módulo, lo normal para jugar.') }
 
+    # only desktop modules (8 = DIMM): in a laptop the speed can't be chosen
+    $dimms = @($ram | Where-Object { $_.FormFactor -eq 8 -and $_.ConfiguredClockSpeed -gt 0 })
+    if ($dimms.Count) {
+        $speed = [int]($dimms | Measure-Object ConfiguredClockSpeed -Minimum).Minimum
+        $rated = [int]($dimms | ForEach-Object { Get-RatedSpeed $_.PartNumber } | Measure-Object -Minimum).Minimum   # different kits run at the slowest one
+        if ($rated -and [math]::Abs($speed * 2 - $rated) -le $rated * 0.05) { $speed *= 2 }   # some boards give the clock, half of the speed on the box
+        if (-not $rated) { & $row 'speed' 'unknown' ((T 'Memoria a {0} MT/s') -f $speed) (T 'No se puede saber si es toda su velocidad: compárala con la que pone en su caja. Si va por debajo, activa XMP o EXPO en la BIOS.') }
+        elseif ($speed -lt $rated * 0.95) { & $row 'speed' 'warn' ((T 'Memoria: va a {0} MT/s y es de {1} MT/s') -f $speed, $rated) (T 'Es lo normal al montar un PC: hay que activar el perfil XMP o EXPO en la BIOS, y en muchos juegos se nota. Si después el PC se vuelve inestable, vuelve a dejarlo como estaba.') }
+        else { & $row 'speed' 'ok' ((T 'Memoria a {0} MT/s') -f $speed) (T 'Va a la velocidad a la que se vende.') }
+    }
+
+    if ($Data.Power -eq 'Offline') { & $row 'power' 'warn' (T 'El portátil no está enchufado') (T 'Con la batería, el procesador y la gráfica bajan mucho su velocidad. Enchúfalo para jugar.') }
+
     $cards = @($Data.Gpus | Where-Object { $_ -and (Test-RealAdapter $_.PNPDeviceID $_.InfFilename) })
     if (-not $cards.Count) { & $row 'driver' 'unknown' (T 'Driver de la gráfica: sin datos') (T 'No se ha encontrado una gráfica con su propio driver. Si tienes una, instala el de la web de NVIDIA, AMD o Intel.') @updates }
     foreach ($g in $cards) {
-        $date = $g.DriverDate
+        $date = $g.DriverDate; $site = Get-DriverSite $g.PNPDeviceID; if (-not $site) { $site = $updates }
         # some drivers carry a made-up date (Windows' own say 2006), and with the clock wrong the date is in the future
         if (-not $date -or $date.Year -lt 2007 -or $date -gt $Now.AddDays(2)) {
-            & $row 'driver' 'unknown' ((T '{0}: driver sin fecha fiable') -f $g.Name) (T 'No se puede saber si es antiguo. Compara tu versión con la de la web de NVIDIA, AMD o Intel.') @updates; continue
+            & $row 'driver' 'unknown' ((T '{0}: driver sin fecha fiable') -f $g.Name) (T 'No se puede saber si es antiguo. Compara tu versión con la de la web de NVIDIA, AMD o Intel.') @site; continue
         }
         $title = (T '{0}: driver del {1}') -f $g.Name, $date.ToString('dd/MM/yyyy')
-        if ($date.Date -lt $Now.Date.AddMonths(-12)) { & $row 'driver' 'warn' $title (T 'Tiene más de 12 meses. Instala el último desde la web de NVIDIA, AMD o Intel, o desde la del fabricante si es un portátil. Si no hay uno más nuevo para tu gráfica, está bien así.') @updates }
+        if ($date.Date -lt $Now.Date.AddMonths(-12)) { & $row 'driver' 'warn' $title (T 'Tiene más de 12 meses. Instala el último desde la web de NVIDIA, AMD o Intel, o desde la del fabricante si es un portátil. Si no hay uno más nuevo para tu gráfica, está bien así.') @site }
         else { & $row 'driver' 'ok' $title (T 'Tiene menos de 12 meses.') }
+    }
+
+    # HealthStatus is what the disk says of itself (SMART): 0 = healthy, 1 = warning, 2 = failing, 5 = it doesn't say
+    $disks = @($Data.Disks | Where-Object { $_ })
+    $ill = @($disks | Where-Object { $_.HealthStatus -in 1, 2 })
+    foreach ($x in $ill) { & $row 'disk' 'bad' ((T 'El disco {0} avisa de que está fallando') -f $x.FriendlyName.Trim()) (T 'Haz copia de lo importante ya y cámbialo.') }
+    if (-not @($disks | Where-Object { $_.HealthStatus -eq 0 }).Count) { if (-not $ill.Count) { & $row 'disk' 'unknown' (T 'Discos: sin datos') (T 'Windows no dice si están bien.') } }
+    elseif (-not $ill.Count) { & $row 'disk' 'ok' (T 'Discos: ninguno avisa de fallos') (T 'Es lo que dicen los propios discos. Aun así, ten copia de lo importante.') }
+    # both limits: a tenth of a 2 TB disk is plenty
+    if ($Data.Size -and $Data.Free -lt 50GB -and $Data.Free -lt $Data.Size * 0.1) {
+        & $row 'space' 'warn' ((T 'Disco de Windows casi lleno: quedan {0:N0} GB') -f ($Data.Free / 1GB)) (T 'Un SSD casi lleno escribe más despacio, y Windows y los juegos necesitan sitio para actualizarse. Mira Limpieza y Espacio en disco.') 'page:cleanup' 'Limpieza'
     }
 }
 
@@ -133,13 +199,13 @@ function New-GameCheckCard {
         }
     })
     $sp = [Windows.Controls.StackPanel]::new(); $sp.Margin = '0,0,0,16'
-    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira los Hz de la pantalla, los módulos de memoria y la fecha del driver de la gráfica. No cambia nada.' $script:GcBtn))
+    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira la pantalla, la memoria, el driver de la gráfica y los discos. No cambia nada.' $script:GcBtn))
     [void]$sp.Children.Add($script:GcBody)
     $sp
 }
 
 function New-GameCheckRow($c) {
-    $chip = switch ($c.State) { 'ok' { New-Chip 'Bien' 'GreenSoft' 'Green' } 'warn' { New-Chip 'Mejorable' 'AmberSoft' 'Amber' } default { New-Chip 'Sin datos' 'Paper3' 'Ink2' } }
+    $chip = switch ($c.State) { 'ok' { New-Chip 'Bien' 'GreenSoft' 'Green' } 'warn' { New-Chip 'Mejorable' 'AmberSoft' 'Amber' } 'bad' { New-Chip 'Urgente' 'RedSoft' 'Red' } default { New-Chip 'Sin datos' 'Paper3' 'Ink2' } }
     $chip.HorizontalAlignment = 'Left'; $chip.VerticalAlignment = 'Top'
     $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
     $g = New-Cols @('104', '*', 'Auto')
@@ -150,7 +216,7 @@ function New-GameCheckRow($c) {
     [void](Add-At $g $tx 1)
     if ($c.Uri) {
         $b = New-Btn $c.Button; $b.Margin = '16,0,0,0'; $b.VerticalAlignment = 'Center'; $b.Tag = $c.Uri
-        $b.Add_Click({ param($s) Start-Process $s.Tag })
+        $b.Add_Click({ param($s) if ($s.Tag -like 'page:*') { Select-NavKey $s.Tag.Substring(5) } else { Start-Process $s.Tag } })   # page: = one of the panel's own
         [void](Add-At $g $b 2)
     }
     $row.Child = $g

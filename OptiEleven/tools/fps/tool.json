@@ -1,0 +1,50 @@
+{
+    "id": "fps",
+    "kind": "tool",
+    "category": "optimize",
+    "order": 45,
+    "name": {
+        "es": "Medir FPS",
+        "en": "Measure FPS"
+    },
+    "title": {
+        "es": "Medir FPS",
+        "en": "Measure FPS"
+    },
+    "summary": {
+        "es": "Compara tus juegos antes y después de un cambio.",
+        "en": "Compare your games before and after a change."
+    },
+    "icon": "pulse",
+    "color": "Cat-Juegos",
+    "view": "New-FpsPage",
+    "risk": "safe",
+    "requiresAdmin": true,
+    "reversible": true,
+    "undo": {
+        "type": "none",
+        "note": {
+            "es": "Solo mide, no cambia nada.",
+            "en": "Only measures, changes nothing."
+        }
+    },
+    "keywords": [
+        "fps",
+        "benchmark",
+        "rendimiento",
+        "frames",
+        "presentmon",
+        "tirones",
+        "stutter",
+        "1% low",
+        "medir",
+        "measure",
+        "va lento",
+        "slow",
+        "cuello de botella",
+        "bottleneck",
+        "vram",
+        "temperatura",
+        "temperature"
+    ]
+}

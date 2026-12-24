@@ -33,6 +33,9 @@
                      "historial",
                      "deshacer",
                      "undo",
-                     "history"
+                     "history",
+                     "revertir",
+                     "revert",
+                     "volver atras"
                  ]
 }

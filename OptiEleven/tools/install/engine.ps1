@@ -1,7 +1,7 @@
 ﻿# "Install apps" engine: installs and updates apps with winget and reads its exit codes.
 # No window code and no core functions: tool.ps1 runs this file's text in the background (Start-Bg), like uninstall\engine.ps1.
 # winget exit codes: https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md
-# assets\installer.cs has a copy of this table (Kind and Why): keep both the same. ('oldwinget' is not in installer.cs yet: that
+# assets\installer.cs has a copy of this table (Kind and Why): keep both the same. ('oldwinget', 'account' and 'slow' are not in installer.cs yet: that
 # file changes the precompiled stub and its hash, so it waits for a test on a real Windows 10/11 VM.)
 
 # Kind: ok | already | reboot | retry (the installer refuses an elevated winget) | fail. Reason: a key tool.ps1 shows as text, or the code in hex.
@@ -14,7 +14,9 @@ function Get-WingetResult([int]$Code) {
     $why = @{ '-1978334975' = 'inuse'; '-1978334973' = 'inuse'; '-1978334959' = 'inuse'; '-1978334974' = 'busy'; '-1978334971' = 'disk'
               '-1978334969' = 'network'; '-1978335224' = 'network'; '-1978335212' = 'notfound'; '-1978335216' = 'noinstaller'
               '-1978334961' = 'policy'; '-1978335174' = 'policy'; '-1978335215' = 'hash'
-              '-1978335217' = 'oldwinget' }["$Code"]   # 0x8A15000F: a winget older than 1.4 doesn't know --disable-interactivity
+              '-1978335217' = 'oldwinget'   # 0x8A15000F: a winget older than 1.4 doesn't know --disable-interactivity
+              # not from winget but from the task of Invoke-WingetLimited: it never started (administrator of another account), or it was still going after 30 minutes
+              '267011' = 'account'; '267009' = 'slow' }["$Code"]
     @{ Kind = 'fail'; Reason = $(if ($why) { $why } else { $hex }) }
 }
 
@@ -40,13 +42,14 @@ function Invoke-WingetLimited([string[]]$WingetArgs) {
     $pr = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $name -Action $act -Principal $pr -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) -Force -ErrorAction Stop | Out-Null
     try {
-        Start-ScheduledTask -TaskName $name
+        # Stop: a task that somebody deleted must not count as 0, which means installed
+        Start-ScheduledTask -TaskName $name -ErrorAction Stop
         $t0 = [DateTime]::Now
         # 0x41301 = running, 0x41303 = not run yet: keep waiting, up to 30 minutes (the second one only a minute, in case the task never starts)
         do {
             Start-Sleep -Milliseconds 700
-            $t = Get-ScheduledTask -TaskName $name
-            $res = [uint32]($t | Get-ScheduledTaskInfo).LastTaskResult
+            $t = Get-ScheduledTask -TaskName $name -ErrorAction Stop
+            $res = [uint32]($t | Get-ScheduledTaskInfo -ErrorAction Stop).LastTaskResult
             $run = [string]$t.State -in 'Running', 'Queued' -or $res -eq 0x41301
             $sec = ([DateTime]::Now - $t0).TotalSeconds
         } while (($run -and $sec -lt 1800) -or ($res -eq 0x41303 -and $sec -lt 60))

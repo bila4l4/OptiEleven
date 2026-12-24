@@ -101,7 +101,7 @@ function New-HomePage {
     $fsp = [Windows.Controls.StackPanel]::new(); $fsp.Orientation = 'Horizontal'
     $fi = New-BtnIcon 'lightning' 18; $fi.Margin = '0,0,10,0'; [void]$fsp.Children.Add($fi)
     $ft = [Windows.Controls.TextBlock]::new(); $ft.Text = T 'Liberar memoria'; $ft.VerticalAlignment = 'Center'; [void]$fsp.Children.Add($ft)
-    $free.Content = $fsp; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'
+    $free.Content = $fsp; Set-BtnLabel $free $ft; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'
     $free.Add_Click({ Invoke-HomeFreeUp })
     [void]$root.Children.Add($free)
     $script:FreeResult = New-Text 'RAM, temporales y caché DNS. No cambia ningún ajuste.' 12.5 'Ink2'; $script:FreeResult.HorizontalAlignment = 'Center'; $script:FreeResult.Margin = '0,6,0,0'
@@ -115,7 +115,7 @@ function New-HomePage {
         $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
         $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink' }); $ic.Margin = '0,0,8,0'; [void]$sp.Children.Add($ic)
         $tl = [Windows.Controls.TextBlock]::new(); $tl.Text = T $pg.Label; $tl.VerticalAlignment = 'Center'; [void]$sp.Children.Add($tl)
-        $b.Content = $sp
+        $b.Content = $sp; Set-BtnLabel $b $tl
         $b.Add_Click({ param($s) Select-NavKey ([string]$s.Tag) })
         [void]$cats.Children.Add($b)
     }
@@ -183,7 +183,7 @@ function Update-HomeStats {
     $script:RingLegend.Children.Clear()
     for ($i = 0; $i -lt $RingParts.Count; $i++) {
         $f = $script:RingVals[$RingParts[$i].Id].F
-        $it = [Windows.Controls.Border]::new(); $it.Padding = '10,5'; $it.Margin = '2'; $it.CornerRadius = 4; $it.Cursor = 'Hand'; $it.Tag = $i
+        $it = [Windows.Controls.Border]::new(); $it.Padding = '10,5'; $it.Margin = '2'; $it.CornerRadius = 4; $it.Cursor = 'Hand'; $it.Tag = $i   # the hover handlers use it
         $it.Background = [Windows.Media.Brushes]::Transparent
         $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
         $dot = [Windows.Shapes.Ellipse]::new(); $dot.Width = 8; $dot.Height = 8; $dot.Margin = '0,0,7,0'; $dot.VerticalAlignment = 'Center'
@@ -194,8 +194,7 @@ function Update-HomeStats {
         $it.Child = $sp
         $it.Add_MouseEnter({ param($s) $s.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, "Soft$($RingParts[[int]$s.Tag].Color)"); Set-RingHover ([int]$s.Tag) })
         $it.Add_MouseLeave({ param($s) $s.Background = [Windows.Media.Brushes]::Transparent; Set-RingHover -1 })
-        $it.Add_MouseLeftButtonUp({ param($s) Select-NavKey $RingParts[[int]$s.Tag].Go })
-        [void]$script:RingLegend.Children.Add($it)
+        [void]$script:RingLegend.Children.Add((New-Bare $it $RingParts[$i].Name $i { param($s) Select-NavKey $RingParts[[int]$s.Tag].Go }))
     }
     Set-RingHover $(if ($null -ne $script:RingHoverAt) { $script:RingHoverAt } else { -1 })   # a refresh while hovering keeps that segment's detail
     Start-RingAnimation
@@ -206,33 +205,28 @@ function Update-HomeStats {
 function Invoke-HomeFreeUp {
     if (-not (Confirm-Admin)) { return }
     if ($script:Busy) { return }
-    $ramBefore = Get-FreeRam
-    $script:FreeWork = Show-Working (T 'Liberando memoria') (T 'Liberando memoria RAM...'); Set-WorkingProgress $script:FreeWork 0.1
     Set-Busy $true
-    $async = $false
-    try {
-        [void](Invoke-TrimWorkingSets)
-        Start-Sleep -Milliseconds 400
-        if ($script:IsAdmin) { Invoke-StandbyPurge }
-        $script:FreeRam = [math]::Max([double]0, [double]((Get-FreeRam) - $ramBefore))
-        $dnsOk = $false; try { ipconfig /flushdns | Out-Null; $dnsOk = ($LASTEXITCODE -eq 0) } catch {}   # ipconfig doesn't throw: its exit code tells
-        if (-not $dnsOk) { Write-Log 'No se pudo vaciar la caché DNS.' 'WARN' }
-        $script:FreeWork.Detail.Text = T 'Borrando archivos temporales...'; Set-WorkingProgress $script:FreeWork 0.4; Update-Ui
-        $items = @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win', 'dumps' -and ($script:IsAdmin -or -not $_.Admin) })
-        Start-CleanJob $items -OnTick {
-            param($P)
-            if ($P.Current) { Set-WorkingProgress $script:FreeWork (0.4 + 0.6 * ([math]::Max(0, $P.Index - 1) + 0.5) / [math]::Max(1, $P.Count)) }
-        } -Done {
-            param($P)
-            Close-Working $script:FreeWork; Set-Busy $false
-            $msg = "Liberados $(Format-Size $script:FreeRam) de RAM y $(Format-Size $P.Bytes) de disco."
-            Write-Log $msg 'OK'; Add-History 'home' 'free-up' $msg
-            $script:FreeResult.Text = T $msg; $script:FreeResult.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Accent')
-            Update-HomeStats
-        }
-        $async = $true
+    $script:FreeWork = Show-Working (T 'Liberando memoria') (T 'Liberando memoria RAM...'); Set-WorkingProgress $script:FreeWork 0.1
+    Start-PanelJob 'Invoke-FreeMemory' @{ Dns = $true } 'booster' -Work $script:FreeWork -Done {
+        param($r)
+        $script:FreeRam = [double]$r.Ram
+        $script:FreeWork.Detail.Text = T 'Borrando archivos temporales...'; Set-WorkingProgress $script:FreeWork 0.4
+        Start-HomeClean
     }
-    finally { if (-not $async) { Close-Working $script:FreeWork; Set-Busy $false } }
+}
+function Start-HomeClean {
+    if (-not (Confirm-Admin)) { return }
+    Start-CleanJob @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win', 'dumps' }) -OnTick {
+        param($P)
+        if ($P.Current) { Set-WorkingProgress $script:FreeWork (0.4 + 0.6 * ([math]::Max(0, $P.Index - 1) + 0.5) / [math]::Max(1, $P.Count)) }
+    } -Done {
+        param($P)
+        Close-Working $script:FreeWork; Set-Busy $false
+        $msg = "Liberados $(Format-Size $script:FreeRam) de RAM y $(Format-Size $P.Bytes) de disco."
+        Write-Log $msg 'OK'; Add-History 'home' 'free-up' $msg
+        $script:FreeResult.Text = T $msg; $script:FreeResult.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Accent')
+        Update-HomeStats
+    }
 }
 
 function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Button, [scriptblock]$Action, [switch]$Primary) {
@@ -248,6 +242,32 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
     [void](Add-At $g $b 2)
     $row.Child = $g
     $row
+}
+
+# a failing disk, hardware errors or blue screens of the last days, and what costs nothing to fix: a screen below its refresh rate or plugged into the motherboard,
+# or memory below the speed it is sold at
+function Add-HomeCheck {
+    $c = @($script:HomeCheck)
+    for ($i = $c.Count - 1; $i -ge 0; $i--) {
+        # the only one that can lose the user's files: on top of the page, not among the suggestions
+        if ($c[$i].Kind -eq 'disk') {
+            $go = if ($c[$i].Level) { { Select-NavKey 'crashes' } } else { { Open-GameCheck } }
+            [void]$script:HomeInfo.Children.Add((New-InfoBar 'hard-drive' "$($c[$i].Title). $($c[$i].Text)" 'warn' 'Ver' $go)); continue
+        }
+        if ($c[$i].Level) { $script:HomeSug.Children.Insert(0, (New-Suggestion 'warning-octagon' $c[$i].Title $c[$i].Text 'Ver' { Select-NavKey 'crashes' })); continue }
+        $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' { Open-GameCheck }))
+    }
+}
+function Open-GameCheck {
+    Select-NavKey 'hardware'
+    $script:GcBtn.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+}
+
+# the tweaks that Windows (or another program) undid, marked in the sheet: Apply puts them back
+function Select-OutsideTweaks {
+    foreach ($r in $script:Rows.Values) { if ($r.Applied -eq $false -and (Get-Backup $r.Tweak.Id)) { $r.Switch.IsChecked = $true } }
+    Update-Pending
+    Select-NavKey 'all'
 }
 
 # "onShow" from tool.json: every time Home opens it recalculates and the ring is redrawn from scratch
@@ -275,7 +295,7 @@ function Update-HomeView {
     $ready = $script:StatusReady -or @($script:Rows.Values | Where-Object { $null -ne $_.Applied }).Count -gt 0
     $outside = @($script:Rows.Values | Where-Object { $_.Applied -eq $false -and (Get-Backup $_.Tweak.Id) })
     if ($ready -and $outside.Count) {
-        [void]$script:HomeSug.Children.Add((New-Suggestion 'warning' (T "Windows ha deshecho $($outside.Count) ajustes") (($outside | Select-Object -First 3 | ForEach-Object { $_.Tweak.Name }) -join ', ') 'Revisar' { Select-NavKey 'all' } -Primary))
+        [void]$script:HomeSug.Children.Add((New-Suggestion 'warning' (T "Windows ha deshecho $($outside.Count) ajustes") ((($outside | Select-Object -First 3 | ForEach-Object { T $_.Tweak.Name }) -join ', ') + $(if ($outside.Count -gt 3) { '...' }) + '. ' + (T 'Revisar los deja marcados para volver a aplicarlos.')) 'Revisar' { Select-OutsideTweaks } -Primary))
     }
     $rec = @($script:Rows.Values | Where-Object { $_.Applied -eq $false -and $_.Tweak.Presets -contains 'R' })
     if ($ready -and $rec.Count) {
@@ -289,4 +309,17 @@ function Update-HomeView {
         [void]$script:HomeSug.Children.Add((New-Suggestion 'sign-in' (T "$($startup.Count) apps se abren al iniciar Windows") (($startup | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') 'Revisar' { Select-NavKey 'startup' }))
     }
     [void]$script:HomeSug.Children.Add((New-Suggestion 'lightning' (T 'Antes de jugar') (T 'Sesión de juego cierra lo que sobra y lo devuelve al terminar.') 'Abrir' { Select-NavKey 'booster' }))
+    # the gaming check of My PC and the serious entries of Crashes and restarts, read once in the background
+    if ($null -ne $script:HomeCheck) { Add-HomeCheck }
+    elseif (-not $script:HomeChecking) {
+        $script:HomeChecking = $true
+        $fns = 'Get-GameCheckData', 'Read-CrashEvents' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+        Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
+            $d = @($r)[-1]; if (-not $d) { return }
+            $bad = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad')
+            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed', 'cable') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
+            $script:HomeCheck = $bad + $game
+            Add-HomeCheck
+        }
+    }
 }

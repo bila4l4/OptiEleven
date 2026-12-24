@@ -36,6 +36,11 @@
                      "borrar",
                      "disco",
                      "disk",
-                     "folders"
+                     "folders",
+                     "espacio",
+                     "disco lleno",
+                     "disk full",
+                     "ocupa",
+                     "space"
                  ]
 }

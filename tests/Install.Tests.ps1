@@ -21,7 +21,7 @@ BeforeAll {
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
     . ([scriptblock]::Create((Import-Functions $script:EngAst 'Get-WingetResult', 'Test-WingetId', 'Get-WingetInstallArgs')))
-    . ([scriptblock]::Create((Import-Functions $script:ToolAst 'Test-AppMatch')))
+    . ([scriptblock]::Create((Import-Functions $script:ToolAst 'Test-AppMatch', 'Test-AppShown', 'Get-InstalledApps')))
 
     # the catalog is a literal: only hashtables, arrays and strings, so evaluating its text runs nothing else
     $cat = @($script:ToolAst.EndBlock.Statements | Where-Object {
@@ -44,6 +44,8 @@ Describe 'Get-WingetResult' {
         @{ Code = -1978335189; Kind = 'already'; Reason = $null }
         @{ Code = -1978334967; Kind = 'reboot'; Reason = $null }
         @{ Code = -1978335217; Kind = 'fail'; Reason = 'oldwinget' }
+        @{ Code = 0x41303; Kind = 'fail'; Reason = 'account' }
+        @{ Code = 0x41301; Kind = 'fail'; Reason = 'slow' }
         @{ Code = -1978335212; Kind = 'fail'; Reason = 'notfound' }
         @{ Code = -1978335146; Kind = 'retry'; Reason = '0x8A150056' }
         @{ Code = -1978335232; Kind = 'fail'; Reason = '0x8A150000' }
@@ -116,6 +118,16 @@ Describe 'search' {
         Test-AppMatch $steam 'photoshop' $steam.Name | Should -BeFalse
         Test-AppMatch $steam '' $steam.Name | Should -BeTrue
     }
+    It 'the tabs show all, the chosen ones or the ones this PC has, together with what is typed' {
+        function T($s) { $s }
+        $steam = $script:Apps | Where-Object Id -eq 'Valve.Steam'; $npp = $script:Apps | Where-Object Id -eq 'Notepad++.Notepad++'
+        $script:AppSearch = [pscustomobject]@{ Text = '' }; $script:AppInstalled = @('Valve.Steam')
+        $script:AppSel = New-Object 'System.Collections.Generic.HashSet[string]'; [void]$script:AppSel.Add('Notepad++.Notepad++')
+        $see = { param($View, $Text = '') $script:AppView = $View; $script:AppSearch.Text = $Text; "$(Test-AppShown $steam) $(Test-AppShown $npp)" }
+        & $see 'all' | Should -Be 'True True'; & $see 'picked' | Should -Be 'False True'; & $see 'mine' | Should -Be 'True False'
+        & $see 'all' 'steam' | Should -Be 'True False'; & $see 'picked' 'steam' | Should -Be 'False False'
+        $script:AppInstalled = $null; & $see 'mine' | Should -Be 'False False'
+    }
 
     It 'the page uses no wildcard match on the search text' {
         $script:ToolText | Should -Not -Match '-(not)?like "\*\$q\*"'
@@ -140,6 +152,24 @@ Describe 'page safety' {
         $script:ToolText | Should -Not -Match "optieleven-winget\.json"
         $script:ToolText | Should -Match "'optieleven-winget-' \+ \[guid\]::NewGuid\(\)"
         $script:ToolText | Should -Not -Match 'Remove-Item \$A\.File'
+    }
+
+    It 'building the page again does not forget an install that is running' {
+        $m = [regex]::Match($script:ToolText, '(?s)function New-AppsPage \{(.+?)AppBtnInstall\.Add_Click')
+        $m.Success | Should -BeTrue
+        $m.Groups[1].Value | Should -Not -Match 'App(Running|Packing) = \$false'
+    }
+
+    It 'the apps this PC has: only the ones of the list, and none while it is not known' {
+        $AppCatalog = $script:Catalog
+        $script:AppInstalled = @('Valve.Steam', 'Someone.NotInTheList', 'Git.Git')
+        @(Get-InstalledApps).Id | Sort-Object | Should -Be @('Git.Git', 'Valve.Steam')
+        $script:AppInstalled = $null
+        @(Get-InstalledApps).Count | Should -Be 0
+    }
+
+    It 'a scheduled task that vanished is an error, not an installed app' {
+        foreach ($c in 'Start-ScheduledTask', 'Get-ScheduledTask', 'Get-ScheduledTaskInfo') { $script:EngText | Should -Match "$c\b[^|\r\n)]*-ErrorAction Stop" }
     }
 
     It 'each group grid of app cards is added to the page' {

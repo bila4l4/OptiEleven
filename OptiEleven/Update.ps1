@@ -138,7 +138,7 @@ function Assert-OESignatures([string]$Dir, [string]$RequiredSigner) {
     $bad = @($sigs | Where-Object { $_.Status -ne 'Valid' })
     if ($bad) { throw "$($bad.Count) script(s) without a valid signature, e.g. $($bad[0].Path) ($($bad[0].Status))" }
     # what runs besides the scripts (native\OptiEleven-Apps.exe can't be signed: the panel appends the app list to it)
-    foreach ($n in 'OptiEleven.exe', 'native\OptiEleven.Native.dll') {
+    foreach ($n in 'OptiEleven.exe', 'OptiEleven-Tray.exe', 'native\OptiEleven.Native.dll') {
         $f = Join-Path $Dir $n
         if ((Test-Path -LiteralPath $f) -and (Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid') { throw "the scripts are signed but $n has no valid signature" }
     }
@@ -351,6 +351,25 @@ function Test-OEMutex([string]$AppDir, [string]$Kind) {
 }
 function New-OEMutex([string]$AppDir, [string]$Kind) { try { New-Object Threading.Mutex $false, (Get-OEMutexName $AppDir $Kind) } catch { $null } }
 
+# The icon next to the clock and its window (OptiEleven-Tray.exe) run from the app folder: they are asked to close before a swap or a
+# rollback, or the old copy could not be removed. The panel that opens afterwards starts the icon again (tray.txt). Only programs of
+# this folder, and one that doesn't answer in time is ended: it does no work of its own that could be cut.
+function Stop-OETray([string]$AppDir, [int]$WaitSec = 5) {
+    $app = (Get-OEPaths $AppDir).App
+    $find = { @(Get-Process -Name 'OptiEleven-Tray' -ErrorAction SilentlyContinue | Where-Object { $x = $null; try { $x = $_.Path } catch {}; $x -and [IO.Path]::GetDirectoryName($x) -eq $app }) }
+    $run = @(& $find)
+    if (-not $run) { return $true }
+    $ev = $null
+    try {
+        try { $ev = [Threading.EventWaitHandle]::OpenExisting((Get-OEMutexName $app 'trayquit')); [void]$ev.Set() } catch { Write-OELog "could not ask the tray icon to close: $($_.Exception.Message)" }
+        $end = (Get-Date).AddSeconds($WaitSec)
+        while ($run -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100; $run = @(& $find) }
+        if ($run) { Write-OELog 'the tray icon did not close by itself: ended'; $run | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 }
+    }
+    finally { if ($ev) { $ev.Dispose() } }
+    -not (& $find)
+}
+
 # when the window closes: an open console that ran OptiEleven.ps1 would keep it otherwise
 function Close-OEPanelMutex { if ($script:OEPanelMutex) { $script:OEPanelMutex.Dispose(); $script:OEPanelMutex = $null } }
 # is there another panel of this folder besides this one?
@@ -492,6 +511,7 @@ function Invoke-OESwap([string]$AppDir, [int]$Retries = 20) {
         Write-OELog "$new not installed: $($_.Exception.Message)"
         return $(if ($_.Exception.GetBaseException() -is [IO.IOException]) { 'locked' } else { 'failed' })   # a file of the user is open
     }
+    [void](Stop-OETray $p.App)
     if (-not (Remove-OEOwnDir $p.Prev)) { return 'busy' }
     if (-not (Rename-OEDir $p.App $p.Prev $Retries)) { return 'locked' }
     if (-not (Rename-OEDir $p.Next $p.App $Retries)) {
@@ -514,6 +534,7 @@ function Invoke-OERollback([string]$AppDir, [int]$Retries = 20) {
     if (-not $p.Prev -or -not (Test-Path -LiteralPath (Join-Path $p.Prev 'OptiEleven.ps1'))) { return 'noprev' }
     if (Get-OEFolderProblem $AppDir) { return 'refused' }
     $bad = Get-OEVersionAt $p.App
+    [void](Stop-OETray $p.App)
     if (-not (Remove-OEOwnDir $p.Failed)) { return 'locked' }
     if (-not (Rename-OEDir $p.App $p.Failed $Retries)) { return 'locked' }
     if (-not (Rename-OEDir $p.Prev $p.App $Retries)) {

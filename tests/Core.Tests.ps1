@@ -313,7 +313,7 @@ Describe 'Core source (static)' {
 Describe 'Engine fixes of the bug hunt (BH-*)' {
 
     BeforeAll {
-        . ([scriptblock]::Create((Get-CoreFunction 'New-DynRegCustom', 'Invoke-Tweaks')))
+        . ([scriptblock]::Create((Get-CoreFunction 'New-DynRegCustom', 'Invoke-Tweaks', 'Set-JobStage')))
         function Get-RegState($r) { [pscustomobject]@{ Path = $r.Path; Name = $r.Name; Exists = $false; Value = $null; Kind = $null } }
         function Get-FakeKeys { $script:FakeKeys }
     }
@@ -365,8 +365,8 @@ Describe 'Engine fixes of the bug hunt (BH-*)' {
 
     It 'a failed restore point is never ignored when the user asked for it, nor in -NoGui (BH-4)' {
         $script:CoreText | Should -Not -Match '\[void\]\(New-RestorePoint\)\s*\r?\n\s*\$r = Invoke-Tweaks'
-        $script:CoreText | Should -Not -Match "if \(\`$ans -eq 'Yes'\) \{ \[void\]\(New-RestorePoint\) \}"
-        $script:CoreText | Should -Match "if \(\`$ans -eq 'Yes' -and -not \(New-RestorePoint\)\)"
+        # the Apply button: the point is made in a job, and what it returns decides whether to ask again
+        $script:CoreText | Should -Match "Start-PanelJob 'New-RestorePoint' [^\r\n]*-Done \{\s*\r?\n\s*param\(\`$ok\)[^{}]*if \(\`$ok -ne \`$true -and \[Windows\.MessageBox\]"
         $script:CoreText | Should -Match 'if \(-not \(New-RestorePoint\)\) \{[^\r\n]*exit 2 \}'
     }
 

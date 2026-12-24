@@ -32,6 +32,11 @@
                      "inicio",
                      "startup",
                      "autorun",
-                     "arranque"
+                     "arranque",
+                     "lento",
+                     "slow",
+                     "tarda en encender",
+                     "boot",
+                     "arrancar"
                  ]
 }

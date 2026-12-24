@@ -3,17 +3,41 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
-    $script:ClPath = Join-Path $ToolsDir 'cleanup\tool.ps1'
     $tk = $null; $er = $null
-    $script:ClAst = [Management.Automation.Language.Parser]::ParseFile($script:ClPath, [ref]$tk, [ref]$er)
-    if ($er.Count) { throw 'cleanup\tool.ps1 does not parse' }
+    # the engine (measures and deletes) and the page, read as one text
+    $script:ClText = (@('engine.ps1', 'tool.ps1') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $ToolsDir "cleanup\$_"), [Text.Encoding]::UTF8) }) -join "`n"
+    $script:ClAst = [Management.Automation.Language.Parser]::ParseInput($script:ClText, [ref]$tk, [ref]$er)
+    if ($er.Count) { throw 'cleanup does not parse' }
     foreach ($fn in 'Get-CleanTree', 'Test-CleanPath') {
         $def = $script:ClAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -eq $fn }
-        if (-not $def) { throw "cleanup\tool.ps1 has no $fn" }
+        if (-not $def) { throw "cleanup has no $fn" }
         . ([scriptblock]::Create($def.Extent.Text))
     }
+    function Get-CleanWorkText { $script:ClAst.Find({ param($a) $a -is [Management.Automation.Language.AssignmentStatementAst] -and "$($a.Left)" -eq '$CleanJobWork' }, $true).Extent.Text }
     function Get-FunctionAst([string]$Name) {
         $script:ClAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $Name }, $true)
+    }
+}
+
+Describe 'The delete itself, on test folders' {
+    It 'deletes the files, never through a link, and an item with its own command runs in the same job' {
+        function T($x) { $x }
+        foreach ($fn in 'Get-PathBytes', 'Get-CleanWork') { . ([scriptblock]::Create((Get-FunctionAst $fn).Extent.Text)) }
+        . ([scriptblock]::Create((Get-CleanWorkText)))
+        $dir = Join-Path $TestDrive 'job'; $out = Join-Path $TestDrive 'job-out'; $own = Join-Path $TestDrive 'job-own'
+        New-Item -ItemType Directory -Path "$dir\sub", $out, $own -Force | Out-Null
+        [IO.File]::WriteAllBytes("$dir\a.tmp", [byte[]]::new(1000)); [IO.File]::WriteAllBytes("$dir\sub\b.tmp", [byte[]]::new(500)); [IO.File]::WriteAllBytes("$out\keep.txt", [byte[]]::new(9)); [IO.File]::WriteAllBytes("$own\c.bin", [byte[]]::new(300))
+        New-Item -ItemType Junction -Path "$dir\link" -Value $out | Out-Null
+        $clean = [scriptblock]::Create("Write-Log 'note' 'WARN'; [IO.File]::Delete('$own\c.bin')")
+        $w = Get-CleanWork @(@{ Id = 'own'; Name = 'Own'; Paths = { $own }; Clean = $clean }, @{ Id = 'dir'; Name = 'Dir'; Paths = { $dir } })
+        $ps = [powershell]::Create()   # another runspace, like the panel does: nothing of this one is visible there
+        try { [void]$ps.AddScript($CleanJobWork.ToString()).AddArgument($w.A).AddParameter('P', $w.P); [void]$ps.Invoke(); $ps.Streams.Error.Count | Should -Be 0 } finally { $ps.Dispose() }
+        $w.P.Bytes | Should -Be 1800
+        $w.P.Index | Should -Be 2
+        $w.P.Notes[0][0] | Should -Be 'note'
+        Test-Path "$dir\a.tmp", "$dir\sub", "$own\c.bin" | Should -Be @($false, $false, $false)
+        Test-Path "$out\keep.txt" | Should -BeTrue
+        [IO.Directory]::Delete("$dir\link")
     }
 }
 
@@ -57,15 +81,14 @@ Describe 'Get-CleanTree' {
 Describe 'Start-CleanJob (static)' {
 
     It 'walks folders only with Get-CleanTree, never with Get-ChildItem -Recurse' {
-        foreach ($fn in 'Start-CleanJob', 'Invoke-CleanScan', 'Get-PathBytes') {
-            $text = (Get-FunctionAst $fn).Extent.Text
+        foreach ($text in (Get-CleanWorkText), (Get-FunctionAst 'Invoke-CleanScan').Extent.Text, (Get-FunctionAst 'Get-PathBytes').Extent.Text) {
             $text | Should -Not -Match 'Get-ChildItem[^\r\n|]*-Recurse'
             $text | Should -Match 'Get-CleanTree'
         }
     }
 
     It 'starts again only the services it stopped itself' {
-        $text = (Get-FunctionAst 'Start-CleanJob').Extent.Text
+        $text = Get-CleanWorkText
         $text | Should -Match "Status -eq 'Running'"
         $text | Should -Match 'foreach \(\$svc in \$stopped\) \{ Start-Service'
         $text | Should -Not -Match 'foreach \(\$svc in \$j\.Services\) \{ Start-Service'
@@ -103,9 +126,9 @@ Describe 'Test-CleanPath (checked right before each delete)' {
     }
 
     It 'static: the delete job checks every file and folder with it, and gets it as text' {
-        $text = (Get-FunctionAst 'Start-CleanJob').Extent.Text
+        $text = Get-CleanWorkText
         $text | Should -Match 'if \(\$item\.PSIsContainer -and -not \(Test-CleanPath \$file\.FullName \$path\)\) \{ continue \}'
         $text | Should -Match 'if \(Test-CleanPath \$_\.FullName \$path\) \{ try \{ \[IO\.Directory\]::Delete'
-        $text | Should -Match 'Check = \$\{function:Test-CleanPath\}'
+        (Get-FunctionAst 'Get-CleanWork').Extent.Text | Should -Match 'Check = \$\{function:Test-CleanPath\}'
     }
 }

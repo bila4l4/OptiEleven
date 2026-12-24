@@ -12,8 +12,8 @@
                   "en":  "Network and DNS"
               },
     "summary":  {
-                    "es":  "DNS, latencia y test de velocidad.",
-                    "en":  "DNS, latency and speed test."
+                    "es":  "DNS, latencia, velocidad y prueba de lag.",
+                    "en":  "DNS, latency, speed and lag test."
                 },
     "icon":  "wifi-high",
     "color": "Cat-Latencia",
@@ -34,6 +34,19 @@
                      "velocidad",
                      "speed test",
                      "cloudflare",
-                     "wifi"
+                     "wifi",
+                     "lag",
+                     "jitter",
+                     "packet loss",
+                     "cortes",
+                     "internet",
+                     "conexion",
+                     "connection",
+                     "router",
+                     "bufferbloat",
+                     "latencia",
+                     "latency",
+                     "se desconecta",
+                     "disconnects"
                  ]
 }

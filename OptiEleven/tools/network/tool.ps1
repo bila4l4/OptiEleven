@@ -86,34 +86,7 @@ function Invoke-NetLatency {
 function Set-DnsPreset($Preset) {
     if (-not (Confirm-Admin)) { return }
     if (-not $script:NetAdapters) { return }
-    Set-Busy $true
-    try {
-        $v4 = @($Preset.Servers | Where-Object { $_ -notlike '*:*' })
-        $v6 = @($Preset.Servers | Where-Object { $_ -like '*:*' })
-        $ok = @(); $bad = @(); $chg = @()
-        # adapter by adapter: if one fails, the rest are still changed and the log says which one didn't
-        foreach ($a in $script:NetAdapters) {
-            # the servers it had (a Pi-hole, the company's DNS) go to the log and the history, so they can be put back
-            $prev = if ($a.Static -and $a.Dns) { $a.Dns -join ' ' } else { 'automático' }
-            Write-Log "DNS anterior en $($a.Name): $prev"
-            try {
-                if ($Preset.Servers.Count -eq 0) { Set-DnsClientServerAddress -InterfaceIndex $a.Index -ResetServerAddresses -ErrorAction Stop }
-                else {
-                    $hasV6 = [bool](Get-NetAdapterBinding -Name $a.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue | Where-Object Enabled)
-                    $list = if ($hasV6) { $v4 + $v6 } else { $v4 }   # IPv6 only where IPv6 is enabled
-                    Set-DnsClientServerAddress -InterfaceIndex $a.Index -ServerAddresses $list -ErrorAction Stop
-                }
-                $ok += $a.Name
-                $chg += [ordered]@{ what = "DNS $($a.Name)"; before = $prev; after = $(if ($Preset.Servers.Count -eq 0) { 'automático' } else { $list -join ' ' }) }
-            }
-            catch { $bad += "$($a.Name) ($($_.Exception.Message.Trim()))" }
-        }
-        Clear-DnsClientCache -ErrorAction SilentlyContinue
-        if ($ok) { Write-Log "DNS cambiado a $($Preset.Name) en: $($ok -join ', ')." 'OK' }
-        if ($ok) { Add-History 'network' 'dns' "DNS cambiado a $($Preset.Name) en: $($ok -join ', ')." -Changes $chg }
-        if ($bad) { Write-Log "No se pudo cambiar el DNS en: $($bad -join '; ')" 'ERROR' }
-    }
-    finally { Set-Busy $false; Update-NetInfo }
+    Start-PanelJob 'Set-DnsServers' @{ Preset = $Preset; Adapters = $script:NetAdapters } 'network' -Title 'Cambiando el DNS' -Done { Update-NetInfo }
 }
 
 # ---------- speed test, with speed.cloudflare.com as the engine (the one behind its website)
@@ -126,14 +99,14 @@ $SpeedWork = {
     try { $tr = [Net.WebClient]::new().DownloadString("$base/cdn-cgi/trace"); if ($tr -match 'colo=(\w+)') { $P.Colo = $Matches[1] } } catch { $P.Error = $_.Exception.Message; return }
 
     # latency: ping to the same Cloudflare server that runs the test; if the network blocks ping, HTTP response time
-    $P.Phase = 'ping'; $times = @()
+    $P.Phase = 'ping'; $times = @(); $server = $null; $loaded = [Collections.Generic.List[double]]::new()
     $icmp = [System.Net.NetworkInformation.Ping]::new()
     for ($i = 0; $i -lt 12; $i++) {
-        try { $r = $icmp.Send('speed.cloudflare.com', 1500); if ($r.Status -eq 'Success') { $times += [double]$r.RoundtripTime } } catch {}
+        try { $r = $icmp.Send('speed.cloudflare.com', 1500); if ($r.Status -eq 'Success') { $times += [double]$r.RoundtripTime; $server = $r.Address } } catch {}
         $P.Progress = ($i + 1) / 12 * 0.12
     }
     if ($times.Count -lt 4) {
-        $times = @()
+        $times = @(); $server = $null
         for ($i = 0; $i -lt 12; $i++) {
             $sw = [Diagnostics.Stopwatch]::StartNew()
             try { $rq = [Net.HttpWebRequest]::Create("$base/__down?bytes=0"); $rq.Timeout = 5000; $rs = $rq.GetResponse(); $ms = $sw.Elapsed.TotalMilliseconds; $rs.Close(); if ($i -ge 2) { $times += $ms } } catch {}
@@ -154,14 +127,14 @@ $SpeedWork = {
             while (-not $S.Stop) {
                 try {
                     if ($Kind -eq 'down') {
-                        $rq = [Net.HttpWebRequest]::Create("$Base/__down?bytes=50000000"); $rq.Timeout = 20000
+                        $rq = [Net.HttpWebRequest]::Create("$Base/__down?bytes=50000000"); $rq.Timeout = 20000; $rq.ReadWriteTimeout = 5000
                         $rs = $rq.GetResponse(); $st = $rs.GetResponseStream()
                         while (-not $S.Stop) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $S[$Key] += $n }
                         $rs.Close()
                     }
                     else {
                         $len = 8MB
-                        $rq = [Net.HttpWebRequest]::Create("$Base/__up"); $rq.Method = 'POST'; $rq.Timeout = 20000; $rq.ContentLength = $len
+                        $rq = [Net.HttpWebRequest]::Create("$Base/__up"); $rq.Method = 'POST'; $rq.Timeout = 20000; $rq.ReadWriteTimeout = 5000; $rq.ContentLength = $len
                         $rq.AllowWriteStreamBuffering = $false; $rq.ContentType = 'application/octet-stream'
                         $st = $rq.GetRequestStream(); $sent = 0
                         while ($sent -lt $len -and -not $S.Stop) { $c = [math]::Min($buf.Length, $len - $sent); $st.Write($buf, 0, $c); $sent += $c; $S[$Key] += $c }
@@ -174,7 +147,11 @@ $SpeedWork = {
         $sum = { $t = [long]0; foreach ($k in 0..($Streams - 1)) { if ($S.ContainsKey("b$k")) { $t += $S["b$k"] } }; $t }
         $sw = [Diagnostics.Stopwatch]::StartNew(); $warm = 1.5; $b0 = $null; $lastB = 0; $lastT = 0.0; $live = 0.0
         while ($sw.Elapsed.TotalSeconds -lt $Seconds) {
-            Start-Sleep -Milliseconds 250
+            $wait = 250
+            if ($server) {   # the ping while the connection is busy; the first moments, still filling up, don't count
+                try { $r = $icmp.Send($server, 1000); if ($r.Status -eq 'Success') { $wait = 250 - $r.RoundtripTime; if ($sw.Elapsed.TotalSeconds -gt $warm) { $loaded.Add($r.RoundtripTime) } } else { $wait = 0 } } catch {}
+            }
+            if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
             $t = $sw.Elapsed.TotalSeconds; $b = & $sum
             if ($null -eq $b0 -and $t -ge $warm) { $b0 = $b; $t0 = $t }
             $inst = if ($t -gt $lastT) { ($b - $lastB) * 8 / 1e6 / ($t - $lastT) } else { 0 }
@@ -190,8 +167,24 @@ $SpeedWork = {
         [math]::Round(($bEnd - $b0) * 8 / 1e6 / [math]::Max(0.5, $tEnd - $t0), 1)
     }
     $P.Phase = 'down'; $P.Down = Invoke-Phase 'down' 6 10 0.12 0.58
-    $P.Phase = 'up';   $P.Up   = Invoke-Phase 'up' 4 9 0.58 1.0
+    $busyDown = @($loaded | Sort-Object); $loaded.Clear()
+    $P.Phase = 'up';   $up = Invoke-Phase 'up' 4 9 0.58 1.0
+    $busyUp = @($loaded | Sort-Object)
+    # the worse of the two medians; with only a few answers there is nothing to say
+    $P.Busy = @($busyDown, $busyUp | Where-Object { $_.Count -ge 5 } | ForEach-Object { $_[[int][math]::Floor($_.Count / 2)] } | Sort-Object)[-1]
+    $P.Up = $up
     $P.Phase = 'done'; $P.Progress = 1.0
+}
+
+# how much the ping rises while the connection is busy (bufferbloat); the limits are those of the Waveform test: 30 and 60 ms
+function Get-BusyPingText($Idle, $Busy) {
+    if ($null -eq $Idle -or $null -eq $Busy) { return '' }
+    $up = [int][math]::Max(0, $Busy - $Idle)
+    $first = (T 'Ping con la conexión ocupada: {0} ms (+{1}).') -f [int]$Busy, $up
+    $then = if ($up -lt 30) { T 'Bien: descargar mientras juegas apenas se nota.' }
+    elseif ($up -lt 60) { T 'Sube un poco: en juegos rápidos puede notarse si alguien descarga a la vez.' }
+    else { T 'Sube mucho: si alguien descarga o sube archivos, los juegos en línea pueden dar tirones. Se arregla en el router, activando SQM o QoS, o limitando la velocidad de las descargas.' }
+    "$first $then"
 }
 
 function Start-SpeedTest {
@@ -199,7 +192,7 @@ function Start-SpeedTest {
     $script:SpeedRunning = $true
     $script:SpeedBtn.IsEnabled = $false
     foreach ($k in 'Down', 'Up', 'Ping', 'Jitter') { $script:SpeedVals[$k].Text = '--' }
-    $script:SpeedPhase.Text = (T 'Conectando con Cloudflare...')
+    $script:SpeedPhase.Text = (T 'Conectando con Cloudflare...'); $script:SpeedBusy.Visibility = 'Collapsed'
     $P = [hashtable]::Synchronized(@{ Phase = 'start'; Progress = 0.0 })
     Start-Bg -Work $SpeedWork -Progress $P -OnTick {
         param($P)
@@ -224,6 +217,8 @@ function Start-SpeedTest {
         $script:SpeedFinish.Stop()
         $script:SpeedVals.Down.Text = '{0:N0}' -f $P.Down; $script:SpeedVals.Up.Text = '{0:N0}' -f $P.Up
         $script:SpeedPhase.Text = (T "Listo a las $((Get-Date).ToString('HH:mm')).")
+        $busy = Get-BusyPingText $P.Ping $P.Busy
+        if ($busy) { $script:SpeedBusy.Text = $busy; $script:SpeedBusy.Visibility = 'Visible' }
         Write-Log "Test de velocidad: $($P.Down) Mbps de bajada, $($P.Up) Mbps de subida, $($P.Ping) ms de ping." 'OK'
     }
     $script:SpeedFinish.Start()
@@ -277,15 +272,99 @@ function New-SpeedTestCard {
     [void]$sp.Children.Add($script:SpeedTrack)
     $script:SpeedPhase = New-Text 'Pulsa Iniciar test. Cierra descargas y streaming para que el resultado sea real.' 13 'Muted'; $script:SpeedPhase.Margin = '0,8,0,0'
     [void]$sp.Children.Add($script:SpeedPhase)
+    $script:SpeedBusy = New-Text '' 14 'Ink2'; $script:SpeedBusy.Margin = '0,8,0,0'; $script:SpeedBusy.Visibility = 'Collapsed'
+    [void]$sp.Children.Add($script:SpeedBusy)
     $card.Child = $sp
     $card
 }
+
+# ---------- lag test: pings the router and the internet at the same time, to tell in which of the two stretches packets are lost
+$LagWork = {
+    param($A, $P)
+    $router = [Collections.Generic.List[double]]::new(); $net = [Collections.Generic.List[double]]::new()
+    $pr = [Net.NetworkInformation.Ping]::new(); $pn = [Net.NetworkInformation.Ping]::new()
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    # five a second for 20 seconds; when they are lost each one takes a whole second, so there are fewer
+    for ($i = 0; $i -lt 100 -and $sw.Elapsed.TotalSeconds -lt 25; $i++) {
+        $P.Left = [math]::Max(0, [math]::Ceiling(20 - $sw.Elapsed.TotalSeconds)); $t0 = $sw.ElapsedMilliseconds
+        $tr = $tn = $null
+        try { if ($A.Gateway) { $tr = $pr.SendPingAsync($A.Gateway, 1000) } } catch {}
+        try { $tn = $pn.SendPingAsync('1.1.1.1', 1000) } catch {}
+        foreach ($x in @($tr, $router), @($tn, $net)) {
+            if (-not $x[0]) { continue }
+            $ms = -1; try { if ($x[0].Wait(2000) -and "$($x[0].Result.Status)" -eq 'Success') { $ms = $x[0].Result.RoundtripTime } } catch {}
+            $x[1].Add($ms)
+        }
+        $rest = 200 - ($sw.ElapsedMilliseconds - $t0); if ($rest -gt 0) { Start-Sleep -Milliseconds $rest }
+    }
+    @{ Router = $router.ToArray(); Net = $net.ToArray() }
+}
+
+# -1 = lost. High is the 95th percentile: what the bad moments look like, without a single odd ping deciding it
+function Get-LagStats([double[]]$Times) {
+    $ok = @($Times | Where-Object { $_ -ge 0 } | Sort-Object)
+    $s = [pscustomobject]@{ Sent = @($Times).Count; Answers = $ok.Count; Loss = 0.0; Ping = $null; High = $null; Bad = $false }
+    if ($s.Sent) { $s.Loss = [math]::Round(100 * ($s.Sent - $ok.Count) / $s.Sent, 1) }
+    if ($ok.Count) {
+        $s.Ping = $ok[[int][math]::Floor(($ok.Count - 1) / 2)]; $s.High = $ok[[int][math]::Floor(($ok.Count - 1) * 0.95)]
+        $s.Bad = $s.Loss -ge 2 -or ($s.High - $s.Ping) -ge 30   # one lost ping in a hundred is chance
+    }
+    $s
+}
+# where the trouble is. A router can answer pings late and still pass the traffic well, so it only counts when the internet fails too
+function Get-LagVerdict($Router, $Net, [bool]$Wifi) {
+    if (-not $Net.Answers) {
+        if ($Router.Answers) { return @{ State = 'warn'; Text = 'El router responde, pero internet no: no hay conexión o tu red bloquea el ping.' } }
+        return @{ State = 'warn'; Text = 'No responde nadie: no hay conexión o tu red bloquea el ping.' }
+    }
+    if (-not $Net.Bad) { return @{ State = 'ok'; Text = 'Tu conexión va estable: si un juego da tirones en línea, mira el servidor del juego o los FPS.' } }
+    if (-not $Router.Answers) { return @{ State = 'warn'; Text = 'Hay cortes, pero tu router no contesta al ping: no se puede saber si están en tu casa o fuera.' } }
+    if (-not $Router.Bad) { return @{ State = 'warn'; Text = 'En tu casa va bien: los cortes están fuera, en tu operador o más allá. Repítelo a otra hora y, si sigue igual, enséñale estos números a tu operador.' } }
+    if ($Wifi) { return @{ State = 'warn'; Text = 'Los cortes empiezan en tu casa, entre el PC y el router. Con Wi-Fi es lo más habitual: prueba con cable, acércate al router o usa la banda de 5 GHz.' } }
+    @{ State = 'warn'; Text = 'Los cortes empiezan en tu casa, entre el PC y el router: prueba con otro cable o en otro puerto del router.' }
+}
+function Get-LagLine([string]$Name, $S) {
+    if (-not $S.Answers) { return (T '{0}: sin respuesta') -f $Name }
+    (T '{0}: {1} ms, en los peores momentos {2} ms, {3}% perdido') -f $Name, $S.Ping, $S.High, $S.Loss
+}
+
+function Start-LagTest {
+    if ($script:LagRunning) { return }
+    $script:LagRunning = $true; $script:LagBtn.IsEnabled = $false
+    $script:LagOut.Visibility = 'Visible'; $script:LagLines.Text = ''; $script:LagSays.Text = ''
+    $gw = $script:NetAdapters | Where-Object Gateway | Select-Object -First 1
+    $script:LagWifi = [bool]($gw.Desc -match 'Wi-?Fi|Wireless|WLAN|802\.11')
+    Start-Bg -Work $LagWork -ArgList @(@{ Gateway = [string]@($gw.Gateway)[0] }) -Progress ([hashtable]::Synchronized(@{ Left = 20 })) -OnTick {
+        param($P)
+        $script:LagLines.Text = (T 'Midiendo: quedan {0} s. No descargues nada mientras tanto.') -f $P.Left
+    } -Done {
+        param($r)
+        $script:LagRunning = $false; $script:LagBtn.IsEnabled = $true
+        $r = @($r | Where-Object { $_ })[-1]
+        if (-not $r) { $script:LagLines.Text = T 'No se pudo medir. Mira Actividad para ver el motivo.'; return }
+        $router = Get-LagStats $r.Router; $net = Get-LagStats $r.Net
+        $lines = @((Get-LagLine (T 'Router') $router), (Get-LagLine 'Internet (1.1.1.1)' $net))
+        $script:LagLines.Text = $lines -join "`n"
+        $v = Get-LagVerdict $router $net $script:LagWifi
+        $script:LagSays.Text = T $v.Text; $script:LagSays.SetResourceReference($FgProp, $(if ($v.State -eq 'ok') { 'Green' } else { 'Amber' }))
+        Write-Log ((T 'Prueba de lag: {0}') -f ($lines -join '; ')) 'OK'
+    }
+}
+
 function New-NetworkPage {
     $root = [Windows.Controls.StackPanel]::new()
     $script:NetLatency = @{}
     [void]$root.Children.Add((New-SpeedTestCard))
+    $script:LagBtn = New-Btn 'Medir'; $script:LagBtn.MinWidth = 96; $script:LagBtn.IsEnabled = -not $script:LagRunning
+    $script:LagBtn.Add_Click({ Start-LagTest })
+    [void]$root.Children.Add((New-ActionRow 'pulse' 'Prueba de lag' 'Mira durante 20 segundos si se pierden datos, y si es en tu casa o fuera de ella.' $script:LagBtn))
+    $script:LagLines = New-Text '' 14 'Ink2'; $script:LagSays = New-Text '' 14 'Ink' 'Medium'; $script:LagSays.Margin = '0,6,0,0'
+    $script:LagOut = [Windows.Controls.StackPanel]::new(); $script:LagOut.Margin = '0,10,0,4'
+    if (-not $script:LagRunning) { $script:LagOut.Visibility = 'Collapsed' }
+    try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:LagSays, 'Polite') } catch {}   # .NET 4.7.1 and later
+    [void]$script:LagOut.Children.Add($script:LagLines); [void]$script:LagOut.Children.Add($script:LagSays); [void]$root.Children.Add($script:LagOut)
 
-    $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,0,0,16'
+    $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,14,0,16'
     $t = New-Text 'Cambiar de DNS no baja el ping del juego: acelera la búsqueda de servidores y la carga de webs y launchers.' 14 'Muted'
     $t.VerticalAlignment = 'Center'; $t.Margin = '0,0,16,0'
     [void](Add-At $bar $t 0)

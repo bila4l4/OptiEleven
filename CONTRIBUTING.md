@@ -56,6 +56,7 @@ powershell -ExecutionPolicy Bypass -File build\Build.ps1
 It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **committed** files (`git archive HEAD`), and compiles with the C# compiler that ships with Windows (.NET Framework 4.8), so there is nothing to install:
 
 - `OptiEleven.exe`, the launcher (`launcher/Launcher.cs`). It asks for administrator and runs `OptiEleven.ps1` from its folder inside its own process. No hidden `powershell.exe`, no encoded command, nothing embedded.
+- `OptiEleven-Tray.exe`, the optional icon next to the clock (`launcher/Tray.cs` and `TrayWindow.cs`). It has no administrator rights; its Boost button opens `OptiEleven.exe -QuickBoost`, and Windows asks.
 - `native/OptiEleven.Native.dll`, the `$GpSource` block of `OptiEleven.ps1`, and `native/OptiEleven-Apps.exe`, the app installer stub (`assets/installer.cs`). Users' PCs load these instead of compiling. Each carries the hash of its source; if the source changed, the panel compiles it as before, which is also what happens in a git checkout.
 
 Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip` and `dist/SHA256SUMS.txt`.
