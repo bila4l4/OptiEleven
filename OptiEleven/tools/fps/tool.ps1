@@ -1,0 +1,233 @@
+﻿# "Measure FPS" tool: records the game in front for a minute with PresentMon (Intel, MIT) and compares it with the time before.
+# PresentMon reads the frame events Windows already emits; it does not touch the game. It is downloaded once, when the user agrees.
+
+$FpsPm = @{
+    Url  = 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe'
+    Hash = '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a'
+    File = 'PresentMon-2.6.1-x64.exe'
+}
+$FpsDelay = 10; $FpsSeconds = 60
+
+# ---------- numbers (no window, tested in tests\Fps.Tests.ps1)
+# frame times in ms of each process and swap chain. Columns are found by name: they change with the PresentMon version.
+function Read-FrameCsv([string]$File) {
+    $groups = @{}
+    $sr = [IO.StreamReader]::new($File)
+    try {
+        $head = @(([string]$sr.ReadLine()).Split(','))
+        $col = @{}; for ($i = 0; $i -lt $head.Count; $i++) { $col[$head[$i].Trim()] = $i }   # hashtable keys ignore case
+        foreach ($n in 'Application', 'ProcessID', 'SwapChainAddress', 'MsBetweenPresents') { if (-not $col.ContainsKey($n)) { throw "PresentMon: no column $n" } }
+        $a = $col['Application']; $p = $col['ProcessID']; $s = $col['SwapChainAddress']; $m = $col['MsBetweenPresents']
+        $inv = [Globalization.CultureInfo]::InvariantCulture; $ms = 0.0
+        while ($null -ne ($line = $sr.ReadLine())) {
+            $f = $line.Split(',')
+            if ($f.Count -ne $head.Count -or -not [double]::TryParse($f[$m], 'Float', $inv, [ref]$ms) -or $ms -le 0) { continue }
+            $k = "$($f[$p])|$($f[$s])"
+            $g = $groups[$k]
+            if (-not $g) { $g = [pscustomobject]@{ Name = $f[$a]; ProcessId = [int]$f[$p]; Times = [Collections.Generic.List[double]]::new() }; $groups[$k] = $g }
+            $g.Times.Add($ms)
+        }
+    }
+    finally { $sr.Dispose() }
+    @($groups.Values)
+}
+
+# the game: what was in front most of the time. $Front: process id -> times seen in front. $Own: the panel, never the answer.
+function Select-FrameApp($Groups, [hashtable]$Front, [int]$Own) {
+    $top = $Front.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1
+    if ($top -and $top.Key -eq $Own) { return $null }
+    $c = @($Groups | Where-Object { $_.ProcessId -ne $Own -and $_.Name -notin 'dwm.exe', 'explorer.exe' } | Sort-Object { $_.Times.Count } -Descending)
+    $g = if ($top) { $c | Where-Object { $_.ProcessId -eq $top.Key } | Select-Object -First 1 }
+    # Store apps draw in one process and their window belongs to another: then, the one that drew the most
+    if ($g) { $g } else { $c | Select-Object -First 1 }
+}
+
+# average FPS, and the 1% low: the average of the slowest 1% of the frames, as FPS
+function Get-FrameStats([double[]]$Times) {
+    $sorted = [double[]]$Times.Clone(); [Array]::Sort($sorted); [Array]::Reverse($sorted)
+    $n = [int][math]::Ceiling($sorted.Length * 0.01)
+    $sum = 0.0; foreach ($t in $sorted) { $sum += $t }
+    $slow = 0.0; for ($i = 0; $i -lt $n; $i++) { $slow += $sorted[$i] }
+    [pscustomobject]@{ Fps = [math]::Round(1000 * $sorted.Length / $sum, 1); Low = [math]::Round(1000 * $n / $slow, 1); Seconds = [math]::Round($sum / 1000, 1); Frames = $sorted.Length }
+}
+
+# change against the measurement before of the same game, in %. Under 3% it is called equal: two runs of the same thing differ by that much.
+function Get-FpsChange([double]$Now, [double]$Before) {
+    if ($Before -le 0) { return $null }
+    $pct = [math]::Round(100 * ($Now - $Before) / $Before, 1)
+    [pscustomobject]@{ Percent = $pct; Verdict = $(if ([math]::Abs($pct) -lt 3) { 'same' } elseif ($pct -gt 0) { 'better' } else { 'worse' }) }
+}
+
+function Read-FpsList([string]$File) {
+    if (-not (Test-Path -LiteralPath $File -PathType Leaf)) { return @() }
+    $raw = [IO.File]::ReadAllText($File) | ConvertFrom-Json
+    @(@($raw) | Where-Object { $_ -and $_.Game -and $_.Fps -gt 0 })
+}
+function Save-FpsList([string]$File, [object[]]$List) {
+    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds) -Depth 3 } else { '[]' }
+    [IO.File]::WriteAllText("$File.tmp", $json, [Text.UTF8Encoding]::new($false))
+    if (Test-Path -LiteralPath $File) { [IO.File]::Replace("$File.tmp", $File, [NullString]::Value) } else { [IO.File]::Move("$File.tmp", $File) }
+}
+
+# ---------- the recording (runs in the background; $P is shared with the window: Stage, Left, Cancel)
+function Invoke-FpsCapture($A, $P) {
+    $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+    $ok = { (Test-Path -LiteralPath $A.Exe) -and (Get-FileHash -LiteralPath $A.Exe -Algorithm SHA256).Hash -eq $A.Hash }
+    if (-not (& $ok)) {
+        $P.Stage = 'download'
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $new = "$($A.Exe).new"
+        Invoke-WebRequest -Uri $A.Url -OutFile $new -UseBasicParsing -TimeoutSec 60
+        if ((Get-FileHash -LiteralPath $new -Algorithm SHA256).Hash -ne $A.Hash) { Remove-Item -LiteralPath $new -Force; return @{ Error = 'hash' } }
+        Move-Item -LiteralPath $new -Destination $A.Exe -Force
+    }
+    if ($P.Cancel) { return @{ Error = 'cancel' } }
+    if (Test-Path -LiteralPath $A.Csv) { Remove-Item -LiteralPath $A.Csv -Force }
+    $run = { param($Arguments)
+        $si = [Diagnostics.ProcessStartInfo]::new($A.Exe, $Arguments)
+        $si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.RedirectStandardError = $true; $si.WorkingDirectory = [Environment]::SystemDirectory
+        [Diagnostics.Process]::Start($si) }
+    $front = @{}
+    $proc = & $run "--output_file `"$($A.Csv)`" --v1_metrics --no_track_input --no_console_stats --session_name OptiEleven --stop_existing_session --delay $($A.Delay) --timed $($A.Seconds) --terminate_after_timed"
+    try {
+        $err = $proc.StandardError.ReadToEndAsync()
+        $sw = [Diagnostics.Stopwatch]::StartNew(); $P.Stage = 'wait'; $end = $A.Delay + $A.Seconds
+        while (-not $proc.WaitForExit(500)) {
+            $t = $sw.Elapsed.TotalSeconds
+            if ($P.Cancel -or $t -gt $end + 45) { break }
+            if ($t -lt $A.Delay) { $P.Left = [math]::Ceiling($A.Delay - $t); continue }
+            if ($P.Stage -eq 'wait') { $P.Stage = 'record'; [System.Media.SystemSounds]::Asterisk.Play() }
+            $P.Left = [math]::Max(0, [math]::Ceiling($end - $t))
+            if ($t -lt $end) { $id = [GP.Front]::ProcessId(); if ($id) { $front[$id] = 1 + $front[$id] } }
+        }
+        if (-not $proc.HasExited) {
+            # killed, it would leave its trace session open in Windows: it is asked to close it
+            $stop = & $run '--session_name OptiEleven --terminate_existing_session'; [void]$stop.WaitForExit(10000); $stop.Dispose()
+            if (-not $proc.WaitForExit(5000)) { $proc.Kill(); $proc.WaitForExit() }
+            return @{ Error = $(if ($P.Cancel) { 'cancel' } else { 'timeout' }) }
+        }
+        [System.Media.SystemSounds]::Asterisk.Play()
+        $P.Stage = 'read'
+        if (-not (Test-Path -LiteralPath $A.Csv)) { return @{ Error = 'run'; Detail = "PresentMon $($proc.ExitCode): $($err.Result.Trim())" } }
+        $g = Select-FrameApp (Read-FrameCsv $A.Csv) $front $A.Own
+        if (-not $g -or $g.Times.Count -lt 100) { return @{ Error = 'nogame' } }
+        $s = Get-FrameStats $g.Times.ToArray()
+        return @{ Game = $g.Name; Fps = $s.Fps; Low = $s.Low; Seconds = $s.Seconds }
+    }
+    finally { $proc.Dispose(); if (Test-Path -LiteralPath $A.Csv) { Remove-Item -LiteralPath $A.Csv -Force -ErrorAction SilentlyContinue } }
+}
+
+# ---------- the page
+function Start-FpsCapture {
+    if ($script:FpsRun) { $script:FpsRun.Cancel = $true; $script:FpsBtn.IsEnabled = $false; return }   # the same button cancels
+    if (-not (Confirm-Admin)) { return }
+    if (-not $script:SecureOk) { Set-FpsNote 'La carpeta segura no se pudo proteger: no se puede medir ahora. Mira Actividad.' 'Red'; return }
+    $exe = Join-Path $script:Secure $FpsPm.File
+    if (-not (Test-Path -LiteralPath $exe)) {
+        $msg = "Para medir hace falta PresentMon, un programa gratuito de Intel (1 MB). Se descarga una sola vez de github.com y se comprueba antes de usarlo.`n`n¿Descargarlo?"
+        if ([Windows.MessageBox]::Show($window, (T $msg), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
+    }
+    $script:FpsRun = [hashtable]::Synchronized(@{ Stage = ''; Left = 0; Cancel = $false })
+    $script:FpsBtn.Content = T 'Cancelar'
+    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+    $work = [scriptblock]::Create("param(`$A, `$P)`n$($fns -join "`n")`nInvoke-FpsCapture `$A `$P")
+    $a = @{ Exe = $exe; Url = $FpsPm.Url; Hash = $FpsPm.Hash; Csv = (Join-Path $script:Secure 'fps.csv'); Delay = $FpsDelay; Seconds = $FpsSeconds; Own = $PID }
+    Start-Bg $work @($a) -Progress $script:FpsRun -OnTick { param($P)
+        switch ($P.Stage) {
+            'download' { Set-FpsNote 'Descargando PresentMon...' }
+            'wait' { Set-FpsNote ((T 'Cambia al juego. Empieza en {0} s y sonará un aviso.') -f $P.Left) 'Accent' }
+            'record' { Set-FpsNote ((T 'Midiendo: quedan {0} s. Sigue jugando con normalidad.') -f $P.Left) 'Accent' }
+            'read' { Set-FpsNote 'Calculando...' }
+        }
+    } -Done { param($r)
+        $script:FpsRun = $null; $script:FpsBtn.IsEnabled = $true; $script:FpsBtn.Content = T 'Medir'
+        Complete-FpsCapture $(if ($r) { $r[-1] })
+    }
+}
+
+function Complete-FpsCapture($R) {
+    if (-not $R) { Set-FpsNote 'No se pudo medir. Mira Actividad para ver el motivo.' 'Red'; return }
+    if ($R.Error) {
+        if ($R.Detail) { Write-Log $R.Detail 'WARN' }
+        $text = switch ($R.Error) {
+            'cancel' { 'Medición cancelada.' }
+            'nogame' { 'No se ha visto ningún juego en marcha. Pulsa Medir, cambia al juego y quédate en él hasta que suene el segundo aviso.' }
+            'hash' { 'El archivo descargado no es el esperado: se ha borrado y no se ha usado.' }
+            default { 'No se pudo medir. Mira Actividad para ver el motivo.' }
+        }
+        Set-FpsNote $text $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
+    }
+    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds }
+    try { $list = @(@($new) + @(Read-FpsList $script:FpsFile) | Select-Object -First 50); Save-FpsList $script:FpsFile $list }
+    catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
+    Write-Log "Medir FPS: $($R.Game), $($R.Fps) FPS de media y $($R.Low) en el 1% más lento." 'OK'
+    Set-FpsNote ((T 'Medido: {0}.') -f $R.Game) 'Green'
+    Update-FpsList
+}
+
+function Set-FpsNote([string]$Text, [string]$Brush = 'Muted') { $script:FpsNote.Text = (T $Text); $script:FpsNote.SetResourceReference($FgProp, $Brush) }
+
+function New-FpsRow($M, $Before) {
+    $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
+    $g = New-Cols @('*', '110', '110', '150')
+    $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
+    [void]$tx.Children.Add((New-Text ($M.Game -replace '\.exe$', '') 14.5 'Ink' 'SemiBold'))
+    $when = try { ([datetime]$M.Time).ToString('g') } catch { '' }
+    [void]$tx.Children.Add((New-Text $when 13 'Muted'))
+    [void](Add-At $g $tx 0)
+    $i = 1
+    foreach ($v in @(@($M.Fps, 'FPS de media'), @($M.Low, '1% más lento'))) {
+        $c = [Windows.Controls.StackPanel]::new(); $c.VerticalAlignment = 'Center'
+        [void]$c.Children.Add((New-Text ('{0:N0}' -f [double]$v[0]) 20 'Ink' 'SemiBold')); [void]$c.Children.Add((New-Text $v[1] 12 'Muted'))
+        [void](Add-At $g $c $i); $i++
+    }
+    $ch = if ($Before) { Get-FpsChange $M.Fps $Before.Fps }
+    if ($ch) {
+        $chip = switch ($ch.Verdict) {
+            'better' { New-Chip ((T '{0:+0.#;-0.#}% que antes') -f $ch.Percent) 'GreenSoft' 'Green' }
+            'worse' { New-Chip ((T '{0:+0.#;-0.#}% que antes') -f $ch.Percent) 'AmberSoft' 'Amber' }
+            default { New-Chip 'Igual que antes' 'Paper3' 'Ink2' }
+        }
+        $chip.HorizontalAlignment = 'Right'
+        [void](Add-At $g $chip 3)
+    }
+    $row.Child = $g
+    $row
+}
+
+function Update-FpsList {
+    $script:FpsList.Children.Clear()
+    $list = @(); try { $list = @(Read-FpsList $script:FpsFile) } catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
+    $script:FpsClear.Visibility = if ($list.Count) { 'Visible' } else { 'Collapsed' }
+    if (-not $list.Count) { [void]$script:FpsList.Children.Add((New-Text 'Aún no hay medidas.' 14 'Muted')); return }
+    for ($i = 0; $i -lt $list.Count; $i++) {   # newest first: the one before is further down
+        $before = $list | Select-Object -Skip ($i + 1) | Where-Object { $_.Game -eq $list[$i].Game } | Select-Object -First 1
+        [void]$script:FpsList.Children.Add((New-FpsRow $list[$i] $before))
+    }
+}
+
+function New-FpsPage {
+    $script:FpsFile = Join-Path $script:Secure 'fps.json'
+    $root = [Windows.Controls.StackPanel]::new()
+    $script:FpsBtn = New-Btn $(if ($script:FpsRun) { 'Cancelar' } else { 'Medir' }) -Primary; $script:FpsBtn.MinWidth = 96
+    $script:FpsBtn.Add_Click({ Start-FpsCapture })
+    [void]$root.Children.Add((New-ActionRow 'pulse' 'Medir un juego' 'Abre el juego, pulsa Medir y vuelve a él. Se mide un minuto, sin tocar el juego.' $script:FpsBtn))
+    $script:FpsNote = New-Text '' 14 'Muted'; $script:FpsNote.Margin = '0,10,0,0'
+    try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:FpsNote, 'Polite') } catch {}   # .NET 4.7.1 and later
+    [void]$root.Children.Add($script:FpsNote)
+    $tip = New-Text 'Para comparar, mide la misma escena antes y después del cambio, con los mismos ajustes gráficos. Dos medidas iguales ya varían un poco, así que menos de un 3% cuenta como igual. Si un juego tiene antitrampas estricto, consulta antes sus normas.' 13.5 'Muted'
+    $tip.Margin = '0,10,0,0'; [void]$root.Children.Add($tip)
+    $head = New-Cols @('*', 'Auto'); [void](Add-At $head (New-Section 'Medidas') 0)
+    $script:FpsClear = New-Btn 'Borrar medidas'; $script:FpsClear.VerticalAlignment = 'Bottom'; $script:FpsClear.Margin = '0,0,0,8'
+    $script:FpsClear.Add_Click({
+        if (-not (Confirm-Admin) -or -not $script:SecureOk) { return }
+        if ([Windows.MessageBox]::Show($window, (T '¿Borrar todas las medidas? No se pueden recuperar.'), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
+        try { Save-FpsList $script:FpsFile @() } catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
+        Update-FpsList
+    })
+    [void](Add-At $head $script:FpsClear 1)
+    [void]$root.Children.Add($head)
+    $script:FpsList = [Windows.Controls.StackPanel]::new(); [void]$root.Children.Add($script:FpsList)
+    Update-FpsList
+    $root
+}

@@ -377,6 +377,12 @@ namespace GP {
     }    public static class Ws {
         [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
     }
+    // the process whose window is in front (Measure FPS)
+    public static class Front {
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int id);
+        public static int ProcessId() { int id = 0; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id; }
+    }
     // screens in use: the refresh rate now and the highest one offered at the same resolution (My PC, gaming check). Only reads.
     public static class Display {
         public class Screen { public string Adapter; public bool Primary; public int Width, Height, Hz, MaxHz; }
