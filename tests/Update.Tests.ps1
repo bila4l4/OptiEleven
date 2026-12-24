@@ -687,3 +687,31 @@ Describe 'Wiring in the panel and the build' {
         $other | Should -BeNullOrEmpty
     }
 }
+
+Describe 'run.ps1 after a power cut in the middle of an update' {
+    BeforeAll {
+        $run = [IO.File]::ReadAllText((Join-Path $RepoRoot 'run.ps1')) -replace "`r", ''
+        $i = $run.IndexOf('    if (-not (Test-Path -LiteralPath $app)) {'); $e = $run.IndexOf('    # an update downloaded last time goes in now')
+        if ($i -lt 0 -or $e -lt $i) { throw 'run.ps1: recovery block not found' }
+        $script:Recover = [scriptblock]::Create('param($home_, $app)' + "`n" + $run.Substring($i, $e - $i))
+        function Write-Step($Text) { $script:Said = $Text }
+        function New-Home([string]$Name) { $script:Said = $null; (New-Item -ItemType Directory (Join-Path $TestDrive $Name)).FullName }
+    }
+    It 'puts the newest backup back when app is missing' {
+        $h = New-Home 'cut'; [void](New-FakeApp "$h\app.old" 'v2.4.0' 'four'); [void](New-FakeApp "$h\app.prev" 'v2.10.0' 'ten')
+        & $script:Recover $h "$h\app"
+        Get-Marker "$h\app" | Should -Be '# ten'
+        Test-Path "$h\app.prev" | Should -BeFalse; Test-Path "$h\app.old" | Should -BeTrue
+        $script:Said | Should -Match 'previous version is back'
+    }
+    It 'leaves an app that is there alone' {
+        $h = New-Home 'fine'; [void](New-FakeApp "$h\app" 'v2.4.0' 'now'); [void](New-FakeApp "$h\app.prev" 'v2.5.0' 'other')
+        & $script:Recover $h "$h\app"
+        Get-Marker "$h\app" | Should -Be '# now'; Test-Path "$h\app.prev" | Should -BeTrue; $script:Said | Should -BeNullOrEmpty
+    }
+    It 'ignores a backup without a version, or without the panel, and an empty folder' {
+        $h = New-Home 'none'; [void](New-FakeApp "$h\app.prev" ''); [void](New-Item -ItemType Directory "$h\app.old"); Set-Content "$h\app.old\version.txt" 'v2.4.0'
+        & $script:Recover $h "$h\app"
+        Test-Path "$h\app" | Should -BeFalse; $script:Said | Should -BeNullOrEmpty
+    }
+}
