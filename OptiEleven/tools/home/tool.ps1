@@ -250,6 +250,17 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
     $row
 }
 
+# only what costs nothing to fix: a screen below its refresh rate, or memory below the speed it is sold at
+function Add-HomeCheck {
+    $c = @($script:HomeCheck | Where-Object { $_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed' })
+    for ($i = $c.Count - 1; $i -ge 0; $i--) {
+        $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' {
+            Select-NavKey 'hardware'
+            $script:GcBtn.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+        }))
+    }
+}
+
 # the tweaks that Windows (or another program) undid, marked in the sheet: Apply puts them back
 function Select-OutsideTweaks {
     foreach ($r in $script:Rows.Values) { if ($r.Applied -eq $false -and (Get-Backup $r.Tweak.Id)) { $r.Switch.IsChecked = $true } }
@@ -296,4 +307,10 @@ function Update-HomeView {
         [void]$script:HomeSug.Children.Add((New-Suggestion 'sign-in' (T "$($startup.Count) apps se abren al iniciar Windows") (($startup | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') 'Revisar' { Select-NavKey 'startup' }))
     }
     [void]$script:HomeSug.Children.Add((New-Suggestion 'lightning' (T 'Antes de jugar') (T 'Sesión de juego cierra lo que sobra y lo devuelve al terminar.') 'Abrir' { Select-NavKey 'booster' }))
+    # the gaming check of My PC, read once in the background
+    if ($null -ne $script:HomeCheck) { Add-HomeCheck }
+    elseif (-not $script:HomeChecking) {
+        $script:HomeChecking = $true
+        Start-Bg (Get-GameCheckWork) @() { param($r) $script:HomeCheck = @(Get-GameCheck $r[0] (Get-Date)); Add-HomeCheck }
+    }
 }

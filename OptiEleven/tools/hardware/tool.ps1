@@ -145,6 +145,9 @@ function Get-GameCheck($Data, [datetime]$Now) {
     }
 }
 
+# the reading, for Start-Bg (also from Home)
+function Get-GameCheckWork { [scriptblock]::Create("function Get-GameCheckData {`n${function:Get-GameCheckData}`n}`nGet-GameCheckData") }
+
 function New-GameCheckCard {
     $script:GcBtn = New-Btn 'Comprobar'
     $script:GcBtn.MinWidth = 96
@@ -152,8 +155,7 @@ function New-GameCheckCard {
     $script:GcBtn.Add_Click({
         $script:GcBtn.IsEnabled = $false
         $script:GcBody.Children.Clear(); [void]$script:GcBody.Children.Add((New-Loader (T 'Comprobando...')))
-        $work = [scriptblock]::Create("function Get-GameCheckData {`n${function:Get-GameCheckData}`n}`nGet-GameCheckData")
-        Start-Bg $work @() { param($r)
+        Start-Bg (Get-GameCheckWork) @() { param($r)
             $script:GcBtn.IsEnabled = $true
             $script:GcBody.Children.Clear()
             foreach ($c in @(Get-GameCheck $r[0] (Get-Date))) { [void]$script:GcBody.Children.Add((New-GameCheckRow $c)) }

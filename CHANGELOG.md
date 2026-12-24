@@ -8,6 +8,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Crashes and restarts**, a new tool in Repair: reads what Windows wrote down in the last 30 days (blue screens, sudden restarts, graphics driver failures, hardware and disk errors, programs that crashed) and says in plain words what it points to. It only reads, works without administrator rights, and can copy a report without paths or names.
 - **Speed test** also measures the ping while the connection is busy (bufferbloat) and says whether downloads at home will be felt in online games, and where that is fixed. A stalled connection no longer keeps the test waiting for minutes.
 - **My games** marks the games that are on a mechanical hard disk, and each game's "..." menu opens Measure FPS.
+- **Home** tells you on its own when a screen runs below its refresh rate or the memory below its speed, and opens the gaming check.
 - **Home**: when Windows has undone some of your tweaks, Review now marks them, so Apply puts them back (before, you had to find them in the list).
 - After an update, the notice has a **What's new** button that opens the notes of that version.
 - **Install line**: if the power went out in the middle of an update and the app was left only under its backup name, running the line again puts it back. When nothing could be installed, it says so and where to download the zip.
