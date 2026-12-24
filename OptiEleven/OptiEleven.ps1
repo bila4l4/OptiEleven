@@ -2093,27 +2093,27 @@ try {
         [Windows.Automation.AutomationProperties]::SetName($b, (T $Name)); $b.Add_Click($Do); $b
     }
     # Narrator and voice control "toggle" a switch without the Click event that every switch here listens to: it moved and did nothing.
-# IsCurrent: the user changed it (a click or the toggle action), not our code. A click has already raised Click when the queued check runs.
-function Add-ToggleClick {
-    $tb = [Windows.Controls.Primitives.ToggleButton]
-    [Windows.EventManager]::RegisterClassHandler($tb, [Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows.RoutedEventHandler] {
-        param($src)
-        $script:TogglePending = $null
-        if (-not $src.TemplatedParent) { $src.IsChecked = $src.IsChecked }   # makes it the local value: going back to that one would not count as IsCurrent
-    })
-    $moved = [Windows.RoutedEventHandler] {
-        param($src)
-        if ($src.TemplatedParent -or -not [Windows.DependencyPropertyHelper]::GetValueSource($src, [Windows.Controls.Primitives.ToggleButton]::IsCheckedProperty).IsCurrent) { return }
-        $script:TogglePending = $src
-        [void]$src.Dispatcher.BeginInvoke([Action] {
-            $s = $script:TogglePending; $script:TogglePending = $null
-            if ($s) { $s.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent, $s)) }
+    # IsCurrent: the user changed it (a click or the toggle action), not our code. A click has already raised Click when the queued check runs.
+    function Add-ToggleClick {
+        $tb = [Windows.Controls.Primitives.ToggleButton]
+        [Windows.EventManager]::RegisterClassHandler($tb, [Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows.RoutedEventHandler] {
+            param($src)
+            $script:TogglePending = $null
+            if (-not $src.TemplatedParent) { $src.IsChecked = $src.IsChecked }   # makes it the local value: going back to that one would not count as IsCurrent
         })
+        $moved = [Windows.RoutedEventHandler] {
+            param($src)
+            if ($src.TemplatedParent -or -not [Windows.DependencyPropertyHelper]::GetValueSource($src, [Windows.Controls.Primitives.ToggleButton]::IsCheckedProperty).IsCurrent) { return }
+            $script:TogglePending = $src
+            [void]$src.Dispatcher.BeginInvoke([Action] {
+                $s = $script:TogglePending; $script:TogglePending = $null
+                if ($s) { $s.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent, $s)) }
+            })
+        }
+        foreach ($ev in $tb::CheckedEvent, $tb::UncheckedEvent) { [Windows.EventManager]::RegisterClassHandler($tb, $ev, $moved) }
     }
-    foreach ($ev in $tb::CheckedEvent, $tb::UncheckedEvent) { [Windows.EventManager]::RegisterClassHandler($tb, $ev, $moved) }
-}
-Add-ToggleClick
-function New-Switch { $s = [Windows.Controls.Primitives.ToggleButton]::new(); $s.Style = $window.FindResource('Switch'); $s.VerticalAlignment = 'Center'; $s }
+    Add-ToggleClick
+    function New-Switch { $s = [Windows.Controls.Primitives.ToggleButton]::new(); $s.Style = $window.FindResource('Switch'); $s.VerticalAlignment = 'Center'; $s }
     function New-Timer([double]$Seconds, [scriptblock]$Tick) {
         $t = New-Object System.Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromSeconds($Seconds); $t.Add_Tick($Tick); $t
     }
@@ -3190,7 +3190,10 @@ function New-Switch { $s = [Windows.Controls.Primitives.ToggleButton]::new(); $s
         param($src, $e)
         if ($e.Key -and $e.Key -ne 'Return') { return }
         $c = [Windows.Controls.ItemsControl]::ContainerFromElement($ui.Nav, $e.OriginalSource)
-        if ($c -and $ui.Nav.SelectedItem -and $c.Content -eq $ui.Nav.SelectedItem -and $script:CurrentPage -ne $ui.Nav.SelectedItem.Tag) { Show-Page ([string]$ui.Nav.SelectedItem.Tag) }
+        if (-not $c -or -not $ui.Nav.SelectedItem -or $c.Content -ne $ui.Nav.SelectedItem) { return }
+        $k = [string]$ui.Nav.SelectedItem.Tag
+        # not when it is already there, nor in a section with one page only (no path above the title)
+        if ($script:CurrentPage -ne $k -and ($Pages[$script:CurrentPage].Parent -ne $k -or $ui.BtnCrumb.Visibility -eq 'Visible')) { Show-Page $k }
     }
     $ui.Nav.Add_PreviewMouseLeftButtonDown($navAgain); $ui.Nav.Add_PreviewKeyDown($navAgain)
     $ui.BtnCrumb.Add_Click({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
