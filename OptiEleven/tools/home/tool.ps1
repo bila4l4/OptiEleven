@@ -250,6 +250,13 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
     $row
 }
 
+# the tweaks that Windows (or another program) undid, marked in the sheet: Apply puts them back
+function Select-OutsideTweaks {
+    foreach ($r in $script:Rows.Values) { if ($r.Applied -eq $false -and (Get-Backup $r.Tweak.Id)) { $r.Switch.IsChecked = $true } }
+    Update-Pending
+    Select-NavKey 'all'
+}
+
 # "onShow" from tool.json: every time Home opens it recalculates and the ring is redrawn from scratch
 function Update-HomeView {
     if (-not $script:RingSeg) { return }
@@ -275,7 +282,7 @@ function Update-HomeView {
     $ready = $script:StatusReady -or @($script:Rows.Values | Where-Object { $null -ne $_.Applied }).Count -gt 0
     $outside = @($script:Rows.Values | Where-Object { $_.Applied -eq $false -and (Get-Backup $_.Tweak.Id) })
     if ($ready -and $outside.Count) {
-        [void]$script:HomeSug.Children.Add((New-Suggestion 'warning' (T "Windows ha deshecho $($outside.Count) ajustes") (($outside | Select-Object -First 3 | ForEach-Object { $_.Tweak.Name }) -join ', ') 'Revisar' { Select-NavKey 'all' } -Primary))
+        [void]$script:HomeSug.Children.Add((New-Suggestion 'warning' (T "Windows ha deshecho $($outside.Count) ajustes") ((($outside | Select-Object -First 3 | ForEach-Object { T $_.Tweak.Name }) -join ', ') + $(if ($outside.Count -gt 3) { '...' }) + '. ' + (T 'Revisar los deja marcados para volver a aplicarlos.')) 'Revisar' { Select-OutsideTweaks } -Primary))
     }
     $rec = @($script:Rows.Values | Where-Object { $_.Applied -eq $false -and $_.Tweak.Presets -contains 'R' })
     if ($ready -and $rec.Count) {

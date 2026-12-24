@@ -71,6 +71,20 @@ Describe 'Network and Home' {
     }
 }
 
+Describe 'Home: tweaks undone by Windows' {
+    It 'marks only the ones that were applied with the panel and are off now' {
+        . ([scriptblock]::Create((Get-ToolFunction 'home' 'Select-OutsideTweaks').Extent.Text))
+        function Get-Backup($Id) { if ($Id -ne 'never') { @{ Time = 'x' } } }
+        function Update-Pending { }
+        function Select-NavKey($Key) { $script:Went = $Key }
+        $script:Rows = @{}
+        foreach ($x in @(@('undone', $false), @('on', $true), @('never', $false), @('unknown', $null))) { $script:Rows[$x[0]] = [pscustomobject]@{ Applied = $x[1]; Tweak = [pscustomobject]@{ Id = $x[0] }; Switch = [pscustomobject]@{ IsChecked = [bool]$x[1] } } }
+        Select-OutsideTweaks
+        (@($script:Rows.Keys | Where-Object { $script:Rows[$_].Switch.IsChecked } | Sort-Object) -join ',') | Should -Be 'on,undone'
+        $script:Went | Should -Be 'all'
+    }
+}
+
 Describe 'Speed test: ping while the connection is busy' {
     BeforeAll {
         function T($s) { $s }
