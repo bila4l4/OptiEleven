@@ -4,9 +4,9 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     # commands that change the PC, as the window code calls them
     $script:Changers = 'Invoke-Tweaks', 'Start-ProgramUninstaller', 'Remove-Leftovers', 'Restore-Leftovers', 'Remove-LeftoverBackup', 'Start-CleanJob', 'Set-StartupApproved', 'Set-GameGpu', 'Set-GameFso', 'Set-GamePrio', 'Invoke-GameSetting',
-        'Set-DnsClientServerAddress', 'Install-WingetApps', 'Update-WingetAll', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-ConsoleTask', 'ipconfig', 'Clear-RecycleBin', 'Remove-DiskItem'
+        'Set-DnsClientServerAddress', 'Install-WingetApps', 'Update-WingetAll', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-ConsoleTask', 'ipconfig', 'Clear-RecycleBin', 'Remove-DiskItem', 'Start-PanelJob', 'Start-TweakChanges'
     # where the change itself is written: their callers are the ones that ask
-    $script:Inner = 'Start-CleanJob', 'Start-ConsoleTask', 'Install-WingetApps', 'Save-AppInstallerExe', 'Update-WingetAll', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-DiskJob', 'Set-GamePrio', 'Invoke-GameSetting', 'Invoke-Tweaks', 'Invoke-CleanScan', 'Set-SvcStart', 'Remove-DiskItem'
+    $script:Inner = 'Start-CleanJob', 'Start-ConsoleTask', 'Install-WingetApps', 'Save-AppInstallerExe', 'Update-WingetAll', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-DiskJob', 'Set-GamePrio', 'Invoke-GameSetting', 'Invoke-Tweaks', 'Invoke-CleanScan', 'Set-SvcStart', 'Remove-DiskItem', 'Invoke-TweakChanges', 'Restart-Explorer'
     $script:Files = @(Get-Item $CorePath) + @(Get-ChildItem $ToolsDir -Filter tool.ps1 -Recurse)
     function Get-Outer($node) {   # the click handler or the function that contains it
         for ($p = $node.Parent; $p; $p = $p.Parent) {

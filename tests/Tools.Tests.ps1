@@ -3,12 +3,12 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
-    function Get-ToolFunction([string]$Tool, [string]$Name) {
+    function Get-ToolFunction([string]$Tool, [string]$Name, [string]$File = 'tool.ps1') {
         $tk = $null; $er = $null
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir "$Tool\tool.ps1"), [ref]$tk, [ref]$er)
-        if ($er.Count) { throw "$Tool\tool.ps1 does not parse" }
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir "$Tool\$File"), [ref]$tk, [ref]$er)
+        if ($er.Count) { throw "$Tool\$File does not parse" }
         $f = $ast.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $Name }, $true)
-        if (-not $f) { throw "$Tool\tool.ps1 has no $Name" }
+        if (-not $f) { throw "$Tool\$File has no $Name" }
         $f
     }
     $lang = Read-CaseSensitiveJson $LangPath
@@ -17,8 +17,8 @@ BeforeAll {
 
 Describe 'Booster' {
 
-    It 'Start-Boost writes boost.json before stopping anything and again in a finally (BH-7)' {
-        $f = Get-ToolFunction 'booster' 'Start-Boost'
+    It 'Start-BoostSession writes boost.json before stopping anything and again in a finally (BH-7)' {
+        $f = Get-ToolFunction 'booster' 'Start-BoostSession' 'engine.ps1'
         $text = $f.Extent.Text
         $text.IndexOf('Save-BoostState') | Should -BeLessThan $text.IndexOf('Stop-Process')
         $text.IndexOf('Save-BoostState $closed @($paused') | Should -BeLessThan $text.IndexOf('Stop-Service')
@@ -27,8 +27,8 @@ Describe 'Booster' {
         $try.Body.Extent.Text | Should -Match '\$overlay = Get-OverlayGuid'   # inside the try, not before it
     }
 
-    It 'Stop-Boost reports what it could not restore, keeps it in boost.json and does not say "como estaba" (BH-6)' {
-        $f = Get-ToolFunction 'booster' 'Stop-Boost'
+    It 'Stop-BoostSession reports what it could not restore, keeps it in boost.json and does not say "como estaba" (BH-6)' {
+        $f = Get-ToolFunction 'booster' 'Stop-BoostSession' 'engine.ps1'
         $f.Extent.Text | Should -Not -Match 'Start-Service[^\r\n;]*-ErrorAction SilentlyContinue'
         @($f.FindAll({ param($a) $a -is [Management.Automation.Language.CatchClauseAst] -and $a.Body.Statements.Count -eq 0 }, $true)).Count | Should -Be 0
         $f.Extent.Text | Should -Match 'if \(\$left -or \$ovLeft\) \{\s*\r?\n\s*Save-BoostState'
@@ -61,11 +61,11 @@ Describe 'Network and Home' {
     It 'flushing the DNS cache looks at ipconfig''s exit code before saying it worked (BH-21)' {
         $net = [IO.File]::ReadAllText((Join-Path $ToolsDir 'network\tool.ps1'), [Text.Encoding]::UTF8)
         $net | Should -Match "ipconfig /flushdns 2>&1\s*\r?\n[^\r\n]*\r?\n\s*if \(\`$LASTEXITCODE -eq 0\) \{ Write-Log 'Caché DNS vaciada\.' 'OK' \}"
-        (Get-ToolFunction 'home' 'Invoke-HomeFreeUp').Extent.Text | Should -Match '\$dnsOk = \(\$LASTEXITCODE -eq 0\)'
+        (Get-ToolFunction 'booster' 'Invoke-FreeMemory' 'engine.ps1').Extent.Text | Should -Match '\$dnsOk = \(\$LASTEXITCODE -eq 0\)'
     }
 
     It 'changing the DNS keeps the servers it had in the log and the history (BH-12)' {
-        $f = (Get-ToolFunction 'network' 'Set-DnsPreset').Extent.Text
+        $f = (Get-ToolFunction 'network' 'Set-DnsServers' 'engine.ps1').Extent.Text
         $f | Should -Match 'Write-Log "DNS anterior en'
         $f | Should -Match "Add-History 'network' 'dns' [^\r\n]*-Changes \`$chg"
     }

@@ -1,6 +1,14 @@
 {
   "name": "English",
   "strings": {
+    "Creando el punto de restauración": "Creating the restore point",
+    "Reiniciando el Explorador": "Restarting Explorer",
+    "Aplicando los cambios": "Applying the changes",
+    "OptiEleven está terminando un cambio en tu PC. Espera a que acabe para cerrarlo.": "OptiEleven is finishing a change on your PC. Wait until it is done to close it.",
+    "Preparando el PC para jugar": "Getting the PC ready to play",
+    "Devolviendo todo a como estaba": "Putting everything back as it was",
+    "Cambiando el DNS": "Changing the DNS",
+    "Vaciando la memoria en espera": "Emptying the standby memory",
     "Abrir pantalla": "Open display",
     "Ver actualizaciones": "See updates",
     "Pantalla: sin datos": "Screen: no data",
