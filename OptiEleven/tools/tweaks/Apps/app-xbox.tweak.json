@@ -30,7 +30,7 @@
                 ],
     "script":  "app-xbox.tweak.ps1",
     "details":  {
-                    "es":  "App Xbox, Game Bar y sus complementos. NO lo hagas si usas Game Pass, juegos de la Store, Win+G o el chat de Xbox. Steam, Epic y los juegos normales no se ven afectados.",
-                    "en":  "The Xbox app, Game Bar and their add-ons. DON\u0027T do this if you use Game Pass, Store games, Win+G or Xbox chat. Steam, Epic and regular games aren\u0027t affected."
+                    "es":  "App Xbox, Game Bar y sus complementos. NO lo hagas si usas Game Pass, juegos de la Store, Win+G o el chat de Xbox. Steam, Epic y los juegos normales no se ven afectados. También apaga la captura de Windows, para que no salga el aviso de «ms-gamingoverlay» al abrir un juego.",
+                    "en":  "The Xbox app, Game Bar and their add-ons. DON\u0027T do this if you use Game Pass, Store games, Win+G or Xbox chat. Steam, Epic and regular games aren\u0027t affected. It also turns off Windows capture, so the \u0027ms-gamingoverlay\u0027 pop-up doesn\u0027t show when a game starts."
                 }
 }

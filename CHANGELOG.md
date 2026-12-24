@@ -2,6 +2,11 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## Unreleased
+
+- **Gaming check** in My PC: a button that looks for a screen running below the highest refresh rate it offers at its resolution, a single memory module and a graphics driver more than 12 months old, and says how to fix each one. It only reads, and says so when Windows doesn't give a value.
+- **Remove Xbox apps** also turns off Windows capture (`AppCaptureEnabled`), so Windows doesn't ask for an app to open 'ms-gamingoverlay' when a game starts. It is also a tweak of its own, **Stop the Game Bar pop-up**, for those who removed the apps with an older version; it can be undone and doesn't touch the values of *Background recording off*.
+
 ## 2.4.0 (2026-12-22)
 
 - **Safer protected folder**: if `secure\` (backups and booster state) was created or changed by a non-administrator, the panel moves it aside as `secure.untrusted-<date>` and starts a clean one; nothing is deleted. Old backups from the Gaming Panel folder are no longer imported, and the cached native DLL loads only when Administrators or SYSTEM own it.
