@@ -44,6 +44,8 @@ Describe 'Get-WingetResult' {
         @{ Code = -1978335189; Kind = 'already'; Reason = $null }
         @{ Code = -1978334967; Kind = 'reboot'; Reason = $null }
         @{ Code = -1978335217; Kind = 'fail'; Reason = 'oldwinget' }
+        @{ Code = 0x41303; Kind = 'fail'; Reason = 'account' }
+        @{ Code = 0x41301; Kind = 'fail'; Reason = 'slow' }
         @{ Code = -1978335212; Kind = 'fail'; Reason = 'notfound' }
         @{ Code = -1978335146; Kind = 'retry'; Reason = '0x8A150056' }
         @{ Code = -1978335232; Kind = 'fail'; Reason = '0x8A150000' }

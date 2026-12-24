@@ -255,7 +255,7 @@ function Get-AppSay([string]$Key) {
         'inuse' { T 'La app está abierta: ciérrala y prueba otra vez' } 'busy' { T 'Hay otra instalación en marcha' } 'disk' { T 'No queda espacio en el disco' }
         'network' { T 'Sin conexión o falló la descarga' } 'notfound' { T 'winget no encuentra la app' } 'noinstaller' { T 'No hay versión para este PC' }
         'policy' { T 'Bloqueada por una directiva' } 'hash' { T 'El instalador no coincide con el publicado' }
-        'oldwinget' { T 'winget es demasiado antiguo' }
+        'oldwinget' { T 'winget es demasiado antiguo' } 'account' { T 'No se instala como administrador' } 'slow' { T 'Tarda demasiado' }
         default { (T 'Error (código {0})') -f $Key }
     }
 }
@@ -266,6 +266,8 @@ function Get-AppHelp([string]$Key) {
         'policy' { T 'Bloqueada por una directiva de tu empresa o centro: pide a quien administra el PC que la instale.' }
         'hash' { T 'El instalador no coincide con el publicado: no se ha instalado. Prueba más tarde.' }
         'oldwinget' { T 'Tu winget es demasiado antiguo: actualiza «Instalador de aplicación» en Microsoft Store y vuelve a abrir esta página.' }
+        'account' { T 'Esta app no se deja instalar como administrador, y el panel está abierto con otra cuenta. Abre Terminal con la tuya e instálala con winget, o búscala en Microsoft Store.' }
+        'slow' { T 'La instalación llevaba más de 30 minutos y se ha parado. Puede que esperase una respuesta tuya: instala esa app desde su web.' }
         default { if ($Key -like '0x*') { (T 'Error de winget (código {0}). Prueba otra vez; si se repite, copia el código en un reporte.') -f $Key } }
     }
 }
