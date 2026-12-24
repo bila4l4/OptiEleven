@@ -342,15 +342,15 @@ namespace GP {
         const int KeepFiles = 40;   // files kept per folder; the rest are added up in a single row
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
-        struct FindData {
+        internal struct FindData {
             public uint Attr; public long Created, Accessed, Written; public uint SizeHigh, SizeLow, R0, R1;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Alt;
         }
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern IntPtr FindFirstFileExW(string name, int level, out FindData data, int op, IntPtr filter, int flags);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool FindNextFileW(IntPtr h, out FindData data);
-        [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+        internal static extern IntPtr FindFirstFileExW(string name, int level, out FindData data, int op, IntPtr filter, int flags);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] internal static extern bool FindNextFileW(IntPtr h, out FindData data);
+        [DllImport("kernel32.dll")] internal static extern bool FindClose(IntPtr h);
 
         class Ctx { public System.Collections.Generic.Dictionary<string, long[]> Ext = new System.Collections.Generic.Dictionary<string, long[]>(System.StringComparer.OrdinalIgnoreCase); }
 
@@ -433,6 +433,82 @@ namespace GP {
         }
     }    public static class Ws {
         [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
+    }
+
+    // The large and the duplicate files of some folders, and the old ones of Downloads (tools/bigfiles). It leaves out what belongs to
+    // Windows, programs and games, and what is only in the cloud: reading that would download it.
+    public class BigFile { public string Path; public long Size, Written, Created; }
+    public static class BigFiles {
+        public static long Files, Bytes; public static string Current = ""; public static volatile bool Cancel;
+        const long Small = 1 << 20;   // smaller than this, a file is not worth the user's time
+        static readonly string[] Apart = { "steamapps", "xboxgames", "windowsapps", "epic games", "riot games", "gog games", "gog galaxy", "ubisoft game launcher", "battle.net", "node_modules" };
+
+        static bool Inside(string path, string dir) { return (path + "\\").StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+        static void Walk(string dir, bool top, string[] skip, System.Collections.Generic.List<BigFile> all) {
+            if (Cancel) return;
+            Current = dir; dir = dir.TrimEnd('\\');
+            var dirs = new System.Collections.Generic.List<string>(); var found = new System.Collections.Generic.List<BigFile>(); bool program = false; long seen = 0;
+            DiskScan.FindData fd; IntPtr h = DiskScan.FindFirstFileExW((dir.StartsWith(@"\\") ? dir : @"\\?\" + dir) + @"\*", 1, out fd, 0, IntPtr.Zero, 2);
+            if (h == new IntPtr(-1)) return;
+            try {
+                do {
+                    if (fd.Name == "." || fd.Name == "..") continue;
+                    if ((fd.Attr & 0x400) != 0 && (fd.R0 & 0x20000000) != 0) continue;   // junctions and links; a folder of OneDrive has the first bit and not the second
+                    string path = dir + "\\" + fd.Name;
+                    if ((fd.Attr & 0x10) != 0) {
+                        if ((fd.Attr & 6) == 0 && !fd.Name.StartsWith(".") && Array.IndexOf(Apart, fd.Name.ToLowerInvariant()) < 0 && !Array.Exists(skip, x => Inside(path, x))) dirs.Add(path);
+                        continue;
+                    }
+                    seen++;
+                    if (fd.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) program = true;
+                    long len = ((long)fd.SizeHigh << 32) | fd.SizeLow;
+                    if (len >= Small && (fd.Attr & 0x441004) == 0) found.Add(new BigFile { Path = path, Size = len, Written = fd.Written, Created = fd.Created });   // not of the system and not only in the cloud
+                } while (DiskScan.FindNextFileW(h, out fd));
+            }
+            finally { DiskScan.FindClose(h); }
+            Files += seen;
+            if (program && !top) return;   // a program or a game that is not installed: taking a file from it breaks it
+            all.AddRange(found);
+            foreach (var d in dirs) Walk(d, false, skip, all);
+        }
+
+        // edge: only the first and the last 64 KB, to discard fast. Null if it cannot be read
+        static string Hash(BigFile f, bool edge) {
+            try {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var s = new System.IO.FileStream(f.Path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, 1 << 16, System.IO.FileOptions.SequentialScan)) {
+                    if (s.Length != f.Size) return null;
+                    var b = new byte[edge ? 1 << 16 : 1 << 20]; int n;
+                    if (edge) {
+                        n = s.Read(b, 0, b.Length); sha.TransformBlock(b, 0, n, null, 0);
+                        s.Seek(-b.Length, System.IO.SeekOrigin.End); n = s.Read(b, 0, b.Length); sha.TransformBlock(b, 0, n, null, 0);
+                    }
+                    else while ((n = s.Read(b, 0, b.Length)) > 0) { if (Cancel) return null; sha.TransformBlock(b, 0, n, null, 0); Bytes += n; }
+                    sha.TransformFinalBlock(b, 0, 0); return Convert.ToBase64String(sha.Hash);
+                }
+            }
+            catch { return null; }
+        }
+        static System.Collections.Generic.List<System.Collections.Generic.List<BigFile>> Split(System.Collections.Generic.IEnumerable<BigFile> files, Func<BigFile, string> key) {
+            var by = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<BigFile>>(); var r = new System.Collections.Generic.List<System.Collections.Generic.List<BigFile>>();
+            foreach (var f in files) { if (Cancel) break; string k = key(f); if (k == null) continue; System.Collections.Generic.List<BigFile> g; if (!by.TryGetValue(k, out g)) by[k] = g = new System.Collections.Generic.List<BigFile>(); g.Add(f); }
+            foreach (var g in by.Values) if (g.Count > 1) r.Add(g);
+            return r;
+        }
+
+        // { large files, groups of equal files (from the one that wastes the most), old files of Downloads }
+        public static object[] Scan(string[] roots, string[] skip, string downloads, long large, long before) {
+            Files = 0; Bytes = 0; Cancel = false;
+            var all = new System.Collections.Generic.List<BigFile>();
+            foreach (var r in roots) if (!Array.Exists(roots, x => !x.Equals(r, StringComparison.OrdinalIgnoreCase) && Inside(r, x))) Walk(r, true, skip, all);
+            all.Sort((a, b) => b.Size.CompareTo(a.Size));
+            var same = new System.Collections.Generic.List<BigFile[]>();
+            foreach (var size in Split(all, f => f.Size.ToString())) foreach (var edge in Split(size, f => Hash(f, true))) {
+                Current = edge[0].Path; foreach (var g in Split(edge, f => Hash(f, false))) same.Add(g.ToArray());
+            }
+            same.Sort((a, b) => (b[0].Size * (b.Length - 1)).CompareTo(a[0].Size * (a.Length - 1)));
+            return new object[] { all.FindAll(f => f.Size >= large).ToArray(), same.ToArray(), all.FindAll(f => Inside(f.Path, downloads) && f.Created < before && f.Written < before).ToArray() };
+        }
     }
     // the process whose window is in front (Measure FPS)
     public static class Front {
