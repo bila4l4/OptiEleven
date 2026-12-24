@@ -11,7 +11,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **My games** marks the games that are on a mechanical hard disk, and each game's "..." menu opens Measure FPS.
 - **Lag test** in Network: 20 seconds of pings to your router and to the internet (1.1.1.1) at the same time. It says whether data gets lost, and whether that starts at home (Wi-Fi, cable) or outside (your provider).
 - **Home** tells you on its own when a disk is failing, there were blue screens or hardware errors in the last 30 days, a screen or the memory runs below its speed, or the screen hangs from the motherboard, and opens the page with the details.
-- **Install apps**: **Select the ones I have** picks every app of the list that is already on your PC. With Create installer you get one file that puts them back on another PC or after a clean install. Going back to the page during an install no longer lets a second one start.
+- **Install apps**: **Select the ones I have** picks every app of the list that is already on your PC. With Create installer you get one file that puts them back on another PC or after a clean install. New tabs show only the chosen ones or the ones you have. Going back to the page during an install no longer lets a second one start.
 - **Home**: when Windows has undone some of your tweaks, Review now marks them, so Apply puts them back (before, you had to find them in the list).
 - After an update, the notice has a **What's new** button that opens the notes of that version.
 - **Keyboard and screen readers**: the category cards, the path above the title, the administrator chip, the drives and Home's summary were only for the mouse. Now they work with Tab and Enter, and every button and switch says its name.

@@ -228,7 +228,7 @@ function Start-AppScan {
         $ok = $x -and $null -ne $x.Ids
         $script:AppInstalled = $(if ($ok) { @($x.Ids) } else { $null })
         foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
-        Update-AppBar
+        Update-AppBar; if ($script:AppView -ne 'all') { Update-AppFilter }
         if (-not $ok) {
             # unknown is not "0 installed": every card stays without a state and the line says why
             $why = switch ([string]$(if ($x) { $x.Why })) {
@@ -409,7 +409,18 @@ function Get-AppCardStyle {
     $script:AppCardStyle = [Windows.Markup.XamlReader]::Parse($x)
     $script:AppCardStyle
 }
-# filters the built cards with the search box; says how many match, or that none does (and what to do then)
+# is the card on screen? All, the chosen ones or the ones this PC has (the tabs under the search box), and what is typed there
+function Test-AppShown($App) {
+    if ($script:AppView -eq 'picked' -and -not $script:AppSel.Contains($App.Id)) { return $false }
+    if ($script:AppView -eq 'mine' -and $script:AppInstalled -notcontains $App.Id) { return $false }
+    [bool](Test-AppMatch $App $script:AppSearch.Text.Trim() (T $App.Name))
+}
+function Set-AppView([string]$View) {
+    $script:AppView = $View
+    foreach ($t in $script:AppTabs) { $t.IsChecked = ($t.Tag -eq $View) }
+    Update-AppFilter
+}
+# filters the built cards with the tabs and the search box; says how many match, or that none does (and what to do then)
 function Update-AppFilter {
     $q = $script:AppSearch.Text.Trim()
     $script:AppSearch.Tag.Visibility = if ($q) { 'Hidden' } else { 'Visible' }
@@ -418,16 +429,20 @@ function Update-AppFilter {
         $any = $false
         foreach ($c in $sec.Cards) {
             $total++
-            $show = Test-AppMatch $c.App $q (T $c.App.Name)
+            $show = Test-AppShown $c.App
             $c.Card.Visibility = if ($show) { 'Visible' } else { 'Collapsed' }
             if ($show) { $any = $true; $shown++ }
         }
         $sec.Head.Visibility = if ($any) { 'Visible' } else { 'Collapsed' }; $sec.Wrap.Visibility = $sec.Head.Visibility
     }
     $note = $script:AppSearchNote
-    if (-not $q) { $note.Visibility = 'Collapsed'; return }
+    if (-not $q -and $script:AppView -eq 'all') { $note.Visibility = 'Collapsed'; return }
     $note.Visibility = 'Visible'
-    if ($shown -eq 0) { $note.Text = T 'Ninguna app de la lista se llama así. Si está en winget, puedes instalarla con «winget install».'; $note.SetResourceReference($FgProp, 'Ink2') }
+    if ($shown -eq 0 -and $script:AppView -ne 'all') {
+        $note.Text = if ($q) { T 'Ninguna coincide. Mira en Todas.' } elseif ($script:AppView -eq 'picked') { T 'Aún no has elegido ninguna.' } elseif ($null -eq $script:AppInstalled) { T 'Aún no se sabe qué tienes instalado.' } else { T 'No tienes ninguna app de esta lista.' }
+        $note.SetResourceReference($FgProp, 'Ink2')
+    }
+    elseif ($shown -eq 0) { $note.Text = T 'Ninguna app de la lista se llama así. Si está en winget, puedes instalarla con «winget install».'; $note.SetResourceReference($FgProp, 'Ink2') }
     else { $note.Text = (T '{0} de {1} apps') -f $shown, $total; $note.SetResourceReference($FgProp, 'Muted') }
 }
 # builds one group of app cards and schedules the next one (see New-AppsPage)
@@ -436,7 +451,7 @@ function Add-NextAppGroup {
     for ($n = 0; $n -lt 4; $n++) {
         if (-not $script:AppQueue -or $script:AppQueue.Count -eq 0) {
             # all cards built: the count of a search typed meanwhile is now complete
-            if ($script:AppQueue -and $script:AppSearch.Text.Trim()) { Update-AppFilter }
+            if ($script:AppQueue -and ($script:AppSearch.Text.Trim() -or $script:AppView -ne 'all')) { Update-AppFilter }
             $script:AppQueue = $null; return
         }
         $item = $script:AppQueue.Dequeue()
@@ -482,8 +497,7 @@ function Add-NextAppGroup {
         $script:AppCards[$app.Id] = @{ App = $app; Border = $card; State = $st; Check = $chk; Glyph = $gl }
         [void]$script:AppCurSection.Cards.Add(@{ Card = $card; App = $app })
         Update-AppCard $app.Id
-        # a search typed before this card existed still applies to it
-        $q = $script:AppSearch.Text.Trim(); if ($q -and -not (Test-AppMatch $app $q (T $app.Name))) { $card.Visibility = 'Collapsed' }
+        if (-not (Test-AppShown $app)) { $card.Visibility = 'Collapsed' }   # a search typed before this card existed still applies to it
     }
     [void]$window.Dispatcher.BeginInvoke([Action] { Add-NextAppGroup }, [Windows.Threading.DispatcherPriority]::Background)
 }
@@ -491,7 +505,7 @@ function New-AppsPage {
     $root = [Windows.Controls.StackPanel]::new()
     $script:AppSel = New-Object 'System.Collections.Generic.HashSet[string]'
     $script:AppCards = @{}
-    $script:AppInstalled = $null
+    $script:AppInstalled = $null; $script:AppView = 'all'
     # AppRunning and AppPacking are not reset: the page can be built again in the middle of an install, and a second one must not start
 
     # header like Ninite's: you pick, and you get an installer with everything
@@ -526,7 +540,7 @@ function New-AppsPage {
         $mine = @(Get-InstalledApps)
         foreach ($a in $mine) { [void]$script:AppSel.Add($a.Id) }
         foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
-        Update-AppBar
+        Update-AppBar; Update-AppFilter
         Set-AppStatus ((T 'Marcadas las {0} que tienes. Pulsa Crear instalador y guárdalo en un USB o en la nube: en otro PC, o después de formatear, las instala todas.') -f $mine.Count)
     })
     # the primary one first; 8 px between buttons and between wrapped rows
@@ -557,6 +571,13 @@ function New-AppsPage {
     $script:AppSearch.Add_GotKeyboardFocus({ $sb.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Accent') }.GetNewClosure())
     $script:AppSearch.Add_LostKeyboardFocus({ $sb.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'Rule') }.GetNewClosure())
     [void]$root.Children.Add($sb)
+    $tabs = [Windows.Controls.WrapPanel]::new(); $tabs.Margin = '0,10,0,0'; $script:AppTabs = @()
+    foreach ($v in @(@('all', 'Todas'), @('picked', 'Elegidas'), @('mine', 'Las que tengo'))) {
+        $tb = [Windows.Controls.Primitives.ToggleButton]::new(); $tb.Style = $window.FindResource('TabToggle'); $tb.Tag = $v[0]; $tb.Content = T $v[1]
+        $tb.IsChecked = ($v[0] -eq 'all'); $tb.Add_Click({ param($src) Set-AppView $src.Tag })
+        $script:AppTabs += $tb; [void]$tabs.Children.Add($tb)
+    }
+    [void]$root.Children.Add($tabs)
     # how many apps match the search, or what to do when none does
     $script:AppSearchNote = New-Text '' 13 'Muted'; $script:AppSearchNote.Margin = '4,8,0,0'; $script:AppSearchNote.Visibility = 'Collapsed'
     [Windows.Automation.AutomationProperties]::SetAutomationId($script:AppSearchNote, 'AppSearchNote')
@@ -624,7 +645,7 @@ function New-AppsPage {
     $script:AppBtnClear.Add_Click({
         $script:AppSel.Clear()
         foreach ($id in @($script:AppCards.Keys)) { Update-AppCard $id }
-        Update-AppBar
+        Update-AppBar; Update-AppFilter
     })
     $script:AppBtnUpgrade.Add_Click({
         if (-not (Confirm-Admin)) { return }

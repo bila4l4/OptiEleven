@@ -21,7 +21,7 @@ BeforeAll {
         ($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"
     }
     . ([scriptblock]::Create((Import-Functions $script:EngAst 'Get-WingetResult', 'Test-WingetId', 'Get-WingetInstallArgs')))
-    . ([scriptblock]::Create((Import-Functions $script:ToolAst 'Test-AppMatch', 'Get-InstalledApps')))
+    . ([scriptblock]::Create((Import-Functions $script:ToolAst 'Test-AppMatch', 'Test-AppShown', 'Get-InstalledApps')))
 
     # the catalog is a literal: only hashtables, arrays and strings, so evaluating its text runs nothing else
     $cat = @($script:ToolAst.EndBlock.Statements | Where-Object {
@@ -115,6 +115,16 @@ Describe 'search' {
         Test-AppMatch $steam 'Juego' 'Juego de prueba' | Should -BeTrue
         Test-AppMatch $steam 'photoshop' $steam.Name | Should -BeFalse
         Test-AppMatch $steam '' $steam.Name | Should -BeTrue
+    }
+    It 'the tabs show all, the chosen ones or the ones this PC has, together with what is typed' {
+        function T($s) { $s }
+        $steam = $script:Apps | Where-Object Id -eq 'Valve.Steam'; $npp = $script:Apps | Where-Object Id -eq 'Notepad++.Notepad++'
+        $script:AppSearch = [pscustomobject]@{ Text = '' }; $script:AppInstalled = @('Valve.Steam')
+        $script:AppSel = New-Object 'System.Collections.Generic.HashSet[string]'; [void]$script:AppSel.Add('Notepad++.Notepad++')
+        $see = { param($View, $Text = '') $script:AppView = $View; $script:AppSearch.Text = $Text; "$(Test-AppShown $steam) $(Test-AppShown $npp)" }
+        & $see 'all' | Should -Be 'True True'; & $see 'picked' | Should -Be 'False True'; & $see 'mine' | Should -Be 'True False'
+        & $see 'all' 'steam' | Should -Be 'True False'; & $see 'picked' 'steam' | Should -Be 'False False'
+        $script:AppInstalled = $null; & $see 'mine' | Should -Be 'False False'
     }
 
     It 'the page uses no wildcard match on the search text' {
