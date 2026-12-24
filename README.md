@@ -39,13 +39,13 @@ English · [Español](README.es.md)
 | | |
 |---|---|
 | **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
-| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Measure FPS** (a game's FPS before and after a change), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
+| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Measure FPS** (a game's FPS before and after a change, and what holds it back), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
 | **Privacy** | Telemetry, ads and suggestions, Copilot and Recall, activity history, Bing in Start and diagnostic services. |
 | **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency, a speed test and a lag test that says if the drops are at home or outside. |
 | **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. **Crashes and restarts** says in plain words why a game closed or the PC restarted. |
-| **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate, memory modules and speed, graphics driver date), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
+| **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate and cable, memory modules and speed, graphics driver date, disk health), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool or tweak by name. |
 | **Quick Boost** | Optional icon next to the clock (gear button): closes the apps you choose, frees memory and deletes temporary files. Then it opens them again. |

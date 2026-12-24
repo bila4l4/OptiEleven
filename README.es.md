@@ -39,13 +39,13 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | | |
 |---|---|
 | **Inicio** | Una nota de 0 a 100 para tu PC, repartida en privacidad, rendimiento, espacio y arranque. Pasa el ratón para ver el detalle y pulsa para arreglarlo. **Liberar memoria** libera RAM y temporales con un clic, sin cambiar ningún ajuste. |
-| **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **Medir FPS** (los FPS de un juego antes y después de un cambio), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
+| **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **Medir FPS** (los FPS de un juego antes y después de un cambio, y qué lo frena), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
 | **Privacidad** | Telemetría, anuncios y sugerencias, Copilot y Recall, historial de actividad, Bing en Inicio y servicios de diagnóstico. |
 | **Limpiar** | Temporales, restos de actualizaciones, cachés y volcados, con lo que ocupa cada cosa; un árbol de **espacio en disco** como WinDirStat; quitar apps preinstaladas; y un **desinstalador** que ejecuta el de cada programa y luego busca lo que ha dejado (carpetas, registro, servicios, tareas, accesos directos, reglas del firewall), con una copia para restaurarlo. |
 | **Instalar** | Más de 100 apps con winget, con sus logos y actualizar todo, o un instalador de un solo archivo para otro PC. |
 | **Red** | DNS con un clic (Cloudflare, Google, Quad9), latencia, test de velocidad y una prueba de lag que dice si los cortes están en tu casa o fuera. |
 | **Reparar** | DISM + SFC, comprobar disco, restablecer la red, Windows Update y la Store, caché de iconos e informe de batería. **Cierres y reinicios** dice en claro por qué se cerró un juego o se reinició el PC. |
-| **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
+| **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz y cable de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica, estado de los discos), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta o ajuste por su nombre. |
 | **Boost rápido** | Icono opcional junto al reloj (botón del engranaje): cierra las apps que elijas, libera memoria y borra temporales. Luego las vuelve a abrir. |
