@@ -6,8 +6,8 @@ BeforeAll {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir 'fps\tool.ps1'), [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $script:Pm = [IO.File]::ReadAllText((Join-Path $ToolsDir 'fps\tool.ps1'))
-    $defs = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -in 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-FpsLimitText', 'Get-FpsChange', 'Read-FpsList', 'Save-FpsList', 'Invoke-FpsCapture' })
-    $defs.Count | Should -Be 9
+    $defs = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -in 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-FpsLimitText', 'Get-CpuTimes', 'Get-BusyApps', 'Get-BusyText', 'Get-FpsChange', 'Read-FpsList', 'Save-FpsList', 'Invoke-FpsCapture' })
+    $defs.Count | Should -Be 12
     . ([scriptblock]::Create(($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"))
     function New-Group([string]$Name, [int]$Id, [int]$Frames) { $t = [Collections.Generic.List[double]]::new(); for ($i = 0; $i -lt $Frames; $i++) { $t.Add(10) }; [pscustomobject]@{ Name = $Name; ProcessId = $Id; Times = $t } }
 }
@@ -72,6 +72,31 @@ Describe 'Measure FPS: the numbers' {
         (Get-FpsChange 90 100).Percent | Should -Be -10
         (Get-FpsChange 90 100).Verdict | Should -Be 'worse'
         Get-FpsChange 90 0 | Should -BeNullOrEmpty
+    }
+}
+Describe 'Measure FPS: other programs' {
+    It 'lists the three that used the most processor, without the game, the panel nor what Windows needs' {
+        $before = @{ '1|chrome.exe' = 100; '2|chrome.exe' = 10; '3|game.exe' = 5; '4|dwm.exe' = 0; '5|Discord.exe' = 50; '99|OptiEleven.exe' = 0; '6|idle.exe' = 7; '8|gone.exe' = 9; '9|c.exe' = 1 }
+        # 60 s on 8 cores are 480 s of processor
+        $after = @{ '1|chrome.exe' = 160; '2|chrome.exe' = 22; '3|game.exe' = 305; '4|dwm.exe' = 90; '5|Discord.exe' = 64.4; '99|OptiEleven.exe' = 200; '6|idle.exe' = 7.5; '7|MsMpEng.exe' = 48; '9|c.exe' = 11.6 }
+        $r = @(Get-BusyApps $before $after 60 8 'game.exe' 99)
+        ($r | ForEach-Object { "$($_.Name) $($_.Percent)" }) -join ',' | Should -Be 'chrome.exe 15,MsMpEng.exe 10,Discord.exe 3'
+        @(Get-BusyApps $before $before 60 8 'game.exe' 99).Count | Should -Be 0
+    }
+    It 'says them in one line, also after saving, and nothing when there are none' {
+        function T($s) { $s }
+        $f = Join-Path $TestDrive 'busy.json'
+        foreach ($n in 1, 2) {
+            $busy = @([pscustomobject]@{ Name = 'chrome.exe'; Percent = 15 }, [pscustomobject]@{ Name = 'MsMpEng.exe'; Percent = 10 }) | Select-Object -First $n
+            Save-FpsList $f @([pscustomobject]@{ Time = '2026-12-24T01:00:00'; Game = 'game.exe'; Fps = 97.1; Low = 25; Busy = @($busy) })
+            $t = Get-BusyText (Read-FpsList $f)[0].Busy
+            $t | Should -Match 'chrome 15%'; $t | Should -Not -Match '\.exe'; ($t -match '10%') | Should -Be ($n -eq 2)
+        }
+        Get-BusyText @() | Should -Be ''; Get-BusyText $null | Should -Be ''; Get-BusyText @($null) | Should -Be ''
+    }
+    It 'reads the processor time of this PC, protected programs too' {
+        $t = Get-CpuTimes; $t.Count | Should -BeGreaterThan 20
+        @($t.Keys | Where-Object { $_ -like "$PID|*" }).Count | Should -Be 1
     }
 }
 Describe 'Measure FPS: the saved list' {

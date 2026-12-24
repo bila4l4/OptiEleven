@@ -74,6 +74,31 @@ function Get-FpsLimitText([string]$Limit, $Gpu, [switch]$Tip) {
     $text
 }
 
+# processor time each program has used so far, in seconds. WMI also sees the protected ones, such as the antivirus.
+function Get-CpuTimes {
+    $t = @{}
+    foreach ($p in Get-CimInstance Win32_Process -Property ProcessId, Name, KernelModeTime, UserModeTime -ErrorAction Stop) { $t["$($p.ProcessId)|$($p.Name)"] = ($p.KernelModeTime + $p.UserModeTime) / 1e7 }
+    $t
+}
+# the three programs that used the most processor between two of those, in % of the whole processor. Not the game, nor what Windows needs to draw it.
+function Get-BusyApps([hashtable]$Before, [hashtable]$After, [double]$Seconds, [int]$Cores, [string]$Game, [int]$Own) {
+    $sum = @{}
+    foreach ($k in $After.Keys) {
+        $id, $name = $k -split '\|', 2
+        if ($name -eq $Game -or [int]$id -eq $Own -or $name -in 'System Idle Process', 'System', 'dwm.exe', 'csrss.exe', 'audiodg.exe', 'WmiPrvSE.exe') { continue }
+        $sum[$name] += [math]::Max(0, $After[$k] - [double]$Before[$k])   # not there before: it opened in between
+    }
+    @($sum.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Name = $_.Key; Percent = [int][math]::Round(100 * $_.Value / ($Seconds * $Cores)) } } | Where-Object Percent -ge 2 | Sort-Object Percent -Descending | Select-Object -First 3)
+}
+function Get-BusyText($Busy) {
+    $list = foreach ($b in $Busy) {
+        if (-not $b.Name) { continue }
+        $name = switch ($b.Name) { 'MsMpEng.exe' { T 'antivirus de Windows' } 'svchost.exe' { T 'servicios de Windows' } 'SearchIndexer.exe' { T 'búsqueda de Windows' } 'TiWorker.exe' { 'Windows Update' } default { $_ -replace '\.exe$', '' } }
+        "$name $([int]$b.Percent)%"
+    }
+    if ($list) { (T 'Mientras jugabas, otros programas gastaban procesador: {0}.') -f ($list -join ', ') } else { '' }
+}
+
 # change against the measurement before of the same game, in %. Under 3% it is called equal: two runs of the same thing differ by that much.
 function Get-FpsChange([double]$Now, [double]$Before) {
     if ($Before -le 0) { return $null }
@@ -87,7 +112,7 @@ function Read-FpsList([string]$File) {
     @(@($raw) | Where-Object { $_ -and $_.Game -and $_.Fps -gt 0 })
 }
 function Save-FpsList([string]$File, [object[]]$List) {
-    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks, Gpu, Limit) -Depth 3 } else { '[]' }
+    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks, Gpu, Limit, Busy) -Depth 4 } else { '[]' }
     [IO.File]::WriteAllText("$File.tmp", $json, [Text.UTF8Encoding]::new($false))
     if (Test-Path -LiteralPath $File) { [IO.File]::Replace("$File.tmp", $File, [NullString]::Value) } else { [IO.File]::Move("$File.tmp", $File) }
 }
@@ -110,7 +135,7 @@ function Invoke-FpsCapture($A, $P) {
         $si = [Diagnostics.ProcessStartInfo]::new($A.Exe, $Arguments)
         $si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.RedirectStandardError = $true; $si.WorkingDirectory = [Environment]::SystemDirectory
         [Diagnostics.Process]::Start($si) }
-    $front = @{}
+    $front = @{}; $cpu = $null
     $proc = & $run "--output_file `"$($A.Csv)`" --v1_metrics --no_track_input --no_console_stats --session_name OptiEleven --stop_existing_session --delay $($A.Delay) --timed $($A.Seconds) --terminate_after_timed"
     try {
         $err = $proc.StandardError.ReadToEndAsync()
@@ -118,6 +143,8 @@ function Invoke-FpsCapture($A, $P) {
         while (-not $proc.WaitForExit(500)) {
             $t = $sw.Elapsed.TotalSeconds
             if ($P.Cancel -or $t -gt $end + 45) { break }
+            # before the recording starts, so that reading it is not part of what is measured
+            if (-not $cpu -and $t -ge $A.Delay - 2) { try { $cpu = Get-CpuTimes; $cpuAt = $sw.Elapsed.TotalSeconds } catch { $cpu = @{} } }
             if ($t -lt $A.Delay) { $P.Left = [math]::Ceiling($A.Delay - $t); continue }
             if ($P.Stage -eq 'wait') { $P.Stage = 'record'; [System.Media.SystemSounds]::Asterisk.Play() }
             $P.Left = [math]::Max(0, [math]::Ceiling($end - $t))
@@ -131,6 +158,7 @@ function Invoke-FpsCapture($A, $P) {
         }
         [System.Media.SystemSounds]::Asterisk.Play()
         $P.Stage = 'read'
+        $after = $null; if ($cpu.Count) { try { $after = Get-CpuTimes; $cpuSec = $sw.Elapsed.TotalSeconds - $cpuAt } catch {} }
         if ($proc.ExitCode) { return @{ Error = 'run'; Detail = "PresentMon $($proc.ExitCode): $($err.Result.Trim())" } }
         if (-not (Test-Path -LiteralPath $A.Csv)) { return @{ Error = 'nogame' } }   # it only writes the file when something draws
         $g = Select-FrameApp (Read-FrameCsv $A.Csv) $front $A.Own
@@ -138,7 +166,8 @@ function Invoke-FpsCapture($A, $P) {
         $s = Get-FrameStats $g.Times.ToArray()
         $gpu = [math]::Min(100, [math]::Round(100 * $g.Gpu / (1000 * $s.Seconds)))
         $hz = @(); try { $hz = @([GP.Display]::Read() | ForEach-Object Hz) } catch {}
-        return @{ Game = $g.Name; Fps = $s.Fps; Low = $s.Low; Seconds = $s.Seconds; Gpu = $gpu; Limit = (Get-FpsLimit $gpu $s.Fps $hz) }
+        return @{ Game = $g.Name; Fps = $s.Fps; Low = $s.Low; Seconds = $s.Seconds; Gpu = $gpu; Limit = (Get-FpsLimit $gpu $s.Fps $hz)
+            Busy = @(if ($after) { Get-BusyApps $cpu $after $cpuSec ([Environment]::ProcessorCount) $g.Name $A.Own }) }
     }
     finally { $proc.Dispose(); if (Test-Path -LiteralPath $A.Csv) { Remove-Item -LiteralPath $A.Csv -Force -ErrorAction SilentlyContinue } }
 }
@@ -155,7 +184,7 @@ function Start-FpsCapture {
     }
     $script:FpsRun = [hashtable]::Synchronized(@{ Stage = ''; Left = 0; Cancel = $false })
     $script:FpsMeasure.Content = T 'Cancelar'
-    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-CpuTimes', 'Get-BusyApps', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
     $work = [scriptblock]::Create("param(`$A, `$P)`n$($fns -join "`n")`nInvoke-FpsCapture `$A `$P")
     $a = @{ Exe = $exe; Url = $FpsPm.Url; Hash = $FpsPm.Hash; Csv = (Join-Path $script:Secure 'fps.csv'); Delay = $FpsDelay; Seconds = $FpsSeconds; Own = $PID }
     Start-Bg $work @($a) -Progress $script:FpsRun -OnTick { param($P)
@@ -183,7 +212,7 @@ function Complete-FpsCapture($R) {
         }
         Set-FpsNote $text $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
     }
-    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount; Gpu = $R.Gpu; Limit = $R.Limit }
+    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount; Gpu = $R.Gpu; Limit = $R.Limit; Busy = @($R.Busy) }
     try { $list = @(@($new) + @(Read-FpsList $script:FpsFile) | Select-Object -First 50); Save-FpsList $script:FpsFile $list }
     catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
     Write-Log "Medir FPS: $($R.Game), $($R.Fps) FPS de media y $($R.Low) en el 1% más lento." 'OK'
@@ -201,10 +230,10 @@ function New-FpsRow($M, $Before, [bool]$Newest) {
     $when = try { ([datetime]$M.Time).ToString('g') } catch { '' }
     if ($null -ne $M.Tweaks) { $when += ' · ' + ((T '{0} ajustes') -f $M.Tweaks) }   # how many were on: tells which change made the difference
     [void]$tx.Children.Add((New-Text $when 13 'Muted'))
-    $limit = Get-FpsLimitText ([string]$M.Limit) $M.Gpu -Tip:$Newest
-    if ($limit) {   # on a line of its own, as wide as the row
+    $more = @((Get-FpsLimitText ([string]$M.Limit) $M.Gpu -Tip:$Newest), (Get-BusyText $M.Busy) | Where-Object { $_ }) -join "`n"
+    if ($more) {   # on a line of its own, as wide as the row
         foreach ($h in 1, 2) { $rd = [Windows.Controls.RowDefinition]::new(); $rd.Height = [Windows.GridLength]::Auto; $g.RowDefinitions.Add($rd) }
-        $lt = New-Text $limit 13 'Ink2'; $lt.Margin = '0,8,0,0'
+        $lt = New-Text $more 13 'Ink2'; $lt.Margin = '0,8,0,0'
         [Windows.Controls.Grid]::SetRow($lt, 1); [Windows.Controls.Grid]::SetColumnSpan($lt, 4); [void]$g.Children.Add($lt)
     }
     [void](Add-At $g $tx 0)
