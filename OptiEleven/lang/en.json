@@ -44,6 +44,8 @@
     "{0}: sin datos": "{0}: no data",
     "{0}: va a {1} Hz y puede ir a {2} Hz": "{0}: runs at {1} Hz and can do {2} Hz",
     "Entra en Pantalla > Pantalla avanzada y elige la frecuencia más alta. Si tienes activada la frecuencia dinámica, Windows puede mostrar aquí un valor más bajo y estar bien.": "Go to Display > Advanced display and choose the highest refresh rate. If dynamic refresh rate is on, Windows may show a lower value here and be fine.",
+    "La pantalla está enchufada a la placa base, no a la gráfica": "The screen is plugged into the motherboard, not the graphics card",
+    "Tienes una {0}, pero la imagen sale por {1}. Apaga el PC y pasa el cable de la pantalla a la gráfica: sus salidas están más abajo, por detrás.": "You have a {0}, but the picture comes from {1}. Turn off the PC and move the screen's cable to the graphics card: its sockets are lower down, at the back.",
     "Es la frecuencia más alta que ofrece a esta resolución.": "It's the highest refresh rate it offers at this resolution.",
     "Memoria: sin datos": "Memory: no data",
     "Windows no dice cuántos módulos hay. Míralo en el Administrador de tareas, en Rendimiento > Memoria.": "Windows doesn't say how many modules there are. Look in Task Manager, under Performance > Memory.",

@@ -244,7 +244,7 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
     $row
 }
 
-# a failing disk, hardware errors or blue screens of the last days, and what costs nothing to fix: a screen below its refresh rate,
+# a failing disk, hardware errors or blue screens of the last days, and what costs nothing to fix: a screen below its refresh rate or plugged into the motherboard,
 # or memory below the speed it is sold at
 function Add-HomeCheck {
     $c = @($script:HomeCheck)
@@ -317,7 +317,7 @@ function Update-HomeView {
         Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
             $d = @($r)[-1]; if (-not $d) { return }
             $bad = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad')
-            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
+            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed', 'cable') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
             $script:HomeCheck = $bad + $game
             Add-HomeCheck
         }

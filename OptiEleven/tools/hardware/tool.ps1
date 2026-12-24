@@ -67,13 +67,17 @@ function Get-HardwareReport {
 # not a real card (same list as "Can my PC run it?"): virtual adapters and the basic display driver
 function Test-RealAdapter([string]$Pnp, [string]$Inf) { $Pnp -and $Pnp -notmatch 'VEN_1414|VEN_15AD|\A(VMBUS|ROOT|SWD)\\' -and $Inf -ne 'display.inf' }
 
+# a card of its own, not the one inside the processor. By name: Windows doesn't tell them apart
+function Test-OwnCard([string]$Name) { $Name -match 'NVIDIA|GeForce|Radeon (\(TM\) )?(RX|PRO W)|Radeon VII|Arc.*\b[AB]\d{3}\b' -and $Name -notmatch 'Vega (\d|1[01])\b' }
+
 function Get-GameCheckData {
     # $null = that part could not be read
-    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $null; Disks = $null; Free = $null; Size = $null }
+    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $null; Disks = $null; Free = $null; Size = $null; Tower = $false }
     try { $d.Monitors = @([GP.Display]::Read()) } catch {}
     try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity, PartNumber, ConfiguredClockSpeed, FormFactor -ErrorAction Stop) } catch {}
     try { $d.Gpus = @(Get-CimInstance Win32_VideoController -Property Name, PNPDeviceID, InfFilename, DriverDate -ErrorAction Stop) } catch {}
     try { Add-Type -AssemblyName System.Windows.Forms; $s = [Windows.Forms.SystemInformation]::PowerStatus; if (-not ($s.BatteryChargeStatus -band 128)) { $d.Power = "$($s.PowerLineStatus)" } } catch {}   # 128: no battery
+    try { $d.Tower = $null -eq $d.Power -and @((Get-CimInstance Win32_SystemEnclosure -Property ChassisTypes -ErrorAction Stop).ChassisTypes | Where-Object { $_ -in 3, 4, 5, 6, 7 }).Count -gt 0 } catch {}   # not a laptop nor an all-in-one
     try { $d.Disks = @(Get-CimInstance -Namespace root\Microsoft\Windows\Storage -ClassName MSFT_PhysicalDisk -Property FriendlyName, HealthStatus -ErrorAction Stop) } catch {}
     try { $v = [IO.DriveInfo]::new($env:SystemDrive); $d.Free = $v.AvailableFreeSpace; $d.Size = $v.TotalSize } catch {}
     $d
@@ -112,6 +116,16 @@ function Get-GameCheck($Data, [datetime]$Now) {
             & $row 'screen' 'warn' ((T '{0}: va a {1} Hz y puede ir a {2} Hz') -f $name, $m.Hz, $m.MaxHz) (T 'Entra en Pantalla > Pantalla avanzada y elige la frecuencia más alta. Si tienes activada la frecuencia dinámica, Windows puede mostrar aquí un valor más bajo y estar bien.') @display
         }
         else { & $row 'screen' 'ok' ("${name}: $($m.Hz) Hz") (T 'Es la frecuencia más alta que ofrece a esta resolución.') }
+    }
+    # a tower with a graphics card, and the cable of the screen in the socket of the motherboard (the graphics inside the processor).
+    # Not in a laptop: there it is how it is built
+    if ($Data.Tower) {
+        $own = $Data.Gpus | Where-Object { $_ -and (Test-OwnCard $_.Name) } | Select-Object -First 1
+        $main = $screens | Where-Object Primary | Select-Object -First 1
+        $drives = if ($main) { $Data.Gpus | Where-Object { $_ -and "$($_.PNPDeviceID)".StartsWith($main.Adapter, 'OrdinalIgnoreCase') } | Select-Object -First 1 }
+        if ($own -and $drives -and -not (Test-OwnCard $drives.Name)) {
+            & $row 'cable' 'warn' (T 'La pantalla está enchufada a la placa base, no a la gráfica') ((T 'Tienes una {0}, pero la imagen sale por {1}. Apaga el PC y pasa el cable de la pantalla a la gráfica: sus salidas están más abajo, por detrás.') -f $own.Name, $drives.Name)
+        }
     }
 
     $ram = @($Data.Memory | Where-Object { $_ -and $_.Capacity -gt 0 })

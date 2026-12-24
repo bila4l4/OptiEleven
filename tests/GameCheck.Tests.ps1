@@ -6,7 +6,7 @@ BeforeAll {
     $tk = $null; $er = $null
     $script:HwAst = [Management.Automation.Language.Parser]::ParseFile($script:HwPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
-    $pure = 'Test-RealAdapter', 'Get-RatedSpeed', 'Get-GameCheck'
+    $pure = 'Test-RealAdapter', 'Test-OwnCard', 'Get-RatedSpeed', 'Get-GameCheck'
     $defs = @($script:HwAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing: $($missing -join ', ')" }
@@ -21,6 +21,31 @@ BeforeAll {
     function Get-Rows([string]$Kind, $Monitors = @(New-Mon 144 144), $Memory = (New-Ram 2), $Gpus = @(New-Gpu ([datetime]'2026-11-01'))) {
         @(Get-GameCheck ([pscustomobject]@{ Monitors = $Monitors; Memory = $Memory; Gpus = $Gpus }) $script:Now | Where-Object Kind -eq $Kind)
     }
+}
+
+Describe 'Gaming check: the cable of the screen' {
+    BeforeAll {
+        $script:Nv = New-Gpu ([datetime]'2026-11-01') 'PCI\VEN_10DE&DEV_2684&SUBSYS_1&REV_A1\4&1' 'oem1.inf' 'NVIDIA GeForce RTX 4090'
+        $script:Ig = New-Gpu ([datetime]'2026-11-01') 'PCI\VEN_8086&DEV_A780&SUBSYS_2&REV_04\3&1' 'oem2.inf' 'Intel(R) UHD Graphics 770'
+        function Get-Cable($Mons, $Gpus, $Tower = $true) { @(Get-GameCheck ([pscustomobject]@{ Monitors = $Mons; Memory = $null; Gpus = $Gpus; Tower = $Tower }) $script:Now | Where-Object Kind -eq 'cable') }
+        $script:OnBoard = New-Mon 60 60 'PCI\VEN_8086&DEV_A780&SUBSYS_2&REV_04'; $script:OnCard = New-Mon 144 144 'PCI\VEN_10DE&DEV_2684&SUBSYS_1&REV_A1'
+    }
+    It 'warns when the main screen of a tower hangs from the graphics of the processor' {
+        $r = @(Get-Cable @($script:OnBoard) @($script:Ig, $script:Nv)); $r.Count | Should -Be 1; $r[0].State | Should -Be 'warn'
+        $r[0].Text | Should -Match 'RTX 4090.*UHD Graphics 770'
+    }
+    It 'says nothing when it is well plugged, in a laptop, with one card, or when only the second screen is there' {
+        (Get-Cable @($script:OnCard) @($script:Ig, $script:Nv)).Count | Should -Be 0
+        (Get-Cable @($script:OnBoard) @($script:Ig, $script:Nv) $false).Count | Should -Be 0
+        (Get-Cable @($script:OnBoard) @($script:Ig)).Count | Should -Be 0
+        $second = New-Mon 60 60 'PCI\VEN_8086&DEV_A780&SUBSYS_2&REV_04' $false
+        (Get-Cable @($script:OnCard, $second) @($script:Ig, $script:Nv)).Count | Should -Be 0
+    }
+    It '<Name> is a card of its own: <Own>' -ForEach @(
+        @{ Name = 'NVIDIA GeForce GTX 1060 6GB'; Own = $true }, @{ Name = 'AMD Radeon RX 7800 XT'; Own = $true }, @{ Name = 'Radeon RX Vega 64'; Own = $true }, @{ Name = 'Radeon (TM) RX 480 Graphics'; Own = $true }
+        @{ Name = 'Intel(R) Arc(TM) A770 Graphics'; Own = $true }, @{ Name = 'Intel(R) Arc(TM) B580 Graphics'; Own = $true }, @{ Name = 'Intel(R) Arc(TM) Graphics'; Own = $false }, @{ Name = 'Intel(R) Arc(TM) 140V GPU (16GB)'; Own = $false }
+        @{ Name = 'AMD Radeon(TM) Graphics'; Own = $false }, @{ Name = 'AMD Radeon(TM) RX Vega 11 Graphics'; Own = $false }, @{ Name = 'AMD Radeon(TM) Vega 8 Graphics'; Own = $false }, @{ Name = 'Intel(R) UHD Graphics 630'; Own = $false }
+    ) { Test-OwnCard $Name | Should -Be $Own }
 }
 
 Describe 'Gaming check: screens' {
