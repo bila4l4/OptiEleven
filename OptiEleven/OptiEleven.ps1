@@ -3022,8 +3022,8 @@ try {
         $script:Stats.Svc.Text = "$($T.Svc)"
     }
     $timer = New-Timer 1.5 $updateStats
-    # minimized: the stats timer stops and the monitor thread pauses; restoring paints at once
-    $window.Add_StateChanged({ $min = $window.WindowState -eq 'Minimized'; $script:Telemetry.Paused = $min; if ($min) { $timer.Stop() } else { $timer.Start(); & $updateStats } })
+    # minimized: the stats timer stops, the monitor thread pauses and the panel gives its memory back to the game; restoring paints at once
+    $window.Add_StateChanged({ $min = $window.WindowState -eq 'Minimized'; $script:Telemetry.Paused = $min; if ($min) { $timer.Stop(); [GC]::Collect(); [void][GP.Ws]::EmptyWorkingSet([GP.Mem]::GetCurrentProcess()) } else { $timer.Start(); & $updateStats } })
 
     # ---------- state and change sheet
     $script:Busy = $false
