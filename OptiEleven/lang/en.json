@@ -1,6 +1,9 @@
 {
   "name": "English",
   "strings": {
+    "Con permisos de administrador": "With administrator rights",
+    "Esta reparación necesita permisos de administrador y la consola no los tiene: no se ha hecho nada.": "This repair needs administrator rights and the console doesn't have them: nothing was done.",
+    "Windows te pedirá permiso de administrador": "Windows will ask for administrator permission",
     "Creando el punto de restauración": "Creating the restore point",
     "Reiniciando el Explorador": "Restarting Explorer",
     "Aplicando los cambios": "Applying the changes",
@@ -1053,6 +1056,8 @@
     "No se pudo guardar la lista de juegos. Mira Actividad (activa «Mostrar detalles técnicos»).": "Couldn't save the games list. See Activity (turn on \"Show technical details\")."
   },
   "patterns": [
+    ["^No has dado permiso de administrador: «(.+)» no se ha ejecutado y no ha cambiado nada\\.$", "You didn't give administrator permission: \"$1\" did not run and nothing changed."],
+    ["^No se pudo abrir la consola de «(.+?)»: (.*)$", "Couldn't open the console of \"$1\": $2"],
     ["^No se pudo evitar el aviso de ms-gamingoverlay: (.+)$", "Couldn't stop the ms-gamingoverlay pop-up: $1"],
     ["^No se pudo vaciar la caché DNS: (.*)$", "Couldn't flush the DNS cache: $1"],
     ["^DNS anterior en (.*?): (.*)$", "Previous DNS on $1: @2"],

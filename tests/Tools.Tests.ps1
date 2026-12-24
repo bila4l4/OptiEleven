@@ -48,11 +48,43 @@ Describe 'Repair' {
     }
 
     It 'the console texts are in English too: every Write-Host text of the repairs is in en.json (BH-23)' {
-        $defs = $script:RepairText.Substring(0, $script:RepairText.IndexOf('function Start-ConsoleTask'))   # the $RepairDefs table
+        $defs = $script:RepairText.Substring(0, $script:RepairText.IndexOf('# What the console runs'))   # the $RepairDefs table
         $texts = @([regex]::Matches($defs,"Write-Host '((?:[^'>]|'')+)'") | ForEach-Object { $_.Groups[1].Value -replace "''", "'" } | Where-Object { $_ -match '\p{L}' } | Select-Object -Unique)
         $texts.Count | Should -BeGreaterThan 2
         @($texts | Where-Object { -not $script:Strings.ContainsKey($_) }) | Should -BeNullOrEmpty
-        (Get-ToolFunction 'repair' 'Start-ConsoleTask').Extent.Text | Should -Match '\(T \$Title\)'
+        (Get-ToolFunction 'repair' 'Get-ConsoleScript').Extent.Text | Should -Match '\(T \$Title\)'
+    }
+
+    Context 'administrator rights of the console' {
+        BeforeAll {
+            function T($x) { $x }
+            . ([scriptblock]::Create((Get-ToolFunction 'repair' 'Get-ConsoleScript').Extent.Text))
+            . ([scriptblock]::Create($script:RepairText.Substring(0, $script:RepairText.IndexOf('# What the console runs'))))   # $RepairDefs: a table, nothing runs
+            $script:Elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        }
+        It 'every repair of the system opens an elevated console; the ones of the user do not' {
+            @($RepairDefs | Where-Object { -not $_.Admin } | ForEach-Object { $_.Name }) | Should -Be @('Reparar la Microsoft Store', 'Reconstruir la caché de iconos', 'Informe de la batería')
+            $sys = 'DISM|sfc |chkdsk|netsh|Stop-Service|Start-Service'
+            foreach ($d in $RepairDefs) { [bool]$d.Admin | Should -Be ([bool]("$($d.Run)" -match $sys)) -Because $d.Name }
+            $f = (Get-ToolFunction 'repair' 'Start-ConsoleTask').Extent.Text
+            $f | Should -Match "if \(\`$Admin\) \{ \`$verb\.Verb = 'RunAs' \}"
+            $f | Should -Match '1223'
+        }
+        It 'the console of every repair parses, and Explorer is never left elevated' {
+            foreach ($d in $RepairDefs) {
+                $tk = $null; $er = $null
+                [void][Management.Automation.Language.Parser]::ParseInput((Get-ConsoleScript $d.Name $d.Run $d.Admin), [ref]$tk, [ref]$er)
+                $er.Count | Should -Be 0 -Because $d.Name
+            }
+            "$(($RepairDefs | Where-Object { $_.Name -like '*iconos*' }).Run)" | Should -Match 'runas /trustlevel:0x20000 explorer\.exe'
+        }
+        It 'a console that needs administrator rights and lacks them runs nothing and says so' {
+            $run = { param($Admin) $x = (Get-ConsoleScript 'Test' @("Write-Output 'RAN'") $Admin) -replace 'Read-Host \| Out-Null', ''
+                     (& "$PSHOME\powershell.exe" -NoProfile -OutputFormat Text -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($x))) 2>$null) -join "`n" }
+            $out = & $run $true
+            if ($script:Elevated) { $out | Should -Match '(?m)^RAN' } else { $out | Should -Not -Match '(?m)^RAN'; $out | Should -Match 'no se ha hecho nada' }
+            & $run $false | Should -Match '(?m)^RAN'
+        }
     }
 }
 

@@ -4,9 +4,9 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     # commands that change the PC, as the window code calls them
     $script:Changers = 'Invoke-Tweaks', 'Start-ProgramUninstaller', 'Remove-Leftovers', 'Restore-Leftovers', 'Remove-LeftoverBackup', 'Start-CleanJob', 'Set-StartupApproved', 'Set-GameGpu', 'Set-GameFso', 'Set-GamePrio', 'Invoke-GameSetting',
-        'Set-DnsClientServerAddress', 'Install-WingetApps', 'Update-WingetAll', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-ConsoleTask', 'ipconfig', 'Clear-RecycleBin', 'Remove-DiskItem', 'Start-PanelJob', 'Start-TweakChanges'
+        'Set-DnsClientServerAddress', 'Install-WingetApps', 'Update-WingetAll', 'Stop-Process', 'Stop-Service', 'Start-DiskJob', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'ipconfig', 'Clear-RecycleBin', 'Remove-DiskItem', 'Start-PanelJob', 'Start-TweakChanges'
     # where the change itself is written: their callers are the ones that ask
-    $script:Inner = 'Start-CleanJob', 'Start-ConsoleTask', 'Install-WingetApps', 'Save-AppInstallerExe', 'Update-WingetAll', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-DiskJob', 'Set-GamePrio', 'Invoke-GameSetting', 'Invoke-Tweaks', 'Invoke-CleanScan', 'Set-SvcStart', 'Remove-DiskItem', 'Invoke-TweakChanges', 'Restart-Explorer'
+    $script:Inner = 'Start-CleanJob', 'Install-WingetApps', 'Save-AppInstallerExe', 'Update-WingetAll', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge', 'Start-DiskJob', 'Set-GamePrio', 'Invoke-GameSetting', 'Invoke-Tweaks', 'Invoke-CleanScan', 'Set-SvcStart', 'Remove-DiskItem', 'Invoke-TweakChanges', 'Restart-Explorer'
     $script:Files = @(Get-Item $CorePath) + @(Get-ChildItem $ToolsDir -Filter tool.ps1 -Recurse)
     function Get-Outer($node) {   # the click handler or the function that contains it
         for ($p = $node.Parent; $p; $p = $p.Parent) {
@@ -37,8 +37,10 @@ Describe 'Read-only without administrator rights' {
         $n | Should -BeGreaterThan 15
     }
     It 'the buttons that run a table of actions respect its Admin mark, and only harmless ones lack it' {
-        foreach ($f in $CorePath, (Join-Path $ToolsDir 'repair\tool.ps1')) { [IO.File]::ReadAllText($f) | Should -Match 'if \(\$def\.Admin -and -not \(Confirm-Admin\)\) \{ return \}' }
+        [IO.File]::ReadAllText($CorePath) | Should -Match 'if \(\$def\.Admin -and -not \(Confirm-Admin\)\) \{ return \}'
+        # the repairs ask Windows itself: their console opens elevated (Tools.Tests.ps1)
+        [IO.File]::ReadAllText((Join-Path $ToolsDir 'repair\tool.ps1')) | Should -Match 'Start-ConsoleTask \$def\.Name \$def\.Run \$def\.Admin'
         $free = foreach ($f in $CorePath, (Join-Path $ToolsDir 'repair\tool.ps1')) { [regex]::Matches([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8), "Name = '([^']+)';[^\r\n]*Admin = \`$false") | ForEach-Object { $_.Groups[1].Value } }
-        @($free | Sort-Object) -join '|' | Should -Be 'Copias de seguridad|Exportar perfil|Importar perfil|Informe de la batería'
+        @($free | Sort-Object) -join '|' | Should -Be 'Copias de seguridad|Exportar perfil|Importar perfil|Informe de la batería|Reconstruir la caché de iconos|Reparar la Microsoft Store'
     }
 }
