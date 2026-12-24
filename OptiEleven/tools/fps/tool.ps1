@@ -64,7 +64,7 @@ function Read-FpsList([string]$File) {
     @(@($raw) | Where-Object { $_ -and $_.Game -and $_.Fps -gt 0 })
 }
 function Save-FpsList([string]$File, [object[]]$List) {
-    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds) -Depth 3 } else { '[]' }
+    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks) -Depth 3 } else { '[]' }
     [IO.File]::WriteAllText("$File.tmp", $json, [Text.UTF8Encoding]::new($false))
     if (Test-Path -LiteralPath $File) { [IO.File]::Replace("$File.tmp", $File, [NullString]::Value) } else { [IO.File]::Move("$File.tmp", $File) }
 }
@@ -158,7 +158,7 @@ function Complete-FpsCapture($R) {
         }
         Set-FpsNote $text $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
     }
-    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds }
+    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount }
     try { $list = @(@($new) + @(Read-FpsList $script:FpsFile) | Select-Object -First 50); Save-FpsList $script:FpsFile $list }
     catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
     Write-Log "Medir FPS: $($R.Game), $($R.Fps) FPS de media y $($R.Low) en el 1% más lento." 'OK'
@@ -174,6 +174,7 @@ function New-FpsRow($M, $Before) {
     $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
     [void]$tx.Children.Add((New-Text ($M.Game -replace '\.exe$', '') 14.5 'Ink' 'SemiBold'))
     $when = try { ([datetime]$M.Time).ToString('g') } catch { '' }
+    if ($null -ne $M.Tweaks) { $when += ' · ' + ((T '{0} ajustes') -f $M.Tweaks) }   # how many were on: tells which change made the difference
     [void]$tx.Children.Add((New-Text $when 13 'Muted'))
     [void](Add-At $g $tx 0)
     $i = 1

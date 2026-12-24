@@ -58,8 +58,8 @@ Describe 'Measure FPS: the saved list' {
     It 'keeps one, several and none' {
         $f = Join-Path $TestDrive 'fps.json'
         @(Read-FpsList $f).Count | Should -Be 0
-        $m = [pscustomobject]@{ Time = '2026-12-24T01:00:00'; Game = 'game.exe'; Fps = 97.1; Low = 25; Seconds = 60 }
-        Save-FpsList $f @($m); $r = @(Read-FpsList $f); $r.Count | Should -Be 1; $r[0].Fps | Should -Be 97.1
+        $m = [pscustomobject]@{ Time = '2026-12-24T01:00:00'; Game = 'game.exe'; Fps = 97.1; Low = 25; Seconds = 60; Tweaks = 12 }
+        Save-FpsList $f @($m); $r = @(Read-FpsList $f); $r.Count | Should -Be 1; $r[0].Fps | Should -Be 97.1; $r[0].Tweaks | Should -Be 12
         Save-FpsList $f @($m, $m); @(Read-FpsList $f).Count | Should -Be 2
         Save-FpsList $f @(); @(Read-FpsList $f).Count | Should -Be 0
     }

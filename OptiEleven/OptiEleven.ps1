@@ -2840,7 +2840,7 @@ try {
             }
             $row.Mark.Visibility = if ($key -like 'pending-*') { 'Visible' } else { 'Hidden' }
         }
-        $script:Stats.Tweaks.Text = T "$applied de $($script:Rows.Count)"
+        $script:Stats.Tweaks.Text = T "$applied de $($script:Rows.Count)"; $script:AppliedCount = $applied
         Update-HomeStats
         $pend = Get-Pending
         $na = @($pend | Where-Object { $_.Switch.IsChecked }).Count; $nr = $pend.Count - $na
