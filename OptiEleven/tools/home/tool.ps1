@@ -250,10 +250,12 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
     $row
 }
 
-# only what costs nothing to fix: a screen below its refresh rate, or memory below the speed it is sold at
+# a failing disk, hardware errors or blue screens of the last days, and what costs nothing to fix: a screen below its refresh rate,
+# or memory below the speed it is sold at
 function Add-HomeCheck {
-    $c = @($script:HomeCheck | Where-Object { $_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed' })
+    $c = @($script:HomeCheck)
     for ($i = $c.Count - 1; $i -ge 0; $i--) {
+        if ($c[$i].Level) { $script:HomeSug.Children.Insert(0, (New-Suggestion 'warning-octagon' $c[$i].Title $c[$i].Text 'Ver' { Select-NavKey 'crashes' })); continue }
         $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' {
             Select-NavKey 'hardware'
             $script:GcBtn.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
@@ -307,10 +309,15 @@ function Update-HomeView {
         [void]$script:HomeSug.Children.Add((New-Suggestion 'sign-in' (T "$($startup.Count) apps se abren al iniciar Windows") (($startup | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') 'Revisar' { Select-NavKey 'startup' }))
     }
     [void]$script:HomeSug.Children.Add((New-Suggestion 'lightning' (T 'Antes de jugar') (T 'Sesión de juego cierra lo que sobra y lo devuelve al terminar.') 'Abrir' { Select-NavKey 'booster' }))
-    # the gaming check of My PC, read once in the background
+    # the gaming check of My PC and the serious entries of Crashes and restarts, read once in the background
     if ($null -ne $script:HomeCheck) { Add-HomeCheck }
     elseif (-not $script:HomeChecking) {
         $script:HomeChecking = $true
-        Start-Bg (Get-GameCheckWork) @() { param($r) $script:HomeCheck = @(Get-GameCheck $r[0] (Get-Date)); Add-HomeCheck }
+        $fns = 'Get-GameCheckData', 'Read-CrashEvents' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+        Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
+            $d = @($r)[-1]; if (-not $d) { return }
+            $script:HomeCheck = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad') + @(Get-GameCheck $d.Game (Get-Date) | Where-Object { $_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed' })
+            Add-HomeCheck
+        }
     }
 }

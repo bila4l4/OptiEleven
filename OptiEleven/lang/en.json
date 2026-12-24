@@ -306,6 +306,7 @@
     "Admin": "Admin",
     "Ver novedades": "What's new",
     "Medir FPS": "Measure FPS",
+    "Ver": "See",
     "El router responde, pero internet no: no hay conexión o tu red bloquea el ping.": "The router answers but the internet doesn't: there is no connection, or your network blocks ping.",
     "No responde nadie: no hay conexión o tu red bloquea el ping.": "Nobody answers: there is no connection, or your network blocks ping.",
     "Tu conexión va estable: si un juego da tirones en línea, mira el servidor del juego o los FPS.": "Your connection is stable: if a game stutters online, look at the game's server or your FPS.",
