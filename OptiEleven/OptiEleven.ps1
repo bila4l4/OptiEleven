@@ -1898,7 +1898,7 @@ foreach ($c in @($ToolCats | Sort-Object { [int]$_.order })) {
     foreach ($it in $items) { $it.Def.Parent = $hub; $Pages[$it.Key] = $it.Def }
 }
 # core pages: all tweaks together (with filters), backups and profiles, and the activity log (with technical details)
-$Pages['all'] = @{ Tab = 'all'; Label = 'Todos los ajustes'; Title = 'Todos los ajustes'; Desc = 'Los 61 ajustes en una lista, con filtros por grupo.' }
+$Pages['all'] = @{ Tab = 'all'; Icon = 'sliders-horizontal'; Color = 'Accent'; Label = 'Todos los ajustes'; Title = 'Todos los ajustes'; Desc = 'Los 61 ajustes en una lista, con filtros por grupo.' }
 $Pages['tools'] = @{ Label = 'Copias y perfiles'; Icon = 'archive'; Title = 'Copias y perfiles'; Desc = 'Punto de restauración, perfiles para otros equipos y copias de seguridad.'; Parent = 'c-system'; Color = 'Cat-Sistema' }
 $Pages['log'] = @{ Label = 'Actividad'; Icon = 'scroll'; Title = 'Actividad'; Desc = 'Lo que ha hecho el panel en esta sesión.'; Parent = 'c-system'; Color = 'Cat-Sistema'; ProOnly = $true }
 if ($Pages.Contains('c-system')) { [void]$Pages['c-system'].Hub.Add('tools'); [void]$Pages['c-system'].Hub.Add('log') }
@@ -2092,7 +2092,28 @@ try {
         $b = [Windows.Controls.Button]::new(); $b.Style = $window.FindResource('Bare'); $b.Content = $Content; $b.Tag = $Tag
         [Windows.Automation.AutomationProperties]::SetName($b, (T $Name)); $b.Add_Click($Do); $b
     }
-    function New-Switch { $s = [Windows.Controls.Primitives.ToggleButton]::new(); $s.Style = $window.FindResource('Switch'); $s.VerticalAlignment = 'Center'; $s }
+    # Narrator and voice control "toggle" a switch without the Click event that every switch here listens to: it moved and did nothing.
+# IsCurrent: the user changed it (a click or the toggle action), not our code. A click has already raised Click when the queued check runs.
+function Add-ToggleClick {
+    $tb = [Windows.Controls.Primitives.ToggleButton]
+    [Windows.EventManager]::RegisterClassHandler($tb, [Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows.RoutedEventHandler] {
+        param($src)
+        $script:TogglePending = $null
+        if (-not $src.TemplatedParent) { $src.IsChecked = $src.IsChecked }   # makes it the local value: going back to that one would not count as IsCurrent
+    })
+    $moved = [Windows.RoutedEventHandler] {
+        param($src)
+        if ($src.TemplatedParent -or -not [Windows.DependencyPropertyHelper]::GetValueSource($src, [Windows.Controls.Primitives.ToggleButton]::IsCheckedProperty).IsCurrent) { return }
+        $script:TogglePending = $src
+        [void]$src.Dispatcher.BeginInvoke([Action] {
+            $s = $script:TogglePending; $script:TogglePending = $null
+            if ($s) { $s.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent, $s)) }
+        })
+    }
+    foreach ($ev in $tb::CheckedEvent, $tb::UncheckedEvent) { [Windows.EventManager]::RegisterClassHandler($tb, $ev, $moved) }
+}
+Add-ToggleClick
+function New-Switch { $s = [Windows.Controls.Primitives.ToggleButton]::new(); $s.Style = $window.FindResource('Switch'); $s.VerticalAlignment = 'Center'; $s }
     function New-Timer([double]$Seconds, [scriptblock]$Tick) {
         $t = New-Object System.Windows.Threading.DispatcherTimer; $t.Interval = [TimeSpan]::FromSeconds($Seconds); $t.Add_Tick($Tick); $t
     }
@@ -2513,7 +2534,7 @@ try {
         catch { Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $_.Exception.Message) 'WARN' }
     })
 
-    if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Admin'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.'); $ui.BtnAdmin.Focusable = $false }
+    if ($script:IsAdmin) { $ui.AdminIcon.Content = (New-Icon 'shield-check' 16 'Green'); $ui.AdminTitle.Text = (T 'Admin'); $ui.AdminChip.ToolTip = (T 'Puedes aplicar y revertir ajustes.'); $ui.BtnAdmin.Focusable = $false; Set-BtnLabel $ui.BtnAdmin $ui.AdminTitle }
     else {
         # without admin rights everything is visible but nothing applies: the chip offers to reopen the panel as administrator
         $ui.AdminIcon.Content = (New-Icon 'lock-simple' 16 'Ink2')
@@ -3164,6 +3185,14 @@ try {
     }
     $script:PageSearches = @{}
     $ui.Nav.Add_SelectionChanged({ Update-NavColors; if ($ui.Nav.SelectedItem) { Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { [string]$ui.Nav.SelectedItem.Tag }) } })
+    # a click (or Enter) on the section already highlighted goes back to its first page: there is no SelectionChanged then
+    $navAgain = {
+        param($src, $e)
+        if ($e.Key -and $e.Key -ne 'Return') { return }
+        $c = [Windows.Controls.ItemsControl]::ContainerFromElement($ui.Nav, $e.OriginalSource)
+        if ($c -and $ui.Nav.SelectedItem -and $c.Content -eq $ui.Nav.SelectedItem -and $script:CurrentPage -ne $ui.Nav.SelectedItem.Tag) { Show-Page ([string]$ui.Nav.SelectedItem.Tag) }
+    }
+    $ui.Nav.Add_PreviewMouseLeftButtonDown($navAgain); $ui.Nav.Add_PreviewKeyDown($navAgain)
     $ui.BtnCrumb.Add_Click({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
     function Select-Preset([string]$Code, [string]$Label) {
         $n = 0
@@ -3240,7 +3269,7 @@ try {
     $ui.BtnApply.IsEnabled = $false; $ui.BtnDiscard.IsEnabled = $false
     Update-Pending
     Select-NavKey $Page
-    if (-not $ui.Nav.SelectedItem) { Select-NavKey 'home' }
+    if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
         $timer.Start(); & $updateStats
