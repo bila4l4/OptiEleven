@@ -2194,7 +2194,10 @@ try {
         $arc.StrokeThickness = 3; $arc.StrokeStartLineCap = 'Round'; $arc.StrokeEndLineCap = 'Round'; $arc.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, 'Accent')
         $rot = [Windows.Media.RotateTransform]::new(0, 11, 11); $arc.RenderTransform = $rot
         $spin = [Windows.Media.Animation.DoubleAnimation]::new(0, 360, [Windows.Duration][TimeSpan]::FromSeconds(0.9)); $spin.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-        $rot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $spin)
+        # only while it is on screen, and stopping its clock: a spinner taken off the page kept turning, and the window drawing frames, until the
+        # garbage collector came by (BeginAnimation with $null lets go of the clock but does not stop it)
+        $clock = $spin.CreateClock(); $clock.Controller.Stop(); $rot.ApplyAnimationClock([Windows.Media.RotateTransform]::AngleProperty, $clock); $arc.Tag = $clock.Controller
+        $arc.Add_IsVisibleChanged({ param($src, $e) if ($e.NewValue) { $src.Tag.Begin() } else { $src.Tag.Stop() } })
         $vb = [Windows.Controls.Viewbox]::new(); $vb.Width = $Size; $vb.Height = $Size; $vb.Child = $arc; $vb.VerticalAlignment = 'Center'
         $vb
     }

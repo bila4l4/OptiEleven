@@ -15,6 +15,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Home**: when Windows has undone some of your tweaks, Review now marks them, so Apply puts them back (before, you had to find them in the list).
 - After an update, the notice has a **What's new** button that opens the notes of that version.
 - **Keyboard and screen readers**: the category cards, the path above the title, the administrator chip, the drives and Home's summary were only for the mouse. Now they work with Tab and Enter, and every button and switch says its name. Switches and tabs also react to the toggle action of Narrator and voice control; before they moved and did nothing.
+- **Lighter while open**: a loading spinner kept turning after it was gone and used up to a tenth of a processor core for as long as the panel was open. Minimized, the panel now uses none.
 - **Moving around**: clicking the highlighted section of the menu goes back to its first page, and All tweaks stays open after a language change or a restart as administrator, instead of ending in Home.
 - **Game session**: the text says when Boost FPS is noticed (a PC short of memory or processor) and points to Measure FPS to check it; its labels are no longer cut in a narrow window.
 - **Install line**: if the power went out in the middle of an update and the app was left only under its backup name, running the line again puts it back. When nothing could be installed, it says so and where to download the zip.
