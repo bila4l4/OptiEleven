@@ -39,7 +39,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | | |
 |---|---|
 | **Inicio** | Una nota de 0 a 100 para tu PC, repartida en privacidad, rendimiento, espacio y arranque. Pasa el ratón para ver el detalle y pulsa para arreglarlo. **Liberar memoria** libera RAM y temporales con un clic, sin cambiar ningún ajuste. |
-| **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
+| **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **Medir FPS** (los FPS de un juego antes y después de un cambio), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
 | **Privacidad** | Telemetría, anuncios y sugerencias, Copilot y Recall, historial de actividad, Bing en Inicio y servicios de diagnóstico. |
 | **Limpiar** | Temporales, restos de actualizaciones, cachés y volcados, con lo que ocupa cada cosa; un árbol de **espacio en disco** como WinDirStat; quitar apps preinstaladas; y un **desinstalador** que ejecuta el de cada programa y luego busca lo que ha dejado (carpetas, registro, servicios, tareas, accesos directos, reglas del firewall), con una copia para restaurarlo. |
 | **Instalar** | Más de 100 apps con winget, con sus logos y actualizar todo, o un instalador de un solo archivo para otro PC. |

@@ -1065,7 +1065,11 @@
     "Para comparar, mide la misma escena antes y después del cambio, con los mismos ajustes gráficos. Dos medidas iguales ya varían un poco, así que menos de un 3% cuenta como igual. Si un juego tiene antitrampas estricto, consulta antes sus normas.": "To compare, measure the same scene before and after the change, with the same graphics settings. Two equal runs already differ a little, so less than 3% counts as the same. If a game has a strict anti-cheat, check its rules first.",
     "Medidas": "Measurements",
     "Borrar medidas": "Delete measurements",
-    "¿Borrar todas las medidas? No se pueden recuperar.": "Delete all measurements? They can't be recovered."
+    "¿Borrar todas las medidas? No se pueden recuperar.": "Delete all measurements? They can't be recovered.",
+    "Ping con la conexión ocupada: {0} ms (+{1}).": "Ping while the connection is busy: {0} ms (+{1}).",
+    "Bien: descargar mientras juegas apenas se nota.": "Good: downloading while you play barely shows.",
+    "Sube un poco: en juegos rápidos puede notarse si alguien descarga a la vez.": "It rises a little: in fast games you may notice it when someone downloads at the same time.",
+    "Sube mucho: si alguien descarga o sube archivos, los juegos en línea pueden dar tirones. Se arregla en el router, activando SQM o QoS, o limitando la velocidad de las descargas.": "It rises a lot: when someone downloads or uploads files, online games can stutter. The fix is in the router, turning on SQM or QoS, or limiting the speed of downloads."
   },
   "patterns": [
     ["^No se pudo evitar el aviso de ms-gamingoverlay: (.+)$", "Couldn't stop the ms-gamingoverlay pop-up: $1"],

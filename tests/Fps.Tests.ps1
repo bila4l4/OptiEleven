@@ -77,3 +77,11 @@ Describe 'Measure FPS: PresentMon' {
         Test-Path $exe | Should -BeFalse; Test-Path "$exe.new" | Should -BeFalse
     }
 }
+Describe 'Measure FPS: permissions' {
+    It 'asks for administrator rights before recording' {
+        $i = $script:Pm.IndexOf('function Start-FpsCapture'); $i | Should -BeGreaterThan 0
+        $body = $script:Pm.Substring($i, $script:Pm.IndexOf('function Complete-FpsCapture') - $i)
+        $body.IndexOf('Confirm-Admin') | Should -BeGreaterThan 0
+        $body.IndexOf('Confirm-Admin') | Should -BeLessThan $body.IndexOf('Start-Bg')
+    }
+}

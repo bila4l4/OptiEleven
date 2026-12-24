@@ -39,7 +39,7 @@ English · [Español](README.es.md)
 | | |
 |---|---|
 | **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
-| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
+| **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Measure FPS** (a game's FPS before and after a change), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
 | **Privacy** | Telemetry, ads and suggestions, Copilot and Recall, activity history, Bing in Start and diagnostic services. |
 | **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |

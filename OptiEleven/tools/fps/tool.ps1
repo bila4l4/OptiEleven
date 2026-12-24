@@ -108,7 +108,8 @@ function Invoke-FpsCapture($A, $P) {
         }
         [System.Media.SystemSounds]::Asterisk.Play()
         $P.Stage = 'read'
-        if (-not (Test-Path -LiteralPath $A.Csv)) { return @{ Error = 'run'; Detail = "PresentMon $($proc.ExitCode): $($err.Result.Trim())" } }
+        if ($proc.ExitCode) { return @{ Error = 'run'; Detail = "PresentMon $($proc.ExitCode): $($err.Result.Trim())" } }
+        if (-not (Test-Path -LiteralPath $A.Csv)) { return @{ Error = 'nogame' } }   # it only writes the file when something draws
         $g = Select-FrameApp (Read-FrameCsv $A.Csv) $front $A.Own
         if (-not $g -or $g.Times.Count -lt 100) { return @{ Error = 'nogame' } }
         $s = Get-FrameStats $g.Times.ToArray()
@@ -165,7 +166,7 @@ function Complete-FpsCapture($R) {
     Update-FpsList
 }
 
-function Set-FpsNote([string]$Text, [string]$Brush = 'Muted') { $script:FpsNote.Text = (T $Text); $script:FpsNote.SetResourceReference($FgProp, $Brush) }
+function Set-FpsNote([string]$Text, [string]$Brush = 'Muted') { $script:FpsNote.Text = (T $Text); $script:FpsNote.SetResourceReference($FgProp, $Brush); $script:FpsNote.Visibility = 'Visible' }
 
 function New-FpsRow($M, $Before) {
     $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
@@ -212,7 +213,7 @@ function New-FpsPage {
     $script:FpsBtn = New-Btn $(if ($script:FpsRun) { 'Cancelar' } else { 'Medir' }) -Primary; $script:FpsBtn.MinWidth = 96
     $script:FpsBtn.Add_Click({ Start-FpsCapture })
     [void]$root.Children.Add((New-ActionRow 'pulse' 'Medir un juego' 'Abre el juego, pulsa Medir y vuelve a él. Se mide un minuto, sin tocar el juego.' $script:FpsBtn))
-    $script:FpsNote = New-Text '' 14 'Muted'; $script:FpsNote.Margin = '0,10,0,0'
+    $script:FpsNote = New-Text '' 14 'Muted'; $script:FpsNote.Margin = '0,10,0,0'; $script:FpsNote.Visibility = 'Collapsed'
     try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:FpsNote, 'Polite') } catch {}   # .NET 4.7.1 and later
     [void]$root.Children.Add($script:FpsNote)
     $tip = New-Text 'Para comparar, mide la misma escena antes y después del cambio, con los mismos ajustes gráficos. Dos medidas iguales ya varían un poco, así que menos de un 3% cuenta como igual. Si un juego tiene antitrampas estricto, consulta antes sus normas.' 13.5 'Muted'

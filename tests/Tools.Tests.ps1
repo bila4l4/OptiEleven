@@ -70,3 +70,16 @@ Describe 'Network and Home' {
         $f | Should -Match "Add-History 'network' 'dns' [^\r\n]*-Changes \`$chg"
     }
 }
+
+Describe 'Speed test: ping while the connection is busy' {
+    BeforeAll {
+        function T($s) { $s }
+        . ([scriptblock]::Create((Get-ToolFunction 'network' 'Get-BusyPingText').Extent.Text))
+    }
+    It 'says nothing without a measurement' { Get-BusyPingText 10 $null | Should -Be ''; Get-BusyPingText $null 10 | Should -Be '' }
+    It 'compares with the idle ping' {
+        Get-BusyPingText 20 15 | Should -Match '15 ms \(\+0\)\. Bien'
+        Get-BusyPingText 20 50 | Should -Match '\(\+30\)\. Sube un poco'
+        Get-BusyPingText 20 80 | Should -Match '\(\+60\)\. Sube mucho'
+    }
+}

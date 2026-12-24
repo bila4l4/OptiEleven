@@ -16,6 +16,10 @@ Brand logos are trademarks of their respective owners and are used only to ident
 
 `OptiEleven/assets/apps/*.png` are the apps' own logos, resized to 64 px. Sources: the [UniGetUI icon database](https://github.com/Devolutions/UniGetUI) (MIT) and [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0). Each logo is a trademark of its owner and is shown only to identify the app.
 
+## PresentMon 2.6.1
+
+https://github.com/GameTechDev/PresentMon · MIT License · Copyright (C) 2017-2024 Intel Corporation. Not included in OptiEleven: Measure FPS downloads it from its own releases the first time you use it, if you agree.
+
 ## OptiEleven logo
 
 Original work, released with the project under the MIT License (`OptiEleven/assets/logo*.svg`, `optieleven.ico`).

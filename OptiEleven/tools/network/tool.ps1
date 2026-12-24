@@ -126,14 +126,14 @@ $SpeedWork = {
     try { $tr = [Net.WebClient]::new().DownloadString("$base/cdn-cgi/trace"); if ($tr -match 'colo=(\w+)') { $P.Colo = $Matches[1] } } catch { $P.Error = $_.Exception.Message; return }
 
     # latency: ping to the same Cloudflare server that runs the test; if the network blocks ping, HTTP response time
-    $P.Phase = 'ping'; $times = @()
+    $P.Phase = 'ping'; $times = @(); $server = $null; $loaded = [Collections.Generic.List[double]]::new()
     $icmp = [System.Net.NetworkInformation.Ping]::new()
     for ($i = 0; $i -lt 12; $i++) {
-        try { $r = $icmp.Send('speed.cloudflare.com', 1500); if ($r.Status -eq 'Success') { $times += [double]$r.RoundtripTime } } catch {}
+        try { $r = $icmp.Send('speed.cloudflare.com', 1500); if ($r.Status -eq 'Success') { $times += [double]$r.RoundtripTime; $server = $r.Address } } catch {}
         $P.Progress = ($i + 1) / 12 * 0.12
     }
     if ($times.Count -lt 4) {
-        $times = @()
+        $times = @(); $server = $null
         for ($i = 0; $i -lt 12; $i++) {
             $sw = [Diagnostics.Stopwatch]::StartNew()
             try { $rq = [Net.HttpWebRequest]::Create("$base/__down?bytes=0"); $rq.Timeout = 5000; $rs = $rq.GetResponse(); $ms = $sw.Elapsed.TotalMilliseconds; $rs.Close(); if ($i -ge 2) { $times += $ms } } catch {}
@@ -154,14 +154,14 @@ $SpeedWork = {
             while (-not $S.Stop) {
                 try {
                     if ($Kind -eq 'down') {
-                        $rq = [Net.HttpWebRequest]::Create("$Base/__down?bytes=50000000"); $rq.Timeout = 20000
+                        $rq = [Net.HttpWebRequest]::Create("$Base/__down?bytes=50000000"); $rq.Timeout = 20000; $rq.ReadWriteTimeout = 5000
                         $rs = $rq.GetResponse(); $st = $rs.GetResponseStream()
                         while (-not $S.Stop) { $n = $st.Read($buf, 0, $buf.Length); if ($n -le 0) { break }; $S[$Key] += $n }
                         $rs.Close()
                     }
                     else {
                         $len = 8MB
-                        $rq = [Net.HttpWebRequest]::Create("$Base/__up"); $rq.Method = 'POST'; $rq.Timeout = 20000; $rq.ContentLength = $len
+                        $rq = [Net.HttpWebRequest]::Create("$Base/__up"); $rq.Method = 'POST'; $rq.Timeout = 20000; $rq.ReadWriteTimeout = 5000; $rq.ContentLength = $len
                         $rq.AllowWriteStreamBuffering = $false; $rq.ContentType = 'application/octet-stream'
                         $st = $rq.GetRequestStream(); $sent = 0
                         while ($sent -lt $len -and -not $S.Stop) { $c = [math]::Min($buf.Length, $len - $sent); $st.Write($buf, 0, $c); $sent += $c; $S[$Key] += $c }
@@ -174,7 +174,11 @@ $SpeedWork = {
         $sum = { $t = [long]0; foreach ($k in 0..($Streams - 1)) { if ($S.ContainsKey("b$k")) { $t += $S["b$k"] } }; $t }
         $sw = [Diagnostics.Stopwatch]::StartNew(); $warm = 1.5; $b0 = $null; $lastB = 0; $lastT = 0.0; $live = 0.0
         while ($sw.Elapsed.TotalSeconds -lt $Seconds) {
-            Start-Sleep -Milliseconds 250
+            $wait = 250
+            if ($server) {   # the ping while the connection is busy; the first moments, still filling up, don't count
+                try { $r = $icmp.Send($server, 1000); if ($r.Status -eq 'Success') { $wait = 250 - $r.RoundtripTime; if ($sw.Elapsed.TotalSeconds -gt $warm) { $loaded.Add($r.RoundtripTime) } } else { $wait = 0 } } catch {}
+            }
+            if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
             $t = $sw.Elapsed.TotalSeconds; $b = & $sum
             if ($null -eq $b0 -and $t -ge $warm) { $b0 = $b; $t0 = $t }
             $inst = if ($t -gt $lastT) { ($b - $lastB) * 8 / 1e6 / ($t - $lastT) } else { 0 }
@@ -190,8 +194,24 @@ $SpeedWork = {
         [math]::Round(($bEnd - $b0) * 8 / 1e6 / [math]::Max(0.5, $tEnd - $t0), 1)
     }
     $P.Phase = 'down'; $P.Down = Invoke-Phase 'down' 6 10 0.12 0.58
-    $P.Phase = 'up';   $P.Up   = Invoke-Phase 'up' 4 9 0.58 1.0
+    $busyDown = @($loaded | Sort-Object); $loaded.Clear()
+    $P.Phase = 'up';   $up = Invoke-Phase 'up' 4 9 0.58 1.0
+    $busyUp = @($loaded | Sort-Object)
+    # the worse of the two medians; with only a few answers there is nothing to say
+    $P.Busy = @($busyDown, $busyUp | Where-Object { $_.Count -ge 5 } | ForEach-Object { $_[[int][math]::Floor($_.Count / 2)] } | Sort-Object)[-1]
+    $P.Up = $up
     $P.Phase = 'done'; $P.Progress = 1.0
+}
+
+# how much the ping rises while the connection is busy (bufferbloat); the limits are those of the Waveform test: 30 and 60 ms
+function Get-BusyPingText($Idle, $Busy) {
+    if ($null -eq $Idle -or $null -eq $Busy) { return '' }
+    $up = [int][math]::Max(0, $Busy - $Idle)
+    $first = (T 'Ping con la conexión ocupada: {0} ms (+{1}).') -f [int]$Busy, $up
+    $then = if ($up -lt 30) { T 'Bien: descargar mientras juegas apenas se nota.' }
+    elseif ($up -lt 60) { T 'Sube un poco: en juegos rápidos puede notarse si alguien descarga a la vez.' }
+    else { T 'Sube mucho: si alguien descarga o sube archivos, los juegos en línea pueden dar tirones. Se arregla en el router, activando SQM o QoS, o limitando la velocidad de las descargas.' }
+    "$first $then"
 }
 
 function Start-SpeedTest {
@@ -199,7 +219,7 @@ function Start-SpeedTest {
     $script:SpeedRunning = $true
     $script:SpeedBtn.IsEnabled = $false
     foreach ($k in 'Down', 'Up', 'Ping', 'Jitter') { $script:SpeedVals[$k].Text = '--' }
-    $script:SpeedPhase.Text = (T 'Conectando con Cloudflare...')
+    $script:SpeedPhase.Text = (T 'Conectando con Cloudflare...'); $script:SpeedBusy.Visibility = 'Collapsed'
     $P = [hashtable]::Synchronized(@{ Phase = 'start'; Progress = 0.0 })
     Start-Bg -Work $SpeedWork -Progress $P -OnTick {
         param($P)
@@ -224,6 +244,8 @@ function Start-SpeedTest {
         $script:SpeedFinish.Stop()
         $script:SpeedVals.Down.Text = '{0:N0}' -f $P.Down; $script:SpeedVals.Up.Text = '{0:N0}' -f $P.Up
         $script:SpeedPhase.Text = (T "Listo a las $((Get-Date).ToString('HH:mm')).")
+        $busy = Get-BusyPingText $P.Ping $P.Busy
+        if ($busy) { $script:SpeedBusy.Text = $busy; $script:SpeedBusy.Visibility = 'Visible' }
         Write-Log "Test de velocidad: $($P.Down) Mbps de bajada, $($P.Up) Mbps de subida, $($P.Ping) ms de ping." 'OK'
     }
     $script:SpeedFinish.Start()
@@ -277,6 +299,8 @@ function New-SpeedTestCard {
     [void]$sp.Children.Add($script:SpeedTrack)
     $script:SpeedPhase = New-Text 'Pulsa Iniciar test. Cierra descargas y streaming para que el resultado sea real.' 13 'Muted'; $script:SpeedPhase.Margin = '0,8,0,0'
     [void]$sp.Children.Add($script:SpeedPhase)
+    $script:SpeedBusy = New-Text '' 14 'Ink2'; $script:SpeedBusy.Margin = '0,8,0,0'; $script:SpeedBusy.Visibility = 'Collapsed'
+    [void]$sp.Children.Add($script:SpeedBusy)
     $card.Child = $sp
     $card
 }
