@@ -97,6 +97,16 @@ function Get-RatedSpeed([string]$Part) {
     0
 }
 
+# the drivers page of who made the card, by the maker's number in its PCI id: address and button text; nothing for another maker
+function Get-DriverSite([string]$PnpId) {
+    $who = switch -Regex ($PnpId) {
+        'VEN_10DE' { 'NVIDIA', 'https://www.nvidia.com/en-us/drivers/'; break }
+        'VEN_1002' { 'AMD', 'https://www.amd.com/en/support/download/drivers.html'; break }
+        'VEN_8086' { 'Intel', 'https://www.intel.com/content/www/us/en/support/detect.html'; break }
+    }
+    if ($who) { $who[1], ((T 'Web de {0}') -f $who[0]) }
+}
+
 # one row per screen, one for the memory and one per card, and the disks. State: ok, warn, bad (a disk that is failing), or unknown
 # (never "ok" for something unread)
 function Get-GameCheck($Data, [datetime]$Now) {
@@ -151,13 +161,13 @@ function Get-GameCheck($Data, [datetime]$Now) {
     $cards = @($Data.Gpus | Where-Object { $_ -and (Test-RealAdapter $_.PNPDeviceID $_.InfFilename) })
     if (-not $cards.Count) { & $row 'driver' 'unknown' (T 'Driver de la gráfica: sin datos') (T 'No se ha encontrado una gráfica con su propio driver. Si tienes una, instala el de la web de NVIDIA, AMD o Intel.') @updates }
     foreach ($g in $cards) {
-        $date = $g.DriverDate
+        $date = $g.DriverDate; $site = Get-DriverSite $g.PNPDeviceID; if (-not $site) { $site = $updates }
         # some drivers carry a made-up date (Windows' own say 2006), and with the clock wrong the date is in the future
         if (-not $date -or $date.Year -lt 2007 -or $date -gt $Now.AddDays(2)) {
-            & $row 'driver' 'unknown' ((T '{0}: driver sin fecha fiable') -f $g.Name) (T 'No se puede saber si es antiguo. Compara tu versión con la de la web de NVIDIA, AMD o Intel.') @updates; continue
+            & $row 'driver' 'unknown' ((T '{0}: driver sin fecha fiable') -f $g.Name) (T 'No se puede saber si es antiguo. Compara tu versión con la de la web de NVIDIA, AMD o Intel.') @site; continue
         }
         $title = (T '{0}: driver del {1}') -f $g.Name, $date.ToString('dd/MM/yyyy')
-        if ($date.Date -lt $Now.Date.AddMonths(-12)) { & $row 'driver' 'warn' $title (T 'Tiene más de 12 meses. Instala el último desde la web de NVIDIA, AMD o Intel, o desde la del fabricante si es un portátil. Si no hay uno más nuevo para tu gráfica, está bien así.') @updates }
+        if ($date.Date -lt $Now.Date.AddMonths(-12)) { & $row 'driver' 'warn' $title (T 'Tiene más de 12 meses. Instala el último desde la web de NVIDIA, AMD o Intel, o desde la del fabricante si es un portátil. Si no hay uno más nuevo para tu gráfica, está bien así.') @site }
         else { & $row 'driver' 'ok' $title (T 'Tiene menos de 12 meses.') }
     }
 
@@ -169,7 +179,7 @@ function Get-GameCheck($Data, [datetime]$Now) {
     elseif (-not $ill.Count) { & $row 'disk' 'ok' (T 'Discos: ninguno avisa de fallos') (T 'Es lo que dicen los propios discos. Aun así, ten copia de lo importante.') }
     # both limits: a tenth of a 2 TB disk is plenty
     if ($Data.Size -and $Data.Free -lt 50GB -and $Data.Free -lt $Data.Size * 0.1) {
-        & $row 'space' 'warn' ((T 'Disco de Windows casi lleno: quedan {0:N0} GB') -f ($Data.Free / 1GB)) (T 'Un SSD casi lleno escribe más despacio, y Windows y los juegos necesitan sitio para actualizarse. Mira Limpieza y Espacio en disco.')
+        & $row 'space' 'warn' ((T 'Disco de Windows casi lleno: quedan {0:N0} GB') -f ($Data.Free / 1GB)) (T 'Un SSD casi lleno escribe más despacio, y Windows y los juegos necesitan sitio para actualizarse. Mira Limpieza y Espacio en disco.') 'page:cleanup' 'Limpieza'
     }
 }
 
@@ -206,7 +216,7 @@ function New-GameCheckRow($c) {
     [void](Add-At $g $tx 1)
     if ($c.Uri) {
         $b = New-Btn $c.Button; $b.Margin = '16,0,0,0'; $b.VerticalAlignment = 'Center'; $b.Tag = $c.Uri
-        $b.Add_Click({ param($s) Start-Process $s.Tag })
+        $b.Add_Click({ param($s) if ($s.Tag -like 'page:*') { Select-NavKey $s.Tag.Substring(5) } else { Start-Process $s.Tag } })   # page: = one of the panel's own
         [void](Add-At $g $b 2)
     }
     $row.Child = $g

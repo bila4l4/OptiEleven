@@ -6,7 +6,7 @@ BeforeAll {
     $tk = $null; $er = $null
     $script:HwAst = [Management.Automation.Language.Parser]::ParseFile($script:HwPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
-    $pure = 'Test-RealAdapter', 'Test-OwnCard', 'Get-RatedSpeed', 'Get-GameCheck'
+    $pure = 'Test-RealAdapter', 'Test-OwnCard', 'Get-RatedSpeed', 'Get-DriverSite', 'Get-GameCheck'
     $defs = @($script:HwAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing: $($missing -join ', ')" }
@@ -133,6 +133,15 @@ Describe 'Gaming check: graphics driver' {
         $r.State -join ',' | Should -Be 'ok'
         (Get-Rows 'driver' -Gpus $fake).State -join ',' | Should -Be 'unknown'
     }
+    It 'the button opens the drivers page of who made the card' {
+        foreach ($c in @('10DE', 'nvidia.com', 'NVIDIA'), @('1002', 'amd.com', 'AMD'), @('8086', 'intel.com', 'Intel')) {
+            foreach ($d in $null, [datetime]'2024-01-01') {
+                $r = @(Get-Rows 'driver' -Gpus @(New-Gpu $d "PCI\VEN_$($c[0])&DEV_2684"))[0]
+                $r.Uri | Should -Match "^https://www\.$([regex]::Escape($c[1]))/"; $r.Button | Should -Match $c[2]
+            }
+        }
+        @(Get-Rows 'driver' -Gpus @(New-Gpu $null 'PCI\VEN_5143&DEV_0001'))[0].Uri | Should -Be 'ms-settings:windowsupdate-optionalupdates'
+    }
     It 'says so when the cards cannot be read' { (Get-Rows 'driver' -Gpus $null)[0].State | Should -Be 'unknown' }
 }
 
@@ -156,6 +165,10 @@ Describe 'Gaming check: disks' {
     It 'space: <Free> of <Size> GB, warns <Warn>' -ForEach @(
         @{ Free = 31; Size = 476; Warn = $true }, @{ Free = 60; Size = 476; Warn = $false }, @{ Free = 90; Size = 2000; Warn = $false }, @{ Free = 20; Size = 119; Warn = $false }, @{ Free = 0; Size = 119; Warn = $true }
     ) { @(Get-DiskRows @(New-Disk 0) ($Free * 1GB) ($Size * 1GB) 'space').Count | Should -Be ([int]$Warn) }
+    It 'the full disk row leads to a page that exists' {
+        $u = @(Get-DiskRows @(New-Disk 0) 5GB 500GB 'space')[0].Uri
+        $u | Should -Match '^page:'; Join-Path $ToolsDir "$($u.Substring(5))\tool.json" | Should -Exist
+    }
     It 'space that could not be read says nothing' { @(Get-DiskRows @(New-Disk 0) $null $null 'space').Count | Should -Be 0 }
 }
 
