@@ -89,6 +89,20 @@ function Select-GameList {
         Sort-Object Name, Store)
 }
 
+# the letters of the drives that are a mechanical hard disk; a disk that doesn't say what it is (USB, RAID) is left out
+function Select-SlowDrive([object[]]$Disks, [object[]]$Partitions) {
+    $hdd = @($Disks | Where-Object { $_.MediaType -eq 3 } | ForEach-Object { [string]$_.DeviceId })
+    @($Partitions | Where-Object { [int][char]$_.DriveLetter -and $hdd -contains [string]$_.DiskNumber } | ForEach-Object { [string]$_.DriveLetter })
+}
+function Get-SlowDrive {
+    $ns = 'root/Microsoft/Windows/Storage'
+    try {
+        Select-SlowDrive @(Get-CimInstance -Namespace $ns -ClassName MSFT_PhysicalDisk -Property DeviceId, MediaType -ErrorAction Stop) `
+            @(Get-CimInstance -Namespace $ns -ClassName MSFT_Partition -Property DriveLetter, DiskNumber -ErrorAction Stop)
+    }
+    catch {}
+}
+
 function Get-InstalledGames {
     # runs in the background (Start-Bg): $ManualFile is '' when the secure folder can't be trusted
     param([string]$ManualFile)
@@ -131,7 +145,7 @@ function Get-InstalledGames {
     # added by hand
     $man = Read-ManualGames $ManualFile
     $games += @($man.Items)
-    @{ Games = @(Select-GameList $games); Bad = $man.Bad }
+    @{ Games = @(Select-GameList $games); Bad = $man.Bad; Slow = @(Get-SlowDrive) }
 }
 
 function Read-GameListFile {
@@ -285,6 +299,11 @@ function New-GameRow($Game) {
     # name and store chip: the name gets what's left and is cut with "..." on a narrow window, the chip stays next to it
     $head = [Windows.Controls.DockPanel]::new(); $head.HorizontalAlignment = 'Left'
     $chip = New-Chip $Game.Store 'Paper3' 'Ink2'; $chip.Margin = '10,0,0,0'
+    if ($script:GamesSlow -contains "$($Game.Exe)".Substring(0, 1)) {
+        $slow = New-Chip 'Disco lento' 'AmberSoft' 'Amber'; $slow.Margin = '8,0,0,0'
+        $slow.ToolTip = T 'Está en un disco duro mecánico: tarda más en cargar y algunos juegos dan tirones. Si tienes un SSD con sitio, muévelo desde su tienda (en Steam: Propiedades > Archivos instalados).'
+        [Windows.Controls.DockPanel]::SetDock($slow, 'Right'); [void]$head.Children.Add($slow)
+    }
     [Windows.Controls.DockPanel]::SetDock($chip, 'Right'); [void]$head.Children.Add($chip)
     $nm = [Windows.Controls.TextBlock]::new(); $nm.Text = $Game.Name; $nm.FontSize = 15; $nm.FontWeight = 'Medium'
     $nm.TextWrapping = 'NoWrap'; $nm.TextTrimming = 'CharacterEllipsis'; $nm.VerticalAlignment = 'Center'
@@ -311,6 +330,11 @@ function New-GameRow($Game) {
     $more.Content = (New-BtnIcon 0xE712 16)
     $more.ToolTip = (T 'Más opciones'); [Windows.Automation.AutomationProperties]::SetName($more, ('{0}: {1}' -f (T 'Más opciones'), $Game.Name))
     $cm = [Windows.Controls.ContextMenu]::new(); $cm.Placement = 'Bottom'
+    if ($Pages.Contains('fps')) {
+        $mi = [Windows.Controls.MenuItem]::new(); $mi.Header = (T 'Medir FPS')
+        $mi.Add_Click({ Select-NavKey 'fps' })
+        [void]$cm.Items.Add($mi)
+    }
     $canRun = $false; try { $canRun = [bool]$Pages.Contains('canrun') } catch {}
     if ($canRun) {
         $mi = [Windows.Controls.MenuItem]::new(); $mi.Header = (T '¿Lo mueve mi PC?'); $mi.Tag = $Game
@@ -352,6 +376,7 @@ function Show-GamesResult($Res) {
     if ($Res.Bad) { Write-Log ((T 'Juegos añadidos a mano no válidos: {0}. Se han saltado.') -f $Res.Bad) 'WARN' }
     $script:GamesStatus.Text = if ($games.Count) { (T '{0} juegos encontrados. Los cambios valen desde la próxima vez que abras el juego: si está abierto, ciérralo y vuelve a abrirlo. Se quitan igual.') -f $games.Count }
                                else { T 'No he encontrado juegos de Steam, Epic ni GOG. Añade el .exe de un juego a mano.' }
+    $script:GamesSlow = @($Res.Slow)
     $script:GamesDupLeaf = @{}
     foreach ($grp in @($games | Group-Object { Get-GameExeLeaf $_.Exe } | Where-Object { $_.Name -and $_.Count -gt 1 })) { $script:GamesDupLeaf[$grp.Name] = $true }
     foreach ($gm in $games) { $script:GamesQueue.Enqueue($gm) }
@@ -366,7 +391,7 @@ function Update-GamesList {
     $script:GamesStatus.Text = (T 'Buscando juegos en Steam, Epic y GOG...')
     [void]$script:GamesList.Children.Add((New-Loader 'Buscando juegos en Steam, Epic y GOG...'))
     $file = if ($script:SecureOk) { $script:GamesFile } else { '' }   # an untrusted secure folder is not read
-    $fns = 'Get-GameExeLeaf', 'Test-GameExe', 'Read-Utf8Text', 'Read-SteamLibraries', 'Find-MainExe', 'Read-ManualGames', 'Select-GameList', 'Get-InstalledGames'
+    $fns = 'Get-GameExeLeaf', 'Test-GameExe', 'Read-Utf8Text', 'Read-SteamLibraries', 'Find-MainExe', 'Read-ManualGames', 'Select-GameList', 'Select-SlowDrive', 'Get-SlowDrive', 'Get-InstalledGames'
     $src = ($fns | ForEach-Object { "function $_ {`n$((Get-Item -LiteralPath "function:$_").ScriptBlock.ToString())`n}" }) -join "`n"
     $work = [scriptblock]::Create("$src`nGet-InstalledGames `$args[0]")
     try { Start-Bg $work @($file) { param($r) Show-GamesResult @($r)[0] } }
