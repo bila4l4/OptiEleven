@@ -1,6 +1,12 @@
 ﻿#Requires -Version 5.1
-# What OptiEleven-Setup.exe does (launcher\Setup.cs runs it from the release it carries, after Update.ps1 and Desktop.ps1; it also needs
-# GP.Link of the native DLL). Functions only. Everything goes in the user's own folder, so no administrator rights are needed.
+# What OptiEleven-Setup.exe does (launcher\Setup.cs runs it from the release it carries, after Update.ps1, Desktop.ps1 and Admin.ps1; it also
+# needs GP.Link of the native DLL). It installs in the user's own folder, so no administrator rights are needed; the panel puts itself in
+# Program Files the first time it opens (Admin.ps1).
+# Run as a script it takes OptiEleven out: OptiEleven.exe -Uninstall opens a copy of it, as administrator, and ends.
+param(
+    [int]$OERemove = 0,   # the process to wait for. 0 when dot-sourced
+    [switch]$OEQuiet
+)
 
 $script:OEUninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven'
 
@@ -45,12 +51,7 @@ function Register-OEUninstall([string]$AppDir, [string]$Setup, [string]$Key = $s
     $p = Get-OEPaths $AppDir
     $exe = Join-Path $p.Parent 'Uninstall.exe'
     if ($Setup -ne $exe) { [IO.File]::Copy($Setup, $exe, $true); Unblock-File -LiteralPath $exe }
-    New-Item -Path $Key -Force | Out-Null
-    $kb = [int]((Get-ChildItem -LiteralPath $p.App -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1KB)
-    $text = @{ DisplayName = 'OptiEleven'; DisplayVersion = "$(Get-OEVersionAt $p.App)".TrimStart('v'); Publisher = 'OptiEleven'; URLInfoAbout = 'https://optieleven.app'
-        DisplayIcon = (Join-Path $p.App 'OptiEleven.exe'); InstallLocation = $p.App; UninstallString = "`"$exe`" -Uninstall"; QuietUninstallString = "`"$exe`" -Uninstall -Quiet" }
-    foreach ($n in $text.Keys) { Set-ItemProperty -LiteralPath $Key -Name $n -Value $text[$n] }
-    foreach ($n in @(@('NoModify', 1), @('NoRepair', 1), @('EstimatedSize', $kb))) { Set-ItemProperty -LiteralPath $Key -Name $n[0] -Value $n[1] -Type DWord }
+    Register-OEInstalled $p.App $exe $Key
 }
 
 # Takes OptiEleven out: its files, its settings, the shortcuts that open this copy and the entry in Settings. What it changed in Windows
@@ -82,4 +83,31 @@ function Uninstall-OECopy([string]$AppDir, [string]$Key = $script:OEUninstallKey
     if ((Test-Path -LiteralPath $p.Parent) -and -not @([IO.Directory]::EnumerateFileSystemEntries($p.Parent))) { [IO.Directory]::Delete($p.Parent) }
     if (Test-Path -LiteralPath $Key) { Remove-Item -LiteralPath $Key -Recurse -Force }
     'removed'
+}
+
+# Everything: the copy in Program Files, the tasks that open it and what this user has in %LOCALAPPDATA%\OptiEleven
+function Uninstall-OEAll([string]$AppDir = (Get-OEInstalledApp), [string]$Key = $script:OEUninstallKey) {
+    $old = Get-OEUserCopy
+    foreach ($a in $AppDir, $old) { if ((Test-OEInUse $a) -or -not (Stop-OETray $a)) { return 'open' } }
+    Unregister-OETask -All
+    if (Test-Path -LiteralPath (Split-Path $old)) { [void](Uninstall-OECopy $old $Key) }
+    Uninstall-OECopy $AppDir $Key
+}
+
+if ($OERemove) {
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Windows.Forms
+    $es = $PSUICulture -like 'es*'
+    $say = { param($Es, $En, $Buttons = 'OK', $Icon = 'Information') [Windows.Forms.MessageBox]::Show($(if ($es) { $Es } else { $En }), 'OptiEleven', $Buttons, $Icon) }
+    $code = 1
+    try {
+        foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Admin.ps1') { . (Join-Path $PSScriptRoot $f) }
+        [void][Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'OptiEleven.Native.dll')))
+        for ($i = 0; $i -lt 100 -and (Test-OERunning $OERemove); $i++) { Start-Sleep -Milliseconds 100 }
+        do { $r = Uninstall-OEAll } while ($r -eq 'open' -and -not $OEQuiet -and (& $say 'OptiEleven está abierto. Ciérralo y pulsa Reintentar.' 'OptiEleven is open. Close it and press Retry.' 'RetryCancel' 'Warning') -eq 'Retry')
+        if ($r -eq 'removed') { $code = 0; if (-not $OEQuiet) { [void](& $say 'OptiEleven ya no está en este PC.' 'OptiEleven is no longer on this PC.') } }
+    }
+    catch { if (-not $OEQuiet) { [void](& $say "No se pudo quitar: $($_.Exception.Message)" "It could not be removed: $($_.Exception.Message)" 'OK' 'Error') } }
+    if (Test-Path -LiteralPath $PSScriptRoot) { Remove-Item -LiteralPath $PSScriptRoot -Recurse -Force -ErrorAction SilentlyContinue }   # this copy, if it could not be done
+    exit $code
 }

@@ -11,11 +11,13 @@
     a release without SHA256SUMS.txt is refused, and if this copy is signed the new one must be signed by the same
     signer. It is unpacked next to the install and waits for the next start.
   - Only a folder the user can write, and whose parent folder lets nobody else in, is updated in place (never
-    Program Files, Windows or ProgramData). Otherwise the panel only shows a notice with the link to the release.
+    Windows, ProgramData or Program Files, except the copy that OptiEleven itself puts there, Admin.ps1, which only
+    administrators can write). Otherwise the panel only shows a notice with the link to the release.
   - Files of the user inside the folder (a profile, a tweak or language of their own) are kept: files.txt, which the
     build writes, says which files are the release's. A folder with many other things in it is not touched at all.
 
-  Folders, for an install in <parent>\<name> (run.ps1: %LOCALAPPDATA%\OptiEleven\app; a zip copy: any folder):
+  Folders, for an install in <parent>\<name> (installed: Program Files\OptiEleven\app, and %LOCALAPPDATA%\OptiEleven\app
+  until it opens as administrator the first time; a zip copy: any folder):
     <parent>\<name>.next      the verified new version, waiting for the next start
     <parent>\<name>.prev      the previous version, kept until the new one has opened its window once
     <name>\.update-trial      written by the swap; removed once the new version's window has opened
@@ -225,7 +227,12 @@ function Write-OELog([string]$Text) {
     catch {}
 }
 
-# Program Files, Windows and ProgramData are only for administrators: never updated from here
+# The copy that opens without asking for administrator every time (Admin.ps1 puts it there and explains why)
+function Get-OEInstalledApp { Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'OptiEleven\app' }
+function Test-OEInstalled([string]$AppDir) { (Get-OEPaths $AppDir).App -eq (Get-OEInstalledApp) }
+function Test-OEAdmin { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+
+# Program Files, Windows and ProgramData are only for administrators: never updated from here, except our own copy
 function Test-OEProtectedPath([string]$Path) {
     $full = [IO.Path]::GetFullPath($Path).TrimEnd('\') + '\'
     $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:windir, $env:ProgramData) | Where-Object { $_ }
@@ -268,6 +275,16 @@ function Get-OEWriters([string]$Dir, [switch]$Parent, [ref]$Self) {
 function Get-OEFolderProblem([string]$AppDir) {
     $p = Get-OEPaths $AppDir
     if (-not $p.Parent) { return 'nofolder' }
+    if (Test-OEInstalled $AppDir) {
+        # only administrators may write in it, not even this user without those rights
+        if (-not (Test-OEAdmin)) { return 'protected' }
+        try {
+            $a = $false; $b = $false
+            if (@(Get-OEWriters $p.App -Self ([ref]$a)) + @(Get-OEWriters $p.Parent -Parent -Self ([ref]$b)) -or $a -or $b) { return 'shared' }
+        }
+        catch { return 'protected' }
+        return ''
+    }
     if (Test-OEProtectedPath $p.App) { return 'protected' }
     try {
         $can = $false
@@ -645,13 +662,14 @@ function Invoke-OEUpdateCheck([string]$AppDir, [switch]$Force, [string]$Settings
     & $r 'ready' @{ Tag = $rel.Tag; Current = $cur }
 }
 
-# Starts the helper (a copy of this file in %TEMP%, because the panel's folder is about to be renamed) that waits
+# Starts the helper (a copy of this file in %TEMP%, because the panel's folder is about to be renamed; the one for the
+# copy in Program Files stays beside it, where no other program of the user can change what runs) that waits
 # for process $WaitPid to close, swaps or rolls back, and opens the panel again.
 function Start-OEHelper([string]$Action, [string]$AppDir, [string]$Page = 'home', [int]$WaitPid = $PID) {
     if ($Action -notin 'swap', 'rollback') { throw "unknown action $Action" }
     if ($Page -notmatch '^[A-Za-z0-9_-]{1,40}$') { $Page = 'home' }
     $app = (Get-OEPaths $AppDir).App
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('optieleven-update-' + [guid]::NewGuid().ToString('N'))
+    $tmp = Join-Path $(if (Test-OEInstalled $app) { (Get-OEPaths $app).Parent } else { [IO.Path]::GetTempPath() }) ('optieleven-update-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
     # if this can't be written nothing starts: without it, a swap that always fails would reopen the panel in a loop
     [IO.File]::WriteAllText((Get-OEPaths $app).Helper, (Get-Date).ToUniversalTime().ToString('o'))
@@ -780,7 +798,7 @@ if ($OEUpdateAction) {
     if ($PSScriptRoot) { try { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'ready'), '') } catch {} }   # the panel waits for this before it closes
     try { Invoke-OEHelper $OEUpdateAction $OEUpdateApp $OEUpdatePid $pg }
     catch { Write-OELog "helper failed: $($_.Exception.Message)"; try { [void](Start-OEPanel $OEUpdateApp $pg) } catch {} }
-    # this copy lives in a folder of its own in %TEMP%
+    # this copy lives in a folder of its own
     if ($PSScriptRoot -and (Split-Path -Leaf $PSScriptRoot) -like 'optieleven-update-*') { Remove-Item -LiteralPath $PSScriptRoot -Recurse -Force -ErrorAction SilentlyContinue }
     exit 0
 }

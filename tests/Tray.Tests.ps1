@@ -8,13 +8,13 @@ BeforeAll {
     $script:OEDataDir = Join-Path $TestDrive 'data'; $script:OELogFile = Join-Path $TestDrive 'data\update.log'
     $repo = Split-Path $AppDir -Parent
     $script:Core = [IO.File]::ReadAllText($CorePath, [Text.Encoding]::UTF8)
-    $script:Src = @('Tray.cs', 'TrayWindow.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $repo "launcher\$_"), [Text.Encoding]::UTF8) }
+    $script:Src = @('Tray.cs', 'TrayWindow.cs', 'TrayCore.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $repo "launcher\$_"), [Text.Encoding]::UTF8) }
     $gp = Join-Path $TestDrive 'gp.cs'
     [IO.File]::WriteAllText($gp, [regex]::Match($script:Core, "(?s)\$GpSource = @'\r?\n(.+?)\r?\n'@").Groups[1].Value, [Text.UTF8Encoding]::new($true))
     $net = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
     $script:Exe = Join-Path $TestDrive 'OptiEleven-Tray.exe'
     $refs = 'System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', "$net\WPF\WindowsBase.dll", "$net\WPF\PresentationCore.dll", "$net\WPF\PresentationFramework.dll" | ForEach-Object { "/r:$_" }
-    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" $gp
+    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\Admin.cs" $gp
     if ($LASTEXITCODE) { throw "$log" }
     $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($script:Exe))
     $script:Tray = $asm.GetType('Tray'); $script:Win = $asm.GetType('BoostWindow')
@@ -98,12 +98,19 @@ Describe 'Icon next to the clock' {
         New-Item -ItemType Junction -Path "$a\link" -Target $b | Out-Null
         $script:Win::FolderSize($a) | Should -Be 1000
     }
+    It 'frees the memory by itself only when it is low, not often, and never over a full screen' {
+        $script:Tray::Due(0.9, $true, 31, 5) | Should -BeTrue
+        $script:Tray::Due(0.8, $true, 31, 5) | Should -BeFalse; $script:Tray::Due(0.9, $false, 31, 5) | Should -BeFalse; $script:Tray::Due(0.9, $true, 29, 5) | Should -BeFalse
+        foreach ($s in 2, 3, 4) { $script:Tray::Due(0.9, $true, 31, $s) | Should -BeFalse }
+        $data0 = $script:Tray::Data; $script:Tray::Data = Join-Path $TestDrive 'auto'
+        try { $script:Tray::Auto | Should -BeFalse; $script:Tray::Auto = $true; $script:Tray::Auto | Should -BeTrue; $script:Tray::Auto = $false; $script:Tray::Auto | Should -BeFalse } finally { $script:Tray::Data = $data0 }
+    }
     It 'reads only the result of its own boost' {
         $f = Join-Path $TestDrive 'quickboost.json'
         $script:Win::ReadResult($f, 'abc') | Should -BeNullOrEmpty
         Set-Content -LiteralPath $f -Value '{"Token":"abc","Done":true,"Stage":"","Fraction":1.0,"Error":"","Ram":1073741824,"Disk":5242880,"Apps":2,"Left":false}'
         $script:Win::ReadResult($f, 'other') | Should -BeNullOrEmpty
-        $script:Win::Summary($script:Win::ReadResult($f, 'abc'), 'run') | Should -Match '1[.,]0 GB.+5 MB.+: 2\.'
+        $s = $script:Win::Summary($script:Win::ReadResult($f, 'abc'), 'run'); $s[0] | Should -Match '^1[.,]0 GB'; $s[1] | Should -Match '^5 MB.+ 2 apps'
     }
 }
 

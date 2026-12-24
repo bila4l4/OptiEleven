@@ -1,5 +1,6 @@
 // OptiEleven-Setup.exe - installs OptiEleven for this user with one click and opens it. It carries the OptiEleven.zip of its release, so
 // it downloads nothing, and it needs no administrator rights. What it does is in OptiEleven\Setup.ps1, readable text inside that zip.
+// The panel asks for administrator once, when it opens the first time: then it goes to Program Files and doesn't ask again (OptiEleven\Admin.ps1).
 //   -Quiet       no window: installs and does not open (for winget and scripts). Exit code 0 if it went well.
 //   -Uninstall   takes OptiEleven out; Settings > Apps runs it (a copy stays in %LOCALAPPDATA%\OptiEleven\Uninstall.exe).
 // Built by build/Build.ps1 with the C# compiler that ships with .NET Framework 4.8.
@@ -29,7 +30,8 @@ using System.Windows.Media.Imaging;
 static class Setup {
     static readonly string Me = Assembly.GetExecutingAssembly().Location;
     static readonly string Home = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptiEleven");
-    static readonly string App = Path.Combine(Home, "app");
+    static readonly string Final = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OptiEleven\\app");
+    static string App = Path.Combine(Home, "app");
     static readonly bool Es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
     static string T(string es, string en) { return Es ? es : en; }
 
@@ -39,6 +41,8 @@ static class Setup {
         bool first;
         using (var one = new Mutex(true, @"Local\OptiEleven-Setup", out first)) {
             if (!first) return 3;   // a second click while the first one works
+            if (remove && File.Exists(Path.Combine(Final, "OptiEleven.exe")))   // it takes itself out
+                try { Process.Start(new ProcessStartInfo(Path.Combine(Final, "OptiEleven.exe"), "-Uninstall" + (quiet ? " -Quiet" : "")) { UseShellExecute = true }); return 0; } catch (Win32Exception) { return 1; }
             if (quiet) try { string r = Work(remove); return r == "open" ? 2 : 0; } catch (Exception e) { Console.Error.WriteLine(e.Message); return 1; }
             return new SetupWindow(remove).Run();
         }
@@ -58,15 +62,19 @@ static class Setup {
                 rs.Open();
                 using (var ps = PowerShell.Create()) {
                     ps.Runspace = rs;
-                    ps.AddScript(@"param($From, $App, $Setup, $Remove)
+                    ps.AddScript(@"param($From, $App, $Setup, $Remove, $Final)
 $ErrorActionPreference = 'Stop'
-foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Setup.ps1') { . (Join-Path $From $f) }
+foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Admin.ps1', 'Setup.ps1') { . (Join-Path $From $f) }
 [void][Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $From 'native\OptiEleven.Native.dll')))
 if ($Remove) { return Uninstall-OECopy $App }
+$there = Get-OEVersionAt $Final
+if ($there -and -not (Test-OENewer (Get-OEVersionAt $From) $there)) { return 'there' }   # already in Program Files: only to open it
 $r = Install-OECopy $From $App
 if ($r -eq 'installed') { Register-OEUninstall $App $Setup; [void](Set-OEStartMenu $App) }
-$r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(Me).AddArgument(remove);
-                    return ps.Invoke().Select(o => "" + o).LastOrDefault() ?? "";
+$r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(Me).AddArgument(remove).AddArgument(Final);
+                    string r = ps.Invoke().Select(o => "" + o).LastOrDefault() ?? "";
+                    if (r == "there") { App = Final; r = "installed"; }
+                    return r;
                 }
             }
         }
@@ -163,7 +171,7 @@ $r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(
 
         void Start() {
             Ask(remove ? T("Quitando OptiEleven", "Removing OptiEleven") : T("Instalando OptiEleven", "Installing OptiEleven"),
-                remove ? T("Un momento.", "One moment.") : T("Se abre solo al terminar. Windows te pedirá permiso de administrador.", "It opens when it finishes. Windows will ask for administrator permission."), null, null, null);
+                remove ? T("Un momento.", "One moment.") : T("Se abre solo al terminar. Windows te pedirá permiso una sola vez.", "It opens when it finishes. Windows will ask for permission only once."), null, null, null);
             busy = true;
             var bw = new BackgroundWorker();
             bw.DoWork += (s, e) => e.Result = Work(remove);
@@ -181,9 +189,9 @@ $r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(
         }
 
         void Open() {
-            try { Process.Start(new ProcessStartInfo(Path.Combine(App, "OptiEleven.exe")) { UseShellExecute = true, WorkingDirectory = App }); w.Close(); }
+            try { Process.Start(new ProcessStartInfo(Path.Combine(App, "OptiEleven.exe")) { UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory }); w.Close(); }
             catch (Win32Exception) {   // the administrator prompt was declined
-                Ask(T("OptiEleven está instalado", "OptiEleven is installed"), T("Lo tienes en el menú Inicio. Al abrirlo, Windows pide permiso de administrador.", "It is in the Start menu. When you open it, Windows asks for administrator permission."),
+                Ask(T("OptiEleven está instalado", "OptiEleven is installed"), T("Lo tienes en el menú Inicio. La primera vez que lo abras, Windows te pedirá permiso.", "It is in the Start menu. The first time you open it, Windows asks for permission."),
                     T("Abrir", "Open"), Open, T("Cerrar", "Close"));
             }
         }

@@ -1,10 +1,13 @@
 // OptiEleven.exe - opens OptiEleven.ps1 (next to this exe) inside this process, with Windows PowerShell 5.1.
 // No hidden powershell.exe, no -EncodedCommand and nothing embedded: the scripts stay in plain text beside the exe,
-// so anyone (and any antivirus) can read exactly what runs. The manifest asks for administrator, like OptiEleven.cmd.
+// so anyone (and any antivirus) can read exactly what runs. The panel needs administrator: Admin.cs opens this exe again with it.
 // Built by build/Build.ps1 with the C# compiler that ships with .NET Framework 4.8.
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Threading;
@@ -25,6 +28,18 @@ static class Launcher {
                 "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+        // -FromTask: the task of Task Scheduler opened it, for any program of the user that asked, so only a few arguments go through.
+        // -Asked: Windows has already asked. If it still isn't administrator, this account can't be
+        bool task = args.Length > 0 && args[0] == "-FromTask", asked = args.Length > 0 && args[0] == "-Asked";
+        if (task || asked) args = args.Skip(1).ToArray();
+        if (task && !Admin.Allowed(args)) return 2;
+        if (Admin.Is()) Admin.CleanEnvironment();
+        else if (!task && !asked && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
+            if (Admin.RunTask(args) != null) return 0;
+            try { Admin.Ask(args); return 0; }
+            catch (Win32Exception) { if (args.Length > 0 && args[0] != "-Page") return 1; }   // the user said no: the panel opens, and only shows things
+        }
+        if (args.Length > 0 && args[0].Equals("-Uninstall", StringComparison.OrdinalIgnoreCase)) return Admin.Is() && Admin.Installed ? Remove(args.Length > 1) : 1;
         try {
             var iss = InitialSessionState.CreateDefault();
             iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;   // this process only, like -ExecutionPolicy Bypass
@@ -56,5 +71,20 @@ static class Launcher {
             MessageBox.Show("OptiEleven could not start.\n\n" + e.Message + where, "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+    }
+
+    // Settings > Apps. A running program can't be deleted, so a copy of the scripts does it (Setup.ps1) when this one ends. The copy goes
+    // beside the app, in the folder that only administrators can write
+    static int Remove(bool quiet) {
+        bool es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
+        if (!quiet && MessageBox.Show(es
+                ? "\u00bfQuitar OptiEleven?\n\nSe quitan el programa y sus ajustes guardados. Los cambios que hizo en Windows se quedan: si quieres deshacerlos, pulsa No, abre OptiEleven y entra en Historial."
+                : "Remove OptiEleven?\n\nThe program and its saved settings go. The changes it made in Windows stay: to undo them, press No, open OptiEleven and go to History.",
+                "OptiEleven", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 1;
+        string dir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Admin.App), "remove-" + Guid.NewGuid().ToString("N"))).FullName;
+        foreach (var f in new[] { "Setup.ps1", "Update.ps1", "Desktop.ps1", "Admin.ps1", "native\\OptiEleven.Native.dll" }) File.Copy(Path.Combine(Admin.App, f), Path.Combine(dir, Path.GetFileName(f)));
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\powershell.exe"),
+            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + dir + "\\Setup.ps1\" -OERemove " + Process.GetCurrentProcess().Id + (quiet ? " -OEQuiet" : "")) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory });
+        return 0;
     }
 }

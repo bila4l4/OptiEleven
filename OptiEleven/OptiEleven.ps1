@@ -18,7 +18,7 @@ param(
     [switch]$Status,
     [switch]$StatusData,  # internal: the panel runs itself with this in the background to check every tweak without freezing the window
     [hashtable]$PanelJob, # internal: and with this to run one action that changes the PC (Start-PanelJob)
-    [ValidateSet('run', 'undo')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
+    [ValidateSet('run', 'undo', 'memory')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
     [string]$BoostToken,
     [string]$CloseApps
 )
@@ -58,7 +58,9 @@ $script:UpdateLib = Join-Path $PSScriptRoot 'Update.ps1'
 $script:UpdateReady = $false
 if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config) -and (Test-Path -LiteralPath $script:UpdateLib)) {
     try {
-        . $script:UpdateLib; . (Join-Path $PSScriptRoot 'Desktop.ps1')
+        . $script:UpdateLib; . (Join-Path $PSScriptRoot 'Desktop.ps1'); . (Join-Path $PSScriptRoot 'Admin.ps1')
+        # the panel is already open: it comes to the front with this page, and this process ends
+        if ($script:IsAdmin -and (Send-OEPage $PSScriptRoot $Page)) { return }
         $script:UpdateReady = $true
         if ((Invoke-OEStartup -AppDir $PSScriptRoot -Page $Page) -eq 'handoff') { return }
         # opened with a double click, the current folder is the app's: Windows would not rename it, nor while a program opened from here runs
@@ -830,6 +832,7 @@ function Remove-Backup([string]$Id) { Sync-Store; $script:Store.PSObject.Propert
 function Start-Panel([string]$Page, [switch]$Admin) {
     $exe = Join-Path $PSScriptRoot 'OptiEleven.exe'
     $verb = @{}; if ($Admin) { $verb.Verb = 'RunAs' }
+    if ($Admin -and $script:UpdateReady -and (Test-OEInstalled $PSScriptRoot) -and (Get-OETask)) { $verb = @{} }   # OptiEleven.exe opens it as administrator without asking
     if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ArgumentList @('-Page', $Page) @verb -ErrorAction Stop }
     else { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Page', $Page) @verb -ErrorAction Stop }
 }
@@ -1348,6 +1351,7 @@ if ($QuickBoost) {
         . $script:UpdateLib; $lock = New-OEMutex $PSScriptRoot 'panel'
         foreach ($e in 'booster', 'cleanup') { . (Join-Path $PSScriptRoot "tools\$e\engine.ps1") }
         $r = if ($QuickBoost -eq 'undo') { Set-JobStage 'Devolviendo todo a como estaba' 0.3; Stop-BoostSession; @{ Left = [bool](Get-BoostState) } }
+             elseif ($QuickBoost -eq 'memory') { $m = Invoke-FreeMemory; Write-Log "Memoria casi llena: $(Format-Size $m.Ram) más de RAM libre." 'OK'; @{ Ram = $m.Ram } }   # the icon by itself, if the user turned it on
              else { Invoke-QuickBoost @("$CloseApps" -split ',') }
         $r.Done = $true; Write-QuickBoost $r
     }
@@ -2495,6 +2499,7 @@ try {
                        else { T 'OptiEleven {0} está lista: reinicia para actualizar.' }
                 Show-UpdateBar 'download-simple' ($txt -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate }
             }
+            { $_ -eq 'manual' -and $r.Reason -eq 'protected' -and -not $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) } { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Ábrelo como administrador para instalarla.') -f $r.Tag) 'info' 'Reiniciar como admin' { Restart-AsAdmin }; break }
             'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } }
             'uptodate' { if ($Manual) { Show-UpdateBar 'check' ((T 'Tienes la última versión de OptiEleven ({0}).') -f $r.Current) 'ok' } }
             'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } } }
@@ -2547,7 +2552,15 @@ try {
     $miTray = [Windows.Controls.MenuItem]::new(); $miTray.Header = T 'Icono de Boost junto al reloj'
     $miTray.Add_Click({ Switch-TrayIcon })
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'OptiEleven-Tray.exe'))) { $miTray.Visibility = 'Collapsed' }   # a git checkout has no exe
-    foreach ($mi in @($miAuto, $miNow, $miTray, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
+    # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
+    $miAsk = [Windows.Controls.MenuItem]::new(); $miAsk.Header = T 'Abrir sin pedir permiso cada vez'
+    $miAsk.ToolTip = T 'Una tarea de Windows abre OptiEleven como administrador. Sin ella, Windows te pregunta siempre.'
+    $miAsk.Add_Click({
+        try { Set-OEAsk ([bool](Get-OETask)); Write-Log $(if (Get-OETask) { 'OptiEleven se abre sin pedir permiso cada vez.' } else { 'Windows pide permiso cada vez que se abre OptiEleven.' }) }
+        catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
+    })
+    if (-not ($script:UpdateReady -and $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
+    foreach ($mi in @($miAuto, $miNow, $miTray, $miAsk, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
         $on = $false; $ver = $null
@@ -2555,6 +2568,7 @@ try {
         $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
         $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
         $miTray.Icon = $(if ($script:UpdateReady -and (Test-OEMutex $PSScriptRoot 'tray')) { New-Icon 'check' 14 'Accent' } else { $null })
+        $miAsk.Icon = $(if ($miAsk.Visibility -eq 'Visible' -and (Get-OETask)) { New-Icon 'check' 14 'Accent' } else { $null })
         $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
         $ui.BtnSettings.ContextMenu.IsOpen = $true
     })
@@ -3348,15 +3362,43 @@ try {
 
     $window.Add_ContentRendered({
         $timer.Start(); & $updateStats
-        # the shortcut of the Start menu, once per user (Desktop.ps1)
-        Start-Bg -Work { param($Lib, $App) . ([scriptblock]::Create([IO.File]::ReadAllText($Lib))); Sync-OEInstalledVersion $App; Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
-        try { if ($script:UpdateReady -and (Test-OETrayWanted) -and (Test-OEOwnDesktop) -and -not (Test-OEMutex $PSScriptRoot 'tray')) { Start-OETray $PSScriptRoot } } catch {}
+        # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
+        if ($script:UpdateReady) {
+            Start-Bg -Work {
+                param($App)
+                foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Admin.ps1') { . ([scriptblock]::Create(([IO.File]::ReadAllText((Join-Path $App $f), [Text.Encoding]::UTF8) -replace '(?m)^#Requires.*$', ''))) }
+                $r = @{ App = $App; Error = '' }
+                try { $r.App = Invoke-OEOnePermission $App } catch { $r.Error = $_.Exception.Message }
+                Sync-OEInstalledVersion $r.App; $r.Menu = Set-OEStartMenu $r.App
+                try { if ((Test-OETrayWanted) -and (Test-OEOwnDesktop) -and -not (Test-OEMutex $r.App 'tray')) { Start-OETray $r.App } } catch {}
+                $r
+            } -ArgList @($PSScriptRoot) -Done {
+                param($r) $r = @($r)[-1]
+                if ($r.Error) { Write-Log ((T 'Windows seguirá pidiendo permiso cada vez que abras OptiEleven: {0}') -f $r.Error) 'WARN' }
+                elseif ($r.App -ne $PSScriptRoot) { Write-Log 'Listo: la próxima vez OptiEleven se abre sin pedir permiso de administrador.' }
+                if ("$($r.Menu)" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$($r.Menu)".Substring(6))" 'WARN' }
+            }
+            # opened again (the icon next to the clock, the Start menu): Send-OEPage leaves the page here
+            $script:PageEvent = if ($script:IsAdmin) { New-OEPageEvent $PSScriptRoot }
+            if ($script:PageEvent) {
+                $script:PageTimer = [Windows.Threading.DispatcherTimer]::new(); $script:PageTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+                $script:PageTimer.Add_Tick({
+                    if (-not $script:PageEvent.WaitOne(0)) { return }
+                    $pg = Receive-OEPage
+                    if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }
+                    [void]$window.Activate()
+                    if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Select-NavKey $pg }
+                })
+                $script:PageTimer.Start()
+            }
+        }
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
         if (-not $script:IsAdmin) { Write-Log 'Sin permisos de administrador: solo se muestra el estado.' 'WARN' }
     })
     [void]$window.ShowDialog()
     $script:Telemetry.Stop = $true
+    if ($script:PageTimer) { $script:PageTimer.Stop(); $script:PageEvent.Dispose() }
     if ($script:OEPanelMutex) { Close-OEPanelMutex }
     # language change: reopens on the same section (if closing was cancelled, the window stays open and this is never reached)
     if ($script:Relaunch) { Start-Panel $script:Relaunch }
