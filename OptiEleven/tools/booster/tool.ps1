@@ -3,6 +3,30 @@
 
 . (Join-Path $PSScriptRoot 'engine.ps1')
 
+# What the user marks is remembered by name, for the next session and for the Boost window of the clock icon (launcher\Tray.cs reads and
+# writes the same file). One "name=1" or "name=0" per line: it only picks from the tables of engine.ps1, never anything else.
+function Get-BoostChoicePath { Join-Path $env:LOCALAPPDATA 'OptiEleven\boost.txt' }
+function Get-BoostChoice {
+    $h = @{}
+    try { foreach ($l in [IO.File]::ReadAllLines((Get-BoostChoicePath))) { if ($l -match '\A([^=]+)=([01])\z') { $h[$Matches[1]] = $Matches[2] -eq '1' } } } catch {}   # nothing saved yet
+    $h
+}
+function Save-BoostChoice([string]$Name, [bool]$On) {
+    $p = Get-BoostChoicePath; $dir = Split-Path $p; $h = Get-BoostChoice; $h[$Name] = $On
+    try {
+        [void][IO.Directory]::CreateDirectory($dir)
+        # the panel may run as administrator: never write through a link that another program planted here
+        foreach ($x in $dir, $p) { if (([IO.File]::Exists($x) -or [IO.Directory]::Exists($x)) -and ([IO.File]::GetAttributes($x) -band [IO.FileAttributes]::ReparsePoint)) { throw "Refused: $x is a link" } }
+        [IO.File]::WriteAllLines($p, [string[]]@($h.Keys | Sort-Object | ForEach-Object { "$_=$([int]$h[$_])" }))
+    }
+    catch { Write-Log 'No se pudo guardar tu elección.' 'WARN' }
+}
+function New-BoostSwitch([string]$Name, [bool]$Default, [hashtable]$Choice) {
+    $sw = New-Switch; $sw.IsChecked = if ($Choice.ContainsKey($Name)) { $Choice[$Name] } else { $Default }
+    $sw.Uid = $Name; $sw.Add_Click({ param($s) Save-BoostChoice $s.Uid ([bool]$s.IsChecked) })
+    $sw
+}
+
 # Boost FPS: everything at once before playing
 function Invoke-BoostFps {
     if (-not (Confirm-Admin)) { return }
@@ -10,13 +34,12 @@ function Invoke-BoostFps {
     $msg = "Boost FPS va a:`n`n  - Cerrar las apps marcadas abajo y pausar los servicios marcados`n  - Poner el modo de energía al máximo`n  - Liberar la memoria RAM de los procesos abiertos`n  - Hacer la limpieza completa: temporales, cachés, sombreadores, miniaturas y papelera`n`nLa papelera se vacía para siempre, y la primera partida de cada juego puede ir a tirones mientras se rehace la caché de sombreadores.`n`nAl acabar de jugar, pulsa `"Terminar y restaurar`"."
     if ([Windows.MessageBox]::Show($window, (T $msg), 'OptiEleven', 'OKCancel', 'Question') -ne 'OK') { return }
     foreach ($k in $script:FpsSteps.Keys) { $script:FpsSteps[$k].Text = '...'; $script:FpsSteps[$k].SetResourceReference($FgProp, 'Muted') }
-    $script:BoostPower.IsChecked = $true; $script:BoostPurge.IsChecked = $false   # memory is emptied last, after trimming
     $sel = Get-BoostSelection
     Set-Busy $true
     $script:FpsWork = Show-Working 'Boost FPS' (T 'Cerrando apps y pausando servicios...')
-    Start-PanelJob 'Invoke-Boost' @{ Apps = $sel.Apps; Services = $sel.Services; Power = $sel.Power } 'booster' -Work $script:FpsWork -Done {
+    Start-PanelJob 'Invoke-Boost' @{ Apps = $sel.Apps; Services = $sel.Services; Power = $true } 'booster' -Work $script:FpsWork -Done {
         param($r)
-        if (-not $r) { Close-Working $script:FpsWork; Set-Busy $false; $script:BoostPurge.IsChecked = $true; Update-BoostView; return }   # the log says why
+        if (-not $r) { Close-Working $script:FpsWork; Set-Busy $false; Update-BoostView; return }   # the log says why
         $script:FpsSteps.Apps.Text = "$($r.Apps)"; $script:FpsSteps.Svc.Text = "$($r.Services)"
         $script:FpsRam = $r.Ram; $script:FpsSteps.Ram.Text = '+' + (Format-Size $r.Ram)
         $script:FpsSteps.Clean.Text = (T 'borrando...')
@@ -41,7 +64,7 @@ function Start-FpsClean {
         Add-History 'booster' 'boost-fps' "Boost FPS listo: $(Format-Size $script:FpsRam) de RAM liberada y $(Format-Size $P.Bytes) de disco limpiados."
         $script:FpsSteps.Clean.Text = Format-Size $P.Bytes
         foreach ($k in $script:FpsSteps.Keys) { $script:FpsSteps[$k].SetResourceReference($FgProp, 'Accent') }
-        Set-Busy $false; $script:BoostPurge.IsChecked = $true; Update-BoostView
+        Set-Busy $false; Update-BoostView
         if ($script:CleanRows) { Invoke-CleanScan }
     }
 }
@@ -150,7 +173,7 @@ function Stop-Boost([scriptblock]$Then) {
 
 function New-BoosterPage {
     $root = [Windows.Controls.StackPanel]::new()
-    $script:BoostAppRows = @(); $script:BoostSvcRows = @()
+    $script:BoostAppRows = @(); $script:BoostSvcRows = @(); $mine = Get-BoostChoice
     [void]$root.Children.Add((New-FpsHero))
     [void]$root.Children.Add((New-Section 'O a tu manera'))
 
@@ -175,8 +198,10 @@ function New-BoosterPage {
     # apps
     [void]$root.Children.Add((New-Section 'Apps que se cierran'))
     [void]$root.Children.Add((New-Ruled))
-    foreach ($a in $BoostApps) {
-        $sw = New-Switch; $sw.IsChecked = $a.On
+    $running = @(Get-Process | ForEach-Object { $_.ProcessName })
+    $open, $shut = $BoostApps.Where({ @($_.Proc | Where-Object { $running -contains $_ }).Count }, 'Split')   # the open ones first
+    foreach ($a in @($open) + @($shut)) {
+        $sw = New-BoostSwitch $a.Name $a.On $mine
         $mem = New-Mono '' 12.5 'Ink'; $mem.FontWeight = 'SemiBold'
         $memB = [Windows.Controls.Border]::new(); $memB.CornerRadius = 9; $memB.Padding = '10,3,10,4'; $memB.Margin = '0,0,14,0'; $memB.VerticalAlignment = 'Center'; $memB.MinWidth = 70
         $memB.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Paper3'); $mem.HorizontalAlignment = 'Center'; $memB.Child = $mem
@@ -191,7 +216,7 @@ function New-BoosterPage {
     [void]$root.Children.Add((New-Section 'Servicios que se pausan'))
     [void]$root.Children.Add((New-Ruled))
     foreach ($s in $BoostServices) {
-        $sw = New-Switch; $sw.IsChecked = $s.On
+        $sw = New-BoostSwitch $s.Name $s.On $mine
         $stt = New-Text '' 13 'Muted'; $stt.VerticalAlignment = 'Center'; $stt.Margin = '0,0,16,0'
         $act = [Windows.Controls.StackPanel]::new(); $act.Orientation = 'Horizontal'
         [void]$act.Children.Add($stt); [void]$act.Children.Add($sw)
@@ -202,9 +227,9 @@ function New-BoosterPage {
     # extras
     [void]$root.Children.Add((New-Section 'Además'))
     [void]$root.Children.Add((New-Ruled))
-    $script:BoostPower = New-Switch; $script:BoostPower.IsChecked = $true
+    $script:BoostPower = New-BoostSwitch 'Power' $true $mine
     [void]$root.Children.Add((New-ActionRow 'gauge' 'Modo de energía al máximo' 'Mientras dura el booster. Al terminar vuelve el modo que tenías.' $script:BoostPower))
-    $script:BoostPurge = New-Switch; $script:BoostPurge.IsChecked = $true
+    $script:BoostPurge = New-BoostSwitch 'Purge' $true $mine
     [void]$root.Children.Add((New-ActionRow 'memory' 'Vaciar la memoria en espera al empezar' 'Deja más RAM libre para el juego desde el primer minuto.' $script:BoostPurge))
 
     if (-not $script:IsAdmin) { $script:BoostSub.Text = (T 'Ábrelo como administrador para usar el booster.') }

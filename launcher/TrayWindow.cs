@@ -77,7 +77,7 @@ public class BoostWindow {
   </StackPanel>
 </Window>";
 
-    Window w; List<Tray.BoostApp> apps; readonly List<CheckBox> boxes = new List<CheckBox>();
+    Window w; List<Tray.BoostApp> apps; Dictionary<string, bool> choice; readonly List<CheckBox> boxes = new List<CheckBox>();
     Process worker; string token, action; DispatcherTimer tick; int slow;
     static string T(string s) { return Tray.T(s); }
     TE Find<TE>(string n) where TE : class { return (TE)w.FindName(n); }
@@ -123,9 +123,9 @@ public class BoostWindow {
         Find<ProgressBar>("RamBar").Value = 100.0 * m.Free / m.Total;
     }
 
-    // what is open now, with the memory it uses; the marks the user changed are kept
+    // what is open now, with the memory it uses; the marks of the user are kept, also for the next time
     void ShowApps() {
-        var keep = new Dictionary<string, bool>(); foreach (var b in boxes) keep[((Tray.BoostApp)b.Tag).Name] = b.IsChecked == true;
+        if (choice == null) choice = Tray.ReadChoice();
         if (apps == null) { apps = new List<Tray.BoostApp>(); try { apps = Tray.ReadApps(File.ReadAllText(Path.Combine(Tray.App, "tools\\booster\\engine.ps1"), Encoding.UTF8)); } catch { } }
         // a game session of the panel (or a boost before) is on: it is ended first, as in the panel
         bool open = File.Exists(BoostFile);   // never read: that could get in the way of the panel writing it
@@ -137,8 +137,10 @@ public class BoostWindow {
             var t = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
             t.Inlines.Add(T(a.Name));
             var r = new System.Windows.Documents.Run("  " + Tray.Size(a.Memory)) { FontSize = 12.5 }; r.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink2"); t.Inlines.Add(r);
-            var b = new CheckBox { Content = t, Tag = a, IsChecked = keep.ContainsKey(a.Name) ? keep[a.Name] : a.On, IsEnabled = !open, ToolTip = T(a.Desc) };
+            var b = new CheckBox { Content = t, Tag = a, IsChecked = choice.ContainsKey(a.Name) ? choice[a.Name] : a.On, IsEnabled = !open, ToolTip = T(a.Desc) };
             System.Windows.Automation.AutomationProperties.SetName(b, T(a.Name));
+            RoutedEventHandler mark = delegate(object s, RoutedEventArgs e) { var x = (CheckBox)s; var n = ((Tray.BoostApp)x.Tag).Name; choice[n] = x.IsChecked == true; Tray.SaveChoice(n, choice[n]); };
+            b.Checked += mark; b.Unchecked += mark;
             list.Children.Add(b); boxes.Add(b);
         }
         Find<TextBlock>("AppsHead").Text = T("Apps que se cierran");

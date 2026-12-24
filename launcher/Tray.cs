@@ -142,6 +142,18 @@ public static class Tray {
         }
         return r;
     }
+    // what the user marked before, here or in the panel: Get-BoostChoice and Save-BoostChoice of tools\booster\tool.ps1 use the same lines
+    static string ChoiceFile { get { return Path.Combine(Data, "boost.txt"); } }
+    public static Dictionary<string, bool> ReadChoice() {
+        var r = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        try { foreach (var l in File.ReadAllLines(ChoiceFile)) { var m = Regex.Match(l, @"\A([^=]+)=([01])\z"); if (m.Success) r[m.Groups[1].Value] = m.Groups[2].Value == "1"; } } catch { }
+        return r;
+    }
+    public static void SaveChoice(string name, bool on) {
+        var c = ReadChoice(); c[name] = on; var l = new List<string>(); foreach (var k in c) l.Add(k.Key + "=" + (k.Value ? "1" : "0"));
+        l.Sort(StringComparer.Ordinal);
+        try { Directory.CreateDirectory(Data); File.WriteAllLines(ChoiceFile, l.ToArray()); } catch { }
+    }
     public static string Size(double b) {
         if (b >= 1 << 30) return (b / (1 << 30)).ToString("N1") + " GB";
         if (b >= 1 << 20) return (b / (1 << 20)).ToString("N0") + " MB";

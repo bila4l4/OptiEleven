@@ -9,6 +9,12 @@ $BoostApps = @(
     @{ Icon = 'device-mobile'; Name = 'Enlace móvil';       Proc = @('PhoneExperienceHost');               On = $true;  Desc = 'Conexión con el móvil' }
     @{ Icon = 'brand-adobecreativecloud'; Name = 'Adobe Creative Cloud'; Proc = @('Creative Cloud', 'CCXProcess', 'AdobeIPCBroker', 'CoreSync'); On = $true; Desc = 'Actualizador y sincronización' }
     @{ Icon = 'brand-docker'; Name = 'Docker Desktop';     Proc = @('Docker Desktop', 'com.docker.backend'); On = $true; Desc = 'Contenedores y su máquina virtual' }
+    @{ Icon = 'brand-googledrive'; Name = 'Google Drive';     Proc = @('GoogleDriveFS');                  On = $false; Desc = 'Sincronización de archivos' }
+    @{ Icon = 'brand-dropbox'; Name = 'Dropbox';            Proc = @('Dropbox');                       On = $false; Desc = 'Sincronización de archivos' }
+    @{ Icon = 'brand-slack'; Name = 'Slack';              Proc = @('slack');                         On = $false; Desc = 'Chat de trabajo' }
+    @{ Icon = 'brand-telegram'; Name = 'Telegram';           Proc = @('Telegram');                      On = $false; Desc = 'Mensajes y llamadas' }
+    @{ Icon = 'brand-zoom'; Name = 'Zoom';               Proc = @('Zoom');                          On = $false; Desc = 'Corta la reunión si estás en una' }
+    @{ Icon = 'images'; Name = 'Wallpaper Engine';   Proc = @('wallpaper32', 'wallpaper64');    On = $false; Desc = 'Fondos de pantalla animados' }
     @{ Icon = 'browsers'; Name = 'Navegadores';        Proc = @('chrome', 'msedge', 'firefox', 'brave', 'opera'); On = $false; Desc = 'Cierra pestañas sin guardar' }
     @{ Icon = 'brand-spotify'; Name = 'Spotify';            Proc = @('Spotify');                           On = $false; Desc = 'Música' }
     @{ Icon = 'brand-discord'; Name = 'Discord';            Proc = @('Discord');                           On = $false; Desc = 'Déjalo abierto si hablas mientras juegas' }

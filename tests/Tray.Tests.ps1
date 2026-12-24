@@ -50,6 +50,31 @@ Describe 'Icon next to the clock' {
         $dic = $js.DeserializeObject($script:En)['strings']
         foreach ($s in $strings) { $dic.ContainsKey($s) | Should -BeTrue -Because "'$s' has no English in en.json" }
     }
+    It 'what is marked to close is remembered, the same for the panel and the icon' {
+        $tk = $null; $er = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir 'booster\tool.ps1'), [ref]$tk, [ref]$er)
+        foreach ($n in 'Get-BoostChoicePath', 'Get-BoostChoice', 'Save-BoostChoice') { . ([scriptblock]::Create($ast.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }, $true).Extent.Text)) }
+        $script:Said = @(); function Write-Log($m) { $script:Said += $m }
+        $env0 = $env:LOCALAPPDATA; $data0 = $script:Tray::Data
+        $env:LOCALAPPDATA = Join-Path $TestDrive 'choice'; $script:Tray::Data = Join-Path $env:LOCALAPPDATA 'OptiEleven'
+        try {
+            (Get-BoostChoice).Count | Should -Be 0; $script:Tray::ReadChoice().Count | Should -Be 0
+            Save-BoostChoice 'Enlace móvil' $false; Save-BoostChoice 'Navegadores' $true
+            $c = $script:Tray::ReadChoice(); $c.Count | Should -Be 2; $c['Enlace móvil'] | Should -BeFalse; $c['Navegadores'] | Should -BeTrue
+            $script:Tray::SaveChoice('Enlace móvil', $true); $script:Tray::SaveChoice('Discord', $false)
+            $h = Get-BoostChoice; $h.Count | Should -Be 3; $h['Enlace móvil'] | Should -BeTrue; $h['Navegadores'] | Should -BeTrue; $h['Discord'] | Should -BeFalse
+            [IO.File]::WriteAllText((Get-BoostChoicePath), "rubbish`r`nDiscord=2`r`n=1`r`nSpotify=1`r`n")
+            @((Get-BoostChoice).Keys) | Should -Be 'Spotify'; @($script:Tray::ReadChoice().Keys) | Should -Be 'Spotify'
+            # a link planted in the place of the folder is not written through
+            $real = Join-Path $TestDrive 'elsewhere'; New-Item -ItemType Directory $real | Out-Null
+            $env:LOCALAPPDATA = Join-Path $TestDrive 'linked'; New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $env:LOCALAPPDATA 'OptiEleven') -Target $real | Out-Null
+            Save-BoostChoice 'Discord' $true
+            @(Get-ChildItem $real).Count | Should -Be 0; $script:Said.Count | Should -Be 1
+            [IO.Directory]::Delete((Join-Path $env:LOCALAPPDATA 'OptiEleven'))
+        }
+        finally { $env:LOCALAPPDATA = $env0; $script:Tray::Data = $data0 }
+    }
     It 'asks for no administrator rights, and never works around the question of Windows' {
         [IO.File]::ReadAllText((Join-Path (Split-Path $AppDir -Parent) 'launcher\tray.manifest')) | Should -Match 'level="asInvoker"'
         ($script:Src -join '') | Should -Not -Match 'schtasks|RunOnce|CurrentVersion\\\\Run\b|\.Kill\('
