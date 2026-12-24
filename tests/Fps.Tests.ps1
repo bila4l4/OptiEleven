@@ -6,8 +6,8 @@ BeforeAll {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $ToolsDir 'fps\tool.ps1'), [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
     $script:Pm = [IO.File]::ReadAllText((Join-Path $ToolsDir 'fps\tool.ps1'))
-    $defs = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -in 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsChange', 'Read-FpsList', 'Save-FpsList', 'Invoke-FpsCapture' })
-    $defs.Count | Should -Be 7
+    $defs = @($ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -in 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Get-FpsLimitText', 'Get-FpsChange', 'Read-FpsList', 'Save-FpsList', 'Invoke-FpsCapture' })
+    $defs.Count | Should -Be 9
     . ([scriptblock]::Create(($defs | ForEach-Object { $_.Extent.Text }) -join "`n`n"))
     function New-Group([string]$Name, [int]$Id, [int]$Frames) { $t = [Collections.Generic.List[double]]::new(); for ($i = 0; $i -lt $Frames; $i++) { $t.Add(10) }; [pscustomobject]@{ Name = $Name; ProcessId = $Id; Times = $t } }
 }
@@ -22,6 +22,13 @@ Describe 'Measure FPS: reading a recording' {
         $main = $g | Where-Object { $_.Times.Count -eq 2 }
         $main.Name | Should -Be 'game.exe'; $main.ProcessId | Should -Be 10
         $main.Times[0] | Should -Be 16.5   # a dot is the decimal sign, also on a Spanish Windows
+    }
+    It 'adds up the time of the graphics card, and has none when the recording has no such column' {
+        $f = Join-Path $TestDrive 'c.csv'
+        Set-Content -LiteralPath $f -Encoding ASCII -Value 'Application,ProcessID,SwapChainAddress,msBetweenPresents,msGPUActive', 'game.exe,10,0x1,10,9.5', 'game.exe,10,0x1,10,NA', 'game.exe,10,0x1,10,8.5'
+        (Read-FrameCsv $f)[0].Gpu | Should -Be 18
+        Set-Content -LiteralPath $f -Encoding ASCII -Value 'Application,ProcessID,SwapChainAddress,msBetweenPresents', 'game.exe,10,0x1,10'
+        (Read-FrameCsv $f)[0].Gpu | Should -Be 0
     }
     It 'says which column is missing' {
         $f = Join-Path $TestDrive 'b.csv'; Set-Content -LiteralPath $f -Value 'Application,ProcessID'
@@ -45,6 +52,19 @@ Describe 'Measure FPS: the numbers' {
         $s.Fps | Should -Be 97.1
         $s.Low | Should -Be 25
         $s.Frames | Should -Be 200
+    }
+    It 'what holds it back: <Case>' -ForEach @(
+        @{ Case = 'the card is always busy'; Gpu = 97; Fps = 71; Hz = 144; Is = 'gpu' }
+        @{ Case = 'busy card at the refresh rate: still the card'; Gpu = 95; Fps = 60; Hz = 60; Is = 'gpu' }
+        @{ Case = 'at the refresh rate with a card to spare'; Gpu = 40; Fps = 59.9; Hz = 60; Is = 'cap' }
+        @{ Case = 'a card to spare'; Gpu = 55; Fps = 110; Hz = 144; Is = 'cpu' }
+        @{ Case = 'in between'; Gpu = 85; Fps = 110; Hz = 144; Is = 'even' }
+        @{ Case = 'no data is not an idle card'; Gpu = 0; Fps = 110; Hz = 144; Is = '' }
+    ) {
+        Get-FpsLimit $Gpu $Fps @($Hz, 0) | Should -Be $Is
+        function T([string]$Text) { $Text }
+        $short = Get-FpsLimitText $Is $Gpu; $long = Get-FpsLimitText $Is $Gpu -Tip
+        if ($Is) { $short | Should -Match "$Gpu%"; $long.Length | Should -BeGreaterThan $short.Length } else { "$short$long" | Should -Be '' }
     }
     It 'under 3% is the same' {
         (Get-FpsChange 102 100).Verdict | Should -Be 'same'

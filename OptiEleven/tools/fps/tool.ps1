@@ -17,15 +17,16 @@ function Read-FrameCsv([string]$File) {
         $head = @(([string]$sr.ReadLine()).Split(','))
         $col = @{}; for ($i = 0; $i -lt $head.Count; $i++) { $col[$head[$i].Trim()] = $i }   # hashtable keys ignore case
         foreach ($n in 'Application', 'ProcessID', 'SwapChainAddress', 'MsBetweenPresents') { if (-not $col.ContainsKey($n)) { throw "PresentMon: no column $n" } }
-        $a = $col['Application']; $p = $col['ProcessID']; $s = $col['SwapChainAddress']; $m = $col['MsBetweenPresents']
-        $inv = [Globalization.CultureInfo]::InvariantCulture; $ms = 0.0
+        $a = $col['Application']; $p = $col['ProcessID']; $s = $col['SwapChainAddress']; $m = $col['MsBetweenPresents']; $u = $col['msGPUActive']   # $u: not every recording has it
+        $inv = [Globalization.CultureInfo]::InvariantCulture; $ms = 0.0; $busy = 0.0
         while ($null -ne ($line = $sr.ReadLine())) {
             $f = $line.Split(',')
             if ($f.Count -ne $head.Count -or -not [double]::TryParse($f[$m], 'Float', $inv, [ref]$ms) -or $ms -le 0) { continue }
             $k = "$($f[$p])|$($f[$s])"
             $g = $groups[$k]
-            if (-not $g) { $g = [pscustomobject]@{ Name = $f[$a]; ProcessId = [int]$f[$p]; Times = [Collections.Generic.List[double]]::new() }; $groups[$k] = $g }
+            if (-not $g) { $g = [pscustomobject]@{ Name = $f[$a]; ProcessId = [int]$f[$p]; Times = [Collections.Generic.List[double]]::new(); Gpu = 0.0 }; $groups[$k] = $g }
             $g.Times.Add($ms)
+            if ($null -ne $u -and [double]::TryParse($f[$u], 'Float', $inv, [ref]$busy) -and $busy -gt 0) { $g.Gpu += $busy }
         }
     }
     finally { $sr.Dispose() }
@@ -51,6 +52,28 @@ function Get-FrameStats([double[]]$Times) {
     [pscustomobject]@{ Fps = [math]::Round(1000 * $sorted.Length / $sum, 1); Low = [math]::Round(1000 * $n / $slow, 1); Seconds = [math]::Round($sum / 1000, 1); Frames = $sorted.Length }
 }
 
+# what holds the FPS back. $Gpu: % of the time the card was working on the game (0 = no data); $Hz: the refresh rates of the screens
+function Get-FpsLimit([double]$Gpu, [double]$Fps, [double[]]$Hz) {
+    if ($Gpu -le 0) { return '' }
+    if ($Gpu -ge 90) { return 'gpu' }
+    if (@($Hz | Where-Object { $_ -gt 1 -and [math]::Abs($Fps - $_) -le $_ * 0.02 }).Count) { return 'cap' }
+    if ($Gpu -lt 80) { return 'cpu' }
+    'even'
+}
+# with $Tip, also what to do about it
+function Get-FpsLimitText([string]$Limit, $Gpu, [switch]$Tip) {
+    $say = switch ($Limit) {
+        'gpu' { 'Lo frena la gráfica: trabaja el {0}% del tiempo.', 'Para más FPS baja la resolución o las sombras, o activa DLSS, FSR o XeSS si el juego lo tiene.' }
+        'cap' { 'Va a los Hz de tu pantalla: la gráfica trabaja el {0}% del tiempo.', 'El tope lo pone V-Sync o un límite de FPS. Para ver más hace falta una pantalla con más Hz.' }
+        'cpu' { 'La gráfica va sobrada: trabaja el {0}% del tiempo.', 'Lo frena el procesador, la memoria o un límite de FPS del juego. Bajar los gráficos casi no ayudará: cierra programas y baja lo que carga al procesador, como la distancia de visión o la cantidad de gente.' }
+        'even' { 'Gráfica y procesador van parejos: la gráfica trabaja el {0}% del tiempo.', 'No hay un freno claro.' }
+        default { return '' }
+    }
+    $text = (T $say[0]) -f [int]$Gpu
+    if ($Tip) { $text += ' ' + (T $say[1]) }
+    $text
+}
+
 # change against the measurement before of the same game, in %. Under 3% it is called equal: two runs of the same thing differ by that much.
 function Get-FpsChange([double]$Now, [double]$Before) {
     if ($Before -le 0) { return $null }
@@ -64,7 +87,7 @@ function Read-FpsList([string]$File) {
     @(@($raw) | Where-Object { $_ -and $_.Game -and $_.Fps -gt 0 })
 }
 function Save-FpsList([string]$File, [object[]]$List) {
-    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks) -Depth 3 } else { '[]' }
+    $json = if (@($List).Count) { ConvertTo-Json @($List | Select-Object Time, Game, Fps, Low, Seconds, Tweaks, Gpu, Limit) -Depth 3 } else { '[]' }
     [IO.File]::WriteAllText("$File.tmp", $json, [Text.UTF8Encoding]::new($false))
     if (Test-Path -LiteralPath $File) { [IO.File]::Replace("$File.tmp", $File, [NullString]::Value) } else { [IO.File]::Move("$File.tmp", $File) }
 }
@@ -113,7 +136,9 @@ function Invoke-FpsCapture($A, $P) {
         $g = Select-FrameApp (Read-FrameCsv $A.Csv) $front $A.Own
         if (-not $g -or $g.Times.Count -lt 100) { return @{ Error = 'nogame' } }
         $s = Get-FrameStats $g.Times.ToArray()
-        return @{ Game = $g.Name; Fps = $s.Fps; Low = $s.Low; Seconds = $s.Seconds }
+        $gpu = [math]::Min(100, [math]::Round(100 * $g.Gpu / (1000 * $s.Seconds)))
+        $hz = @(); try { $hz = @([GP.Display]::Read() | ForEach-Object Hz) } catch {}
+        return @{ Game = $g.Name; Fps = $s.Fps; Low = $s.Low; Seconds = $s.Seconds; Gpu = $gpu; Limit = (Get-FpsLimit $gpu $s.Fps $hz) }
     }
     finally { $proc.Dispose(); if (Test-Path -LiteralPath $A.Csv) { Remove-Item -LiteralPath $A.Csv -Force -ErrorAction SilentlyContinue } }
 }
@@ -130,7 +155,7 @@ function Start-FpsCapture {
     }
     $script:FpsRun = [hashtable]::Synchronized(@{ Stage = ''; Left = 0; Cancel = $false })
     $script:FpsBtn.Content = T 'Cancelar'
-    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+    $fns = 'Read-FrameCsv', 'Select-FrameApp', 'Get-FrameStats', 'Get-FpsLimit', 'Invoke-FpsCapture' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
     $work = [scriptblock]::Create("param(`$A, `$P)`n$($fns -join "`n")`nInvoke-FpsCapture `$A `$P")
     $a = @{ Exe = $exe; Url = $FpsPm.Url; Hash = $FpsPm.Hash; Csv = (Join-Path $script:Secure 'fps.csv'); Delay = $FpsDelay; Seconds = $FpsSeconds; Own = $PID }
     Start-Bg $work @($a) -Progress $script:FpsRun -OnTick { param($P)
@@ -158,7 +183,7 @@ function Complete-FpsCapture($R) {
         }
         Set-FpsNote $text $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
     }
-    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount }
+    $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount; Gpu = $R.Gpu; Limit = $R.Limit }
     try { $list = @(@($new) + @(Read-FpsList $script:FpsFile) | Select-Object -First 50); Save-FpsList $script:FpsFile $list }
     catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
     Write-Log "Medir FPS: $($R.Game), $($R.Fps) FPS de media y $($R.Low) en el 1% más lento." 'OK'
@@ -168,7 +193,7 @@ function Complete-FpsCapture($R) {
 
 function Set-FpsNote([string]$Text, [string]$Brush = 'Muted') { $script:FpsNote.Text = (T $Text); $script:FpsNote.SetResourceReference($FgProp, $Brush); $script:FpsNote.Visibility = 'Visible' }
 
-function New-FpsRow($M, $Before) {
+function New-FpsRow($M, $Before, [bool]$Newest) {
     $row = [Windows.Controls.Border]::new(); $row.Style = $window.FindResource('RuleRow')
     $g = New-Cols @('*', '110', '110', '150')
     $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'
@@ -176,6 +201,12 @@ function New-FpsRow($M, $Before) {
     $when = try { ([datetime]$M.Time).ToString('g') } catch { '' }
     if ($null -ne $M.Tweaks) { $when += ' · ' + ((T '{0} ajustes') -f $M.Tweaks) }   # how many were on: tells which change made the difference
     [void]$tx.Children.Add((New-Text $when 13 'Muted'))
+    $limit = Get-FpsLimitText ([string]$M.Limit) $M.Gpu -Tip:$Newest
+    if ($limit) {   # on a line of its own, as wide as the row
+        foreach ($h in 1, 2) { $rd = [Windows.Controls.RowDefinition]::new(); $rd.Height = [Windows.GridLength]::Auto; $g.RowDefinitions.Add($rd) }
+        $lt = New-Text $limit 13 'Ink2'; $lt.Margin = '0,8,0,0'
+        [Windows.Controls.Grid]::SetRow($lt, 1); [Windows.Controls.Grid]::SetColumnSpan($lt, 4); [void]$g.Children.Add($lt)
+    }
     [void](Add-At $g $tx 0)
     $i = 1
     foreach ($v in @(@($M.Fps, 'FPS de media'), @($M.Low, '1% más lento'))) {
@@ -204,7 +235,7 @@ function Update-FpsList {
     if (-not $list.Count) { [void]$script:FpsList.Children.Add((New-Text 'Aún no hay medidas.' 14 'Muted')); return }
     for ($i = 0; $i -lt $list.Count; $i++) {   # newest first: the one before is further down
         $before = $list | Select-Object -Skip ($i + 1) | Where-Object { $_.Game -eq $list[$i].Game } | Select-Object -First 1
-        [void]$script:FpsList.Children.Add((New-FpsRow $list[$i] $before))
+        [void]$script:FpsList.Children.Add((New-FpsRow $list[$i] $before ($i -eq 0)))
     }
 }
 
