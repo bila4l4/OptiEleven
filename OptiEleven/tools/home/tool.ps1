@@ -255,6 +255,8 @@ function New-Suggestion([string]$Icon, [string]$Title, [string]$Sub, [string]$Bu
 function Add-HomeCheck {
     $c = @($script:HomeCheck)
     for ($i = $c.Count - 1; $i -ge 0; $i--) {
+        # the only one that can lose the user's files: on top of the page, not among the suggestions
+        if ($c[$i].Kind -eq 'disk') { [void]$script:HomeInfo.Children.Add((New-InfoBar 'hard-drive' "$($c[$i].Title). $($c[$i].Text)" 'warn' 'Ver' { Select-NavKey 'crashes' })); continue }
         if ($c[$i].Level) { $script:HomeSug.Children.Insert(0, (New-Suggestion 'warning-octagon' $c[$i].Title $c[$i].Text 'Ver' { Select-NavKey 'crashes' })); continue }
         $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' {
             Select-NavKey 'hardware'

@@ -52,11 +52,12 @@ function Get-ModuleHint([string]$Module) {
 
 # one row per cause, the worst first: Kind, Level (bad, warn), Title, Text, Count, Last
 function Get-CrashReport([object[]]$Events) {
+    # @(& $of ...): PowerShell unrolls a list of one, and a single object has no Count
     $of = { param($Kind) @($Events | Where-Object { $_.Kind -eq $Kind } | Sort-Object Time -Descending) }
     $row = { param($Kind, $Level, $Title, $Text, $Found) [pscustomobject]@{ Kind = $Kind; Level = $Level; Title = $Title; Text = $Text; Count = @($Found).Count; Last = @($Found)[0].Time } }
 
     # a blue screen leaves two events: its own, with the code as text (0x00000116 (...)), and a 41 when Windows starts again
-    $power = & $of 'power'
+    $power = @(& $of 'power')
     $blue = @(& $of 'blue' | ForEach-Object { if ("$($_.Values[0])" -match '^0x([0-9a-fA-F]+)') { [pscustomobject]@{ Time = $_.Time; Code = [Convert]::ToInt64($Matches[1], 16) } } })
     foreach ($p in $power) {
         $code = [long]$p.Values[0]
@@ -68,11 +69,11 @@ function Get-CrashReport([object[]]$Events) {
         if (-not $hint) { $hint = T 'Busca ese código en la web de Microsoft para saber a qué apunta.' }
         & $row 'blue' 'bad' ((T 'Pantalla azul, código 0x{0:X}') -f $code) $hint $found
     }
-    $hw = & $of 'hardware'
+    $hw = @(& $of 'hardware')
     if ($hw.Count) { & $row 'hardware' 'bad' (T 'Error grave de hardware') (T 'Lo avisó el propio procesador, la memoria o la placa. Quita cualquier overclock (también XMP o EXPO) y revisa temperaturas y fuente.') $hw }
-    $disk = & $of 'disk'
+    $disk = @(& $of 'disk')
     if ($disk.Count) { & $row 'disk' 'bad' (T 'Un disco está fallando') (T 'Tiene sectores dañados o él mismo avisa de que va a fallar. Haz copia de lo importante ya.') $disk }
-    $gpu = & $of 'gpu'
+    $gpu = @(& $of 'gpu')
     if ($gpu.Count) { & $row 'gpu' 'warn' (T 'El driver de la gráfica falló') (T 'Es lo típico cuando un juego se queda en negro o se cierra sin aviso. Reinstala el driver, quita el overclock de la gráfica y mira su temperatura.') $gpu }
 
     $off = @($power | Where-Object { -not $_.Values[0] })
@@ -80,7 +81,7 @@ function Get-CrashReport([object[]]$Events) {
     $cut = @($off | Where-Object { $held -notcontains $_ })
     if ($cut.Count) { & $row 'power' 'warn' (T 'El PC se apagó o reinició de golpe') (T 'Windows no llegó a cerrarse ni dejó un código: corte de luz, batería agotada, botón de reinicio, fuente o temperatura. Si pasa jugando, mira primero la fuente y las temperaturas.') $cut }
     if ($held.Count) { & $row 'held' 'warn' (T 'Se apagó manteniendo pulsado el botón') (T 'Normalmente porque el PC no respondía. Mira qué más hay en esta lista de la misma hora.') $held }
-    $mem = & $of 'memory'
+    $mem = @(& $of 'memory')
     if ($mem.Count) { & $row 'memory' 'warn' (T 'Windows se quedó sin memoria') (T 'Los juegos pueden cerrarse por esto. Cierra lo que no uses y deja el archivo de paginación en automático.') $mem }
 
     # programs: a crash carries name, version, date, module...; a hang only the name

@@ -34,6 +34,10 @@ Describe 'Crashes: the PC' {
         $r = @(Get-CrashReport @((New-Event 'gpu' @() 0), (New-Event 'gpu' @() 50), (New-Event 'gpu' @() 10)))
         $r[0].Count | Should -Be 3; $r[0].Last | Should -Be $script:T0.AddMinutes(50)
     }
+    It 'one single <_> event is enough to show it' -ForEach 'hardware', 'disk', 'gpu', 'memory' {
+        $r = @(Get-CrashReport @((New-Event $_ @())))
+        $r.Count | Should -Be 1; $r[0].Kind | Should -Be $_; $r[0].Count | Should -Be 1
+    }
     It 'says nothing when there is nothing' { @(Get-CrashReport @()).Count | Should -Be 0 }
 }
 Describe 'Crashes: programs' {
