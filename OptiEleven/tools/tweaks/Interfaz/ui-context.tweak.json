@@ -28,5 +28,6 @@
     "details":  {
                     "es":  "Recupera el menú de clic derecho completo de Windows 10 (sin \"Mostrar más opciones\"). Reinicia el Explorador para verlo.",
                     "en":  "Brings back the full Windows 10 right-click menu (no \"Show more options\"). Restart File Explorer to see it."
-                }
+                },
+    "keywords":  ["clic derecho", "right click"]
 }

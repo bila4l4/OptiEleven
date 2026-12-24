@@ -38,6 +38,15 @@
                      "lag",
                      "jitter",
                      "packet loss",
-                     "cortes"
+                     "cortes",
+                     "internet",
+                     "conexion",
+                     "connection",
+                     "router",
+                     "bufferbloat",
+                     "latencia",
+                     "latency",
+                     "se desconecta",
+                     "disconnects"
                  ]
 }

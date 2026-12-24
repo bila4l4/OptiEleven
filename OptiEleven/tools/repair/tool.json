@@ -34,6 +34,17 @@
                      "chkdsk",
                      "reparar",
                      "fix",
-                     "repair"
+                     "repair",
+                     "arreglar",
+                     "archivos dañados",
+                     "corrupt",
+                     "store",
+                     "iconos",
+                     "icons",
+                     "bateria",
+                     "battery",
+                     "winsock",
+                     "errores",
+                     "errors"
                  ]
 }

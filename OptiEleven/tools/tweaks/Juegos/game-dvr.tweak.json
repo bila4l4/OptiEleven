@@ -41,5 +41,6 @@
     "details":  {
                     "es":  "Desactiva la captura continua de la Xbox Game Bar. Si grabas clips con Win+G, déjalo como está.",
                     "en":  "Turns off the Xbox Game Bar\u0027s continuous capture. If you record clips with Win+G, leave it as it is."
-                }
+                },
+    "keywords":  ["game bar", "grabar", "xbox"]
 }

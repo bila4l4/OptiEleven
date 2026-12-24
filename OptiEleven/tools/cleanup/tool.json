@@ -35,6 +35,13 @@
                      "liberar",
                      "borrar",
                      "temp",
-                     "clean"
+                     "clean",
+                     "espacio",
+                     "disco lleno",
+                     "disk full",
+                     "basura",
+                     "junk",
+                     "papelera",
+                     "recycle bin"
                  ]
 }

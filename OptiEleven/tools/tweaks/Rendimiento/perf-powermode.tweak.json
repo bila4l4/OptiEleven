@@ -29,5 +29,6 @@
     "details":  {
                     "es":  "Equivale a Configuración \u003e Energía \u003e \"Mejor rendimiento\" para la fuente de energía actual. En batería gasta más; ponlo enchufado.",
                     "en":  "Same as Settings \u003e Power \u003e \"Best performance\" for the current power source. Uses more battery; set it while plugged in."
-                }
+                },
+    "keywords":  ["energia", "power"]
 }

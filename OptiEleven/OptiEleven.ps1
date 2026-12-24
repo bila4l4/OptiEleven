@@ -1017,7 +1017,7 @@ function Import-Tweaks([string]$Dir) {
             if ($seen.ContainsKey($j.id)) { throw "id repetido: $($j.id)" }
             $seen[$j.id] = $true
             $tw = @{ Id = $j.id; Cat = $j.category; Risk = $TweakRisk[[string]$j.risk]; Name = (Get-ToolText $j.name); Desc = (Get-ToolText $j.summary)
-                     Presets = @(foreach ($x in $j.presets) { $TweakPresets[[string]$x] }) }
+                     Presets = @(foreach ($x in $j.presets) { $TweakPresets[[string]$x] }); Also = "$($j.name.es) $($j.name.en) $($j.keywords)" }   # Also: for the search, in both languages
             if ($j.details) { $tw.Detail = (Get-ToolText $j.details) }   # the long text, for "More info"
             if ($j.reboot) { $tw.Reboot = $true }
             if (-not $j.reversible) { $tw.Irreversible = $true }
@@ -2851,8 +2851,10 @@ try {
         Start-FadeIn $d
     }
 
-    # ---------- search (Ctrl+K): tools, tweak groups and each tweak, by name, description, id or keywords
+    # ---------- search (Ctrl+K): tools, tweak groups, each tweak, repair and backup action, and the apps to install, by name, description, id or keywords
     $script:SearchIndex = $null
+    # without accents or capitals: "raton" finds "Ratón"
+    function Get-PlainText([string]$Text) { ($Text.Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}').ToLowerInvariant() }
     function Get-SearchIndex {
         $items = @()
         foreach ($k in $Pages.Keys) {
@@ -2860,23 +2862,47 @@ try {
             if ($pg.Header -or $pg.Hub -or $k -eq 'all' -or ($pg.ProOnly -and -not $script:Pro)) { continue }
             $kw = if ($pg.Tool -and $pg.Tool.keywords) { @($pg.Tool.keywords) -join ' ' } else { '' }
             $cat = if ($pg.Parent) { T $Pages[$pg.Parent].Title } else { '' }
-            $items += [pscustomobject]@{ Key = $k; Tweak = $null; Icon = $pg.Icon; Name = (T $pg.Label); Cat = $cat; Text = "$(T $pg.Label) $(T $pg.Desc) $k $kw".ToLower() }
+            $items += [pscustomobject]@{ Key = $k; Tweak = $null; Icon = $pg.Icon; Name = (T $pg.Label); Cat = $cat; Text = "$(T $pg.Label) $($pg.Label) $(T $pg.Desc) $k $kw"; Rank = 0; App = '' }
         }
         foreach ($row in $script:Rows.Values) {
             $tw = $row.Tweak
             $items += [pscustomobject]@{ Key = $tw.Cat; Tweak = $tw.Id; Icon = $(if ($TweakIcons.ContainsKey($tw.Id)) { $TweakIcons[$tw.Id] } else { 'gear-six' }); Name = $tw.Name
-                                         Cat = (T $Pages[$tw.Cat].Title); Text = "$($tw.Name) $($tw.Desc) $($tw.Id)".ToLower() }
+                                         Cat = (T $Pages[$tw.Cat].Title); Text = "$($tw.Name) $($tw.Desc) $($tw.Id) $($tw.Also)"; Rank = 1; App = '' }
         }
+        foreach ($p in @('tools', $ToolDefs), @('repair', $RepairDefs)) {
+            if (-not $Pages.Contains($p[0])) { continue }
+            foreach ($d in $p[1]) { $items += [pscustomobject]@{ Key = $p[0]; Tweak = $null; Icon = $d.Icon; Name = (T $d.Name); Cat = (T $Pages[$p[0]].Label); Text = "$(T $d.Name) $($d.Name) $(T $d.Desc)"; Rank = 1; App = '' } }
+        }
+        if ($Pages.Contains('install')) {
+            foreach ($grp in $AppCatalog.Keys) { foreach ($a in $AppCatalog[$grp]) {
+                $items += [pscustomobject]@{ Key = 'install'; Tweak = $null; Icon = 'download-simple'; Name = (T $a.Name); Cat = (T $Pages['install'].Label); Text = "$(T $a.Name) $($a.Name) $($a.Id) $grp $(T $grp)"; Rank = 2; App = $a.Name }
+            } }
+        }
+        foreach ($x in $items) { $x.Text = Get-PlainText $x.Text }
         $items
+    }
+    # the entries that have every word. If none has them (somebody wrote a whole sentence), the ones with the most of its long words.
+    function Find-SearchHits($Index, [string]$Query, [int]$Max = 12) {
+        $words = @((Get-PlainText $Query) -split '\s+' | Where-Object { $_ })
+        if (-not $words.Count) { return }
+        $long = @($words | Where-Object { $_.Length -ge 4 }); $full = @(); $some = @(); $at = 0
+        foreach ($x in $Index) {
+            $at++; $n = 0; foreach ($w in $words) { if ($x.Text.Contains($w)) { $n++ } }
+            $m = 0; foreach ($w in $long) { if ($x.Text.Contains($w)) { $m++ } }
+            if (-not $n) { continue }
+            $name = Get-PlainText $x.Name
+            $o = [pscustomobject]@{ Hit = $x; Long = $m; Order = 1000 * $(if ($name.StartsWith($words[0])) { 0 } elseif ($name.Contains($words[0])) { 1 } else { 2 }) + 10000 * $x.Rank * [int](-not $name.Contains($words[0])) + $at }
+            if ($n -eq $words.Count) { $full += $o } elseif ($m) { $some += $o }
+        }
+        if (-not $full.Count -and $some.Count) { $top = ($some | Measure-Object Long -Maximum).Maximum; $full = @($some | Where-Object Long -eq $top) }
+        $full | Sort-Object Order | Select-Object -First $Max | ForEach-Object { $_.Hit }
     }
     function Update-Search {
         $ui.SearchHint.Visibility = if ($ui.SearchBox.Text) { 'Collapsed' } else { 'Visible' }
-        $q = $ui.SearchBox.Text.Trim().ToLower()
+        $q = $ui.SearchBox.Text.Trim()
         if (-not $q) { $ui.SearchPopup.IsOpen = $false; return }
         if (-not $script:SearchIndex) { $script:SearchIndex = @(Get-SearchIndex) }
-        $words = @($q -split '\s+')
-        $hits = @($script:SearchIndex | Where-Object { $x = $_; -not @($words | Where-Object { $x.Text -notlike "*$_*" }).Count } |
-                  Sort-Object { if ($_.Name.ToLower().StartsWith($words[0])) { 0 } elseif (-not $_.Tweak) { 1 } else { 2 } } | Select-Object -First 12)
+        $hits = @(Find-SearchHits $script:SearchIndex $q)
         $ui.SearchList.Items.Clear()
         foreach ($h in $hits) {
             $g = New-Cols @('32', '*', 'Auto'); $g.Tag = $h
@@ -2900,6 +2926,7 @@ try {
         if (-not $h) { return }
         $ui.SearchPopup.IsOpen = $false; $ui.SearchBox.Text = ''
         Select-NavKey $h.Key
+        if ($h.App) { Set-AppView 'all'; $script:AppSearch.Text = $h.App }
         if ($h.Tweak) {
             $script:SearchJump = $script:Rows[$h.Tweak]; Select-Row $script:SearchJump
             [void]$window.Dispatcher.BeginInvoke([Action] { if ($script:SearchJump) { $script:SearchJump.Card.BringIntoView() } }, [Windows.Threading.DispatcherPriority]::Loaded)
