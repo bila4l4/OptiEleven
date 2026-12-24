@@ -9,7 +9,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Speed test** also measures the ping while the connection is busy (bufferbloat) and says whether downloads at home will be felt in online games, and where that is fixed. A stalled connection no longer keeps the test waiting for minutes.
 - After an update, the notice has a **What's new** button that opens the notes of that version.
 - **Install line**: if the power went out in the middle of an update and the app was left only under its backup name, running the line again puts it back. When nothing could be installed, it says so and where to download the zip.
-- **Gaming check** in My PC: a button that looks for a screen running below the highest refresh rate it offers at its resolution, a single memory module and a graphics driver more than 12 months old, and says how to fix each one. It only reads, and says so when Windows doesn't give a value.
+- **Gaming check** in My PC: a button that looks for a screen running below the highest refresh rate it offers at its resolution, a single memory module, a gaming memory kit running below the speed it is sold at (XMP or EXPO off), a laptop on battery and a graphics driver more than 12 months old, and says how to fix each one. It only reads, and says so when Windows doesn't give a value.
 - **Remove Xbox apps** also turns off Windows capture (`AppCaptureEnabled`), so Windows doesn't ask for an app to open 'ms-gamingoverlay' when a game starts. It is also a tweak of its own, **Stop the Game Bar pop-up**, for those who removed the apps with an older version; it can be undone and doesn't touch the values of *Background recording off*.
 
 ## 2.4.0 (2026-12-22)

@@ -69,11 +69,26 @@ function Test-RealAdapter([string]$Pnp, [string]$Inf) { $Pnp -and $Pnp -notmatch
 
 function Get-GameCheckData {
     # $null = that part could not be read
-    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null }
+    $d = [pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $null }
     try { $d.Monitors = @([GP.Display]::Read()) } catch {}
-    try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity -ErrorAction Stop) } catch {}
+    try { $d.Memory = @(Get-CimInstance Win32_PhysicalMemory -Property Capacity, PartNumber, ConfiguredClockSpeed, FormFactor -ErrorAction Stop) } catch {}
     try { $d.Gpus = @(Get-CimInstance Win32_VideoController -Property Name, PNPDeviceID, InfFilename, DriverDate -ErrorAction Stop) } catch {}
+    try { Add-Type -AssemblyName System.Windows.Forms; $s = [Windows.Forms.SystemInformation]::PowerStatus; if (-not ($s.BatteryChargeStatus -band 128)) { $d.Power = "$($s.PowerLineStatus)" } } catch {}   # 128: no battery
     $d
+}
+
+# the speed a memory kit for gaming is sold at, from its part number. 0 when it isn't one of these: laptop memory and basic kits
+# have no XMP or EXPO profile, so there is nothing to turn on
+function Get-RatedSpeed([string]$Part) {
+    switch -Regex ($Part.Trim()) {
+        '^F[45]-(\d{4})[CJ]' { return [int]$Matches[1] }                      # G.Skill   F4-3200C16D-16GVK, F5-6000J3038F16G
+        '^CM(?!SX)\w+M\d[A-Z](\d{4})[CZ]\d' { return [int]$Matches[1] }      # Corsair   CMK32GX5M2B6000C36
+        '^(?:KF|HX)[45](\d{2})C' { return 100 * [int]$Matches[1] }           # Kingston  KF432C16BB/8
+        '^KHX(\d{4})C' { return [int]$Matches[1] }                           #           KHX3200C16D4/8GX
+        '^BL\d+G(\d{2})C\d{2}U' { return 100 * [int]$Matches[1] }            # Crucial   BL8G32C16U4B
+        '^TEAMGROUP-UD[45]-(\d{4})' { return [int]$Matches[1] }              # Team      TEAMGROUP-UD4-3600
+    }
+    0
 }
 
 # one row per screen, one for the memory and one per card. State: ok, warn, or unknown (never "ok" for something unread)
@@ -102,6 +117,19 @@ function Get-GameCheck($Data, [datetime]$Now) {
         & $row 'memory' 'warn' ((T 'Memoria: un solo módulo de {0:N0} GB') -f ($ram[0].Capacity / 1GB)) (T 'Es probable que frene los juegos: con dos módulos iguales la memoria suele ir más rápida (doble canal). No es seguro: algunos portátiles llevan memoria soldada o informan mal de los módulos. Mira en el manual si queda una ranura libre antes de comprar.')
     }
     else { & $row 'memory' 'ok' ((T 'Memoria: {0} módulos') -f $ram.Count) (T 'Hay más de un módulo, lo normal para jugar.') }
+
+    # only desktop modules (8 = DIMM): in a laptop the speed can't be chosen
+    $dimms = @($ram | Where-Object { $_.FormFactor -eq 8 -and $_.ConfiguredClockSpeed -gt 0 })
+    if ($dimms.Count) {
+        $speed = [int]($dimms | Measure-Object ConfiguredClockSpeed -Minimum).Minimum
+        $rated = [int]($dimms | ForEach-Object { Get-RatedSpeed $_.PartNumber } | Measure-Object -Minimum).Minimum   # different kits run at the slowest one
+        if ($rated -and [math]::Abs($speed * 2 - $rated) -le $rated * 0.05) { $speed *= 2 }   # some boards give the clock, half of the speed on the box
+        if (-not $rated) { & $row 'speed' 'unknown' ((T 'Memoria a {0} MT/s') -f $speed) (T 'No se puede saber si es toda su velocidad: compárala con la que pone en su caja. Si va por debajo, activa XMP o EXPO en la BIOS.') }
+        elseif ($speed -lt $rated * 0.95) { & $row 'speed' 'warn' ((T 'Memoria: va a {0} MT/s y es de {1} MT/s') -f $speed, $rated) (T 'Es lo normal al montar un PC: hay que activar el perfil XMP o EXPO en la BIOS, y en muchos juegos se nota. Si después el PC se vuelve inestable, vuelve a dejarlo como estaba.') }
+        else { & $row 'speed' 'ok' ((T 'Memoria a {0} MT/s') -f $speed) (T 'Va a la velocidad a la que se vende.') }
+    }
+
+    if ($Data.Power -eq 'Offline') { & $row 'power' 'warn' (T 'El portátil no está enchufado') (T 'Con la batería, el procesador y la gráfica bajan mucho su velocidad. Enchúfalo para jugar.') }
 
     $cards = @($Data.Gpus | Where-Object { $_ -and (Test-RealAdapter $_.PNPDeviceID $_.InfFilename) })
     if (-not $cards.Count) { & $row 'driver' 'unknown' (T 'Driver de la gráfica: sin datos') (T 'No se ha encontrado una gráfica con su propio driver. Si tienes una, instala el de la web de NVIDIA, AMD o Intel.') @updates }
@@ -133,7 +161,7 @@ function New-GameCheckCard {
         }
     })
     $sp = [Windows.Controls.StackPanel]::new(); $sp.Margin = '0,0,0,16'
-    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira los Hz de la pantalla, los módulos de memoria y la fecha del driver de la gráfica. No cambia nada.' $script:GcBtn))
+    [void]$sp.Children.Add((New-ActionRow 'game-controller' 'Revisión para jugar' 'Mira los Hz de la pantalla, los módulos y la velocidad de la memoria y la fecha del driver de la gráfica. No cambia nada.' $script:GcBtn))
     [void]$sp.Children.Add($script:GcBody)
     $sp
 }

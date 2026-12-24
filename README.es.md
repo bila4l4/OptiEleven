@@ -45,7 +45,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | **Instalar** | Más de 100 apps con winget, con sus logos y actualizar todo, o un instalador de un solo archivo para otro PC. |
 | **Red** | DNS con un clic (Cloudflare, Google, Quad9), latencia y test de velocidad. |
 | **Reparar** | DISM + SFC, comprobar disco, restablecer la red, Windows Update y la Store, caché de iconos e informe de batería. **Cierres y reinicios** dice en claro por qué se cerró un juego o se reinició el PC. |
-| **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz de la pantalla, módulos de memoria, fecha del driver de la gráfica), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
+| **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta o ajuste por su nombre. |
 

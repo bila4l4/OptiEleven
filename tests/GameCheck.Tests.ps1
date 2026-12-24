@@ -6,7 +6,7 @@ BeforeAll {
     $tk = $null; $er = $null
     $script:HwAst = [Management.Automation.Language.Parser]::ParseFile($script:HwPath, [ref]$tk, [ref]$er)
     if ($er.Count) { throw "tool.ps1 does not parse: $($er[0].Message)" }
-    $pure = 'Test-RealAdapter', 'Get-GameCheck'
+    $pure = 'Test-RealAdapter', 'Get-RatedSpeed', 'Get-GameCheck'
     $defs = @($script:HwAst.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $pure -contains $_.Name })
     $missing = @($pure | Where-Object { $defs.Name -notcontains $_ })
     if ($missing.Count) { throw "tool.ps1 is missing: $($missing -join ', ')" }
@@ -62,6 +62,32 @@ Describe 'Gaming check: memory' {
     It 'two or more are fine' { (Get-Rows 'memory' -Memory (New-Ram 2))[0].State | Should -Be 'ok'; (Get-Rows 'memory' -Memory (New-Ram 4))[0].State | Should -Be 'ok' }
     It 'says so when the modules cannot be read' {
         foreach ($none in $null, @(), @([pscustomobject]@{ Capacity = $null })) { (Get-Rows 'memory' -Memory $none)[0].State | Should -Be 'unknown' }
+    }
+}
+
+Describe 'Gaming check: memory speed' {
+    BeforeAll { function New-Dimm($Speed, $Part, $Form = 8) { @(1, 2 | ForEach-Object { [pscustomobject]@{ Capacity = [uint64]8GB; ConfiguredClockSpeed = $Speed; PartNumber = $Part; FormFactor = $Form } }) } }
+    It 'knows <Part>' -ForEach @(
+        @{ Part = 'F4-3200C16D-16GVK'; Rated = 3200 }, @{ Part = 'F5-6000J3038F16G   '; Rated = 6000 }, @{ Part = 'CMK16GX4M2B3200C16'; Rated = 3200 }
+        @{ Part = 'CMK32GX5M2B5600Z36'; Rated = 5600 }, @{ Part = 'KF560C36BBEK2-32'; Rated = 6000 }, @{ Part = 'KHX3200C16D4/8GX'; Rated = 3200 }
+        @{ Part = 'BL8G32C16U4B.8FB'; Rated = 3200 }, @{ Part = 'TEAMGROUP-UD4-3600'; Rated = 3600 }
+        @{ Part = 'CT16G56C46S5.M8G1'; Rated = 0 }, @{ Part = 'M378A1K43EB2-CWE'; Rated = 0 }, @{ Part = 'CMSX16GX4M2A3200C22'; Rated = 0 }, @{ Part = ''; Rated = 0 }
+    ) { Get-RatedSpeed $Part | Should -Be $Rated }
+    It 'warns when a kit runs below the speed on its box' {
+        $r = @(Get-Rows 'speed' -Memory (New-Dimm 2133 'F4-3200C16D-16GVK'))
+        $r.Count | Should -Be 1; $r[0].State | Should -Be 'warn'; $r[0].Title | Should -Match '2133.*3200'; $r[0].Text | Should -Match 'XMP o EXPO'
+    }
+    It 'is fine at its speed, also when the board gives half of it' {
+        foreach ($s in 3200, 1600) { $r = (Get-Rows 'speed' -Memory (New-Dimm $s 'F4-3200C16D-16GVK'))[0]; $r.State | Should -Be 'ok'; $r.Title | Should -Match '3200' }
+        (Get-Rows 'speed' -Memory (New-Dimm 2933 'KF429C15BB'))[0].State | Should -Be 'ok'
+    }
+    It 'never says ok for a kit it does not know, and skips laptops' {
+        (Get-Rows 'speed' -Memory (New-Dimm 2666 'M378A1K43EB2-CWE'))[0].State | Should -Be 'unknown'
+        @(Get-Rows 'speed' -Memory (New-Dimm 4800 'F5-6000J3038F16G' 12)).Count | Should -Be 0
+    }
+    It 'warns about a laptop on battery, only then' {
+        $d = { param($p) @(Get-GameCheck ([pscustomobject]@{ Monitors = $null; Memory = $null; Gpus = $null; Power = $p }) $script:Now | Where-Object Kind -eq 'power').Count }
+        & $d 'Offline' | Should -Be 1; & $d 'Online' | Should -Be 0; & $d $null | Should -Be 0
     }
 }
 
