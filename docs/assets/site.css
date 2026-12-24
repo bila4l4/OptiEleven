@@ -136,6 +136,7 @@
 .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: 18px; display: grid; align-content: start; gap: 6px; }
 .app > .app__pane + .app__pane { border-left: 1px solid var(--a-line); padding: 22px 26px; gap: 10px; }
 .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--a-page)); pointer-events: none; }
+.app > .app__pane--list { gap: 8px; } .app > .app__pane--list .ow__row { padding-block: 8px; }
 .app .ow__row.is-sel { border-color: var(--c-priv); box-shadow: inset 3px 0 0 var(--c-priv); }
 .chip { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--a-ink) 9%, transparent); color: var(--a-dim); }
 .chip--safe { background: color-mix(in srgb, var(--c-clean) 17%, transparent); color: color-mix(in srgb, var(--c-clean) 76%, var(--a-ink)); }
@@ -157,11 +158,11 @@
 
 /* the AI: the question and its answer, then the fixed limits */
 .ai { display: grid; grid-template-columns: calc((100% - 11 * var(--gutter)) / 12 * 7 + 7 * var(--gutter) - 32px) minmax(0, 1fr); margin-top: var(--s-7); border-radius: var(--r-lg); overflow: hidden; background: var(--surface); }
-.ai__chat { padding: 28px; display: grid; gap: 14px; align-content: center; background: var(--a-page); color: var(--a-ink); font: 400 15px/1.5 var(--a-font); }
+.ai__chat { padding: 28px; display: grid; gap: 14px; align-content: start; background: var(--a-page); color: var(--a-ink); font: 400 15px/1.5 var(--a-font); }
 .ai__q { justify-self: end; max-width: 44ch; padding: 10px 14px; border-radius: 12px 12px 3px 12px; background: var(--a-acc); color: var(--a-acc-ink); }
 .ai__a { display: grid; gap: 10px; max-width: 64ch; }
 .ai__a .ow__row { padding: 14px 16px; } .ai__a .ow__row b { font-size: 15px; } .ai__a .ow__row small { font-size: 13px; }
-.ai__limits { padding: 28px 32px; display: grid; gap: 22px; align-content: center; }
+.ai__limits { padding: 28px 32px; display: grid; gap: 22px; align-content: start; }
 .ai__limits h3 { font-size: 20px; line-height: 28px; font-weight: 500; }
 .ai__limits ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; color: var(--muted); font-size: 16px; line-height: 24px; }
 @media (max-width: 1023px) { .ai { grid-template-columns: minmax(0, 1fr); } #ai .wrap > .ai.fill { flex: none; } }
@@ -248,3 +249,6 @@
   .hist { padding: 6px 16px; }
 }
 @media (forced-colors: active) { .sw__on, .bw__bar i, .bw__btn { forced-color-adjust: none; } }
+
+/* the closing download button keeps the colour of the other two in dark mode */
+html[data-tone="dark"] .footer--statement { --action: var(--p-inv-action); --action-ink: var(--p-inv-action-ink); }
