@@ -13,13 +13,13 @@ Limpia, libera memoria, ajusta la privacidad y el rendimiento, instala apps y re
 ![Windows 11](https://img.shields.io/badge/Windows-11-1a1c1c)
 ![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-1a1c1c)
 
-**Ábrelo con un comando.** Pega esto en PowerShell:
+**[Descarga OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**, ábrelo y aparece el panel. O pega esto en PowerShell:
 
 ```powershell
 irm optieleven.app | iex
 ```
 
-o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip), descomprímelo y haz doble clic en `OptiEleven.exe`. Web: **[optieleven.app](https://optieleven.app)**
+También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip) que no necesita instalación. Web: **[optieleven.app](https://optieleven.app)**
 
 [English](README.md) · Español
 
@@ -32,13 +32,14 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 - **Ves antes de aplicar.** Cada ajuste enseña los valores del registro, servicios y tareas que cambia, con el valor de ahora y el de después: pulsa *Más info* en un ajuste con el interruptor **Mostrar detalles técnicos** activado (abajo del menú; algunos mensajes lo llaman *Modo experto*).
 - **Los ajustes se pueden deshacer.** La primera vez que aplicas un ajuste se guarda cómo estaba, y **Historial** puede deshacerlo aunque hayan pasado meses. 6 de los 61 ajustes quitan apps o componentes de Windows y no se pueden deshacer desde el panel; están marcados como *Sin vuelta atrás*. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
 - **Las tareas del PC en un solo sitio.** Liberar memoria, limpiar el disco, instalar apps, arreglar la red y reparar Windows sin buscar por Configuración.
-- **Sin instalación y sin telemetría propia.** Es PowerShell + WPF. Los scripts están en texto plano junto al exe: léelos, ejecútalos y borra la carpeta.
+- **Sin telemetría propia.** Es PowerShell + WPF. Los scripts están en texto plano junto al exe, así que puedes leer lo que ejecutas.
 
 ## Qué hace
 
 | | |
 |---|---|
 | **Inicio** | Una nota de 0 a 100 para tu PC, repartida en privacidad, rendimiento, espacio y arranque. Pasa el ratón para ver el detalle y pulsa para arreglarlo. **Liberar memoria** libera RAM y temporales con un clic, sin cambiar ningún ajuste. |
+| **Revisar mi PC** | Un botón busca virus (con Windows Defender), archivos basura, programas que frenan el arranque, fallos recientes y archivos raros, y enseña un plan. Nada cambia hasta que pulsas **Arreglar lo marcado**. Con tu propia clave de Claude, una IA opcional explica el resultado y responde preguntas. |
 | **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **Medir FPS** (los FPS de un juego antes y después de un cambio, y qué lo frena), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
 | **Privacidad** | Telemetría, anuncios y sugerencias, Copilot y Recall, historial de actividad, Bing en Inicio y servicios de diagnóstico. |
 | **Limpiar** | Temporales, restos de actualizaciones, cachés y volcados, con lo que ocupa cada cosa; un árbol de **espacio en disco** como WinDirStat; quitar apps preinstaladas; y un **desinstalador** que ejecuta el de cada programa y luego busca lo que ha dejado (carpetas, registro, servicios, tareas, accesos directos, reglas del firewall), con una copia para restaurarlo. |
@@ -48,7 +49,7 @@ o [descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/lates
 | **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz y cable de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica, estado de los discos), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta, ajuste, reparación o app para instalar, por su nombre o por lo que te pasa («pantalla azul», «disco lleno»). |
-| **Boost rápido** | Icono opcional junto al reloj (botón del engranaje): cierra las apps que elijas, libera memoria y borra temporales. Luego las vuelve a abrir. |
+| **Boost rápido** | Un icono junto al reloj con su propia ventana pequeña: cierra las apps que elijas, libera memoria y borra temporales. Luego las vuelve a abrir. Aparece al abrir OptiEleven; clic derecho para quitarlo. |
 
 61 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
 
@@ -73,7 +74,9 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
 
 ## Empezar
 
-1. Clic derecho en el botón Inicio → **Terminal**, pega el comando y pulsa Enter. Acepta el aviso de administrador.
+1. Abre **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. Si Windows enseña una ventana azul (el archivo aún no está firmado), pulsa **Más información** > **Ejecutar de todas formas**. Acepta el aviso de administrador: OptiEleven se instala para tu usuario en `%LOCALAPPDATA%\OptiEleven`, con un acceso directo en el menú Inicio, y se abre.
+
+   ¿Prefieres el comando? Clic derecho en el botón Inicio → **Terminal**, pégalo y pulsa Enter:
 
    ```powershell
    irm optieleven.app | iex
@@ -81,9 +84,9 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
 
    Descarga la última versión en `%LOCALAPPDATA%\OptiEleven`, la comprueba con el `SHA256SUMS.txt` de la release y la abre. Si lo vuelves a ejecutar, la actualiza. Si quieres, [lee el script](run.ps1) antes; es corto.
 
-   ¿Prefieres un archivo? **[Descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, descomprímelo donde quieras y haz doble clic en **`OptiEleven.exe`**. Es un lanzador pequeño que ejecuta `OptiEleven.ps1` de la misma carpeta. Si el exe está bloqueado, `OptiEleven.cmd` hace lo mismo.
+   ¿Prefieres no instalar nada? **[Descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, descomprímelo donde quieras y haz doble clic en **`OptiEleven.exe`**. Es un lanzador pequeño que ejecuta `OptiEleven.ps1` de la misma carpeta. Si el exe está bloqueado, `OptiEleven.cmd` hace lo mismo.
 
-   Para comprobar el zip antes, compara `Get-FileHash .\OptiEleven.zip` con `SHA256SUMS.txt` en la [página de la release](https://github.com/bila4l4/OptiEleven/releases/latest). Ejecútalo en la carpeta del zip; da igual que las letras salgan en mayúsculas o minúsculas. Demuestra que la descarga es el archivo publicado; no es una firma.
+   Para comprobar un archivo antes, compara `Get-FileHash .\OptiEleven-Setup.exe` (o el zip) con `SHA256SUMS.txt` en la [página de la release](https://github.com/bila4l4/OptiEleven/releases/latest). Ejecútalo en la carpeta del archivo; da igual que las letras salgan en mayúsculas o minúsculas. Demuestra que la descarga es el archivo publicado; no es una firma.
 2. Empieza por **Inicio**: pulsa **Liberar memoria** o el trozo del anillo que quieras mejorar.
 3. Para aplicar ajustes, actívalos, revisa la hoja de cambios y pulsa **Aplicar cambios**. El panel te ofrece antes un punto de restauración. Reinicia si te lo pide.
 
@@ -114,7 +117,11 @@ Otras opciones:
 
 ### Desinstalar
 
-Deshaz los ajustes que quieras recuperar (desde **Historial**, o desactívalos y aplica), y borra `%LOCALAPPDATA%\OptiEleven` (la app) y `%ProgramData%\OptiEleven` (historial y registro) y `%ProgramData%\OptiEleven.secure` (copias de seguridad, las copias del Desinstalador y la lista de Mis juegos), y la clave del registro `HKLM\SOFTWARE\OptiEleven`.
+Deshaz antes los ajustes que quieras recuperar (desde **Historial**, o desactívalos y aplica): al quitar la app se quedan como están.
+
+**Si usaste OptiEleven-Setup.exe:** Configuración > Aplicaciones > Aplicaciones instaladas > OptiEleven > **Desinstalar**. Quita la app, sus preferencias, sus accesos directos y el icono junto al reloj. El historial y los estados originales guardados se quedan en `%ProgramData%\OptiEleven` y `%ProgramData%\OptiEleven.secure`, para que una instalación nueva aún pueda deshacer; borra esas dos carpetas si no las quieres.
+
+**Si usaste el comando o el zip:** borra `%LOCALAPPDATA%\OptiEleven` (la app) y `%ProgramData%\OptiEleven` (historial y registro) y `%ProgramData%\OptiEleven.secure` (copias de seguridad, las copias del Desinstalador y la lista de Mis juegos), y la clave del registro `HKLM\SOFTWARE\OptiEleven`.
 
 OptiEleven crea un acceso directo para tu usuario en el menú Inicio la primera vez que se abre. Para quitarlo, busca OptiEleven en Inicio, haz clic derecho > **Abrir ubicación de archivo** y borra el acceso directo. No vuelve a aparecer.
 
@@ -149,16 +156,20 @@ Si algo sale mal, mira [Problemas frecuentes](#problemas-frecuentes) y [cómo av
 
 ### Política de firma de código
 
-Las versiones se compilan desde este repositorio con [GitHub Actions](.github/workflows/release.yml), y cada release publica el SHA256 del zip. Hemos solicitado la firma de código gratuita de [SignPath Foundation](https://signpath.org). Hasta que la aprueben, las versiones van **sin firmar**, así que Windows SmartScreen puede avisar la primera vez. Cuando esté aprobada, el exe, la DLL nativa y los scripts irán firmados: *Free code signing provided by SignPath.io, certificate by SignPath Foundation.*
+Las versiones se compilan desde este repositorio con [GitHub Actions](.github/workflows/release.yml), y cada release publica el SHA256 del instalador y del zip. Hemos solicitado la firma de código gratuita de [SignPath Foundation](https://signpath.org). Hasta que la aprueben, las versiones van **sin firmar**, así que Windows SmartScreen puede avisar la primera vez. Cuando esté aprobada, el instalador, el exe, la DLL nativa y los scripts irán firmados: *Free code signing provided by SignPath.io, certificate by SignPath Foundation.*
 
 - Committers y revisores: [bila4l4](https://github.com/bila4l4)
 - Aprobadores: [bila4l4](https://github.com/bila4l4)
 
-Privacidad: OptiEleven no tiene telemetría y, aparte de la comprobación diaria de actualizaciones, solo se conecta cuando tú se lo pides. Actualizaciones automáticas: como mucho una vez al día OptiEleven se conecta a GitHub (github.com) para comprobar si hay una versión nueva (si falla, puede reintentarlo una hora después). Es una petición HTTPS que no envía nada sobre ti ni sobre tu PC (GitHub puede ver tu IP). Si hay una versión nueva, la descarga de esa misma release de GitHub, la comprueba con el SHA256SUMS.txt de la release y la instala la próxima vez que abres el panel, guardando la versión anterior hasta que la nueva se abre (en una carpeta que no puede actualizar con seguridad, solo muestra un aviso con el enlace). Los archivos que añadas a la carpeta se conservan; los cambios en los que vienen con OptiEleven, no. Se desactiva en el botón del engranaje > "Buscar actualizaciones automáticamente". Aparte de eso, las únicas conexiones de red son las que inicias tú: descargar o actualizar OptiEleven, abrir Instalar apps (winget lee lo que está instalado) o instalar y actualizar apps con winget, el ajuste Desinstalar OneDrive (winget), medir la latencia de los DNS (un ping a tu router y a cada servidor DNS), la prueba de lag (pings a tu router y a 1.1.1.1), el test de velocidad (speed.cloudflare.com), PresentMon para Medir FPS (se descarga una vez de github.com después de que lo aceptes), las reparaciones de Windows que usan la red (DISM, restablecer la Store) y buscar en la tienda de Steam en "¿Lo mueve mi PC?" después de permitirlo allí. "Comprobar archivo" solo abre en tu navegador una página de VirusTotal con el hash del archivo (o el enlace que escribiste) en la dirección: el archivo nunca se sube, pero el enlace que buscas sí llega a VirusTotal. Su análisis con Defender puede consultar la nube de Microsoft o enviarle muestras, según la configuración de Seguridad de Windows. "¿Lo mueve mi PC?" pregunta antes, recuerda tu elección (puedes cambiarla en esa página) y después se conecta a la tienda de Steam (store.steampowered.com, de Valve) solo cuando pulsas Buscar: envía el texto que buscas y el appid del juego que eliges, y Valve puede ver tu IP; tu hardware nunca se envía. Pegar los requisitos no usa la red. OptiEleven no está afiliado a Valve ni a Steam.
+### Privacidad
+
+OptiEleven no tiene telemetría y, aparte de la comprobación diaria de actualizaciones, solo se conecta cuando tú se lo pides. Actualizaciones automáticas: como mucho una vez al día OptiEleven se conecta a GitHub (github.com) para comprobar si hay una versión nueva (si falla, puede reintentarlo una hora después). Es una petición HTTPS que no envía nada sobre ti ni sobre tu PC (GitHub puede ver tu IP). Si hay una versión nueva, la descarga de esa misma release de GitHub, la comprueba con el SHA256SUMS.txt de la release y la instala la próxima vez que abres el panel, guardando la versión anterior hasta que la nueva se abre (en una carpeta que no puede actualizar con seguridad, solo muestra un aviso con el enlace). Los archivos que añadas a la carpeta se conservan; los cambios en los que vienen con OptiEleven, no. Se desactiva en el botón del engranaje > "Buscar actualizaciones automáticamente". Aparte de eso, las únicas conexiones de red son las que inicias tú: descargar o actualizar OptiEleven, abrir Instalar apps (winget lee lo que está instalado) o instalar y actualizar apps con winget, el ajuste Desinstalar OneDrive (winget), medir la latencia de los DNS (un ping a tu router y a cada servidor DNS), la prueba de lag (pings a tu router y a 1.1.1.1), el test de velocidad (speed.cloudflare.com), PresentMon para Medir FPS (se descarga una vez de github.com después de que lo aceptes), las reparaciones de Windows que usan la red (DISM, restablecer la Store) y buscar en la tienda de Steam en "¿Lo mueve mi PC?" después de permitirlo allí. "Comprobar archivo" solo abre en tu navegador una página de VirusTotal con el hash del archivo (o el enlace que escribiste) en la dirección: el archivo nunca se sube, pero el enlace que buscas sí llega a VirusTotal. Su análisis con Defender puede consultar la nube de Microsoft o enviarle muestras, según la configuración de Seguridad de Windows. "¿Lo mueve mi PC?" pregunta antes, recuerda tu elección (puedes cambiarla en esa página) y después se conecta a la tienda de Steam (store.steampowered.com, de Valve) solo cuando pulsas Buscar: envía el texto que buscas y el appid del juego que eliges, y Valve puede ver tu IP; tu hardware nunca se envía. Pegar los requisitos no usa la red. OptiEleven no está afiliado a Valve ni a Steam.
+
+**Revisar mi PC** no usa la red por su cuenta. El análisis rápido y el de los archivos raros los hace Windows Defender, que puede consultar la nube de Microsoft. Su IA está apagada hasta que añades tu propia clave de Claude, y solo envía algo cuando pulsas **Preguntar a la IA**: tu pregunta, tu versión de Windows, la cantidad de memoria y el texto de la revisión (nombres de programas, de archivos raros y de juegos que se cerraron). Tu carpeta de usuario, tu nombre de usuario y el nombre del PC se cambian por `***`, y nunca se envía ningún archivo. **Ver lo que se envía** enseña antes el texto exacto. Va a Anthropic (api.anthropic.com), que cobra a tu clave y tiene su propia [política de privacidad](https://www.anthropic.com/legal/privacy). La clave se guarda cifrada por Windows para tu usuario y solo sale del PC en esa petición. La IA no tiene herramientas: no puede ejecutar comandos, abrir archivos ni aplicar nada. Solo puede marcar arreglos que ya están en el plan, y el botón lo pulsas tú.
 
 ## Problemas frecuentes
 
-**Mi antivirus o SmartScreen lo bloquea.** Las versiones aún no están firmadas (mira la [política de firma de código](#política-de-firma-de-código)), así que SmartScreen puede enseñar "Windows protegió su PC" la primera vez. Pulsa **Más información** > **Ejecutar de todas formas** solo si lo descargaste de github.com/bila4l4/OptiEleven u optieleven.app. Para comprobar el archivo, compara su SHA256 con el `SHA256SUMS.txt` de la release (mira [Empezar](#empezar)). Si tu antivirus lo detecta, no desactives el antivirus: envía el archivo a tu antivirus como falso positivo (Microsoft Defender: https://www.microsoft.com/wdsi/filesubmission) y abre un [aviso de antivirus](../../issues/new?template=antivirus_report.yml) con el nombre de la detección y el SHA256. El instalador de un solo archivo de **Instalar apps** > **Crear instalador** se crea en tu PC y tampoco está firmado, así que Windows puede avisar al abrirlo en el otro PC.
+**Mi antivirus o SmartScreen lo bloquea.** Las versiones aún no están firmadas (mira la [política de firma de código](#política-de-firma-de-código)), así que SmartScreen puede enseñar "Windows protegió su PC" la primera vez que abres el instalador o el exe. Pulsa **Más información** > **Ejecutar de todas formas** solo si lo descargaste de github.com/bila4l4/OptiEleven u optieleven.app. Para comprobar el archivo, compara su SHA256 con el `SHA256SUMS.txt` de la release (mira [Empezar](#empezar)). Si tu antivirus lo detecta, no desactives el antivirus: envía el archivo a tu antivirus como falso positivo (Microsoft Defender: https://www.microsoft.com/wdsi/filesubmission) y abre un [aviso de antivirus](../../issues/new?template=antivirus_report.yml) con el nombre de la detección y el SHA256. El instalador de un solo archivo de **Instalar apps** > **Crear instalador** se crea en tu PC y tampoco está firmado, así que Windows puede avisar al abrirlo en el otro PC.
 
 **"OptiEleven.ps1 is missing from the folder of OptiEleven.exe".** El exe necesita los archivos que van con él. Haz clic derecho en el zip > **Extraer todo** y abre `OptiEleven.exe` desde la carpeta extraída. Si ya estaba extraído, puede que tu antivirus haya movido el archivo: mira su historial de protección y el punto anterior.
 
