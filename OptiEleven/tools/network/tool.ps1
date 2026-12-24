@@ -386,12 +386,12 @@ function New-NetworkPage {
     $script:LagBtn.Add_Click({ Start-LagTest })
     [void]$root.Children.Add((New-ActionRow 'pulse' 'Prueba de lag' 'Mira durante 20 segundos si se pierden datos, y si es en tu casa o fuera de ella.' $script:LagBtn))
     $script:LagLines = New-Text '' 14 'Ink2'; $script:LagSays = New-Text '' 14 'Ink' 'Medium'; $script:LagSays.Margin = '0,6,0,0'
-    $script:LagOut = [Windows.Controls.StackPanel]::new(); $script:LagOut.Margin = '0,10,0,18'
+    $script:LagOut = [Windows.Controls.StackPanel]::new(); $script:LagOut.Margin = '0,10,0,4'
     if (-not $script:LagRunning) { $script:LagOut.Visibility = 'Collapsed' }
     try { [Windows.Automation.AutomationProperties]::SetLiveSetting($script:LagSays, 'Polite') } catch {}   # .NET 4.7.1 and later
     [void]$script:LagOut.Children.Add($script:LagLines); [void]$script:LagOut.Children.Add($script:LagSays); [void]$root.Children.Add($script:LagOut)
 
-    $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,0,0,16'
+    $bar = New-Cols @('*', 'Auto'); $bar.Margin = '0,14,0,16'
     $t = New-Text 'Cambiar de DNS no baja el ping del juego: acelera la búsqueda de servidores y la carga de webs y launchers.' 14 'Muted'
     $t.VerticalAlignment = 'Center'; $t.Margin = '0,0,16,0'
     [void](Add-At $bar $t 0)
