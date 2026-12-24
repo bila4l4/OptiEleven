@@ -1,58 +1,6 @@
 ﻿# "Startup" module: programs that start with Windows.
-# They are enabled/disabled the same way as in Task Manager (StartupApproved keys), so it is reversible.
 
-$StartupSources = @(
-    @{ Kind = 'Reg';    Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run';
-       Approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; Scope = 'Tu usuario'; Admin = $false }
-    @{ Kind = 'Reg';    Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run';
-       Approved = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'; Scope = 'Todos los usuarios'; Admin = $true }
-    @{ Kind = 'Reg';    Path = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run';
-       Approved = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32'; Scope = 'Todos los usuarios'; Admin = $true }
-    @{ Kind = 'Folder'; Path = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup";
-       Approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder'; Scope = 'Tu usuario'; Admin = $false }
-    @{ Kind = 'Folder'; Path = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp";
-       Approved = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder'; Scope = 'Todos los usuarios'; Admin = $true }
-)
-
-function Get-StartupApproved([string]$Key, [string]$Name) {
-    try {
-        $v = (Get-Item -LiteralPath $Key -ErrorAction Stop).GetValue($Name)
-        if ($v -is [byte[]] -and $v.Length -gt 0) { return (($v[0] -band 1) -eq 0) }
-    }
-    catch {}
-    return $true
-}
-
-function Set-StartupApproved([string]$Key, [string]$Name, [bool]$On) {
-    if (-not (Test-Path -LiteralPath $Key)) { New-Item -Path $Key -Force | Out-Null }
-    $bytes = New-Object byte[] 12
-    if ($On) { $bytes[0] = 2 } else { $bytes[0] = 3; [BitConverter]::GetBytes([DateTime]::Now.ToFileTime()).CopyTo($bytes, 4) }
-    New-ItemProperty -LiteralPath $Key -Name $Name -Value $bytes -PropertyType Binary -Force | Out-Null
-}
-
-function Get-StartupEntries {
-    $shell = New-Object -ComObject WScript.Shell
-    foreach ($s in $StartupSources) {
-        if ($s.Kind -eq 'Reg') {
-            if (-not (Test-Path -LiteralPath $s.Path)) { continue }
-            $k = Get-Item -LiteralPath $s.Path
-            foreach ($n in $k.GetValueNames()) {
-                if (-not $n) { continue }
-                [pscustomobject]@{ Name = $n; Command = [string]$k.GetValue($n); Scope = $s.Scope; Approved = $s.Approved; Admin = $s.Admin
-                                   Enabled = (Get-StartupApproved $s.Approved $n) }
-            }
-        }
-        else {
-            if (-not (Test-Path -LiteralPath $s.Path)) { continue }
-            foreach ($f in Get-ChildItem -LiteralPath $s.Path -File -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'desktop.ini') {
-                $cmd = $f.FullName
-                if ($f.Extension -eq '.lnk') { try { $cmd = $shell.CreateShortcut($f.FullName).TargetPath } catch {} }
-                [pscustomobject]@{ Name = $f.BaseName; Command = $cmd; Scope = $s.Scope; Approved = $s.Approved; Admin = $s.Admin
-                                   Enabled = (Get-StartupApproved $s.Approved $f.Name); FileName = $f.Name }
-            }
-        }
-    }
-}
+. (Join-Path $PSScriptRoot 'engine.ps1')
 
 function Update-StartupList {
     $script:StartupList.Children.Clear()

@@ -91,7 +91,7 @@ Describe 'Icon next to the clock' {
         Test-OETrayWanted $d | Should -BeFalse   # turned off once, the panel does not bring it back
     }
     It 'counts what opens with Windows like Task Manager, and the temp folder without following links' {
-        . ([scriptblock]::Create((Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\OptiEleven\tools\startup\tool.ps1') -Raw)))
+        . ([scriptblock]::Create((Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\OptiEleven\tools\startup\engine.ps1') -Raw)))
         $script:Win::CountStartup() | Should -Be @(Get-StartupEntries | Where-Object Enabled).Count
         $a = Join-Path $TestDrive 'size\a'; $b = Join-Path $TestDrive 'size\b'; New-Item -ItemType Directory -Path $a, $b -Force | Out-Null
         [IO.File]::WriteAllBytes("$a\1.bin", (New-Object byte[] 1000)); [IO.File]::WriteAllBytes("$b\2.bin", (New-Object byte[] 5000))
