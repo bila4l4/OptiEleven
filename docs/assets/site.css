@@ -60,31 +60,31 @@
 .desk__oe { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: color-mix(in srgb, var(--a-acc) 20%, transparent); }
 .desk__oe img { width: 18px; height: 18px; }
 
-.desk > .loop-pause.loop-pause { inset: 14px 14px auto auto; z-index: 5; }
+.desk > .loop-pause.loop-pause { inset: 6px auto auto 6px; z-index: 5; }
 
 /* the window of the icon, live so that Boost can run */
-.bw { position: absolute; z-index: 2; right: 20px; bottom: 58px; width: 300px; padding: 14px 14px 12px; display: grid; justify-items: center; border-radius: 16px; overflow: hidden; background: radial-gradient(150px 130px at 50% 104px, color-mix(in srgb, var(--a-acc) 20%, transparent), transparent), var(--a-page);
+.bw { position: absolute; z-index: 2; right: 20px; bottom: 58px; width: 300px; padding: 10px 12px 12px; display: grid; justify-items: center; border-radius: 16px; overflow: hidden; background: radial-gradient(140px 120px at 50% 96px, color-mix(in srgb, var(--a-acc) 20%, transparent), transparent), var(--a-page);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--a-acc) 26%, var(--a-line)), 0 26px 50px -18px rgb(0 0 0 / .6); font: 400 12.5px/1.35 var(--a-font); color: var(--a-ink); text-align: center; }
 .bw small { font-size: 11px; color: var(--a-dim); }
 .bw__open { justify-self: end; font-size: 11.5px; color: var(--a-dim); }
-.bw__core { width: 172px; margin-top: -10px; overflow: visible; stroke-width: 6.5; stroke: var(--a-ink); }
+.bw__core { width: 146px; margin-top: -8px; overflow: visible; stroke-width: 6.5; stroke: var(--a-ink); }
 .bw__track { stroke: color-mix(in srgb, var(--a-ink) 10%, transparent); stroke-width: 4.4; }
 .bw__level { stroke: var(--a-acc); stroke-width: 4.4; stroke-dasharray: 54 200; }
 .bw__trail { stroke: var(--a-acc); stroke-width: 5; opacity: 0; }
 .bw__num, .bw__say, .bw__swap { display: grid; } .bw__num > *, .bw__say > *, .bw__swap > * { grid-area: 1 / 1; }
-.bw__num { margin-top: -62px; font-weight: 600; font-size: 24px; line-height: 28px; font-variant-numeric: tabular-nums; }
-.bw__say { margin: 30px 0 10px; font-weight: 600; font-size: 15px; }
+.bw__num { margin-top: -56px; font-weight: 600; font-size: 22px; line-height: 26px; font-variant-numeric: tabular-nums; }
+.bw__say { margin: 22px 0 8px; font-weight: 600; font-size: 15px; }
 .bw__btn { padding: 8px 26px; border-radius: 20px; background: var(--a-acc); color: var(--a-acc-ink); font-weight: 600; }
-.bw__facts { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; margin-top: 14px; } .bw__facts b { font-weight: 600; font-size: 13px; }
-.bw__dock { display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; margin-top: 12px; padding: 8px 0 7px; border-radius: 12px; background: color-mix(in srgb, var(--a-acc) 10%, transparent); font-size: 10.5px; }
+.bw__facts { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; margin-top: 12px; } .bw__facts b { font-weight: 600; font-size: 13px; } .bw__facts small { display: block; white-space: nowrap; }
+.bw__dock { display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; margin-top: 10px; padding: 7px 0 6px; border-radius: 12px; background: color-mix(in srgb, var(--a-acc) 10%, transparent); font-size: 10.5px; }
 .bw__dock span { display: grid; justify-items: center; gap: 3px; } .bw__dock .ic { font-size: 17px; color: var(--a-acc); }
 .is-before { opacity: 0; }
-.desk__cursor { position: absolute; z-index: 4; right: 150px; bottom: 116px; width: 20px; height: 20px; opacity: 0; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
+.desk__cursor { --by: -54px; position: absolute; z-index: 4; right: 150px; bottom: 116px; width: 20px; height: 20px; opacity: 0; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
 
 /* a low window (a laptop, a browser with many bars): the small window keeps what Boost does and drops the rest */
-@media (min-width: 1024px) and (max-height: 860px) { .bw__facts { display: none; } }
+@media (min-width: 640px) and (max-height: 895px) { .bw__facts { display: none; } .desk__cursor { --by: -10px; } }
 @media (min-width: 640px) and (max-height: 860px) { main > .hero.hero--centred, main > .hero.hero--centred > .wrap { height: auto; min-height: 0; } main > .hero.hero--centred { min-height: 100svh; } }
-@media (min-width: 1024px) and (max-height: 740px) { .bw__dock { display: none; } }
+@media (min-width: 640px) and (max-height: 860px) { .bw__dock { display: none; } .desk__cursor { --by: 48px; } }
 
 /* one run when the page opens, and again each time the pointer enters: click on the icon, the window opens, Boost, memory goes down */
 @media (prefers-reduced-motion: no-preference) {
@@ -99,7 +99,7 @@
   .desk.is-play .bw__btn { animation: bw-press 5.2s ease both; }
 }
 @keyframes bw-open { 0%, 17% { opacity: 0; transform: translateY(26px); } 25%, 100% { opacity: 1; transform: none; } }
-@keyframes bw-cursor { 0% { opacity: 0; transform: translate(-150px, -90px); } 5% { opacity: 1; } 15% { opacity: 1; transform: translate(12px, 78px); } 17% { transform: translate(12px, 78px) scale(.84); } 20%, 28% { transform: translate(12px, 78px); } 45% { opacity: 1; transform: translate(-6px, 0); } 48% { transform: translate(-6px, 0) scale(.84); } 52% { opacity: 1; transform: translate(-6px, 0); } 64%, 100% { opacity: 0; transform: translate(-6px, 0); } }
+@keyframes bw-cursor { 0% { opacity: 0; transform: translate(-150px, -90px); } 5% { opacity: 1; } 15% { opacity: 1; transform: translate(12px, 78px); } 17% { transform: translate(12px, 78px) scale(.84); } 20%, 28% { transform: translate(12px, 78px); } 45% { opacity: 1; transform: translate(-6px, var(--by)); } 48% { transform: translate(-6px, var(--by)) scale(.84); } 52% { opacity: 1; transform: translate(-6px, var(--by)); } 64%, 100% { opacity: 0; transform: translate(-6px, var(--by)); } }
 @keyframes bw-level { 0%, 58% { stroke-dasharray: 71 200; } 76%, 100% { stroke-dasharray: 54 200; } }
 /* a crouch, the take-off through the gap of the ring, and the way back from above */
 @keyframes bw-fly { 0%, 48% { transform: none; animation-timing-function: ease-out; } 52% { transform: translateY(3px); animation-timing-function: cubic-bezier(.7, 0, 1, .6); } 61%, 70% { transform: translateY(-62px); animation-timing-function: cubic-bezier(.1, .7, .3, 1); } 82%, 100% { transform: none; } }
@@ -112,7 +112,7 @@
 /* the wallpaper is a landscape by day; at night it is dimmed, never swapped */
 @media (prefers-color-scheme: dark) { .desk canvas, .wall { filter: brightness(.72); } .hero--centred .hero__window.desk { background: linear-gradient(#24434e, #35565a 70%, #3d5a54); } }
 @media (max-width: 1100px) { .desk__win { width: calc(100% - 120px); } }
-@media (max-width: 639px) { .desk__win { left: 16px; top: 18px; width: 560px; } .bw { right: 12px; } .bw__facts, .bw__dock, .desk__app:not(.is-on):not(:first-child) { display: none; } .desk__bar { justify-content: flex-start; padding-left: 10px; } .hero--centred .hero__window.desk { min-height: 262px; mask-image: none; -webkit-mask-image: none; } .hero .btn-row > .btn--secondary { background: var(--tint, var(--surface)); text-decoration: none; } }
+@media (max-width: 639px) { .desk__cursor { --by: 48px; } .desk__win { left: 16px; top: 18px; width: 560px; } .bw { right: 12px; } .bw__facts, .bw__dock, .desk__app:not(.is-on):not(:first-child) { display: none; } .desk__bar { justify-content: flex-start; padding-left: 10px; } .hero--centred .hero__window.desk { min-height: 336px; mask-image: none; -webkit-mask-image: none; } .hero .btn-row > .btn--secondary { background: var(--tint, var(--surface)); text-decoration: none; } }
 
 /* ---------- real captures of the app ---------- */
 .shot { display: block; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--a-line), 0 34px 70px -34px var(--a-shadow); background: var(--a-win); }
@@ -244,7 +244,7 @@
 @media (min-width: 1280px) { .faq > .faq__item { padding: var(--s-4) 0; } }
 @media (max-width: 639px) {
   #faq { --hm: 2; } #tools .panel { --p-h: 180px; } .corner { margin-top: var(--s-5); } .mock { inset: 50% 16px auto 16px; padding: 12px; font-size: 13px; } .mock-row { padding: 9px 0; } .term { font-size: 12px; line-height: 1.6; } .apps-grid span:nth-child(n+5) { display: none; }
-  .corner { min-height: 440px; } .fly + .fly { display: none; }
+  .corner { min-height: 536px; } .fly { flex-basis: 316px; } .fly + .fly { display: none; }
   .warnbox { padding: 16px; } .smart { padding: 20px; min-height: 280px; } .smart strong { font-size: 21px; line-height: 27px; }
   .hist { padding: 6px 16px; }
 }

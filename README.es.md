@@ -23,7 +23,7 @@ También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 
 [English](README.md) · Español
 
-<img src="docs/demo.gif" width="800" alt="Demo de OptiEleven: el anillo de salud del PC se dibuja, cada parte enseña su detalle, Liberar memoria libera RAM y temporales, y luego la página de Privacidad con sus ajustes">
+<img src="docs/demo.gif" width="800" alt="Demo de OptiEleven: la ventana junto al reloj sobre el panel. Al pulsar Liberar memoria el 11 del logo despega y la memoria en uso baja del 71 al 54 por ciento">
 
 </div>
 

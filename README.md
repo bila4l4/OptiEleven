@@ -23,7 +23,7 @@ There is also a [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 
 English · [Español](README.es.md)
 
-<img src="docs/demo.gif" width="800" alt="OptiEleven demo: the PC health ring draws in, each part shows its detail, Free up memory frees RAM and temp files, then the Privacy page with its tweaks">
+<img src="docs/demo.gif" width="800" alt="OptiEleven demo: the window next to the clock over the panel. Press Free up memory and the 11 of the logo takes off, then the memory in use goes down from 71 to 54 percent">
 
 </div>
 
