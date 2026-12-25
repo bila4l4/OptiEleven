@@ -78,6 +78,85 @@ Describe 'Get-CleanTree' {
     }
 }
 
+Describe 'Temporary folders: the last 24 hours stay (-Old)' {
+    BeforeAll {
+        function T($x) { $x }
+        . (Join-Path $ToolsDir 'cleanup\engine.ps1')   # only defines: functions, the items and the text of the job
+        function Set-Age([string]$Path, [int]$Hours) {   # the file or folder and all that is in it, folders last
+            $at = [DateTime]::UtcNow.AddHours(-$Hours)
+            foreach ($x in @(Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending) + (Get-Item -LiteralPath $Path)) { $x.CreationTimeUtc = $at; $x.LastWriteTimeUtc = $at }
+        }
+        function New-Junk([string]$Path) { New-Item -ItemType Directory -Path (Split-Path $Path) -Force | Out-Null; [IO.File]::WriteAllBytes($Path, [byte[]]::new(100)) }
+        function New-Temp([string]$Root) {
+            foreach ($f in 'old.tmp', 'new.tmp', 'extracted.tmp', 'oldapp\a.dll', 'oldapp\data\b.bin', 'setup\setup.exe', 'setup\files\c.cab', 'running\lib.dll', 'running\data.json') { New-Junk "$Root\$f" }
+            foreach ($f in 'old.tmp', 'extracted.tmp', 'oldapp', 'setup', 'running') { Set-Age "$Root\$f" 48 }
+            [IO.File]::SetCreationTimeUtc("$Root\extracted.tmp", [DateTime]::UtcNow)          # extracted now, written years ago
+            [IO.File]::SetLastWriteTimeUtc("$Root\setup\files\c.cab", [DateTime]::UtcNow)   # one file, deep in the folder of a setup
+        }
+    }
+    It 'lists an old file and an old folder whole, and nothing of a folder with something recent or running in it' {
+        $t = Join-Path $TestDrive 'age'; New-Temp $t
+        $h = [IO.File]::Open("$t\running\lib.dll", 'Open', 'Read', 'Read')   # refuses writers, as Windows does with a loaded library
+        try {
+            @(Get-CleanTree $t -Old | ForEach-Object Name | Sort-Object) | Should -Be @('a.dll', 'b.bin', 'old.tmp')
+            @(Get-CleanTree $t -Old -Dirs | ForEach-Object Name) | Should -Be @('data', 'oldapp')
+            Get-PathBytes $t -Old | Should -Be 300
+        } finally { $h.Dispose() }
+        @(Get-CleanTree $t -Old | ForEach-Object Name | Sort-Object) | Should -Be @('a.dll', 'b.bin', 'data.json', 'lib.dll', 'old.tmp')
+        @(Get-CleanTree $t).Count | Should -Be 9   # without -Old, all of it
+    }
+    It 'the job deletes exactly what was measured, with the folders left empty, and the rest stays' {
+        $t = Join-Path $TestDrive 'agejob'; New-Temp $t
+        $w = Get-CleanWork @(@{ Id = 't'; Name = 't'; Paths = { $t }; Old = $true })
+        $size = Get-PathBytes $t -Old
+        $ps = [powershell]::Create()
+        try { [void]$ps.AddScript($CleanJobWork.ToString()).AddArgument($w.A).AddParameter('P', $w.P); [void]$ps.Invoke(); $ps.Streams.Error.Count | Should -Be 0 } finally { $ps.Dispose() }
+        $size | Should -Be 500; $w.P.Bytes | Should -Be $size
+        @(Get-ChildItem -LiteralPath $t | ForEach-Object Name | Sort-Object) | Should -Be @('extracted.tmp', 'new.tmp', 'setup')
+        Test-Path "$t\setup\setup.exe", "$t\setup\files\c.cab" | Should -Be @($true, $true)
+    }
+    It 'never lists a whole drive, which is what a TEMP that points to one would clean' {
+        Get-CleanTree "$env:SystemDrive\" | Select-Object -First 1 | Should -BeNullOrEmpty
+    }
+    It 'goes for the temporary folders, the crash reports and the downloads of Windows Update, and the page measures with it' {
+        @($CleanItems | Where-Object { $_.Old } | ForEach-Object Id) | Should -Be @('temp-user', 'temp-win', 'wu', 'dumps')
+        (Get-FunctionAst 'Invoke-CleanScan').Extent.Text | Should -Match 'Get-CleanTree \$path -Old:\$j\[3\]'
+    }
+}
+
+Describe 'What is in use is left alone' {
+    BeforeAll {
+        function T($x) { $x }
+        . (Join-Path $ToolsDir 'cleanup\engine.ps1')
+        $script:Item = @{}; foreach ($i in $CleanItems) { $script:Item[$i.Id] = $i }
+    }
+    It 'with an update being installed or waiting for a restart there is nothing to delete and no service is stopped' {
+        Mock Test-UpdateBusy { $true }
+        Mock Stop-Service { }
+        Mock Start-Service { }
+        $w = Get-CleanWork @($script:Item['wu'])
+        $w.A.Jobs[0].Paths.Count | Should -Be 0
+        & $CleanJobWork $w.A $w.P
+        Should -Invoke Stop-Service -Times 0 -Exactly
+        Mock Test-UpdateBusy { $false }
+        @(& $script:Item['wu'].Paths) | Should -Be @("$env:SystemRoot\SoftwareDistribution\Download")
+    }
+    It 'an open browser, Discord or Steam keeps its cache; the closed ones do not' {
+        $keep = $env:LOCALAPPDATA, $env:APPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $TestDrive 'local'; $env:APPDATA = Join-Path $TestDrive 'roaming'
+            foreach ($d in 'Google\Chrome\User Data\Default\GPUCache', 'Microsoft\Edge\User Data\Default\GPUCache', 'Mozilla\Firefox\Profiles\x\cache2') { New-Item -ItemType Directory -Path "$env:LOCALAPPDATA\$d" -Force | Out-Null }
+            Mock Get-Process { }
+            $all = @(& $script:Item['browsers'].Paths)
+            foreach ($n in 'Chrome', 'Edge', 'Firefox', 'Opera Stable', 'Opera GX') { @($all -match $n).Count | Should -BeGreaterThan 0 }
+            @(& $script:Item['appcache'].Paths).Count | Should -Be 5
+            Mock Get-Process { foreach ($n in 'chrome', 'opera', 'firefox', 'Discord') { [pscustomobject]@{ Name = $n } } }
+            $left = @(& $script:Item['browsers'].Paths); $left.Count | Should -Be 1; $left[0] | Should -Match 'Edge'
+            $left = @(& $script:Item['appcache'].Paths); $left.Count | Should -Be 2; @($left -match 'discord').Count | Should -Be 0
+        } finally { $env:LOCALAPPDATA, $env:APPDATA = $keep }
+    }
+}
+
 Describe 'Start-CleanJob (static)' {
 
     It 'walks folders only with Get-CleanTree, never with Get-ChildItem -Recurse' {

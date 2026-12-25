@@ -39,9 +39,9 @@ function Invoke-CleanScan {
         if ($r.Item.Admin -and -not $script:IsAdmin) { $r.Bytes = $null; $r.SizeTb.Text = (T 'admin'); continue }
         $r.SizeTb.Text = (T '...')
         # items with their own Size (the Recycle Bin, counted item by item) are measured in the background too, from the block's text
-        if ($r.Item.Size) { $jobs += , @($r.Item.Id, @(), $r.Item.Size.ToString()); continue }
+        if ($r.Item.Size) { $jobs += , @($r.Item.Id, @(), $r.Item.Size.ToString(), $false); continue }
         $paths = @(); if ($r.Item.Paths) { $paths += @(& $r.Item.Paths) }; if ($r.Item.Files) { $paths += @(& $r.Item.Files) }
-        $jobs += , @($r.Item.Id, $paths, $null)
+        $jobs += , @($r.Item.Id, $paths, $null, [bool]$r.Item.Old)
     }
     Update-CleanTotal
     $progress = [hashtable]::Synchronized(@{})
@@ -56,7 +56,7 @@ function Invoke-CleanScan {
                     if (-not (Test-Path -LiteralPath $path)) { continue }
                     $it = Get-Item -LiteralPath $path -Force -ErrorAction Stop
                     if (-not $it.PSIsContainer) { $total += [double]$it.Length; continue }
-                    $sum = (Get-CleanTree $path | Measure-Object Length -Sum).Sum
+                    $sum = (Get-CleanTree $path -Old:$j[3] | Measure-Object Length -Sum).Sum
                     if ($sum) { $total += [double]$sum }
                 } catch {}
             }
