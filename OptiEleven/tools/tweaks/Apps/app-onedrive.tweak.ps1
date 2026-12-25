@@ -1,5 +1,6 @@
 ﻿# app-onedrive: what doesn't fit in the .json. Returns Backup / Test / Apply / Revert / Diff; the functions it uses are in OptiEleven.ps1.
 @{
+           PerUser = $true   # OneDrive installs in the folder of each account
            Test   = { param($bk) -not ((Test-Path "$env:LOCALAPPDATA\Microsoft\OneDrive\OneDrive.exe") -or (Test-Path "$env:ProgramFiles\Microsoft OneDrive\OneDrive.exe")) }
            Apply  = { param($bk)
                $roots = @($env:OneDrive, $env:OneDriveCommercial) + @(Get-ItemProperty 'HKCU:\Software\Microsoft\OneDrive\Accounts\*' -ErrorAction SilentlyContinue | ForEach-Object { $_.UserFolder })

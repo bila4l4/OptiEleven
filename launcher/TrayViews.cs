@@ -125,7 +125,7 @@ public partial class BoostWindow {
     }
     void ShowCheck(Dictionary<string, object> r) {
         Clear(); var all = Items(r); int bad = all.Count(i => (string)i["Level"] == "bad"), fix = all.Count(i => (string)i["Kind"] == "fix");
-        Title(bad > 0 ? string.Format(T("Hay {0} cosas importantes"), bad) : fix > 0 ? string.Format(T("Tu PC está bien y se puede mejorar en {0} cosas"), fix) : T("Tu PC está bien"), T("Solo mira: no cambia nada."));
+        Title(bad == 1 ? T("Hay una cosa importante") : bad > 0 ? string.Format(T("Hay {0} cosas importantes"), bad) : fix == 1 ? T("Tu PC está bien y se puede mejorar una cosa") : fix > 0 ? string.Format(T("Tu PC está bien y se puede mejorar en {0} cosas"), fix) : T("Tu PC está bien"), T("Solo mira: no cambia nada."));
         if (fix > 0) Big(T("Ver el plan y arreglarlo"), delegate { OpenPage("check"); });
         foreach (var i in all) {
             var key = (string)i["Key"]; var page = (string)i["Page"];

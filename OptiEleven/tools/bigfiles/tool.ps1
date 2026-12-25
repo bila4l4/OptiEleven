@@ -40,7 +40,7 @@ function New-BigRow($File, [bool]$Stays) {
     $z = New-Mono (Format-Size $File.Size) 13 'Ink'; $z.Margin = '16,0,8,0'; $z.VerticalAlignment = 'Center'; [void](Add-At $g $z 1)
     $b = New-Btn 'Ver'; $b.MinHeight = 30; $b.Padding = '10,0'; $b.FontSize = 12.5; $b.Tag = $File.Path; $b.VerticalAlignment = 'Center'
     [Windows.Automation.AutomationProperties]::SetName($b, "$(T 'Ver en su carpeta'): $($n.Text)"); $b.ToolTip = T 'Ver en su carpeta'
-    $b.Add_Click({ param($s) Start-Process explorer.exe -ArgumentList "/select,`"$($s.Tag)`"" }); [void](Add-At $g $b 2)
+    $b.Add_Click({ param($s) Open-Outside $s.Tag -Select }); [void](Add-At $g $b 2)
     if ($Stays) { $c = New-Chip 'Se queda' 'AccentSoft' 'Accent'; $c.Margin = '0'; $c.HorizontalAlignment = 'Right'; $c.VerticalAlignment = 'Center'; [void](Add-At $g $c 3) }
     else {
         $sw = New-Switch; $sw.HorizontalAlignment = 'Right'; $sw.Tag = $File; $sw.IsChecked = [bool]$script:BigMarked[$File.Path]; [Windows.Automation.AutomationProperties]::SetName($sw, $n.Text)

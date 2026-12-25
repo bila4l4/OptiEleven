@@ -33,6 +33,12 @@ Describe 'Retired tweaks' {
         Test-Tweak (Get-Real 'svc-misc') | Should -BeTrue
         (Get-Real 'svc-misc').Desc | Should -Match '^Retirado: \w'
     }
+    It 'stay in the list, without a state, when they are of another account' {
+        $t = @($AllTweaks | Where-Object { $_.Retired -and $_.PerUser })[0]; Save-Backup $t.Id ([pscustomobject]@{ Time = 'x' })
+        $script:OtherAccount = 'PC\ana'; try { Test-Tweak $t | Should -BeNullOrEmpty; (Test-Tweak $t) -eq $false | Should -BeFalse } finally { $script:OtherAccount = '' }
+        @(Select-LiveTweaks $AllTweaks | Where-Object { $_.Id -eq $t.Id }).Count | Should -Be 1
+        [IO.File]::ReadAllText($CorePath) | Should -Match 'Retired -and -not \$map\.ContainsKey'   # the window tells "nothing to undo" from "not known"
+    }
     It 'are undone from their backup and then leave the catalog' {
         $t = Get-Real 'wu-noreboot'; $r = @($t.Reg)[0]; $script:Reg["$($r.Path)|$($r.Name)"] = $r.Value
         Save-Backup $t.Id ([pscustomobject]@{ Time = 'x'; Reg = @([pscustomobject]@{ Path = $r.Path; Name = $r.Name; Exists = $false; Value = $null; Kind = $null }); Svc = @(); Task = @(); Custom = $null })

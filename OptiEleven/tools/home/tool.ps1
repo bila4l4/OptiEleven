@@ -121,7 +121,7 @@ function New-HomePage {
     $bt = [Windows.Controls.StackPanel]::new(); $bt.VerticalAlignment = 'Center'
     $chk = New-Btn 'Revisar mi PC' -Primary; $chk.MinHeight = 42; $chk.Padding = '22,0'; $chk.ToolTip = T 'Virus, espacio, arranque, fallos y archivos raros. Ves el plan antes de cambiar nada.'; $chk.Add_Click({ Select-NavKey 'check' })
     # Only things with no lasting effect: it touches no tweak
-    $free = New-Btn 'Liberar memoria'; $free.MinHeight = 38; $free.Margin = '0,8,0,0'; $free.ToolTip = T 'Libera RAM y borra archivos temporales. No cambia ningún ajuste.'; $free.Add_Click({ Invoke-HomeFreeUp })
+    $free = $script:HomeFree = New-Btn 'Liberar memoria'; $free.MinHeight = 38; $free.Margin = '0,8,0,0'; $free.ToolTip = T 'Libera RAM y borra archivos temporales. No cambia ningún ajuste.'; $free.Add_Click({ Invoke-HomeFreeUp })
     [void]$bt.Children.Add($chk); [void]$bt.Children.Add($free); [void](Add-At $cg $bt 2)
 
     # ---------- what cannot wait: only when there is something
@@ -201,7 +201,7 @@ function Start-RingAnimation {
     $step = {
         $a = $script:RingAnim
         $t = [math]::Min([double]1, $a.Clock.Elapsed.TotalMilliseconds / 900)
-        if (-not [Windows.SystemParameters]::ClientAreaAnimation) { $t = 1 }   # animations off in Windows: jump straight to the end
+        if (-not $script:Motion) { $t = 1 }   # animations off in Windows: jump straight to the end
         $e = 1 - [math]::Pow(1 - $t, 3)
         for ($i = 0; $i -lt $script:RingSeg.Count; $i++) {
             $s = $script:RingSeg[$i]; $s.Now = $a.From[$i] + ($a.To[$i] - $a.From[$i]) * $e

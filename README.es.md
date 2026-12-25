@@ -90,7 +90,9 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
 2. Empieza por **Inicio**: pulsa **Revisar mi PC** o elige lo que quieres hacer.
 3. Para aplicar ajustes, actívalos, revisa la hoja de cambios y pulsa **Aplicar cambios**. El panel te ofrece antes un punto de restauración. Reinicia si te lo pide.
 
-Requisitos: Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows. Sin permisos de administrador el panel se abre en solo lectura, así que puedes mirar sin riesgo: ejecuta el comando y rechaza el aviso de administrador. `OptiEleven.exe` y `OptiEleven.cmd` necesitan administrador y no se abren si lo rechazas.
+Requisitos: Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows. Sin permisos de administrador el panel se abre en solo lectura, así que puedes mirar sin riesgo: rechaza el aviso de administrador. `OptiEleven.exe` también se abre en solo lectura si lo rechazas; `OptiEleven.cmd` no se abre.
+
+Si Windows pide la contraseña de otro administrador, OptiEleven se ejecuta con esa cuenta. Lo dice al abrirse, y no cambia ni da por aplicado lo que es solo de tu cuenta, como algunos ajustes, tus programas de arranque y tus temporales. Lo de todo el PC funciona como siempre.
 
 ### Un solo aviso de administrador
 
@@ -181,7 +183,7 @@ OptiEleven no tiene telemetría y, aparte de la comprobación de actualizaciones
 
 **Los botones salen en gris ("Necesita permisos de administrador").** El panel se abrió en solo lectura porque se rechazó el aviso de administrador. Ciérralo, vuelve a abrirlo y acepta el aviso.
 
-**¿Dónde está el registro?** En `%ProgramData%\OptiEleven\panel.log`. Pega `%ProgramData%\OptiEleven` en la barra de direcciones del Explorador de archivos para abrir la carpeta.
+**¿Dónde está el registro?** En `%ProgramData%\OptiEleven\panel.log` (en `%LOCALAPPDATA%\OptiEleven\data` si lo abriste sin permisos de administrador). Pega `%ProgramData%\OptiEleven` en la barra de direcciones del Explorador de archivos para abrir la carpeta.
 
 ### Cómo avisar de un problema
 

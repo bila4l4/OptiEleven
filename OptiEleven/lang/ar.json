@@ -21,6 +21,7 @@
     "Si vuelve a pasar, cuéntalo en github.com/bila4l4/OptiEleven/issues.": "‏‏إذا تكرر الأمر فأخبرنا على github.com/bila4l4/OptiEleven/issues.",
     "OptiEleven está instalado": "تم تثبيت OptiEleven",
     "Lo tienes en el menú Inicio. La primera vez que lo abras, Windows te pedirá permiso.": "‏‏تجده في قائمة ابدأ. عند فتحه أول مرة سيطلب Windows الإذن.",
+    "Usar el tema de Windows": "استخدام سمة Windows",
     "Salir de OptiEleven": "الخروج من OptiEleven",
     "Actualizando a {0}...": "‏‏جارٍ التحديث إلى {0}...",
     "Abriendo...": "‏‏جارٍ الفتح...",
@@ -1672,7 +1673,13 @@
     "Windows no deja que un driver malicioso toque su núcleo.": "‏‏لا يسمح Windows لبرنامج تشغيل ضار بالمساس بنواته.",
     "La integridad de memoria está apagada": "سلامة الذاكرة متوقفة",
     "Protege el núcleo de Windows de drivers maliciosos, y algunos antitrampas la piden. Se enciende en Seguridad de Windows > Seguridad del dispositivo > Aislamiento del núcleo.": "‏‏تحمي نواة Windows من برامج التشغيل الضارة، وتطلبها بعض برامج مكافحة الغش. تُشغَّل من أمن Windows > أمان الجهاز > عزل النواة.",
-    "Temporales y restos de actualizaciones. No toca tus archivos ni la papelera. No se puede deshacer.": "‏‏ملفات مؤقتة وبقايا تحديثات. لا يمس ملفاتك ولا سلة المحذوفات. لا يمكن التراجع عنه."
+    "Temporales y restos de actualizaciones. No toca tus archivos ni la papelera. No se puede deshacer.": "‏‏ملفات مؤقتة وبقايا تحديثات. لا يمس ملفاتك ولا سلة المحذوفات. لا يمكن التراجع عنه.",
+    "Hay una cosa importante": "هناك أمر مهم واحد",
+    "Tu PC está bien y se puede mejorar una cosa": "‏‏جهازك بخير ويمكن تحسين أمر واحد",
+    "Abrir con Ctrl + Alt + B": "الفتح باستخدام Ctrl + Alt + B",
+    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "‏‏تفتح هذه النافذة من أي مكان، حتى أثناء اللعب في نافذة بلا حدود.",
+    "OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.": "‏‏OptiEleven مفتوح بحساب مسؤول آخر، وهذه الجلسة تخص {0}. ما يخص حسابك وحده (بعض الإعدادات وبدء التشغيل والملفات المؤقتة والتنزيلات والألعاب) لا يتغير من هنا. ما يخص الجهاز كله يعمل كالمعتاد.",
+    "Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.": "‏‏هذا يخص حسابك في Windows، وOptiEleven مفتوح بحساب مسؤول آخر: لا يمكن تطبيقه أو التراجع عنه أو التحقق منه من هنا."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],
@@ -1842,6 +1849,10 @@
     ["^  no se pudo quitar (.*?): (.*)$", "  تعذّرت إزالة $1: $2"],
     ["^Error al iniciar el panel: (.*)$", "خطأ عند بدء اللوحة: $1"],
     ["^Error al iniciar el panel:$", "خطأ عند بدء اللوحة:"],
-    ["^Copias de lo borrado \\((\\d+)\\)$", "نسخ المحذوفات ($1)"]
+    ["^Copias de lo borrado \\((\\d+)\\)$", "نسخ المحذوفات ($1)"],
+    ["^La carpeta de datos la podía cambiar otra cuenta\\. Se ha apartado como (.*) y se ha creado una nueva con tus preferencias y tu historial\\.$", "‏‏كان بإمكان حساب آخر تغيير مجلد البيانات. نُقل جانبًا باسم $1 وأُنشئ مجلد جديد بتفضيلاتك وسجلك."],
+    ["^No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: (.*)$", "‏‏تعذرت حماية مجلد البيانات، لذلك يُستخدم هذه المرة مجلد حسابك: $1"],
+    ["^El Explorador de Windows está cerrado y no se ha podido abrir: (.*)$", "‏‏مستكشف الملفات مغلق، لذلك تعذر فتح: $1"],
+    ["^No se pudo abrir (.*?): (.*)$", "‏‏تعذر فتح $1: $2"]
   ]
 }

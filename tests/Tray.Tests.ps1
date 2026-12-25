@@ -88,6 +88,8 @@ Describe 'Icon next to the clock' {
     }
     It 'counts what opens with Windows like Task Manager, and the temp folder without following links' {
         . ([scriptblock]::Create((Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\OptiEleven\tools\startup\engine.ps1') -Raw)))
+        $script:Win::Friendly('com.x.y', '"' + (Join-Path $env:windir 'explorer.exe') + '" /x') | Should -Not -Be 'com.x.y'
+        $script:Win::Friendly('com.x.y', 'C:\not there\a.exe -b') | Should -Be 'com.x.y'; $script:Win::Friendly('com.x.y', '') | Should -Be 'com.x.y'
         $script:Win::CountStartup() | Should -Be @(Get-StartupEntries | Where-Object Enabled).Count
         $a = Join-Path $TestDrive 'size\a'; $b = Join-Path $TestDrive 'size\b'; New-Item -ItemType Directory -Path $a, $b -Force | Out-Null
         [IO.File]::WriteAllBytes("$a\1.bin", (New-Object byte[] 1000)); [IO.File]::WriteAllBytes("$b\2.bin", (New-Object byte[] 5000))
