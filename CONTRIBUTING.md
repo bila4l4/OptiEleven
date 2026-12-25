@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File build\Build.ps1
 It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **committed** files (`git archive HEAD`), and compiles with the C# compiler that ships with Windows (.NET Framework 4.8), so there is nothing to install:
 
 - `OptiEleven.exe`, the launcher (`launcher/Launcher.cs` and `Admin.cs`). It runs `OptiEleven.ps1` from its folder inside its own process, as administrator: the copy in Program Files starts the task that `OptiEleven/Admin.ps1` made, any other copy asks. No hidden `powershell.exe`, no encoded command, nothing embedded.
-- `OptiEleven-Tray.exe`, the icon next to the clock (`launcher/Tray.cs`, `TrayWindow.cs` and `TrayCore.cs`, the logo that takes off). It has no administrator rights; its Boost runs `OptiEleven.exe -QuickBoost` the same way.
+- `OptiEleven-Tray.exe`, the icon next to the clock (`launcher/Tray.cs`, `TrayWindow.cs`, `TrayViews.cs` and `TrayCore.cs`, the logo that takes off). It has no administrator rights; its Boost runs `OptiEleven.exe -QuickBoost` the same way.
 - `native/OptiEleven.Native.dll`, the `$GpSource` block of `OptiEleven.ps1`, and `native/OptiEleven-Apps.exe`, the app installer stub (`assets/installer.cs`). Users' PCs load these instead of compiling. Each carries the hash of its source; if the source changed, the panel compiles it as before, which is also what happens in a git checkout.
 
 Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip`, `dist/OptiEleven-Setup.exe` and `dist/SHA256SUMS.txt`.

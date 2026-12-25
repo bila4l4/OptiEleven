@@ -18,7 +18,8 @@ param(
     [switch]$Status,
     [switch]$StatusData,  # internal: the panel runs itself with this in the background to check every tweak without freezing the window
     [hashtable]$PanelJob, # internal: and with this to run one action that changes the PC (Start-PanelJob)
-    [ValidateSet('run', 'undo', 'memory')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
+    [ValidateSet('run', 'undo', 'memory', 'game', 'sizes', 'clean', 'check', 'fps')] [string]$QuickBoost,   # internal: what the window of OptiEleven-Tray.exe asks for, as administrator; no window (Quick.ps1)
+    [string]$CleanIds,   # with -QuickBoost clean: ids of tools\cleanup\engine.ps1
     [string]$BoostToken,
     [string]$CloseApps
 )
@@ -712,11 +713,11 @@ function Set-JobStage([string]$Text, [double]$Fraction) {
 }
 # what the Boost window reads. In the folder only administrators write: no other program can fake it
 function Write-QuickBoost([hashtable]$Data) {
-    $o = @{ Token = $BoostToken; Done = $false; Stage = ''; Fraction = 0.0; Error = ''; Ram = 0; Disk = 0; Apps = 0; Left = $false }
+    $o = @{ Token = $BoostToken; Done = $false; Stage = ''; Fraction = 0.0; Error = ''; Ram = 0; Disk = 0; Apps = 0; Left = $false; Items = @() }
     foreach ($k in $Data.Keys) { $o[$k] = $Data[$k] }
     # another program may be reading it (an antivirus, for example): a message that can't be written never stops the boost
     for ($i = 0; $i -lt 20; $i++) {
-        try { [IO.File]::WriteAllText((Join-Path $script:Secure 'quickboost.json'), ($o | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false)); return }
+        try { [IO.File]::WriteAllText((Join-Path $script:Secure 'quickboost.json'), ($o | ConvertTo-Json -Compress -Depth 4), [Text.UTF8Encoding]::new($false)); return }
         catch { if (-not $o.Done) { return }; Start-Sleep -Milliseconds 100 }
     }
 }
@@ -1432,10 +1433,8 @@ if ($QuickBoost) {
     try {
         # counts as an open panel, so an update waits until it ends
         . $script:UpdateLib; $lock = New-OEMutex $PSScriptRoot 'panel'
-        foreach ($e in 'booster', 'cleanup') { . (Join-Path $PSScriptRoot "tools\$e\engine.ps1") }
-        $r = if ($QuickBoost -eq 'undo') { Set-JobStage 'Devolviendo todo a como estaba' 0.3; Stop-BoostSession; @{ Left = [bool](Get-BoostState) } }
-             elseif ($QuickBoost -eq 'memory') { $m = Invoke-FreeMemory; Write-Log "Memoria casi llena: $(Format-Size $m.Ram) más de RAM libre." 'OK'; @{ Ram = $m.Ram } }   # the icon by itself, if the user turned it on
-             else { Invoke-QuickBoost @("$CloseApps" -split ',') }
+        . (Join-Path $PSScriptRoot 'Quick.ps1'); foreach ($e in $QuickEngines[$QuickBoost]) { . (Join-Path $QuickTools "$e.ps1") }
+        $r = Invoke-Quick $QuickBoost @("$CloseApps" -split ',') @("$CleanIds" -split ',')
         $r.Done = $true; Write-QuickBoost $r
     }
     catch { Write-Log "Boost rápido: $($_.Exception.Message)" 'ERROR'; try { Write-QuickBoost @{ Done = $true; Error = $_.Exception.Message } } catch {} }

@@ -8,13 +8,13 @@ BeforeAll {
     $script:OEDataDir = Join-Path $TestDrive 'data'; $script:OELogFile = Join-Path $TestDrive 'data\update.log'
     $repo = Split-Path $AppDir -Parent
     $script:Core = [IO.File]::ReadAllText($CorePath, [Text.Encoding]::UTF8)
-    $script:Src = @('Tray.cs', 'TrayWindow.cs', 'TrayCore.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $repo "launcher\$_"), [Text.Encoding]::UTF8) }
+    $script:Src = @('Tray.cs', 'TrayWindow.cs', 'TrayViews.cs', 'TrayCore.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $repo "launcher\$_"), [Text.Encoding]::UTF8) }
     $gp = Join-Path $TestDrive 'gp.cs'
     [IO.File]::WriteAllText($gp, [regex]::Match($script:Core, "(?s)\$GpSource = @'\r?\n(.+?)\r?\n'@").Groups[1].Value, [Text.UTF8Encoding]::new($true))
     $net = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
     $script:Exe = Join-Path $TestDrive 'OptiEleven-Tray.exe'
     $refs = 'System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', "$net\WPF\WindowsBase.dll", "$net\WPF\PresentationCore.dll", "$net\WPF\PresentationFramework.dll" | ForEach-Object { "/r:$_" }
-    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\One.cs" "$repo\launcher\Words.cs" "$repo\launcher\Admin.cs" $gp
+    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayViews.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\One.cs" "$repo\launcher\Words.cs" "$repo\launcher\Admin.cs" $gp
     if ($LASTEXITCODE) { throw "$log" }
     $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($script:Exe))
     $script:Tray = $asm.GetType('Tray'); $script:Win = $asm.GetType('BoostWindow'); $script:Words = $asm.GetType('Words')

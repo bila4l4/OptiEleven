@@ -19,12 +19,13 @@ static class Admin {
 
     public static bool Is() { using (var me = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator); }
 
-    // All that the task lets through: a page of the panel, or a Boost with the names of apps (the booster looks them up in its own list).
+    // All that the task lets through: a page of the panel, or what the window of the icon does (OptiEleven\Quick.ps1), with the names of apps and
+    // the ids of what to clean (each engine looks them up in its own list).
     // Any program of the user can start the task, so nothing here may choose a file, a command or a setting.
     public static bool Allowed(string[] a) {
         if (a.Length % 2 != 0) return false;
         for (int i = 0; i < a.Length; i += 2) {
-            string rule = a[i] == "-Page" ? "[A-Za-z0-9_-]{1,40}" : a[i] == "-QuickBoost" ? "run|undo|memory" : a[i] == "-BoostToken" ? "[0-9a-f]{32}" : a[i] == "-CloseApps" ? "[^\"\\\\/:*?<>|\\r\\n]{1,1000}" : null;
+            string rule = a[i] == "-Page" ? "[A-Za-z0-9_-]{1,40}" : a[i] == "-QuickBoost" ? "run|undo|memory|game|sizes|clean|check|fps" : a[i] == "-BoostToken" ? "[0-9a-f]{32}" : a[i] == "-CleanIds" ? "[a-z,-]{1,200}" : a[i] == "-CloseApps" ? "[^\"\\\\/:*?<>|\\r\\n]{1,1000}" : null;
             if (rule == null || !Regex.IsMatch(a[i + 1], "\\A(?:" + rule + ")\\z")) return false;
         }
         return true;

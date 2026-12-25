@@ -5,7 +5,7 @@
     2. takes the committed files (git archive HEAD), so uncommitted changes are never released
     3. compiles with the C# compiler of .NET Framework 4.8 (part of Windows), nothing to install:
          OptiEleven\OptiEleven.exe                launcher (launcher\Launcher.cs)
-         OptiEleven\OptiEleven-Tray.exe           icon next to the clock (launcher\Tray.cs, TrayWindow.cs, TrayCore.cs)
+         OptiEleven\OptiEleven-Tray.exe           icon next to the clock (launcher\Tray.cs, TrayWindow.cs, TrayViews.cs, TrayCore.cs)
          OptiEleven\native\OptiEleven.Native.dll  the $GpSource block of OptiEleven.ps1
          OptiEleven\native\OptiEleven-Apps.exe    assets\installer.cs, as a stub the panel appends the app list to
        so users' PCs no longer run Add-Type or csc.exe for these
@@ -97,7 +97,7 @@ try {
     Write-Step 'Tray icon OptiEleven-Tray.exe'
     Invoke-Csc (@('/target:winexe', "/out:$(Join-Path $app 'OptiEleven-Tray.exe')", "/win32manifest:$(Join-Path $launcher 'tray.manifest')", "/win32icon:$icon") +
         @(@('System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll') + $wpf | ForEach-Object { "/r:$_" }) +
-        @('Tray.cs', 'TrayWindow.cs', 'TrayCore.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }) + $gpFile)
+        @('Tray.cs', 'TrayWindow.cs', 'TrayViews.cs', 'TrayCore.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }) + $gpFile)
 
     Copy-Item (Join-Path $src 'LICENSE'), (Join-Path $src 'THIRD-PARTY.md') -Destination $app
 

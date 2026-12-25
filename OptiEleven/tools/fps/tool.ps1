@@ -222,22 +222,29 @@ function Start-FpsCapture {
     }
 }
 
-function Complete-FpsCapture($R) {
-    if (-not $R) { Set-FpsNote 'No se pudo medir. Mira Actividad para ver el motivo.' 'Red'; return }
-    if ($R.Error) {
-        if ($R.Detail) { Write-Log $R.Detail 'WARN' }
-        $text = switch ($R.Error) {
-            'cancel' { 'Medición cancelada.' }
-            'nogame' { 'No se ha visto ningún juego en marcha. Pulsa Medir, cambia al juego y quédate en él hasta que suene el segundo aviso.' }
-            'hash' { 'El archivo descargado no es el esperado: se ha borrado y no se ha usado.' }
-            default { 'No se pudo medir. Mira Actividad para ver el motivo.' }
-        }
-        Set-FpsNote $text $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
+function Get-FpsError([string]$Code) {
+    switch ($Code) {
+        'cancel' { 'Medición cancelada.' }
+        'nogame' { 'No se ha visto ningún juego en marcha. Pulsa Medir, cambia al juego y quédate en él hasta que suene el segundo aviso.' }
+        'hash' { 'El archivo descargado no es el esperado: se ha borrado y no se ha usado.' }
+        default { 'No se pudo medir. Mira Actividad para ver el motivo.' }
     }
+}
+# keeps it in the list and returns it
+function Add-FpsResult($R) {
     $new = [pscustomobject]@{ Time = (Get-Date).ToString('s'); Game = $R.Game; Fps = $R.Fps; Low = $R.Low; Seconds = $R.Seconds; Tweaks = $script:AppliedCount; Gpu = $R.Gpu; Limit = $R.Limit; Busy = @($R.Busy); Vram = $R.Vram; VramGb = $R.VramGb; FreeGb = $R.FreeGb; Temp = $R.Temp }
     try { $list = @(@($new) + @(Read-FpsList $script:FpsFile) | Select-Object -First 50); Save-FpsList $script:FpsFile $list }
     catch { Write-Log "Medir FPS: $($_.Exception.Message)" 'WARN' }
     Write-Log "Medir FPS: $($R.Game), $($R.Fps) FPS de media y $($R.Low) en el 1% más lento." 'OK'
+    $new
+}
+function Complete-FpsCapture($R) {
+    if (-not $R) { Set-FpsNote 'No se pudo medir. Mira Actividad para ver el motivo.' 'Red'; return }
+    if ($R.Error) {
+        if ($R.Detail) { Write-Log $R.Detail 'WARN' }
+        Set-FpsNote (Get-FpsError $R.Error) $(if ($R.Error -eq 'cancel') { 'Muted' } else { 'Red' }); return
+    }
+    [void](Add-FpsResult $R)
     Set-FpsNote ((T 'Medido: {0}.') -f $R.Game) 'Green'
     Update-FpsList
 }

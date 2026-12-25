@@ -83,7 +83,7 @@ function Invoke-PcScan([hashtable]$P) {
             $r.Days = [int][math]::Floor(((Get-Date) - (Get-CimInstance Win32_OperatingSystem -Property LastBootUpTime -ErrorAction Stop).LastBootUpTime).TotalDays) } }
     )
     for ($i = 0; $i -lt $parts.Count; $i++) {
-        $P.Step = $i
+        $P.Step = $i; if ($P.Say) { & $P.Say $i }
         try { . $parts[$i].Do } catch { $r.Failed += $parts[$i].Id }
     }
     $P.Step = $parts.Count
