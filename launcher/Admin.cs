@@ -31,6 +31,8 @@ static class Admin {
         }
         return true;
     }
+    // what the icon does by itself from time to time: nobody has clicked, so Windows must not ask for it
+    public static bool Unasked(string[] a) { return a.Length > 1 && a[0] == "-QuickBoost" && a[1] == "memory"; }
     public static string Line(string[] a) {
         var s = new StringBuilder();
         foreach (var x in a) s.Append(s.Length > 0 ? " " : "").Append(x.Length > 0 && x.IndexOfAny(new[] { ' ', '\t', '"' }) < 0 ? x : "\"" + Regex.Replace(Regex.Replace(x, "(\\\\*)\"", "$1$1\\\""), "(\\\\+)\\z", "$1$1") + "\"");

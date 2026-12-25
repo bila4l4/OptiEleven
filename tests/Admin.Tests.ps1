@@ -27,6 +27,7 @@ using System.Linq;
 static class Probe {
     static int Main(string[] a) {
         if (a[0] == "allowed") { Console.Write(Admin.Allowed(a.Skip(1).ToArray())); return 0; }
+        if (a[0] == "unasked") { Console.Write(Admin.Unasked(a.Skip(1).ToArray())); return 0; }
         if (a[0] == "line") { Console.Write(Admin.Line(a.Skip(1).ToArray())); return 0; }
         if (a[0] == "starts") {
             dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")); s.Connect();
@@ -52,6 +53,10 @@ Describe 'What the task lets through' {
         foreach ($a in @('-Config', 'C:\x.json'), @('-Preset', 'Avanzado'), @('-NoGui'), @('-Page', 'a b'), @('-Page', '..\x'), @('-Page', "home`n"), @('-QuickBoost', 'other'), @('-BoostToken', 'x'), @('-CloseApps', 'a|b'), @('-CleanIds', 'C:\x'), @('-CleanIds', 'a b'), @('-page', 'home'), @('home'), @('-Uninstall'), @('-Page')) {
             & $script:Exe allowed @a | Should -Be 'False' -Because "$a"
         }
+    }
+    It 'if the task gives no rights Windows asks, except for what nobody clicked' {
+        & $script:Exe unasked -QuickBoost memory -BoostToken ('a' * 32) | Should -Be 'True'
+        foreach ($a in @('-QuickBoost', 'run'), @('-QuickBoost', 'clean', '-CleanIds', 'memory'), @('-Page', 'memory'), @()) { & $script:Exe unasked @a | Should -Be 'False' -Because "$a" }
     }
     It 'keeps each argument whole' {
         & $script:Exe line -CloseApps 'Epic Games Launcher,Steam' | Should -Be '-CloseApps "Epic Games Launcher,Steam"'

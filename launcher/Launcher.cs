@@ -41,9 +41,11 @@ static class Launcher {
         string page = args.Length == 2 ? args[1] : "home";
         if (Admin.Is()) Admin.CleanEnvironment();
         if (panel && OptiEleven.Panel.Updating(Admin.App)) return 0;   // the update opens the panel when it ends
-        if (!Admin.Is() && !task && !asked && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
-            if (panel && OptiEleven.Panel.Show(page, true) || Admin.RunTask(args) != null) return 0;
-            try { Admin.Ask(args); return 0; }
+        if (!Admin.Is() && !asked && !(task && Admin.Unasked(args)) && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
+            if (!task && (panel && OptiEleven.Panel.Show(page, true) || Admin.RunTask(args) != null)) return 0;
+            // here with -FromTask, the task did not give the rights (Administrator protection may have been turned on after it was made): Windows
+            // asks once, and the icon, which looks at the task, sees it running until the other one ends
+            try { using (var p = Admin.Ask(args)) { if (!task || panel) return 0; p.WaitForExit(); return p.ExitCode; } }
             catch (Win32Exception) { if (args.Length > 0 && args[0] != "-Page") return 1; }   // the user said no: the panel opens, and only shows things
         }
         if (args.Length > 0 && args[0].Equals("-Uninstall", StringComparison.OrdinalIgnoreCase)) return Admin.Is() && Admin.Installed ? Remove(args.Length > 1) : 1;
