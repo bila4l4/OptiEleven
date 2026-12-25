@@ -5,6 +5,8 @@
     2. takes the committed files (git archive HEAD), so uncommitted changes are never released
     3. compiles with the C# compiler of .NET Framework 4.8 (part of Windows), nothing to install:
          OptiEleven\OptiEleven.exe                launcher (launcher\Launcher.cs)
+         OptiEleven\OptiEleven-Admin.exe          what the task of Task Scheduler starts (launcher\admin.c). This one with MSVC, by build\Native.ps1:
+                                                  on a PC without it the build goes on without that file
          OptiEleven\OptiEleven-Tray.exe           icon next to the clock (launcher\Tray.cs, TrayWindow.cs, TrayViews.cs, TrayCore.cs)
          OptiEleven\native\OptiEleven.Native.dll  the $GpSource block of OptiEleven.ps1
          OptiEleven\native\OptiEleven-Apps.exe    assets\installer.cs, as a stub the panel appends the app list to
@@ -111,6 +113,8 @@ try {
         [IO.File]::WriteAllText((Join-Path $app 'version.txt'), "$tag")
     }
     else { Write-Warning 'Not a build of a vX.Y.Z tag: no version.txt, so this build will not update itself.' }
+    Write-Step 'OptiEleven-Admin.exe'
+    [void](& (Join-Path $PSScriptRoot 'Native.ps1') -Out (Join-Path $app 'OptiEleven-Admin.exe') -Version "$tag" -Source $src)
     # files.txt: what belongs to the release, so an update can tell the user's own files apart and keep them
     $names = @(Get-ChildItem -LiteralPath $app -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($app.Length + 1) }) + 'files.txt'
     [IO.File]::WriteAllText((Join-Path $app 'files.txt'), (($names | Sort-Object) -join "`r`n") + "`r`n")

@@ -53,15 +53,16 @@ To add a language, copy `lang/en.json` to a new file named with the language cod
 powershell -ExecutionPolicy Bypass -File build\Build.ps1
 ```
 
-It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **committed** files (`git archive HEAD`), and compiles with the C# compiler that ships with Windows (.NET Framework 4.8), so there is nothing to install:
+It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **committed** files (`git archive HEAD`), and compiles with the C# compiler that ships with Windows (.NET Framework 4.8), so there is nothing to install. The exception is `OptiEleven-Admin.exe`, in C: it needs the C++ tools of Visual Studio, and without them the build goes on with a warning and without that file (in GitHub Actions it stops):
 
 - `OptiEleven.exe`, the launcher (`launcher/Launcher.cs` and `Admin.cs`). It runs `OptiEleven.ps1` from its folder inside its own process, as administrator: the copy in Program Files starts the task that `OptiEleven/Admin.ps1` made, any other copy asks. No hidden `powershell.exe`, no encoded command, nothing embedded.
+- `OptiEleven-Admin.exe` (`launcher/admin.c`, compiled by `build/Native.ps1`), what the task starts: it opens `OptiEleven.exe` without the environment variables of the user. Without this file there is no task, and Windows asks every time.
 - `OptiEleven-Tray.exe`, the icon next to the clock (`launcher/Tray.cs`, `TrayWindow.cs`, `TrayViews.cs` and `TrayCore.cs`, the logo that takes off). It has no administrator rights; its Boost runs `OptiEleven.exe -QuickBoost` the same way.
 - `native/OptiEleven.Native.dll`, the `$GpSource` block of `OptiEleven.ps1`, and `native/OptiEleven-Apps.exe`, the app installer stub (`assets/installer.cs`). Users' PCs load these instead of compiling. Each carries the hash of its source; if the source changed, the panel compiles it as before, which is also what happens in a git checkout.
 
 Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip`, `dist/OptiEleven-Setup.exe` and `dist/SHA256SUMS.txt`.
 
-`OptiEleven-Setup.exe` (`build/Setup.ps1`, `launcher/Setup.cs`) is the same zip inside a small program. It unpacks it and calls `Install-OECopy` in `OptiEleven/Setup.ps1`, which uses the same swap as the updater. `OptiEleven-Setup.exe -Quiet` installs without a window and `-Uninstall` removes.
+`OptiEleven-Setup.exe` (`build/Setup.ps1`, `launcher/Setup.cs`) is the same zip inside a small program. It asks for administrator once, unpacks the zip in `Program Files\OptiEleven` and calls `Install-OEForAll` in `OptiEleven/Setup.ps1`, which uses the same swap as the updater. `OptiEleven-Setup.exe -Quiet` installs without a window (Windows may still ask) and `-Uninstall` removes.
 
 `.github/workflows/release.yml` runs the same script on `windows-latest` for pushes to `main`, pull requests, manual runs and tags `v*`. Every run uploads the installer, the zip and the sums as a workflow artifact. A tag also creates a **draft** release with those files and the hashes in the notes; review it and publish it by hand.
 

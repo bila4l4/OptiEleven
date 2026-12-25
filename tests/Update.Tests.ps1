@@ -424,6 +424,11 @@ Describe 'Swap and rollback' {
         Register-OEStart $script:App | Should -Be 'normal'
         Confirm-OEStart $script:App | Should -BeFalse
     }
+    It 'takes the tasks away when it goes back to a version without OptiEleven-Admin.exe, only in the installed copy' {
+        Mock Clear-OETasks {}   # never the real ones of this PC
+        Invoke-OESwap $script:App | Out-Null; Invoke-OERollback $script:App | Should -Be 'rolledback'
+        Should -Invoke Clear-OETasks -Times 0
+    }
     It 'rolls back on the third start without a window, and does not take that version again' {
         Invoke-OESwap $script:App | Out-Null
         Register-OEStart $script:App | Should -Be 'trial'
@@ -697,6 +702,11 @@ Describe 'Wiring in the panel and the build' {
         $b | Should -Match ([regex]::Escape("-cmatch '^v\d+(\.\d+){1,3}$'"))
         $b | Should -Match "Join-Path \`$app 'version.txt'"
         $b | Should -Match "Join-Path \`$app 'files.txt'"
+    }
+    It 'the build makes OptiEleven-Admin.exe before the list of files, and it is signed like the others' {
+        $b = [IO.File]::ReadAllText((Join-Path $RepoRoot 'build\Build.ps1'))
+        $b.IndexOf("'Native.ps1') -Out") | Should -BeGreaterThan $b.IndexOf("Join-Path `$app 'version.txt'"); $b.IndexOf("'Native.ps1') -Out") | Should -BeLessThan $b.IndexOf('# files.txt: what belongs')
+        foreach ($f in '.signpath\artifact-configuration.xml', 'OptiEleven\Update.ps1') { [IO.File]::ReadAllText((Join-Path $RepoRoot $f)) | Should -Match 'OptiEleven-Admin\.exe' }
     }
     It 'Update.ps1 does nothing when it is only dot-sourced' {
         $tk = $null; $er = $null
