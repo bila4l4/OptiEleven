@@ -38,23 +38,25 @@ public partial class BoostWindow {
         Wait(T("Midiendo..."));
         Call(new List<string> { "-QuickBoost", "sizes" }, delegate(Dictionary<string, object> r, string err) {
             if (view != "clean") return;
-            if (r == null || Error(r) != "") { Trouble(r == null ? err : Error(r), "cleanup"); return; }
-            Clear(); var all = Items(r).Where(i => Convert.ToDouble(i["Bytes"]) >= 1 << 20).OrderByDescending(i => Convert.ToDouble(i["Bytes"])).ToList();
-            Title(all.Count == 0 ? T("No hay nada que limpiar") : T("Marca lo que quieras borrar"), all.Count == 0 ? "" : T("No toca tus archivos. Lo que se borra no se puede recuperar."));
-            if (all.Count > 0) {
-                var on = new HashSet<string>(all.Where(i => (bool)i["On"]).Select(i => (string)i["Id"])); Button go = null;
-                Action say = delegate {
-                    double n = all.Where(i => on.Contains((string)i["Id"])).Sum(i => Convert.ToDouble(i["Bytes"]));
-                    var t = string.Format(T("Borrar {0}"), Tray.Size(n)); go.Content = t; go.IsEnabled = on.Count > 0; AutomationProperties.SetName(go, t);
-                };
-                foreach (var i in all) {
-                    var id = (string)i["Id"]; var size = Tray.Size(Convert.ToDouble(i["Bytes"]));
-                    Switch((string)i["Name"], id == "recycle" ? size + ". " + i["Text"] : size, on.Contains(id), true, delegate(bool v) { if (v) on.Add(id); else on.Remove(id); say(); }).ToolTip = i["Text"];
-                }
-                go = Big("", delegate { Clean(on); }); say();
-            }
-            Item("files", T("Archivos grandes y repetidos"), T("Lo que más ocupa, también en Descargas"), delegate { OpenPage("bigfiles"); });
+            if (r == null || Error(r) != "") Trouble(r == null ? err : Error(r), "cleanup"); else ShowSizes(r);
         });
+    }
+    void ShowSizes(Dictionary<string, object> r) {
+        Clear(); var all = Items(r).Where(i => Convert.ToDouble(i["Bytes"]) >= 1 << 20).OrderByDescending(i => Convert.ToDouble(i["Bytes"])).ToList();
+        Title(all.Count == 0 ? T("No hay nada que limpiar") : T("Marca lo que quieras borrar"), all.Count == 0 ? "" : T("No toca tus archivos. Lo que se borra no se puede recuperar."));
+        if (all.Count > 0) {
+            var on = new HashSet<string>(all.Where(i => (bool)i["On"]).Select(i => (string)i["Id"])); Button go = null;
+            Action say = delegate {
+                double n = all.Where(i => on.Contains((string)i["Id"])).Sum(i => Convert.ToDouble(i["Bytes"]));
+                var t = string.Format(T("Borrar {0}"), Tray.Size(n)); go.Content = t; go.IsEnabled = on.Count > 0; AutomationProperties.SetName(go, t);
+            };
+            foreach (var i in all) {
+                var id = (string)i["Id"]; var size = Tray.Size(Convert.ToDouble(i["Bytes"]));
+                Switch((string)i["Name"], id == "recycle" ? size + ". " + i["Text"] : size, on.Contains(id), true, delegate(bool v) { if (v) on.Add(id); else on.Remove(id); say(); }).ToolTip = i["Text"];
+            }
+            go = Big("", delegate { Clean(on); }); say();
+        }
+        Item("files", T("Archivos grandes y repetidos"), T("Lo que más ocupa, también en Descargas"), delegate { OpenPage("bigfiles"); });
     }
     void Clean(HashSet<string> ids) {
         Wait(T("Limpiando..."));
@@ -118,15 +120,17 @@ public partial class BoostWindow {
         Wait(T("Revisando tu PC..."));
         Call(new List<string> { "-QuickBoost", "check" }, delegate(Dictionary<string, object> r, string err) {
             if (view != "check") return;
-            if (r == null || Error(r) != "") { Trouble(r == null ? err : Error(r), "check"); return; }
-            Clear(); var all = Items(r); int bad = all.Count(i => (string)i["Level"] == "bad"), fix = all.Count(i => (string)i["Kind"] == "fix");
-            Title(bad > 0 ? string.Format(T("Hay {0} cosas importantes"), bad) : fix > 0 ? string.Format(T("Tu PC está bien y se puede mejorar en {0} cosas"), fix) : T("Tu PC está bien"), T("Solo mira: no cambia nada."));
-            if (fix > 0) Big(T("Ver el plan y arreglarlo"), delegate { OpenPage("check"); });
-            foreach (var i in all) {
-                var key = (string)i["Key"]; var page = (string)i["Page"];
-                Item((string)i["Icon"], (string)i["Name"], (string)i["Text"], delegate { if (key == "junk" || key == "no-junk") Go("clean"); else OpenPage(page != "" ? page : "check"); });
-            }
+            if (r == null || Error(r) != "") Trouble(r == null ? err : Error(r), "check"); else ShowCheck(r);
         });
+    }
+    void ShowCheck(Dictionary<string, object> r) {
+        Clear(); var all = Items(r); int bad = all.Count(i => (string)i["Level"] == "bad"), fix = all.Count(i => (string)i["Kind"] == "fix");
+        Title(bad > 0 ? string.Format(T("Hay {0} cosas importantes"), bad) : fix > 0 ? string.Format(T("Tu PC está bien y se puede mejorar en {0} cosas"), fix) : T("Tu PC está bien"), T("Solo mira: no cambia nada."));
+        if (fix > 0) Big(T("Ver el plan y arreglarlo"), delegate { OpenPage("check"); });
+        foreach (var i in all) {
+            var key = (string)i["Key"]; var page = (string)i["Page"];
+            Item((string)i["Icon"], (string)i["Name"], (string)i["Text"], delegate { if (key == "junk" || key == "no-junk") Go("clean"); else OpenPage(page != "" ? page : "check"); });
+        }
     }
 
     // ---------- what opens with Windows

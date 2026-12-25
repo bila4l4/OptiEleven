@@ -8,7 +8,7 @@ $QuickTools = Join-Path $PSScriptRoot 'tools'
 function Get-QuickSizes {
     @(foreach ($it in $CleanItems) {
         $n = [double]0
-        try { if ($it.Size) { $n = [double](& $it.Size) } else { foreach ($p in @(if ($it.Paths) { & $it.Paths }) + @(if ($it.Files) { & $it.Files })) { if ($p) { $n += Get-PathBytes $p } } } } catch {}
+        try { if ($it.Size) { $n = [double](& $it.Size) } else { foreach ($p in @(if ($it.Paths) { & $it.Paths }) + @(if ($it.Files) { & $it.Files })) { if ($p) { $n += Get-PathBytes $p -Old:([bool]$it.Old) } } } } catch {}
         @{ Id = $it.Id; Icon = $it.Icon; Name = (T $it.Name); Text = (T $it.Desc); On = [bool]$it.On; Bytes = $n }
     })
 }

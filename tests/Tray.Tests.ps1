@@ -92,6 +92,9 @@ Describe 'Icon next to the clock' {
         $a = Join-Path $TestDrive 'size\a'; $b = Join-Path $TestDrive 'size\b'; New-Item -ItemType Directory -Path $a, $b -Force | Out-Null
         [IO.File]::WriteAllBytes("$a\1.bin", (New-Object byte[] 1000)); [IO.File]::WriteAllBytes("$b\2.bin", (New-Object byte[] 5000))
         New-Item -ItemType Junction -Path "$a\link" -Target $b | Out-Null
+        $old = (Get-Date).AddHours(-48); foreach ($x in "$a\1.bin", "$b\2.bin") { [IO.File]::SetCreationTime($x, $old); [IO.File]::SetLastWriteTime($x, $old) }
+        $l = [IO.DirectoryInfo]::new("$a\link"); $l.CreationTime = $old; $l.LastWriteTime = $old
+        [IO.File]::WriteAllBytes("$a\new.bin", (New-Object byte[] 300))   # of today: Cleanup leaves it, so it does not count
         $script:Win::FolderSize($a) | Should -Be 1000
     }
     It 'frees the memory by itself only when it is low, not often, and never over a full screen' {

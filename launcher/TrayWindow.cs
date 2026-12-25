@@ -394,13 +394,29 @@ public partial class BoostWindow {
     static bool Enabled(Microsoft.Win32.RegistryKey approved, string name) {
         var b = approved == null ? null : approved.GetValue(name) as byte[]; return b == null || b.Length == 0 || b[0] % 2 == 0;
     }
-    // the temp folder of the user, on another thread and without following links out of it
+    // what Cleanup would delete in the temp folder of the user: the same rule as Get-CleanTree -Old (tools/cleanup/engine.ps1).
+    // Each entry of dir counts whole or not at all: nothing if part of it is from the last 24 hours, cannot be read or is running
     public static long FolderSize(string dir) {
-        long n = 0; var todo = new Stack<string>(); todo.Push(dir);
-        while (todo.Count > 0) {
-            var d = todo.Pop();
-            try { foreach (var f in new DirectoryInfo(d).EnumerateFiles()) try { n += f.Length; } catch { } } catch { }
-            try { foreach (var x in new DirectoryInfo(d).EnumerateDirectories()) if ((x.Attributes & FileAttributes.ReparsePoint) == 0) todo.Push(x.FullName); } catch { }
+        long n = 0; var limit = DateTime.UtcNow.AddHours(-24); FileSystemInfo[] units;
+        try {
+            var root = new DirectoryInfo(dir); if (root.Parent == null || (root.Attributes & FileAttributes.ReparsePoint) != 0) return 0;
+            units = root.GetFileSystemInfos();
+        } catch { return 0; }
+        foreach (var u in units) {
+            long size = 0; var todo = new Stack<FileSystemInfo>(); todo.Push(u);
+            try {
+                while (todo.Count > 0) {
+                    var e = todo.Pop();
+                    if (e.LastWriteTimeUtc > limit || e.CreationTimeUtc > limit) { size = 0; break; }
+                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var d = e as DirectoryInfo;
+                    if (d != null) { foreach (var x in d.GetFileSystemInfos()) todo.Push(x); continue; }
+                    var ext = e.Extension.ToLowerInvariant();
+                    if (ext == ".exe" || ext == ".dll") try { File.Open(e.FullName, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete).Dispose(); } catch (UnauthorizedAccessException) { }
+                    size += ((FileInfo)e).Length;
+                }
+            } catch { size = 0; }
+            n += size;
         }
         return n;
     }
