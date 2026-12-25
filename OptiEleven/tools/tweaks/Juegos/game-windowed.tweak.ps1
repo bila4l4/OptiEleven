@@ -1,6 +1,7 @@
 ﻿# game-windowed: what doesn't fit in the .json. Returns Backup / Test / Apply / Revert / Diff; the functions it uses are in OptiEleven.ps1.
 # Source: support.microsoft.com, "Optimizations for windowed games in Windows 11". The option is one key of a list shared with other options.
 @{
+           PerUser = $true   # HKCU
            Backup = { @{ Prev = (Get-DxOption 'SwapEffectUpgradeEnable') } }
            Test   = { param($bk) (Get-DxOption 'SwapEffectUpgradeEnable') -eq '1' }
            Apply  = { param($bk) Set-DxOption 'SwapEffectUpgradeEnable' '1' }
