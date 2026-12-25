@@ -2,7 +2,8 @@
 // arguments, waits for it and returns its exit code.
 // It is not .NET like the rest because any program of the user can write in HKCU\Environment, the task starts as administrator with those
 // variables, and .NET loads the DLL that COR_PROFILER names before the first line of Main. Nothing here is read from the variables it is given:
-// all of them go, and OptiEleven.exe gets new ones made from what Windows says. What the task may ask for is decided there (Admin.cs, Allowed).
+// all of them go, and OptiEleven.exe gets new ones made from what Windows says. COR_ENABLE_PROFILING is one of those: without it .NET would look
+// for the same names in HKCU\Software\Microsoft\.NETFramework. What the task may ask for is decided there (Admin.cs, Allowed).
 // Built by build/Native.ps1 with MSVC.
 #define WIN32_LEAN_AND_MEAN
 #define SECURITY_WIN32
@@ -88,7 +89,7 @@ static BOOL NewEnvironment(void) {
     // Admin.CleanEnvironment, the second defence, reads them all again
     if (!Forget() || !SetWindows() || !CreateEnvironmentBlock(&machine, NULL, FALSE)) return FALSE;   // NULL: only those of the PC
     ok = Each(machine, TRUE); DestroyEnvironmentBlock(machine);
-    return ok && SetWindows() && SetUser();
+    return ok && SetWindows() && SetUser() && Set(L"COR_ENABLE_PROFILING", L"0", L"");   // the environment wins over the registry
 }
 
 int WINAPI wWinMain(HINSTANCE a, HINSTANCE b, PWSTR c, int d) {

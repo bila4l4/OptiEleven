@@ -77,7 +77,7 @@ Describe 'The environment as administrator' {
         $script:E.windir | Should -Be ([Environment]::GetFolderPath('Windows')); $script:E.ProgramFiles | Should -Be ([Environment]::GetFolderPath('ProgramFiles'))
         $script:E.ComSpec | Should -Be (Join-Path ([Environment]::SystemDirectory) 'cmd.exe')
         $script:E.TEMP | Should -Be "$($script:Me)\AppData\Local\Temp"; $script:E.LOCALAPPDATA | Should -Be "$($script:Me)\AppData\Local"
-        $script:E.Keys | Should -Not -Contain 'COR_PROFILER'; $script:E.Keys | Should -Not -Contain 'MINE'
+        $script:E.Keys | Should -Not -Contain 'COR_PROFILER'; $script:E.COR_ENABLE_PROFILING | Should -Be '0'; $script:E.Keys | Should -Not -Contain 'MINE'
         "$($script:E.PSModulePath)$($script:E.PATH)" | Should -Not -Match 'evil'
     }
     It 'keeps what programs need, with winget from its own folder' {
@@ -109,7 +109,8 @@ Describe 'OptiEleven-Admin.exe' {
         $script:Got[0] | Should -BeExactly ('"' + (Join-Path (Split-Path $script:Native) 'OptiEleven.exe') + '" -FromTask -CloseApps "Epic Games, a^b & c" "x\\" \"z'); $script:Code | Should -Be 42
     }
     It 'gives none of the variables it got, and the ones that programs need' {
-        ($script:Got | Select-Object -Skip 1) -join "`n" | Should -Not -Match 'evil|COR_|COMPLUS|MINE='
+        ($script:Got | Select-Object -Skip 1) -join "`n" | Should -Not -Match 'evil|COR_PROFILER|COMPLUS|MINE='
+        $script:Got | Should -Contain 'COR_ENABLE_PROFILING=0' -Because 'without it .NET looks in HKCU\Software\Microsoft\.NETFramework'
         $v = @{}; foreach ($l in $script:Got | Select-Object -Skip 1) { $k, $x = $l -split '=', 2; $v[$k] = $x }
         $me = [Environment]::GetFolderPath('UserProfile'); $v.USERPROFILE | Should -Be $me; $v.SystemRoot | Should -Be ([Environment]::GetFolderPath('Windows'))
         $v.LOCALAPPDATA | Should -BeLike "$me\*"; $v.TEMP | Should -Be "$($v.LOCALAPPDATA)\Temp"; $v.USERNAME | Should -Be ([Environment]::UserName)
