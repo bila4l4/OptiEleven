@@ -69,12 +69,30 @@ Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and wr
 
 Signing is optional. With no secrets the build prints `signing skipped (no certificate)` and succeeds, so forks work. `Sign.ps1` signs the `.exe`, `.dll` and `.ps1` files with `signtool` (SHA256 and a timestamp) and fails unless Windows reports every signature as Valid. The app installer stub is left unsigned, because the panel appends each user's app list to it. Set these repository secrets for one mode:
 
-- **Azure Artifact Signing** (formerly Trusted Signing), the realistic option: `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`, plus `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` for an app registration with the *Trusted Signing Certificate Profile Signer* role. The workflow installs Microsoft's signing client from NuGet.
+- **Azure Artifact Signing** (formerly Trusted Signing), the simplest option if you qualify: Microsoft [gives public trust](https://learn.microsoft.com/azure/artifact-signing/quickstart) to individuals only in the United States and Canada, and to organizations in more countries, the European Union among them. `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`, plus `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` for an app registration with the *Trusted Signing Certificate Profile Signer* role. The workflow installs Microsoft's signing client from NuGet.
 - **PFX**: `SIGN_PFX_BASE64` (the .pfx as base64) and `SIGN_PFX_PASSWORD`. Since June 2023 public CAs only issue code-signing keys on hardware (a token or HSM), so you can't get a new public .pfx; this mode is for older certificates or a private CA.
 
 Optional: `SIGN_TIMESTAMP_URL`. Once releases are signed, the one-line launcher refuses scripts whose signature isn't valid.
 
 - **SignPath Foundation** (the one this project uses): free signing for open source, done by SignPath's service, not by `Sign.ps1`. On tags `v*` the workflow uploads the unsigned zip, sends a signing request and waits, then replaces the zip with the signed one, checks every signature and rewrites `SHA256SUMS.txt`. Set the secret `SIGNPATH_API_TOKEN` and the repository variable `SIGNPATH_ORGANIZATION_ID`. Optional variables: `SIGNPATH_PROJECT_SLUG` (default `OptiEleven`), `SIGNPATH_SIGNING_POLICY` (default `release-signing`) and `SIGNPATH_ARTIFACT_CONFIGURATION` (default `initial`). The artifact configuration to paste into SignPath is in [.signpath/artifact-configuration.xml](.signpath/artifact-configuration.xml). The installer needs a second one, with the slug `setup`, from [.signpath/setup-configuration.xml](.signpath/setup-configuration.xml): it is built from the signed zip and signed in its own request.
+
+If neither Azure nor SignPath is possible:
+
+| Option | Who | What to know |
+|---|---|---|
+| [Certum Open Source Code Signing in the Cloud](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | Individuals with an open source project | The key stays in Certum's cloud and is used through its SimplySign app. `Sign.ps1` has no mode for it, and whether it can sign in GitHub Actions without a person is not tested. |
+| OV certificate from a public CA | Companies, and individuals with some CAs | The key comes on a token or in the CA's cloud, so it needs a machine with the token or the CA's own tool. |
+| EV certificate | Companies | Costs more, and [no longer skips SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options): not worth it for that. |
+
+**Changing certificate.** A signed copy installs an update only if it has the same signer or one listed in `$OESigners` in `OptiEleven/Update.ps1`. To change certificate, or to hand the project over to somebody who signs with their own:
+
+1. Add the exact Subject of the new certificate to `$OESigners` and publish that release signed with the current one.
+2. Leave time for people to update. A copy that skips that release refuses the later ones and has to be installed again by hand.
+3. Publish with the new certificate. Take the old Subject out when it will not sign again.
+
+## Architecture
+
+[docs/architecture.md](docs/architecture.md), one page: which programs run, how OptiEleven becomes administrator, how it updates and how it will leave Windows PowerShell 5.1.
 
 ## Style
 
