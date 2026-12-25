@@ -97,17 +97,19 @@ function Uninstall-OEAll([string]$AppDir = (Get-OEInstalledApp), [string]$Key = 
 if ($OERemove) {
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName System.Windows.Forms
-    $es = $PSUICulture -like 'es*'
-    $say = { param($Es, $En, $Buttons = 'OK', $Icon = 'Information') [Windows.Forms.MessageBox]::Show($(if ($es) { $Es } else { $En }), 'OptiEleven', $Buttons, $Icon) }
+    # the words of the app, which OptiEleven.exe leaves beside this copy
+    $words = @{}
+    try { Add-Type -AssemblyName System.Web.Extensions; $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 16MB; $words = $js.DeserializeObject([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'words.json'), [Text.Encoding]::UTF8))['strings'] } catch {}
+    $say = { param($Text, $Buttons = 'OK', $Icon = 'Information', $More = '') [Windows.Forms.MessageBox]::Show($(if ($words[$Text]) { $words[$Text] } else { $Text }) + $More, 'OptiEleven', $Buttons, $Icon) }
     $code = 1
     try {
         foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Admin.ps1') { . (Join-Path $PSScriptRoot $f) }
         [void][Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'OptiEleven.Native.dll')))
         for ($i = 0; $i -lt 100 -and (Test-OERunning $OERemove); $i++) { Start-Sleep -Milliseconds 100 }
-        do { $r = Uninstall-OEAll } while ($r -eq 'open' -and -not $OEQuiet -and (& $say 'OptiEleven está abierto. Ciérralo y pulsa Reintentar.' 'OptiEleven is open. Close it and press Retry.' 'RetryCancel' 'Warning') -eq 'Retry')
-        if ($r -eq 'removed') { $code = 0; if (-not $OEQuiet) { [void](& $say 'OptiEleven ya no está en este PC.' 'OptiEleven is no longer on this PC.') } }
+        do { $r = Uninstall-OEAll } while ($r -eq 'open' -and -not $OEQuiet -and (& $say 'OptiEleven está abierto. Ciérralo y pulsa Reintentar.' 'RetryCancel' 'Warning') -eq 'Retry')
+        if ($r -eq 'removed') { $code = 0; if (-not $OEQuiet) { [void](& $say 'OptiEleven ya no está en este PC') } }
     }
-    catch { if (-not $OEQuiet) { [void](& $say "No se pudo quitar: $($_.Exception.Message)" "It could not be removed: $($_.Exception.Message)" 'OK' 'Error') } }
+    catch { if (-not $OEQuiet) { [void](& $say 'No se pudo quitar' 'OK' 'Error' "`n`n$($_.Exception.Message)") } }
     if (Test-Path -LiteralPath $PSScriptRoot) { Remove-Item -LiteralPath $PSScriptRoot -Recurse -Force -ErrorAction SilentlyContinue }   # this copy, if it could not be done
     exit $code
 }

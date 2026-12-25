@@ -32,13 +32,17 @@ static class Setup {
     static readonly string Home = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OptiEleven");
     static readonly string Final = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OptiEleven\\app");
     static string App = Path.Combine(Home, "app");
-    static readonly bool Es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
-    static string T(string es, string en) { return Es ? es : en; }
+    static string T(string es) { return Words.T(es); }
+    static string ReadWords(string code) {
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("OptiEleven.zip"))
+        using (var zip = new ZipArchive(s, ZipArchiveMode.Read))
+        using (var r = new StreamReader(zip.Entries.First(e => e.FullName.Replace('\\', '/') == "OptiEleven/lang/" + code + ".json").Open())) return r.ReadToEnd();
+    }
 
     [STAThread]
     static int Main(string[] args) {
         bool quiet = args.Any(a => a.Equals("-Quiet", StringComparison.OrdinalIgnoreCase)), remove = args.Any(a => a.Equals("-Uninstall", StringComparison.OrdinalIgnoreCase));
-        bool first;
+        bool first; Words.Load = ReadWords;
         using (var one = new Mutex(true, @"Local\OptiEleven-Setup", out first)) {
             if (!first) return 3;   // a second click while the first one works
             if (remove && File.Exists(Path.Combine(Final, "OptiEleven.exe")))   // it takes itself out
@@ -138,6 +142,7 @@ $r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(
         public SetupWindow(bool remove) {
             this.remove = remove;
             w = (Window)XamlReader.Parse(Xaml);
+            if (Words.Rtl) w.FlowDirection = FlowDirection.RightToLeft;
             object light = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
             bool dark = light is int && (int)light == 0;
             for (int i = 0; i < Keys.Length; i++) w.Resources[Keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString((dark ? Dark : Light)[i]));
@@ -149,9 +154,8 @@ $r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(
         }
 
         public int Run() {
-            if (remove) Ask(T("¿Quitar OptiEleven?", "Remove OptiEleven?"),
-                T("Se quitan el programa y sus ajustes guardados. Los cambios que hizo en Windows se quedan: si quieres deshacerlos, cancela, abre OptiEleven y entra en Historial.",
-                  "The program and its saved settings go. The changes it made in Windows stay: to undo them, cancel, open OptiEleven and go to History."), T("Quitar", "Remove"), Start, T("Cancelar", "Cancel"));
+            if (remove) Ask(T("¿Quitar OptiEleven?"),
+                T("Se quitan el programa y sus ajustes guardados. Los cambios que hizo en Windows se quedan: si quieres deshacerlos, cancela, abre OptiEleven y entra en Historial."), T("Quitar"), Start, T("Cancelar"));
             else w.Loaded += delegate { Start(); };
             w.ShowDialog();
             return code;
@@ -170,20 +174,20 @@ $r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(
         }
 
         void Start() {
-            Ask(remove ? T("Quitando OptiEleven", "Removing OptiEleven") : T("Instalando OptiEleven", "Installing OptiEleven"),
-                remove ? T("Un momento.", "One moment.") : T("Se abre solo al terminar. Windows te pedirá permiso una sola vez.", "It opens when it finishes. Windows will ask for permission only once."), null, null, null);
+            Ask(remove ? T("Quitando OptiEleven") : T("Instalando OptiEleven"),
+                remove ? T("Un momento.") : T("Se abre solo al terminar. Windows te pedirá permiso una sola vez."), null, null, null);
             busy = true;
             var bw = new BackgroundWorker();
             bw.DoWork += (s, e) => e.Result = Work(remove);
             bw.RunWorkerCompleted += (s, e) => {
                 busy = false;
                 string r = e.Error == null ? (string)e.Result : "";
-                if (r == "open") Ask(T("OptiEleven está abierto", "OptiEleven is open"), T("Ciérralo y pulsa Reintentar.", "Close it and press Try again."), T("Reintentar", "Try again"), Start, T("Cancelar", "Cancel"));
-                else if (r == "removed") { code = 0; Ask(T("OptiEleven ya no está en este PC", "OptiEleven is no longer on this PC"), T("Si lo echas de menos: optieleven.app", "If you miss it: optieleven.app"), null, null, T("Cerrar", "Close")); }
+                if (r == "open") Ask(T("OptiEleven está abierto"), T("Ciérralo y pulsa Reintentar."), T("Reintentar"), Start, T("Cancelar"));
+                else if (r == "removed") { code = 0; Ask(T("OptiEleven ya no está en este PC"), T("Si lo echas de menos: optieleven.app"), null, null, T("Cerrar")); }
                 else if (r == "installed" || r == "newer") { code = 0; Open(); }
-                else Ask(remove ? T("No se pudo quitar", "It could not be removed") : T("No se pudo instalar", "It could not be installed"),
-                    (e.Error != null ? e.Error.Message : r) + "\n\n" + T("Si vuelve a pasar, cuéntalo en github.com/bila4l4/OptiEleven/issues.", "If it happens again, report it at github.com/bila4l4/OptiEleven/issues."),
-                    T("Reintentar", "Try again"), Start, T("Cerrar", "Close"));
+                else Ask(remove ? T("No se pudo quitar") : T("No se pudo instalar"),
+                    (e.Error != null ? e.Error.Message : r) + "\n\n" + T("Si vuelve a pasar, cuéntalo en github.com/bila4l4/OptiEleven/issues."),
+                    T("Reintentar"), Start, T("Cerrar"));
             };
             bw.RunWorkerAsync();
         }
@@ -191,8 +195,8 @@ $r").AddArgument(Path.Combine(work, "OptiEleven")).AddArgument(App).AddArgument(
         void Open() {
             try { Process.Start(new ProcessStartInfo(Path.Combine(App, "OptiEleven.exe")) { UseShellExecute = true, WorkingDirectory = Environment.SystemDirectory }); w.Close(); }
             catch (Win32Exception) {   // the administrator prompt was declined
-                Ask(T("OptiEleven está instalado", "OptiEleven is installed"), T("Lo tienes en el menú Inicio. La primera vez que lo abras, Windows te pedirá permiso.", "It is in the Start menu. The first time you open it, Windows asks for permission."),
-                    T("Abrir", "Open"), Open, T("Cerrar", "Close"));
+                Ask(T("OptiEleven está instalado"), T("Lo tienes en el menú Inicio. La primera vez que lo abras, Windows te pedirá permiso."),
+                    T("Abrir"), Open, T("Cerrar"));
             }
         }
     }

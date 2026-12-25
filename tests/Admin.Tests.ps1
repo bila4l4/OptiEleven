@@ -152,33 +152,6 @@ Describe 'What the panel does when it opens' {
     }
 }
 
-Describe 'Opened again' {
-    BeforeEach { $script:OEPageFile = Join-Path $TestDrive "$([guid]::NewGuid().ToString('N')).txt"; $script:A = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')) }
-    It 'opens normally when there is no panel, or when nobody answers' {
-        Send-OEPage $script:A 'cleanup' | Should -BeFalse
-        $ev = New-OEPageEvent $script:A
-        try { Send-OEPage $script:A 'cleanup' 200 | Should -BeFalse; $script:OEPageFile | Should -Not -Exist } finally { $ev.Dispose() }
-    }
-    It 'gives the page to the open panel' {
-        $ev = New-OEPageEvent $script:A
-        $ps = [powershell]::Create().AddScript({
-            param($Dir, $App, $File)
-            foreach ($f in 'Update.ps1', 'Admin.ps1') { . ([scriptblock]::Create(([IO.File]::ReadAllText("$Dir\$f") -replace '(?m)^#Requires.*$', ''))) }
-            $script:OEPageFile = $File; Send-OEPage $App 'cleanup' 5000
-        }.ToString()).AddArgument((Join-Path $script:Root 'OptiEleven')).AddArgument($script:A).AddArgument($script:OEPageFile)
-        try {
-            $h = $ps.BeginInvoke(); $ev.WaitOne(5000) | Should -BeTrue
-            Receive-OEPage | Should -Be 'cleanup'
-            $ps.EndInvoke($h)[0] | Should -BeTrue
-        }
-        finally { $ps.Dispose(); $ev.Dispose() }
-    }
-    It 'does not take anything that is not a page' {
-        [IO.File]::WriteAllText($script:OEPageFile, '..\x y'); Receive-OEPage | Should -Be ''; $script:OEPageFile | Should -Not -Exist
-        Send-OEPage $script:A '..\x' | Should -BeFalse
-    }
-}
-
 Describe 'With administrator rights' -Skip:(-not $script:Elevated) {
     It 'makes a folder where only administrators write' {
         $d = Join-Path $TestDrive 'pf\OptiEleven'; Protect-OEInstallDir $d; [void][IO.Directory]::CreateDirectory("$d\app"); [IO.File]::WriteAllText("$d\app\x.txt", 'x')

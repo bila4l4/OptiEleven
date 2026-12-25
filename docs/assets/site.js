@@ -52,12 +52,12 @@
     smartLabel: 'El aviso de Windows. Primer clic: Más información. Segundo clic: Ejecutar de todas formas',
     fqH: 'Preguntas', fqP: '¿Algo más? Abre un issue en GitHub y se responde allí.', fqLink: 'Abrir un issue', repoSub: 'Código, versiones e issues en GitHub',
     q1: '¿OptiEleven es gratis?', a1: 'Sí. Es de código abierto con licencia MIT, sin cuenta, anuncios ni versión de pago. Solo la IA opcional cuesta dinero, y se lo pagas a Anthropic, no a nosotros.',
-    q2: '¿OptiEleven envía algún dato?', a2: 'No tiene telemetría. Se conecta para las actualizaciones (GitHub, como mucho una vez al día), las apps que instalas, la prueba de velocidad, el contador de Medir FPS y los juegos que buscas en Steam. Si añades una clave de Claude y pulsas Preguntar a la IA, Anthropic recibe tu pregunta y el texto de la revisión, con nombres de archivos y programas, pero sin carpetas, tu nombre de usuario ni el nombre del PC.',
+    q2: '¿OptiEleven envía algún dato?', a2: 'No tiene telemetría. Se conecta para las actualizaciones (GitHub, al abrir la app), las apps que instalas, la prueba de velocidad, el contador de Medir FPS y los juegos que buscas en Steam. Si añades una clave de Claude y pulsas Preguntar a la IA, Anthropic recibe tu pregunta y el texto de la revisión, con nombres de archivos y programas, pero sin carpetas, tu nombre de usuario ni el nombre del PC.',
     q3: '¿La revisión puede borrar mis archivos?', a3: 'Borra archivos temporales, restos de actualizaciones, registros e informes de errores. Los archivos raros solo te los enseña, y Defender pone en cuarentena los que resulten ser un virus.',
     q4: '¿Cómo desinstalo OptiEleven?', a4: 'Configuración, Aplicaciones, Aplicaciones instaladas, OptiEleven, Desinstalar. Antes, deshaz desde el Historial los ajustes que quieras recuperar: al quitar la app se quedan como están.',
     q5: '¿Qué versiones de Windows admite OptiEleven?', a5: 'Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows, así que no se instala nada más.',
     q6: '¿Puedo leer antes el código de OptiEleven?', a6: 'Sí. Los scripts están en texto plano junto al exe, y el proyecto entero está en GitHub.',
-    clH: 'Descarga OptiEleven para Windows 11', clP: 'Gratis y de código abierto. En inglés y español, claro y oscuro.',
+    clH: 'Descarga OptiEleven para Windows 11', clP: 'Gratis y de código abierto. En español, inglés, francés y árabe, claro y oscuro.',
     ftLede: 'Un panel gratis y de código abierto para limpiar, ajustar y reparar Windows 11.', ftApp: 'App', ftProject: 'Proyecto', ftSource: 'Código fuente', ftReleases: 'Versiones', ftChangelog: 'Cambios', ftHelp: 'Ayuda',
     ftBug: 'Informar de un error', ftScript: 'Script de instalación', ftSafety: 'Seguridad', ftSecurity: 'Política de seguridad', ftLicence: 'Licencia MIT', ftMs: 'No está afiliado a Microsoft.',
     ftCredits: 'Iconos: Phosphor (MIT) y Simple Icons. Los nombres y logos de productos son marcas de sus dueños.',
@@ -111,9 +111,8 @@
     $$('.lang button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === l)); });
   }
   var saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
-  // the choice made with EN/ES wins; without one, the first language of the browser that the page has
-  var first = (navigator.languages || [navigator.language || 'en']).map(function (x) { return x.slice(0, 2).toLowerCase(); }).filter(function (x) { return x === 'es' || x === 'en'; })[0];
-  if ((saved || first) === 'es') setLang('es');
+  // English, unless the visitor chose Spanish with EN/ES
+  if (saved === 'es') setLang('es');
   $$('.lang button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.lang); try { localStorage.setItem('lang', b.dataset.lang); } catch (e) {} }); });
 
   // ---------- download: the file starts by itself and the page says what comes next. On a phone or a Mac there is nothing to run

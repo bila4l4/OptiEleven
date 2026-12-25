@@ -292,7 +292,7 @@ function Invoke-UninstallRemove {
     if (-not (Confirm-Admin)) { return }
     if ($script:SecureOk -eq $false) { [void][Windows.MessageBox]::Show($window, (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).'), 'OptiEleven', 'OK', 'Warning'); return }
     $sel = Get-UninstallSelected; if (-not $sel.Count -or $script:Busy) { return }
-    $by = foreach ($lv in $UnLevels.Keys) { $c = @($sel | Where-Object Level -eq $lv).Count; if ($c) { "  - $(T $UnLevels[$lv].Name): $c" } }
+    $by = foreach ($lv in $UnLevels.Keys) { $c = @($sel | Where-Object Level -eq $lv).Count; if ($c) { "  - $(T $UnLevels[$lv].Name)$(T ': ')$c" } }
     $msg = (T '¿Borrar los restos marcados?') + "`n`n$($script:UnApp.Name)`n" + ($by -join "`n") + "`n`n" + (T 'Se cierran los programas que se estén ejecutando desde esas carpetas. Se guarda una copia para restaurarlo.')
     if ([Windows.MessageBox]::Show($window, $msg, 'OptiEleven', 'OKCancel', 'Warning') -ne 'OK') { return }
     Set-Busy $true; $script:UnRemoved = $sel

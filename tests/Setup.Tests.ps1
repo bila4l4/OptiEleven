@@ -98,7 +98,10 @@ Describe 'The program' {
             (Start-Process $exe -ArgumentList '-Quiet' -Wait -PassThru).ExitCode | Should -Be 0
             [IO.File]::ReadAllText("$TestDrive\local\OptiEleven\got.txt") | Should -Match ([regex]::Escape("\OptiEleven|$TestDrive\local\OptiEleven\app") + '$')
             @(Get-ChildItem "$TestDrive\local\OptiEleven" | ForEach-Object Name) | Should -Be @('got.txt')   # nothing left of the unpacking
-            (Start-Process $exe -ArgumentList '-Uninstall', '-Quiet' -Wait -PassThru).ExitCode | Should -Be 2
+            # NEVER with OptiEleven installed: -Uninstall hands over to the real copy in Program Files, and removes it from this PC
+            if (-not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'OptiEleven'))) {
+                (Start-Process $exe -ArgumentList '-Uninstall', '-Quiet' -Wait -PassThru).ExitCode | Should -Be 2
+            }
         }
         finally { $env:LOCALAPPDATA = $was }
     }

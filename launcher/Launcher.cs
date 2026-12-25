@@ -1,6 +1,7 @@
 // OptiEleven.exe - opens OptiEleven.ps1 (next to this exe) inside this process, with Windows PowerShell 5.1.
 // No hidden powershell.exe, no -EncodedCommand and nothing embedded: the scripts stay in plain text beside the exe,
 // so anyone (and any antivirus) can read exactly what runs. The panel needs administrator: Admin.cs opens this exe again with it.
+// Only one panel is open at a time (One.cs), and Splash.cs shows that it is on its way.
 // Built by build/Build.ps1 with the C# compiler that ships with .NET Framework 4.8.
 using System;
 using System.ComponentModel;
@@ -12,6 +13,7 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Threading;
 using System.Windows.Forms;
+using OptiEleven;
 [assembly: System.Reflection.AssemblyTitle("OptiEleven")]
 [assembly: System.Reflection.AssemblyProduct("OptiEleven")]
 [assembly: System.Reflection.AssemblyDescription("Opens the OptiEleven panel (OptiEleven.ps1 in this folder)")]
@@ -33,13 +35,20 @@ static class Launcher {
         bool task = args.Length > 0 && args[0] == "-FromTask", asked = args.Length > 0 && args[0] == "-Asked";
         if (task || asked) args = args.Skip(1).ToArray();
         if (task && !Admin.Allowed(args)) return 2;
+        bool panel = args.Length == 0 || args.Length == 2 && args[0].Equals("-Page", StringComparison.OrdinalIgnoreCase);
+        string page = args.Length == 2 ? args[1] : "home";
         if (Admin.Is()) Admin.CleanEnvironment();
-        else if (!task && !asked && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
-            if (Admin.RunTask(args) != null) return 0;
+        if (panel && OptiEleven.Panel.Updating(Admin.App)) return 0;   // the update opens the panel when it ends
+        if (!Admin.Is() && !task && !asked && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
+            if (panel && OptiEleven.Panel.Show(page, true) || Admin.RunTask(args) != null) return 0;
             try { Admin.Ask(args); return 0; }
             catch (Win32Exception) { if (args.Length > 0 && args[0] != "-Page") return 1; }   // the user said no: the panel opens, and only shows things
         }
         if (args.Length > 0 && args[0].Equals("-Uninstall", StringComparison.OrdinalIgnoreCase)) return Admin.Is() && Admin.Installed ? Remove(args.Length > 1) : 1;
+        if (panel) {
+            if (!OptiEleven.Panel.Enter(page, Admin.Is())) return 0;
+            Splash.Open(Words.T("Abriendo..."), Words.Dark(), Words.Rtl);
+        }
         try {
             var iss = InitialSessionState.CreateDefault();
             iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;   // this process only, like -ExecutionPolicy Bypass
@@ -66,6 +75,7 @@ static class Launcher {
             return 0;
         }
         catch (Exception e) {
+            Splash.Close();
             var err = e as RuntimeException;
             string where = (err != null && err.ErrorRecord != null && err.ErrorRecord.InvocationInfo != null) ? "\n\n" + err.ErrorRecord.InvocationInfo.PositionMessage : "";
             MessageBox.Show("OptiEleven could not start.\n\n" + e.Message + where, "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -76,13 +86,11 @@ static class Launcher {
     // Settings > Apps. A running program can't be deleted, so a copy of the scripts does it (Setup.ps1) when this one ends. The copy goes
     // beside the app, in the folder that only administrators can write
     static int Remove(bool quiet) {
-        bool es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
-        if (!quiet && MessageBox.Show(es
-                ? "\u00bfQuitar OptiEleven?\n\nSe quitan el programa y sus ajustes guardados. Los cambios que hizo en Windows se quedan: si quieres deshacerlos, pulsa No, abre OptiEleven y entra en Historial."
-                : "Remove OptiEleven?\n\nThe program and its saved settings go. The changes it made in Windows stay: to undo them, press No, open OptiEleven and go to History.",
-                "OptiEleven", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 1;
+        if (!quiet && MessageBox.Show(Words.T("¿Quitar OptiEleven?") + "\n\n" + Words.T("Se quitan el programa y sus ajustes guardados. Los cambios que hizo en Windows se quedan: si quieres deshacerlos, cancela, abre OptiEleven y entra en Historial."),
+                "OptiEleven", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2, Words.Rtl ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : 0) != DialogResult.OK) return 1;
         string dir = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Admin.App), "remove-" + Guid.NewGuid().ToString("N"))).FullName;
         foreach (var f in new[] { "Setup.ps1", "Update.ps1", "Desktop.ps1", "Admin.ps1", "native\\OptiEleven.Native.dll" }) File.Copy(Path.Combine(Admin.App, f), Path.Combine(dir, Path.GetFileName(f)));
+        File.Copy(Path.Combine(Admin.App, "lang\\" + Words.Code + ".json"), Path.Combine(dir, "words.json"));
         Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\powershell.exe"),
             "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + dir + "\\Setup.ps1\" -OERemove " + Process.GetCurrentProcess().Id + (quiet ? " -OEQuiet" : "")) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory });
         return 0;

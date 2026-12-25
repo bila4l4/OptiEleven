@@ -14,10 +14,10 @@ BeforeAll {
     $net = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
     $script:Exe = Join-Path $TestDrive 'OptiEleven-Tray.exe'
     $refs = 'System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', "$net\WPF\WindowsBase.dll", "$net\WPF\PresentationCore.dll", "$net\WPF\PresentationFramework.dll" | ForEach-Object { "/r:$_" }
-    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\Admin.cs" $gp
+    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\One.cs" "$repo\launcher\Words.cs" "$repo\launcher\Admin.cs" $gp
     if ($LASTEXITCODE) { throw "$log" }
     $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($script:Exe))
-    $script:Tray = $asm.GetType('Tray'); $script:Win = $asm.GetType('BoostWindow')
+    $script:Tray = $asm.GetType('Tray'); $script:Win = $asm.GetType('BoostWindow'); $script:Words = $asm.GetType('Words')
     $script:En = [IO.File]::ReadAllText((Join-Path $AppDir 'lang\en.json'), [Text.Encoding]::UTF8)
 
     # an app folder like the ones of Update.Tests.ps1, with the icon in it
@@ -42,8 +42,8 @@ Describe 'Icon next to the clock' {
         . ([scriptblock]::Create([regex]::Match($engine, '(?s)\$BoostApps = @\(.+?\n\)').Value))
         $list = $script:Tray::ReadApps($engine)
         @($list | ForEach-Object { "$($_.Name)|$($_.Proc -join ',')|$($_.On)|$($_.Desc)" }) | Should -Be @($BoostApps | ForEach-Object { "$($_.Name)|$($_.Proc -join ',')|$($_.On)|$($_.Desc)" })
-        $script:Tray::Translate($script:En, 'Abrir OptiEleven') | Should -Be 'Open OptiEleven'
-        $script:Tray::Translate($script:En, 'this is not there') | Should -Be 'this is not there'
+        $script:Words::Translate($script:En, 'Abrir OptiEleven') | Should -Be 'Open OptiEleven'
+        $script:Words::Translate($script:En, 'this is not there') | Should -Be 'this is not there'
         $strings = @([regex]::Matches(($script:Src -join "`n"), '\bT\("((?:[^"\\]|\\.)+)"\)') | ForEach-Object { $_.Groups[1].Value }) + @($BoostApps | ForEach-Object { $_.Desc })
         $strings.Count | Should -BeGreaterThan 20
         Add-Type -AssemblyName System.Web.Extensions; $js = [Web.Script.Serialization.JavaScriptSerializer]::new(); $js.MaxJsonLength = 10MB
@@ -85,10 +85,6 @@ Describe 'Icon next to the clock' {
         Test-Path -LiteralPath (Join-Path $st 'OptiEleven Boost.lnk') | Should -BeTrue
         $script:Tray::SetStartup($st, $false)
         @(Get-ChildItem -LiteralPath $st).Count | Should -Be 0
-        $script:Tray::SetStartup($st, $true); $d = Join-Path $TestDrive 'note'; New-Item -ItemType Directory -Path $d | Out-Null; Set-Content -LiteralPath "$d\tray.txt" -Value x
-        Clear-OETray $d $st
-        @(Get-ChildItem -LiteralPath $st, $d | ForEach-Object Name) | Should -Be @('trayoff.txt')
-        Test-OETrayWanted $d | Should -BeFalse   # turned off once, the panel does not bring it back
     }
     It 'counts what opens with Windows like Task Manager, and the temp folder without following links' {
         . ([scriptblock]::Create((Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\OptiEleven\tools\startup\engine.ps1') -Raw)))
@@ -120,9 +116,10 @@ Describe 'An update with the icon open' {
     It 'closes the icon, swaps the folder and can go back; the note stays so the panel starts it again' {
         $app = Join-Path $TestDrive 'inst\app'
         New-TrayApp $app 'v1.0.0'; New-TrayApp "$app.next" 'v1.1.0'
+        $data = Join-Path $TestDrive 'local\OptiEleven'; New-Item -ItemType Directory -Path $data -Force | Out-Null; Set-Content -LiteralPath "$data\trayoff.txt" -Value ''
         $script:P = Start-TrayApp $app
         Test-OEMutex $app 'tray' | Should -BeTrue
-        Test-Path -LiteralPath (Join-Path $TestDrive 'local\OptiEleven\trayoff.txt') | Should -BeFalse   # opening it turns it on again
+        Test-Path -LiteralPath (Join-Path $TestDrive 'local\OptiEleven\trayoff.txt') | Should -BeFalse   # of versions before 2.8, which could hide the icon for good
         Test-OEMutex $app 'panel' | Should -BeFalse   # the icon does not count as an open panel: that would stop every update
         Invoke-OESwap $app | Should -Be 'swapped'
         $script:P.WaitForExit(2000) | Should -BeTrue

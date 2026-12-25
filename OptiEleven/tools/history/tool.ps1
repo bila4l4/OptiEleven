@@ -13,7 +13,7 @@ function Get-HistoryTitle($e) {
         $tw = $Tweaks | Where-Object Id -eq $e.id | Select-Object -First 1
         $name = if ($tw) { T $tw.Name } else { $e.id }
         $verb = if ($e.action -eq 'revert') { T 'Revertido' } else { T 'Aplicado' }
-        return "${verb}: $name"
+        return "$verb$(T ': ')$name"
     }
     T $e.text
 }
@@ -48,7 +48,7 @@ function Update-HistoryView {
         if ($sub) { $st = New-Text $sub 12.5 'Muted'; $st.TextWrapping = 'Wrap'; $st.Margin = '0,2,0,0'; [void]$sp.Children.Add($st) }
         [void](Add-At $g $sp 1)
         if ($e.changes) {   # before and after for each item, on hover
-            $row.ToolTip = (@($e.changes | Select-Object -First 15 | ForEach-Object { "$($_.what):  $(T $_.before)  →  $(T $_.after)" }) -join "`n")
+            $row.ToolTip = (@($e.changes | Select-Object -First 15 | ForEach-Object { "$($_.what):  $(T $_.before)$(T '  →  ')$(T $_.after)" }) -join "`n")
         }
         if ($e.action -eq 'apply' -and $latest[$e.id] -eq $e) {
             $r = $script:Rows[[string]$e.id]

@@ -153,7 +153,7 @@ function Show-AiCard {
     [void]$box.Children.Add($line)
     $script:AiText = New-Text '' 14.5 'Ink'; $script:AiText.Margin = '0,14,0,0'; $script:AiText.Visibility = 'Collapsed'; [Windows.Automation.AutomationProperties]::SetLiveSetting($script:AiText, 'Polite'); [void]$box.Children.Add($script:AiText)
 }
-function Get-CheckReport { Get-AiReport $script:CheckFound $script:CheckData.Odd $script:AiQuestion.Text $(if ($script:LangCode -like 'es*') { 'Spanish' } else { 'English' }) }
+function Get-CheckReport { Get-AiReport $script:CheckFound $script:CheckData.Odd $script:AiQuestion.Text $(switch -Wildcard ($script:LangCode) { 'es*' { 'Spanish' } 'fr*' { 'French' } 'ar*' { 'Arabic' } default { 'English' } }) }
 function Start-AiQuestion {
     $key = Get-AiKey; if (-not $key -or -not $script:AiGo.IsEnabled) { return }
     $script:AiGo.IsEnabled = $false; $script:AiText.Visibility = 'Visible'; $script:AiText.Text = T 'La IA está leyendo la revisión...'

@@ -32,7 +32,7 @@ if (-not $SumsOnly) {
         $assets = Join-Path $root 'OptiEleven\assets'; $out = Join-Path $tmp 'OptiEleven-Setup.exe'
         $a = @('/nologo', '/optimize+', '/platform:anycpu', '/target:winexe', "/out:$out", "/win32manifest:$manifest", "/win32icon:$assets\optieleven.ico", "/resource:$zip,OptiEleven.zip", "/resource:$assets\icon-256.png,icon.png") +
             @(@([PSObject].Assembly.Location, 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'System.Xaml.dll', "$wpf\WindowsBase.dll", "$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll") | ForEach-Object { "/r:$_" }) +
-            @((Join-Path $root 'launcher\Setup.cs'), $ver)
+            @((Join-Path $root 'launcher\Setup.cs'), (Join-Path $root 'launcher\Words.cs'), $ver)
         $log = & (Join-Path $fw 'csc.exe') @a 2>&1
         if ($LASTEXITCODE -ne 0) { throw "csc failed:`n$(($log | Out-String).Trim())" }
         & (Join-Path $PSScriptRoot 'Sign.ps1') -Path $tmp

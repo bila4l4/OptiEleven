@@ -89,15 +89,15 @@ try {
     Write-Step 'Launcher OptiEleven.exe'
     $launcher = Join-Path $src 'launcher'
     $sma = [PSObject].Assembly.Location   # System.Management.Automation of Windows PowerShell 5.1, from the GAC
-    Invoke-Csc @('/target:winexe', "/out:$(Join-Path $app 'OptiEleven.exe')", "/win32manifest:$(Join-Path $launcher 'app.manifest')", "/win32icon:$icon",
-        "/r:$sma", '/r:System.Windows.Forms.dll', (Join-Path $launcher 'Launcher.cs'), (Join-Path $launcher 'Admin.cs'))
+    $wpf = 'WindowsBase.dll', 'PresentationCore.dll', 'PresentationFramework.dll' | ForEach-Object { Join-Path (Split-Path $csc) "WPF\$_" }
+    Invoke-Csc (@('/target:winexe', "/out:$(Join-Path $app 'OptiEleven.exe')", "/win32manifest:$(Join-Path $launcher 'app.manifest')", "/win32icon:$icon",
+        "/r:$sma", '/r:System.Windows.Forms.dll', '/r:System.Xaml.dll') + @($wpf | ForEach-Object { "/r:$_" }) + @('Launcher.cs', 'Splash.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }))
 
     # the icon next to the clock: no administrator rights and no PowerShell in it. $gpFile gives it GP.Link and GP.Dwm
     Write-Step 'Tray icon OptiEleven-Tray.exe'
-    $wpf = Join-Path (Split-Path $csc) 'WPF'
     Invoke-Csc (@('/target:winexe', "/out:$(Join-Path $app 'OptiEleven-Tray.exe')", "/win32manifest:$(Join-Path $launcher 'tray.manifest')", "/win32icon:$icon") +
-        @('System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', "$wpf\WindowsBase.dll", "$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll" | ForEach-Object { "/r:$_" }) +
-        @((Join-Path $launcher 'Tray.cs'), (Join-Path $launcher 'TrayWindow.cs'), (Join-Path $launcher 'TrayCore.cs'), (Join-Path $launcher 'Admin.cs'), $gpFile))
+        @(@('System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll') + $wpf | ForEach-Object { "/r:$_" }) +
+        @('Tray.cs', 'TrayWindow.cs', 'TrayCore.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }) + $gpFile)
 
     Copy-Item (Join-Path $src 'LICENSE'), (Join-Path $src 'THIRD-PARTY.md') -Destination $app
 

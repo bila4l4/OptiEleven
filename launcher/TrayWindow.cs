@@ -150,14 +150,14 @@ public class BoostWindow {
         root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromSeconds(seconds)) { EasingFunction = ease });
         m.BeginAnimation(TranslateTransform.YProperty, a);
     }
-    // by the clock, and smaller if the screen is too short for it
+    // by the clock (on the left if Windows is in Arabic), and smaller if the screen is too short for it
     void Place() {
         var a = SystemParameters.WorkArea; double k = Math.Min(1, a.Height / 652);
         Find<Grid>("Root").LayoutTransform = new ScaleTransform(k, k); w.Width = 440 * k; w.Height = 652 * k;
-        w.Left = a.Right - w.Width + 8 * k; w.Top = a.Bottom - w.Height + 8 * k;
+        w.Left = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? a.Left - 8 * k : a.Right - w.Width + 8 * k; w.Top = a.Bottom - w.Height + 8 * k;
     }
     void Paint() {
-        bool dark = Tray.Dark(); var c = dark ? DarkC : Light;
+        bool dark = Words.Dark(); var c = dark ? DarkC : Light;
         Func<int, Color> col = delegate(int i) { return (Color)ColorConverter.ConvertFromString(c[i]); };
         for (int i = 0; i < Keys.Length; i++) w.Resources[Keys[i]] = new SolidColorBrush(col(i));
         Find<GradientStop>("G0").Color = col(0); Find<GradientStop>("G1").Color = col(1);
@@ -169,6 +169,7 @@ public class BoostWindow {
         w = (Window)XamlReader.Parse(Xaml); w.Title = Tray.Title;
         try { w.Icon = BitmapFrame.Create(new Uri(Path.Combine(Tray.App, "assets\\optieleven.ico"))); } catch { }
         core = new Core { Note = T("memoria en uso") };
+        if (Words.Rtl) { w.FlowDirection = FlowDirection.RightToLeft; core.FlowDirection = FlowDirection.LeftToRight; }   // the logo is not mirrored
         var cb = Find<Button>("CoreButton"); cb.Content = core; AutomationProperties.SetName(cb, T("Liberar memoria"));
         cb.Click += delegate { if (Find<Button>("Go").IsEnabled) Start("run"); };
         cb.MouseEnter += delegate { core.Hover = Find<Button>("Go").IsEnabled; }; cb.MouseLeave += delegate { core.Hover = false; };
@@ -209,7 +210,7 @@ public class BoostWindow {
             var i = (Dictionary<string, object>)icons[name]; double vb = Convert.ToDouble(i["vb"]);
             var p = new System.Windows.Shapes.Path { Data = Geometry.Parse((string)i["d"]) }; p.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, brush);
             var c = new Canvas { Width = vb, Height = vb }; c.Children.Add(p);
-            return new Viewbox { Width = size, Height = size, Child = c };
+            return new Viewbox { Width = size, Height = size, Child = c, FlowDirection = FlowDirection.LeftToRight };
         }
         catch { return new Border { Width = size, Height = size }; }   // without the file the names are still there
     }

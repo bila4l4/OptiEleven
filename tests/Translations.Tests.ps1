@@ -1,6 +1,7 @@
 ﻿# Every constant Spanish text the UI passes to T (directly, or through a helper that calls T) has an English
 # translation in lang\en.json, either as an exact string or through a pattern. Editing a Spanish text without
-# updating en.json makes this fail and lists the texts.
+# updating en.json makes this fail and lists the texts. The other languages (fr.json, ar.json) have the same texts and
+# patterns as en.json, and also the Spanish texts of the tweaks and of the tools (*.json), which bring their own English.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -62,5 +63,38 @@ Describe 'English translation' {
             "$($_.Name)   [$((@($_.Group | ForEach-Object Where) | Select-Object -First 3) -join ', ')]" })
         if ($missing.Count) { Write-Host "`n$($missing.Count) texts without English:`n  $($missing -join "`n  ")" -ForegroundColor Yellow }
         $missing | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'The other languages' {
+    BeforeAll {
+        # what is filled in later: {0:N1}, $1 and @1, and the filters of the file dialogs
+        function Get-Holes([string]$Text) { @([regex]::Matches($Text, '\{\d+(:[^}]*)?\}|[$@]\d|\|[^|]*\*\.\w+') | ForEach-Object { $_.Value -replace '^\|[^|]*(?=\*)', '|' } | Sort-Object) -join ' ' }
+        $script:ToolTexts = @(foreach ($f in Get-ChildItem -LiteralPath $AppDir -Filter '*.json' -Recurse | Where-Object { $_.Directory.Name -ne 'lang' }) {
+            $walk = [Collections.Queue]::new(); $walk.Enqueue((Read-CaseSensitiveJson $f.FullName))
+            while ($walk.Count) {
+                $x = $walk.Dequeue()
+                if ($x -is [Collections.IDictionary]) { foreach ($k in $x.Keys) { if ($k -eq 'es' -and $x[$k] -is [string]) { $x[$k] -split "`r?`n" } elseif ($null -ne $x[$k]) { $walk.Enqueue($x[$k]) } } }
+                elseif ($x -is [Collections.IEnumerable] -and $x -isnot [string]) { foreach ($y in $x) { if ($null -ne $y) { $walk.Enqueue($y) } } }
+            }
+        }) | Where-Object { $_ -match '\p{L}' } | Select-Object -Unique
+    }
+
+    It 'has every text of the panel and of the tools: <Code>' -TestCases @{ Code = 'fr'; Name = 'Français' }, @{ Code = 'ar'; Name = 'العربية' } {
+        param($Code, $Name)
+        $d = Read-CaseSensitiveJson (Join-Path (Split-Path $LangPath) "$Code.json")
+        $d['name'] | Should -Be $Name
+        $has = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal); foreach ($k in $d['strings'].Keys) { [void]$has.Add($k) }
+        $ToolTexts.Count | Should -BeGreaterThan 100
+        @($script:Strings.Keys | Where-Object { -not $has.Contains($_) }) | Should -BeNullOrEmpty
+        @($ToolTexts | Where-Object { -not $has.Contains($_) }) | Should -BeNullOrEmpty
+        @($d['strings'].Keys | Where-Object { -not $d['strings'][$_] -or (Get-Holes $_) -ne (Get-Holes $d['strings'][$_]) }) | Should -BeNullOrEmpty
+    }
+
+    It 'has the same patterns, with the same pieces: <Code>' -TestCases @{ Code = 'fr' }, @{ Code = 'ar' } {
+        param($Code)
+        $en = @((Read-CaseSensitiveJson $LangPath)['patterns']); $d = @((Read-CaseSensitiveJson (Join-Path (Split-Path $LangPath) "$Code.json"))['patterns'])
+        @($d | ForEach-Object { $_[0] }) | Should -Be @($en | ForEach-Object { $_[0] })
+        for ($i = 0; $i -lt $en.Count; $i++) { Get-Holes $d[$i][1] | Should -Be (Get-Holes $en[$i][1]) -Because $en[$i][0] }
     }
 }

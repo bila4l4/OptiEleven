@@ -302,7 +302,7 @@ Describe 'Core source (static)' {
     }
 
     It 'background jobs log their non-terminating errors' {
-        (Get-CoreFunction 'Start-Bg') | Should -Match 'Streams\.Error'
+        (Get-CoreFunction 'Add-BgJob') | Should -Match 'Streams\.Error'
     }
 
     It 'every page change forgets the previous page''s search box' {

@@ -43,7 +43,7 @@ The interface text is written in Spanish (code comments are in English), and `Op
 - `"strings"`: exact Spanish text → translation.
 - `"patterns"`: `[regex, replacement]` for sentences with numbers or names. In the replacement, `$1` copies a group as is and `@1` translates it too.
 
-To add a language, copy `lang/en.json` to a new file named with the language code (for example `fr.json`), set `"name"` (for example `"Français"`) and translate the values. Leave the keys alone. The language shows up in the language menu automatically.
+To add a language, copy `lang/en.json` to a new file named with the language code (for example `de.json`), set `"name"` (for example `"Deutsch"`) and translate the values. Leave the keys alone. The language shows up in the language menu automatically, and a Windows in that language uses it. A new text goes to every file: the tests list what is missing in `en.json`, `fr.json` and `ar.json`.
 
 ## Building and releasing
 
@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File build\Build.ps1
 It runs `tests/Run-Tests.ps1` (if present) and stops if it fails, takes the **committed** files (`git archive HEAD`), and compiles with the C# compiler that ships with Windows (.NET Framework 4.8), so there is nothing to install:
 
 - `OptiEleven.exe`, the launcher (`launcher/Launcher.cs` and `Admin.cs`). It runs `OptiEleven.ps1` from its folder inside its own process, as administrator: the copy in Program Files starts the task that `OptiEleven/Admin.ps1` made, any other copy asks. No hidden `powershell.exe`, no encoded command, nothing embedded.
-- `OptiEleven-Tray.exe`, the optional icon next to the clock (`launcher/Tray.cs`, `TrayWindow.cs` and `TrayCore.cs`, the logo that takes off). It has no administrator rights; its Boost runs `OptiEleven.exe -QuickBoost` the same way.
+- `OptiEleven-Tray.exe`, the icon next to the clock (`launcher/Tray.cs`, `TrayWindow.cs` and `TrayCore.cs`, the logo that takes off). It has no administrator rights; its Boost runs `OptiEleven.exe -QuickBoost` the same way.
 - `native/OptiEleven.Native.dll`, the `$GpSource` block of `OptiEleven.ps1`, and `native/OptiEleven-Apps.exe`, the app installer stub (`assets/installer.cs`). Users' PCs load these instead of compiling. Each carries the hash of its source; if the source changed, the panel compiles it as before, which is also what happens in a git checkout.
 
 Then it adds `LICENSE` and `THIRD-PARTY.md`, signs with `build/Sign.ps1`, and writes `dist/OptiEleven.zip`, `dist/OptiEleven-Setup.exe` and `dist/SHA256SUMS.txt`.
