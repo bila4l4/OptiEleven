@@ -7,6 +7,7 @@ One page for whoever maintains the code. The details are in the comments of each
 | Program | Source | Rights | What it does |
 |---|---|---|---|
 | `OptiEleven.exe` | `launcher/` (C#, .NET Framework 4.8) | Yours, then administrator | Opens the panel. It hosts Windows PowerShell 5.1 inside its own process and runs `OptiEleven.ps1`. |
+| `OptiEleven-Admin.exe` | `launcher/admin.c` (C, no .NET) | Administrator | What the task starts. It opens `OptiEleven.exe` with new environment variables, because .NET obeys some of the user's before `Main` runs. |
 | `OptiEleven-Tray.exe` | `launcher/Tray*.cs` | Yours, always | The icon next to the clock and its window. It changes nothing itself: it asks `OptiEleven.exe` for it. |
 | `OptiEleven-Setup.exe` | `launcher/Setup.cs`, `build/Setup.ps1` | Administrator | The installer. The zip is inside it. |
 
@@ -16,7 +17,7 @@ A tweak is a `*.tweak.json` file: registry values, services and scheduled tasks.
 
 ## Administrator rights
 
-- **First time:** Windows asks. The panel copies itself to `Program Files\OptiEleven\app` and registers the task `\OptiEleven\Panel <SID>` for that user (`Admin.ps1`).
+- **First time:** Windows asks. The installer puts the release in `Program Files\OptiEleven\app`; a copy opened from another folder downloads its release again, checks it and puts that one. Then it registers the task `\OptiEleven\Panel <SID>` for that user (`Admin.ps1`).
 - **After that:** `OptiEleven.exe` and the icon start that task, and Windows does not ask again. Any program of the user can start it, so it accepts only a page name or a fixed list of actions (`Admin.Allowed` in `launcher/Admin.cs`).
 - **No task** for a copy outside Program Files, with User Account Control at "Always notify", or if the user turned it off. Windows then asks every time.
 - **Permission refused:** the panel opens read-only.

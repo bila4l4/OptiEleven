@@ -92,6 +92,7 @@ static class Admin {
             { "CommonProgramFiles", dir(Environment.SpecialFolder.CommonProgramFiles) }, { "CommonProgramW6432", dir(Environment.SpecialFolder.CommonProgramFiles) }, { "CommonProgramFiles(x86)", dir(Environment.SpecialFolder.CommonProgramFilesX86) },
             { "PUBLIC", Path.GetDirectoryName(dir(Environment.SpecialFolder.CommonDocuments)) }, { "USERPROFILE", me }, { "HOMEDRIVE", me.Substring(0, 2) }, { "HOMEPATH", me.Substring(2) },
             { "LOCALAPPDATA", local }, { "APPDATA", Under(Environment.GetEnvironmentVariable("APPDATA"), me, me + "\\AppData\\Roaming") }, { "TEMP", temp }, { "TMP", temp } };
+        v["COR_ENABLE_PROFILING"] = "0";   // for the PowerShell and the other .NET programs opened from here: without it they look in HKCU too (admin.c)
         v["PSModulePath"] = Modules(win, pf, Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.Machine));
         foreach (var n in new[] { "USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "COMPUTERNAME", "LOGONSERVER", "SESSIONNAME" }) v[n] = Environment.GetEnvironmentVariable(n);
         if (Directory.Exists(drive + "\\Program Files (Arm)")) { v["ProgramFiles(Arm)"] = drive + "\\Program Files (Arm)"; v["CommonProgramFiles(Arm)"] = drive + "\\Program Files (Arm)\\Common Files"; }
