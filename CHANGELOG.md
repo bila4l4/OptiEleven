@@ -2,6 +2,13 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 2.9.0 (2026-12-25)
+
+- **Do it from the icon next to the clock.** Its window now cleans, checks your PC, starts and ends a game session, measures FPS and turns off what opens with Windows, all without opening the panel. The panel is for the rest.
+- **Ctrl + Alt + B** opens that window from anywhere, if you turn it on in its preferences.
+- **Cleanup leaves recent files alone**: anything from the last 24 hours or in use stays in the temporary folders, and Windows Update's downloads are not touched while an update is unfinished.
+- **More at home in Windows 11**: one button in the taskbar from the first moment, with its own tasks on right-click; it follows the theme, the contrast themes, the text size, the animations and the scale of each screen; and it closes at once when Windows shuts down.
+
 ## 2.8.0 (2026-12-25)
 
 - **One window.** However many times you click, there is one OptiEleven: the other clicks bring it to the front. While it loads, a small window says so.

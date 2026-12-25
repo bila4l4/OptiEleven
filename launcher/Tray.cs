@@ -122,6 +122,11 @@ public static class Tray {
         if (due) { freed = DateTime.UtcNow; Admin.RunTask(new[] { "-QuickBoost", "memory", "-BoostToken", Guid.NewGuid().ToString("N") }); }
     }
 
+    // the menu of the icon in the dark theme of Windows. These two have no name and no documentation; without them it is white, as before
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#136")] static extern void FlushMenuThemes();
+    static void DarkMenu() { try { SetPreferredAppMode(Words.Dark() ? 2 : 3); FlushMenuThemes(); } catch { } }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void RunIcon(EventWaitHandle quit, EventWaitHandle show) {
         Application.EnableVisualStyles();
@@ -140,6 +145,7 @@ public static class Tray {
                 try { SetStartup(startup, !File.Exists(StartupLink(startup))); }
                 catch (Exception e) { MessageBox.Show(T("No se pudo cambiar el inicio con Windows.") + "\n\n" + e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             };
+            DarkMenu(); ni.MouseDown += delegate { DarkMenu(); };
             menu.Popup += delegate { auto.Checked = File.Exists(StartupLink(startup)); };
             menu.MenuItems.AddRange(new[] { boost, new MenuItem(T("Abrir OptiEleven"), delegate { OpenPanel("home"); }), new MenuItem("-"), auto,
                 new MenuItem("-"), new MenuItem(T("Salir de OptiEleven"), delegate { Leave(quit); }) });
