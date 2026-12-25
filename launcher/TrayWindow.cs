@@ -105,6 +105,8 @@ public partial class BoostWindow {
 
     Window w; Core core; List<Tray.BoostApp> apps; Dictionary<string, bool> choice; readonly List<string> close = new List<string>();
     object worker; string token; Action<Dictionary<string, object>, string> done; Action next; DispatcherTimer tick; int slow; bool busy, hiding, still, frames; string view = ""; DateTime hidden = DateTime.MinValue, quiet;
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int i, int v);
     readonly Stopwatch clock = Stopwatch.StartNew(); double drawn;
     readonly Dictionary<string, TextBlock> facts = new Dictionary<string, TextBlock>();
     static string T(string s) { return Tray.T(s); }
@@ -123,7 +125,7 @@ public partial class BoostWindow {
         ThreadPool.RegisterWaitForSingleObject(show, delegate { w.Dispatcher.BeginInvoke(new Action(Toggle)); }, null, -1, false);
         var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; quiet = DateTime.UtcNow;
         end.Tick += delegate { if (!w.IsVisible && !busy && (DateTime.UtcNow - quiet).TotalSeconds > 45) app.Shutdown(); }; end.Start();
-        new WindowInteropHelper(w).EnsureHandle();
+        var h = new WindowInteropHelper(w).EnsureHandle(); SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80);   // WS_EX_TOOLWINDOW: not in Alt+Tab
         if (now) Show();
         app.Run();
     }
@@ -150,14 +152,24 @@ public partial class BoostWindow {
         root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromSeconds(seconds)) { EasingFunction = ease });
         m.BeginAnimation(TranslateTransform.YProperty, a);
     }
-    // by the clock (on the left if Windows is in Arabic), and smaller if the screen is too short for it
+    // by the clock (on the left if Windows is in Arabic), as big as the text size of Windows asks for and no bigger than the screen
     void Place() {
-        var a = SystemParameters.WorkArea; double k = Math.Min(1, a.Height / 652);
+        var px = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; var d = VisualTreeHelper.GetDpi(w);   // the scale of now, not the one of when Windows started
+        var a = new Rect(px.X / d.DpiScaleX, px.Y / d.DpiScaleY, px.Width / d.DpiScaleX, px.Height / d.DpiScaleY); double k = Math.Min(TextSize(), Math.Min(a.Height / 652, a.Width / 440));
         Find<Grid>("Root").LayoutTransform = new ScaleTransform(k, k); w.Width = 440 * k; w.Height = 652 * k;
         w.Left = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? a.Left - 8 * k : a.Right - w.Width + 8 * k; w.Top = a.Bottom - w.Height + 8 * k;
     }
+    static double TextSize() {
+        try { var v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", 100); return v is int ? Math.Max(100, Math.Min(225, (int)v)) / 100.0 : 1; }
+        catch { return 1; }
+    }
+    // the colours that the user chose in Windows, in the order of Keys
+    static string[] Contrast() {
+        string back = SystemColors.WindowColor.ToString(), ink = SystemColors.WindowTextColor.ToString(), mark = SystemColors.HighlightColor.ToString(), on = SystemColors.HighlightTextColor.ToString(), gray = SystemColors.GrayTextColor.ToString();
+        return new[] { back, back, ink, back, back, ink, ink, mark, on, ink, gray, ink, ink };
+    }
     void Paint() {
-        bool dark = Words.Dark(); var c = dark ? DarkC : Light;
+        var c = SystemParameters.HighContrast ? Contrast() : Words.Dark() ? DarkC : Light;
         Func<int, Color> col = delegate(int i) { return (Color)ColorConverter.ConvertFromString(c[i]); };
         for (int i = 0; i < Keys.Length; i++) w.Resources[Keys[i]] = new SolidColorBrush(col(i));
         Find<GradientStop>("G0").Color = col(0); Find<GradientStop>("G1").Color = col(1);

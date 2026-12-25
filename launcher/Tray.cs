@@ -167,7 +167,7 @@ public static class Tray {
 
     // ---------- the window
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void RunWindow(EventWaitHandle quit, EventWaitHandle show, bool now) { new BoostWindow().Run(quit, show, now); }
+    static void RunWindow(EventWaitHandle quit, EventWaitHandle show, bool now) { OptiEleven.Panel.ModernWpf(); new BoostWindow().Run(quit, show, now); }
 
     public class BoostApp { public string Name; public string[] Proc; public bool On; public string Desc; public double Memory; }
     // the table of the booster (tools\booster\engine.ps1), so there is only one list of what can be closed

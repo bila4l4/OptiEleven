@@ -50,10 +50,7 @@ static class Launcher {
         if (panel) {
             if (!OptiEleven.Panel.Enter(page, Admin.Is())) return 0;
             SetCurrentProcessExplicitAppUserModelID("OptiEleven.Panel");   // before the first window: the same button in the taskbar for all, and for the shortcut
-            // WPF works as in .NET 4.0 for a program that doesn't say its version: blurry on a second screen with another scale, and without
-            // what came later for screen readers and the keyboard (the name of a button shows when it gets the focus)
-            foreach (var s in new[] { "System.Windows.DoNotScaleForDpiChanges", "System.Windows.DoNotUsePresentationDpiCapabilityTier2OrGreater", "UseLegacyAccessibilityFeatures", "UseLegacyAccessibilityFeatures.2", "UseLegacyAccessibilityFeatures.3", "UseLegacyAccessibilityFeatures.4", "UseLegacyToolTipDisplay" })
-                AppContext.SetSwitch("Switch." + s, false);
+            OptiEleven.Panel.ModernWpf();
             Splash.Open(Words.T("Abriendo..."), Words.Dark(), Words.Rtl);
         }
         try {

@@ -17,6 +17,12 @@ namespace OptiEleven {
     public static class Panel {
         [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
         public const string Exit = "exit";   // instead of a page: close
+        // WPF works as in .NET 4.0 for a program that doesn't say its version: blurry on a second screen with another scale, and without
+        // what came later for screen readers and the keyboard (the name of a button shows when it gets the focus). Before the first window
+        internal static void ModernWpf() {
+            foreach (var s in new[] { "System.Windows.DoNotScaleForDpiChanges", "System.Windows.DoNotUsePresentationDpiCapabilityTier2OrGreater", "UseLegacyAccessibilityFeatures", "UseLegacyAccessibilityFeatures.2", "UseLegacyAccessibilityFeatures.3", "UseLegacyAccessibilityFeatures.4", "UseLegacyToolTipDisplay" })
+                AppContext.SetSwitch("Switch." + s, false);
+        }
         // for the tests, which must not reach the real panel of the PC
         public static string Names = "Local\\OptiEleven-";
         public static string Dir = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "OptiEleven");
