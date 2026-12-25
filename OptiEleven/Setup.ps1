@@ -81,7 +81,7 @@ function Uninstall-OECopy([string]$AppDir, [string]$Key = $script:OEUninstallKey
         try { if ($i.PSIsContainer) { [IO.Directory]::Delete($i.FullName, -not $i.LinkType) } else { [IO.File]::Delete($i.FullName) } } catch { Write-Warning $_.Exception.Message }
     }
     if ((Test-Path -LiteralPath $p.Parent) -and -not @([IO.Directory]::EnumerateFileSystemEntries($p.Parent))) { [IO.Directory]::Delete($p.Parent) }
-    if (Test-Path -LiteralPath $Key) { Remove-Item -LiteralPath $Key -Recurse -Force }
+    foreach ($k in (Get-OEAppPathKey $Key), $Key) { if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force } }
     'removed'
 }
 
