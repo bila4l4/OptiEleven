@@ -27,7 +27,7 @@ function Update-BigTotal {
     $script:BigTotal.Text = if ($script:BigScanning) { T 'Buscando...' } elseif ($n) { Format-Size $sum } elseif ($script:BigData) { T 'Marca lo que sobra' } else { T 'Encuentra lo que ocupa' }
     $script:BigSay.Text = T $(if ($n -eq 1) { 'Un archivo marcado. Va a la papelera: puedes recuperarlo.' } elseif ($n) { "$n archivos marcados. Van a la papelera: puedes recuperarlos." } else { 'Tus vídeos, fotos, documentos y descargas. No mira en Windows, los programas ni los juegos.' })
     $script:BigScan.Content = T $(if ($script:BigScanning) { 'Cancelar' } else { 'Buscar' })
-    $script:BigGo.IsEnabled = $n -gt 0 -and -not $script:BigScanning
+    foreach ($b in $script:BigGo, $script:BigEnd) { if ($b) { $b.IsEnabled = $n -gt 0 -and -not $script:BigScanning } }
 }
 
 function New-BigRow($File, [bool]$Stays) {
@@ -73,6 +73,10 @@ function Show-BigResult {
     if ($d.Old.Count) { Add-BigList 'Descargas olvidadas' 'Llevan más de tres meses en Descargas sin que nadie las toque.' @($d.Old | Select-Object -First $BigRows | ForEach-Object { New-BigRow $_ $false }) ($d.Old.Count - $BigRows) }
     if ($d.Large.Count) { Add-BigList 'Los más grandes' 'Archivos de más de 100 MB.' @($d.Large | Select-Object -First $BigRows | ForEach-Object { New-BigRow $_ $false }) ($d.Large.Count - $BigRows) }
     if (-not ($d.Same.Count + $d.Old.Count + $d.Large.Count)) { [void]$script:BigBody.Children.Add((New-Text 'Aquí no sobra nada: ni archivos grandes, ni repetidos, ni descargas olvidadas.' 14 'Ink2')) }
+    else {   # the same button again where the lists end: the one of the top is out of sight by then
+        $script:BigEnd = New-Btn 'Mover a la papelera' -Primary; $script:BigEnd.MinHeight = 40; $script:BigEnd.Margin = '0,18,0,0'; $script:BigEnd.HorizontalAlignment = 'Right'
+        $script:BigEnd.Add_Click({ Start-BigRecycle }); [void]$script:BigBody.Children.Add($script:BigEnd)
+    }
     Update-BigTotal
 }
 

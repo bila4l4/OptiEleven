@@ -82,18 +82,21 @@
         </div>
         <p class="hero__fact" data-t="fact">Free and open source. 1 MB download for Windows 11 22H2 or later.</p>
       </div>
-      <div class="hero__window desk" data-fx="painterly-landscape" data-fx-seed="11" role="img" aria-label="A Windows desktop with OptiEleven open on its Home page, at 72 out of 100. A click on its icon next to the clock opens a small window, and Boost brings memory use down" data-t-label="deskLabel">
+      <div class="hero__window desk" data-fx="painterly-landscape" data-fx-seed="11" role="img" aria-label="A Windows desktop with OptiEleven open on its Home page, at 72 out of 100. A click on its icon next to the clock opens a small window; the 11 of the logo takes off and memory use goes down" data-t-label="deskLabel">
         <div class="desk__win" aria-hidden="true"><picture ><source media="(prefers-color-scheme: dark)" srcset="screenshots/home-en-dark.webp"><img src="screenshots/home-en-light.webp" width="1884" height="1092" alt="" fetchpriority="high" data-source="client" data-subject="the OptiEleven app"></picture></div>
         <div class="bw" aria-hidden="true" data-mock>
-          <div class="bw__side"><span class="is-on"><svg class="ic" aria-hidden="true"><use href="#i-house-line"/></svg>Home</span><span><svg class="ic" aria-hidden="true"><use href="#i-app-window"/></svg>Apps</span><span><svg class="ic" aria-hidden="true"><use href="#i-stethoscope"/></svg>Check</span><span><svg class="ic" aria-hidden="true"><use href="#i-broom"/></svg>Cleanup</span><span><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>FPS</span><span><svg class="ic" aria-hidden="true"><use href="#i-wrench"/></svg>Repair</span></div>
-          <div class="bw__main">
-            <div class="bw__card bw__card--check"><span><b>Check my PC</b><small>You see the plan before anything changes.</small></span><em>Check now</em></div>
-            <div class="bw__card"><b>Quick Boost</b>
-              <div class="bw__nums"><span><span class="bw__num"><span class="is-before">71 %</span><span class="is-after">54 %</span></span><small>Memory in use</small><span class="bw__bar"><i></i></span></span><span><span class="bw__num"><span class="is-before">4.2 GB</span><span class="is-after">0 GB</span></span><small>Temporary files</small></span></div>
-              <span class="bw__btn"><span class="is-before">Boost</span><span class="is-after">Done</span></span>
-            </div>
-            <div class="bw__pair"><div class="bw__card"><b>Startup</b><small>3 programs open with Windows</small></div><div class="bw__card"><b>Open apps</b><small>3 that Boost can close</small></div></div>
-          </div>
+          <span class="bw__open">Open panel</span>
+          <svg class="bw__core" viewBox="0 0 64 60" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <g class="bw__track"><path d="M32 56A22 22 0 0 0 47.56 18.44"/><path d="M32 56A22 22 0 0 1 16.44 18.44"/></g>
+            <g class="bw__level"><path pathLength="100" d="M32 56A22 22 0 0 0 47.56 18.44"/><path pathLength="100" d="M32 56A22 22 0 0 1 16.44 18.44"/></g>
+            <g class="bw__trail"><path d="M27.5 40V-12"/><path d="M40.5 40V-6"/></g>
+            <path class="bw__one" d="M23.5 12.5L27.5 8.5V31"/><path class="bw__one bw__one--b" d="M36.5 12.5L40.5 8.5V31"/>
+          </svg>
+          <span class="bw__num"><span class="is-before">71 %</span><span class="is-after">54 %</span></span><small>memory in use</small>
+          <b class="bw__say"><span class="is-before">Your PC is fine</span><span class="is-after">2.7 GB more free memory</span></b>
+          <span class="bw__btn">Free up memory</span>
+          <div class="bw__facts"><span><b class="bw__swap"><span class="is-before">4.2 GB</span><span class="is-after">0 MB</span></b><small>Temp files</small></span><span><b>31 GB</b><small>Free on disk</small></span><span><b>3</b><small>At startup</small></span></div>
+          <div class="bw__dock"><span><svg class="ic" aria-hidden="true"><use href="#i-app-window"/></svg>Apps</span><span><svg class="ic" aria-hidden="true"><use href="#i-stethoscope"/></svg>Check</span><span><svg class="ic" aria-hidden="true"><use href="#i-broom"/></svg>Clean</span><span><svg class="ic" aria-hidden="true"><use href="#i-game-controller"/></svg>Play</span><span><svg class="ic" aria-hidden="true"><use href="#i-wrench"/></svg>More</span></div>
         </div>
         <svg class="desk__cursor" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l11.5 10.2-5.4.5 3 5.6-2.2 1.1-2.9-5.6L4 17.4z" fill="#fff" stroke="#111" stroke-width="1.1" stroke-linejoin="round"/></svg>
         <div class="desk__bar" aria-hidden="true"><span class="desk__app"><svg class="ic" aria-hidden="true"><use href="#i-windows-logo"/></svg></span><span class="desk__app"><svg class="ic" aria-hidden="true"><use href="#i-magnifying-glass"/></svg></span><span class="desk__app"><img src="apps/mozilla.firefox.png" alt="" width="22" height="22"></span><span class="desk__app"><img src="apps/spotify.spotify.png" alt="" width="22" height="22"></span><span class="desk__app is-on"><img src="favicon.svg" alt="" width="22" height="22"></span><div class="desk__tray"><svg class="ic" aria-hidden="true"><use href="#i-wifi-high"/></svg><span class="desk__oe"><img src="favicon.svg" alt="" width="18" height="18"></span><span class="desk__clock">21:11<br>24/12/2026</span></div></div>
@@ -148,16 +151,16 @@
       <div class="grid">
         <div class="span-4 stack-4">
           <h2 id="boost-h" data-t="boH">Boost lives next to the clock</h2>
-          <p data-t="boP">Open OptiEleven and its icon stays there after you close the window. One click shows memory, temporary files and the apps Boost will close.</p>
+          <p data-t="boP">One click opens a small window with the memory in use. Press Free up memory and the 11 of our logo takes off with everything you did not need.</p>
           <ul class="facts">
-            <li><svg class="ic" aria-hidden="true"><use href="#i-lightning"/></svg><span data-t="bo1">Boost closes the apps you left ticked, frees memory and empties the temporary files.</span></li>
-            <li><svg class="ic" aria-hidden="true"><use href="#i-sign-in"/></svg><span data-t="bo2">The icon does not start with Windows unless you turn that on.</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-lightning"/></svg><span data-t="bo1">Boost closes the apps you left ticked, frees memory and empties the temporary files. It opens the apps again when you want.</span></li>
+            <li><svg class="ic" aria-hidden="true"><use href="#i-sign-in"/></svg><span data-t="bo2">The icon starts with Windows and opens without the administrator prompt. Its preferences turn both off.</span></li>
             <li><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg><span data-t="bo3">Right-click it to remove it.</span></li>
           </ul>
         </div>
         <div class="span-8 start-5">
           <div class="corner"><div class="wall"></div>
-            <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/boost-en-dark.webp"><img src="screenshots/boost-en-light.webp" width="680" height="647" alt="The small window of the icon: Widgets and Phone Link are ticked to close, browsers are not, memory use is at 58 percent and there is a Boost button" data-t-alt="boostAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
+            <div class="flies"><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/boost-en-dark.webp"><img src="screenshots/boost-en-light.webp" width="660" height="978" alt="The window of the icon: the logo with 71 percent of the memory in use, a Free up memory button, and temporary files, free disk space and startup programs below" data-t-alt="boostAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/boost-fly-en-dark.webp"><img src="screenshots/boost-fly-en-light.webp" width="660" height="978" alt="The same window a moment later: the 11 of the logo flies out of the ring" data-t-alt="boostFlyAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture></div>
             <div class="desk__bar" aria-hidden="true"><div class="desk__tray"><svg class="ic" aria-hidden="true"><use href="#i-wifi-high"/></svg><span class="desk__oe"><img src="favicon.svg" alt="" width="18" height="18"></span><span class="desk__clock">21:11<br>24/12/2026</span></div></div>
           </div>
         </div>
@@ -350,7 +353,7 @@
           <ol class="install-steps">
             <li data-t="in1">Download OptiEleven-Setup.exe and open it.</li>
             <li data-t="in2">If the blue window appears, press More info and then Run anyway.</li>
-            <li data-t="in3">Say yes to the administrator prompt and the panel opens.</li>
+            <li data-t="in3">Say yes to the administrator prompt. Windows asks only this once.</li>
           </ol>
           <p class="t-small muted" data-t="inWhy">Windows shows that window for files without a paid signature. We have asked the SignPath Foundation for a free one.</p>
           <div class="cmd"><code id="cmd"><svg class="ic" aria-hidden="true"><use href="#i-terminal-window"/></svg>irm optieleven.app | iex</code><button id="copy" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span data-t="copy">Copy</span></button></div>
@@ -427,7 +430,7 @@
     <ol class="install-steps">
       <li data-t="dl1">Open OptiEleven-Setup.exe from your downloads.</li>
       <li data-t="in2">If the blue window appears, press More info and then Run anyway.</li>
-      <li data-t="in3">Say yes to the administrator prompt and the panel opens.</li>
+      <li data-t="in3">Say yes to the administrator prompt. Windows asks only this once.</li>
     </ol>
     <p data-t="dlP">The blue window appears because the file is not signed yet. Only accept it if the file came from optieleven.app or GitHub.</p>
     <div class="btn-row"><a class="btn btn--secondary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe" data-t="dlAgain">Download it again</a></div>
@@ -449,7 +452,8 @@
 # OptiEleven one-line launcher
 #   irm optieleven.app | iex
 #
-# First run: downloads the latest release from GitHub into %LOCALAPPDATA%\OptiEleven and opens it.
+# First run: downloads the latest release from GitHub into %LOCALAPPDATA%\OptiEleven and opens it. When it opens, the
+# panel puts itself in Program Files, so that Windows asks for administrator only that first time, and updates itself there.
 # Later runs: a quick check on GitHub; if there's a newer release it's installed first, then the panel
 # opens. If GitHub doesn't answer, the version you have opens. Nothing else is installed.
 # Kept ASCII-only on purpose: it is read as text by Invoke-RestMethod.
@@ -540,7 +544,7 @@
 
     function Open-Panel {
         $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$entry`"")
-        $exe = Join-Path $app 'OptiEleven.exe'   # 2.0 and later; it asks for administrator itself
+        $exe = Join-Path $app 'OptiEleven.exe'   # 2.0 and later; it asks for administrator itself, only once since 2.7
         try {
             Write-Step 'Opening the panel (accept the administrator prompt)...'
             if (Test-Path $exe) { Start-Process $exe } else { Start-Process powershell.exe -ArgumentList $a -Verb RunAs }
@@ -569,6 +573,10 @@
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
         $true
     }
+
+    # already in Program Files: that copy updates itself
+    $there = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'OptiEleven\app\OptiEleven.exe'
+    if (Test-Path -LiteralPath $there) { Write-Step 'Opening the panel...'; Start-Process $there; Write-Host ''; return }
 
     # a power cut in the middle of an update can leave the app only under its backup name: put the newest copy back
     if (-not (Test-Path -LiteralPath $app)) {
