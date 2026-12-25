@@ -1766,7 +1766,8 @@ $BrandColors = @{
       <Setter Property="FontSize" Value="12"/>
     </Style>
     <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="6"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
@@ -2010,7 +2011,7 @@ foreach ($c in @($ToolCats | Sort-Object { [int]$_.order })) {
         if (-not $g) { continue }
         $items += [pscustomobject]@{ Order = [int]$g.order; Key = $g.id; Def = @{ Tab = $g.id; Color = "Cat-$($g.id)"; Label = (Get-ToolText $g.name); Title = (Get-ToolText $g.name); Desc = (Get-ToolText $g.summary); Icon = $g.icon } }
     }
-    $items = @($items | Sort-Object Order)
+    $items = @($items | Sort-Object { [bool]$_.Def.Tab }, Order)   # what does something first, then the groups of tweaks
     if ($c.id -eq 'start') { foreach ($it in $items) { $it.Def.Nav = $true; $Pages[$it.Key] = $it.Def }; continue }
     if (-not $items.Count) { continue }
     $hub = "c-$($c.id)"; $col = if ($c.color) { $c.color } else { 'Accent' }
@@ -2700,13 +2701,38 @@ try {
     $script:NavParts = @{}
     foreach ($key in $Pages.Keys) {
         $pg = $Pages[$key]; if (-not $pg.Nav) { continue }
-        $g = New-Cols @('Auto', '*'); $g.Tag = $key
+        $g = New-Cols @('Auto', '*', 'Auto'); $g.Tag = $key
         $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink2' }); $ic.Margin = '2,0,14,0'
         [void](Add-At $g $ic 0)
         $lb = New-Text $pg.Label 14 'Ink'; $lb.VerticalAlignment = 'Center'; $lb.TextWrapping = 'NoWrap'
         [void](Add-At $g $lb 1)
+        $ch = New-Icon 'chevron-down' 11 'Muted'; $ch.VerticalAlignment = 'Center'; $ch.RenderTransformOrigin = '0.5,0.5'; $ch.RenderTransform = [Windows.Media.RotateTransform]::new(); [void](Add-At $g $ch 2)
         [void]$ui.Nav.Items.Add($g)
-        $script:NavParts[$key] = @{ Icon = $ic; Label = $lb }
+        $script:NavParts[$key] = @{ Icon = $ic; Label = $lb; Arrow = $ch }
+    }
+    # what a section has inside, in the menu itself: nobody has to guess what is behind "Optimize". One section open at a time.
+    function Get-NavKids([string]$Key) {
+        $k = @($Pages[$Key].Hub | Where-Object { $_ -and $Pages[$_] -and -not ($Pages[$_].ProOnly -and -not $script:Pro) })
+        if ($k.Count -gt 1) { $k }   # with one page only, the section is that page
+    }
+    function Open-NavSection([string]$Key) {
+        $kids = @(if ($Key) { Get-NavKids $Key })
+        if ("$($script:NavOpen) $($script:NavKids)" -ne "$Key $kids") {
+            foreach ($it in @($ui.Nav.Items | Where-Object { $script:NavKids -contains $_.Tag })) { $ui.Nav.Items.Remove($it); $script:NavParts.Remove([string]$it.Tag) }
+            $script:NavOpen = $Key; $script:NavKids = $kids
+            $at = 0; foreach ($it in $ui.Nav.Items) { $at++; if ($it.Tag -eq $Key) { break } }
+            foreach ($k in $kids) {
+                $g = [Windows.Controls.Grid]::new(); $g.Tag = $k; $g.Margin = '32,-2,0,-2'
+                $lb = New-Text $Pages[$k].Label 13 'Ink2'; $lb.TextWrapping = 'NoWrap'; $lb.TextTrimming = 'CharacterEllipsis'; [void]$g.Children.Add($lb)
+                $ui.Nav.Items.Insert($at, $g); $at++; $script:NavParts[$k] = @{ Label = $lb }
+            }
+            Start-Stagger @($ui.Nav.Items | Where-Object { $kids -contains $_.Tag })
+            if ($kids) { $ui.Nav.UpdateLayout(); $ui.Nav.ScrollIntoView($ui.Nav.Items[$at - 1]); $ui.Nav.ScrollIntoView($ui.Nav.Items[$at - 1 - $kids.Count]) }   # all of it in sight, in a small window
+        }
+        foreach ($k in $script:NavParts.Keys) {
+            $a = $script:NavParts[$k].Arrow; if (-not $a) { continue }
+            $a.Visibility = if (@(Get-NavKids $k).Count) { 'Visible' } else { 'Collapsed' }; $a.RenderTransform.Angle = $(if ($k -eq $script:NavOpen) { 180 } else { 0 })
+        }
     }
     function Update-NavColors {
         foreach ($k in $script:NavParts.Keys) {
@@ -3285,11 +3311,13 @@ try {
     $script:ModuleCache = @{}
     function Select-NavKey([string]$Key) {
         if (-not $Pages.Contains($Key)) { return }
-        # the navigation highlights the page or its category; then the requested page opens
+        # the navigation opens its section and highlights the page (the section, if it has one page only); then the requested page opens
         $navKey = if ($Pages[$Key].Nav) { $Key } else { $Pages[$Key].Parent }
+        if ($navKey) { Open-NavSection $navKey; if ($script:NavKids -contains $Key) { $navKey = $Key } }
         $item = $null; foreach ($it in $ui.Nav.Items) { if ($it -is [Windows.Controls.Grid] -and $it.Tag -eq $navKey) { $item = $it } }
         $script:NavTarget = $Key
         try { if ($item -and $ui.Nav.SelectedItem -ne $item) { $ui.Nav.SelectedItem = $item } else { Show-Page $Key } } finally { $script:NavTarget = $null }
+        if ($item) { $ui.Nav.ScrollIntoView($item) }
     }
     function Show-Page([string]$Key) {
         $pg = $Pages[$Key]
@@ -3346,8 +3374,14 @@ try {
         }
     }
     $script:PageSearches = @{}
-    $ui.Nav.Add_SelectionChanged({ Update-NavColors; if ($ui.Nav.SelectedItem) { Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { [string]$ui.Nav.SelectedItem.Tag }) } })
-    # a click (or Enter) on the section already highlighted goes back to its first page: there is no SelectionChanged then
+    $ui.Nav.Add_SelectionChanged({
+        if (-not $ui.Nav.SelectedItem) { return }   # the items of a section that closes
+        $k = [string]$ui.Nav.SelectedItem.Tag
+        if ($Pages[$k].Nav) { Open-NavSection $k }
+        Update-NavColors
+        Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { $k })
+    })
+    # a click (or Enter) on the section already highlighted, where there is no SelectionChanged: back to its first page or, if it is there, it opens and closes
     $navAgain = {
         param($src, $e)
         if ($e.Key -and $e.Key -ne 'Return') { return }
@@ -3356,6 +3390,7 @@ try {
         $k = [string]$ui.Nav.SelectedItem.Tag
         # not when it is already there, nor in a section with one page only (no path above the title)
         if ($script:CurrentPage -ne $k -and ($Pages[$script:CurrentPage].Parent -ne $k -or $ui.BtnCrumb.Visibility -eq 'Visible')) { Show-Page $k }
+        elseif ($Pages[$k].Nav) { Open-NavSection $(if ($script:NavOpen -ne $k) { $k }) }
     }
     $ui.Nav.Add_PreviewMouseLeftButtonDown($navAgain); $ui.Nav.Add_PreviewKeyDown($navAgain)
     $ui.BtnCrumb.Add_Click({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
@@ -3405,7 +3440,11 @@ try {
     })
 
     # ---------- Pro view
-    function Update-ProNav { if ($script:CurrentPage -and $Pages[$script:CurrentPage].Hub) { Show-Page $script:CurrentPage } }   # Activity shows under System only with technical details on
+    # Activity shows under System only with technical details on
+    function Update-ProNav {
+        if ($script:NavOpen) { $sel = if ($ui.Nav.SelectedItem) { [string]$ui.Nav.SelectedItem.Tag }; Open-NavSection $script:NavOpen; if ($sel -and -not $ui.Nav.SelectedItem -and $Pages[$sel] -and ($sel -ne 'log' -or $script:Pro)) { Select-NavKey $sel; return } }
+        if ($script:CurrentPage -and $Pages[$script:CurrentPage].Hub) { Show-Page $script:CurrentPage }
+    }
     function Set-ProView([bool]$On) {
         $script:Pro = $On; $script:SearchIndex = $null
         try { if ($On) { Set-Content -LiteralPath $script:ProFile -Value 'on' } else { Remove-Item -LiteralPath $script:ProFile -ErrorAction SilentlyContinue } } catch {}

@@ -1,14 +1,36 @@
-﻿# Home: a ring with your PC's score (0-100) that draws itself on entry. It has four segments (privacy, performance,
-# space and startup), and each one lights up on hover and takes you to its page on click. Below, the categories and
-# what can be improved, each with a button. Everything computed here is fast.
+﻿# Home: how the PC is (a ring with its score, 0-100, in four segments that take you to their page) and everything the panel can do for you,
+# in the words of whoever has the problem and not of the menu. Everything computed here is fast.
 
-$RingSize = 280; $RingRadius = 116; $RingThick = 18
+$RingSize = 132; $RingRadius = 57; $RingThick = 10
 # each segment: name, icon, where it leads
 $RingParts = @(
     @{ Id = 'privacy'; Name = 'Privacidad'; Icon = 'shield-check'; Go = 'c-privacy'; Color = 'Cat-Privacidad' }
     @{ Id = 'perf'; Name = 'Rendimiento'; Icon = 'gauge'; Go = 'c-optimize'; Color = 'Cat-Rendimiento' }
     @{ Id = 'space'; Name = 'Espacio'; Icon = 'hard-drives'; Go = 'disk'; Color = 'Cat-Juegos' }
     @{ Id = 'startup'; Name = 'Arranque'; Icon = 'sign-in'; Go = 'startup'; Color = 'Cat-Servicios' }
+)
+# "What do you want to do?": a column for each wish. Id: the cards that also show a live figure (Update-HomeCards)
+$HomeCards = @(
+    @{ Name = 'Jugar mejor'; Icon = 'game-controller'; Color = 'Cat-Rendimiento'; Cards = @(
+        @{ Name = 'Preparar el PC para jugar'; Text = 'Cierra lo que sobra y lo devuelve al terminar'; Go = 'booster' }
+        @{ Name = 'Medir mis FPS'; Text = 'Un minuto y sabes qué frena tu juego'; Go = 'fps' }
+        @{ Name = '¿Lo mueve mi PC?'; Text = 'Míralo antes de comprar o instalar un juego'; Go = 'canrun' }
+        @{ Name = 'Ajustes de cada juego'; Text = 'Gráfica y prioridad, juego a juego'; Go = 'games' }) }
+    @{ Name = 'Windows más ligero'; Icon = 'lightning'; Color = 'Cat-Privacidad'; Cards = @(
+        @{ Id = 'rec'; Name = 'Ajustes recomendados'; Text = 'Seguros y se pueden deshacer'; Go = 'all' }
+        @{ Id = 'startup'; Name = 'Programas al encender'; Text = 'Los que se abren con Windows'; Go = 'startup' }
+        @{ Name = 'Más privacidad'; Text = 'Telemetría, anuncios y Copilot'; Go = 'Privacidad' }
+        @{ Name = 'Quitar apps de fábrica'; Text = 'Las que venían con Windows y no usas'; Go = 'Apps' }) }
+    @{ Name = 'Hacer sitio'; Icon = 'broom'; Color = 'Cat-Juegos'; Cards = @(
+        @{ Id = 'clean'; Name = 'Borrar archivos basura'; Text = 'Temporales, cachés y restos'; Go = 'cleanup' }
+        @{ Name = 'Archivos grandes y repetidos'; Text = 'Y las descargas que olvidaste'; Go = 'bigfiles' }
+        @{ Id = 'disk'; Name = 'Qué ocupa mi disco'; Text = 'Las carpetas más grandes'; Go = 'disk' }
+        @{ Name = 'Desinstalar del todo'; Text = 'Quita el programa y lo que deja atrás'; Go = 'uninstall' }) }
+    @{ Name = 'Arreglar problemas'; Icon = 'wrench'; Color = 'Cat-Interfaz'; Cards = @(
+        @{ Name = 'Windows va mal'; Text = 'Repara sus archivos y las actualizaciones'; Go = 'repair' }
+        @{ Name = 'Se apaga o se cierra solo'; Text = 'Por qué pasó, en palabras normales'; Go = 'crashes' }
+        @{ Name = 'Internet va lento'; Text = 'Prueba de lag, DNS y velocidad'; Go = 'network' }
+        @{ Name = '¿Este archivo es seguro?'; Text = 'Compruébalo antes de abrirlo'; Go = 'filecheck' }) }
 )
 
 # ---------- geometry: angles in degrees, 0 at the top, clockwise
@@ -58,17 +80,20 @@ function New-HomePage {
     $root = [Windows.Controls.StackPanel]::new()
     $script:HomeInfo = [Windows.Controls.StackPanel]::new(); [void]$root.Children.Add($script:HomeInfo)
 
-    # ---------- ring
-    $hero = [Windows.Controls.Grid]::new(); $hero.Width = $RingSize; $hero.Height = $RingSize; $hero.HorizontalAlignment = 'Center'; $hero.Margin = '0,8,0,0'
+    # ---------- how the PC is: the ring, what it means and the two buttons
+    $card = [Windows.Controls.Border]::new(); $card.CornerRadius = 8; $card.Padding = '22,18'; $card.BorderThickness = 1
+    $card.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Glass'); $card.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty, 'GlassEdge')
+    $cg = New-Cols @('Auto', '*', 'Auto'); $card.Child = $cg; [void]$root.Children.Add($card)
+    $hero = [Windows.Controls.Grid]::new(); $hero.Width = $RingSize; $hero.Height = $RingSize
     $cv = [Windows.Controls.Canvas]::new(); $cv.Width = $RingSize; $cv.Height = $RingSize
     $script:RingSeg = @()
     for ($i = 0; $i -lt $RingParts.Count; $i++) {
-        $from = $i * 90 + 5; $to = $i * 90 + 85   # a gap between segments
+        $from = $i * 90 + 8; $to = $i * 90 + 82   # a gap between segments
         $track = New-RingPath 'Track'; $track.Data = Get-ArcGeometry $from $to
         $fill = New-RingPath $RingParts[$i].Color; $fill.IsHitTestVisible = $false
         # glow: the same arc, wider, blurred and faint, behind the fill
-        $glow = New-RingPath $RingParts[$i].Color; $glow.IsHitTestVisible = $false; $glow.StrokeThickness = $RingThick + 8; $glow.Opacity = 0.45
-        $glow.Effect = [Windows.Media.Effects.BlurEffect]@{ Radius = 14 }
+        $glow = New-RingPath $RingParts[$i].Color; $glow.IsHitTestVisible = $false; $glow.StrokeThickness = $RingThick + 4; $glow.Opacity = 0.4
+        $glow.Effect = [Windows.Media.Effects.BlurEffect]@{ Radius = 10 }
         foreach ($p in $track, $glow, $fill) { [void]$cv.Children.Add($p) }
         $track.Cursor = 'Hand'; $track.Tag = $i
         $track.Add_MouseEnter({ param($s) Set-RingHover ([int]$s.Tag) })
@@ -78,53 +103,78 @@ function New-HomePage {
         $script:RingSeg += @{ Track = $track; Fill = $fill; Glow = $glow; From = $from; To = $to; Now = 0.0 }
     }
     [void]$hero.Children.Add($cv)
-    # center: the score, or the segment under the mouse
-    $mid = [Windows.Controls.StackPanel]::new(); $mid.VerticalAlignment = 'Center'; $mid.HorizontalAlignment = 'Center'; $mid.IsHitTestVisible = $false
-    $script:RingIcon = [Windows.Controls.ContentControl]::new(); $script:RingIcon.HorizontalAlignment = 'Center'; $script:RingIcon.Visibility = 'Collapsed'; $script:RingIcon.Margin = '0,0,0,6'
-    $num = [Windows.Controls.StackPanel]::new(); $num.Orientation = 'Horizontal'; $num.HorizontalAlignment = 'Center'
-    $script:RingNum = New-Text '0' 56 'Ink' 'SemiBold'; $script:RingNum.FontFamily = $window.FindResource('Display'); $script:RingNum.Text = '0'
-    $script:RingOf = New-Text '/100' 16 'Ink2'; $script:RingOf.Text = '/100'; $script:RingOf.VerticalAlignment = 'Bottom'; $script:RingOf.Margin = '4,0,0,12'
-    [void]$num.Children.Add($script:RingNum); [void]$num.Children.Add($script:RingOf)
-    $script:RingLabel = New-Text 'Estado del equipo' 13 'Ink2'; $script:RingLabel.HorizontalAlignment = 'Center'; $script:RingLabel.TextAlignment = 'Center'; $script:RingLabel.MaxWidth = 170; $script:RingLabel.TextWrapping = 'Wrap'
-    foreach ($x in $script:RingIcon, $num, $script:RingLabel) { [void]$mid.Children.Add($x) }
-    [void]$hero.Children.Add($mid)
-    [void]$root.Children.Add($hero)
+    # center: the score, or the segment under the mouse; its detail is next to it
+    $num = [Windows.Controls.StackPanel]::new(); $num.Orientation = 'Horizontal'; $num.HorizontalAlignment = 'Center'; $num.VerticalAlignment = 'Center'; $num.IsHitTestVisible = $false
+    $script:RingNum = New-Text '0' 36 'Ink' 'SemiBold'; $script:RingNum.FontFamily = $window.FindResource('Display')
+    $script:RingOf = New-Text '' 15 'Ink2'; $script:RingOf.VerticalAlignment = 'Bottom'; $script:RingOf.Margin = '2,0,0,8'
+    [void]$num.Children.Add($script:RingNum); [void]$num.Children.Add($script:RingOf); [void]$hero.Children.Add($num); [void](Add-At $cg $hero 0)
 
-    $script:RingSummary = New-Text '' 15 'Ink' 'Medium'; $script:RingSummary.HorizontalAlignment = 'Center'; $script:RingSummary.Margin = '0,14,0,2'
-    [void]$root.Children.Add($script:RingSummary)
+    $tx = [Windows.Controls.StackPanel]::new(); $tx.VerticalAlignment = 'Center'; $tx.Margin = '24,0,16,0'
+    $script:RingSummary = New-Text '' 20 'Ink' 'SemiBold'; $script:RingSummary.FontFamily = $window.FindResource('Display')
+    $script:RingLabel = New-Text '' 13 'Ink2'; $script:RingLabel.Margin = '0,3,0,6'
     # legend: what each segment is and its value; it also reacts to hover and click
-    $script:RingLegend = [Windows.Controls.WrapPanel]::new(); $script:RingLegend.HorizontalAlignment = 'Center'; $script:RingLegend.Margin = '0,6,0,0'
-    [void]$root.Children.Add($script:RingLegend)
+    $script:RingLegend = [Windows.Controls.WrapPanel]::new(); $script:RingLegend.Margin = '-10,0,0,0'
+    $script:FreeResult = New-Text '' 13 'Accent'; $script:FreeResult.Margin = '0,6,0,0'; $script:FreeResult.Visibility = 'Collapsed'
+    foreach ($x in $script:RingSummary, $script:RingLabel, $script:RingLegend, $script:FreeResult) { [void]$tx.Children.Add($x) }
+    [void](Add-At $cg $tx 1)
 
-    # ---------- free memory: Home's one-click button. Only things with no lasting effect: it touches no tweak
-    $free = New-Btn '' -Primary; $free.HorizontalAlignment = 'Center'; $free.MinHeight = 44; $free.Padding = '22,0'; $free.FontSize = 15; $free.Margin = '0,18,0,0'
-    $fsp = [Windows.Controls.StackPanel]::new(); $fsp.Orientation = 'Horizontal'
-    $fi = New-BtnIcon 'lightning' 18; $fi.Margin = '0,0,10,0'; [void]$fsp.Children.Add($fi)
-    $ft = [Windows.Controls.TextBlock]::new(); $ft.Text = T 'Liberar memoria'; $ft.VerticalAlignment = 'Center'; [void]$fsp.Children.Add($ft)
-    $free.Content = $fsp; Set-BtnLabel $free $ft; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'
-    $free.Add_Click({ Invoke-HomeFreeUp })
-    [void]$root.Children.Add($free)
-    $script:FreeResult = New-Text 'RAM, temporales y caché DNS. No cambia ningún ajuste.' 12.5 'Ink2'; $script:FreeResult.HorizontalAlignment = 'Center'; $script:FreeResult.Margin = '0,6,0,0'
-    [void]$root.Children.Add($script:FreeResult)
+    $bt = [Windows.Controls.StackPanel]::new(); $bt.VerticalAlignment = 'Center'
+    $chk = New-Btn 'Revisar mi PC' -Primary; $chk.MinHeight = 42; $chk.Padding = '22,0'; $chk.ToolTip = T 'Virus, espacio, arranque, fallos y archivos raros. Ves el plan antes de cambiar nada.'; $chk.Add_Click({ Select-NavKey 'check' })
+    # Only things with no lasting effect: it touches no tweak
+    $free = New-Btn 'Liberar memoria'; $free.MinHeight = 38; $free.Margin = '0,8,0,0'; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'; $free.Add_Click({ Invoke-HomeFreeUp })
+    [void]$bt.Children.Add($chk); [void]$bt.Children.Add($free); [void](Add-At $cg $bt 2)
 
-    # ---------- categories, as shortcuts
-    $cats = [Windows.Controls.WrapPanel]::new(); $cats.HorizontalAlignment = 'Center'; $cats.Margin = '0,20,0,4'
-    foreach ($k in @($Pages.Keys | Where-Object { $_ -like 'c-*' })) {
-        $pg = $Pages[$k]
-        $b = New-Btn ''; $b.MinHeight = 36; $b.Padding = '14,0'; $b.Margin = '4'; $b.Tag = $k
-        $sp = [Windows.Controls.StackPanel]::new(); $sp.Orientation = 'Horizontal'
-        $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink' }); $ic.Margin = '0,0,8,0'; [void]$sp.Children.Add($ic)
-        $tl = [Windows.Controls.TextBlock]::new(); $tl.Text = T $pg.Label; $tl.VerticalAlignment = 'Center'; [void]$sp.Children.Add($tl)
-        $b.Content = $sp; Set-BtnLabel $b $tl
-        $b.Add_Click({ param($s) Select-NavKey ([string]$s.Tag) })
-        [void]$cats.Children.Add($b)
-    }
-    [void]$root.Children.Add($cats)
-
-    # ---------- what to improve
-    $st = New-Text 'Qué mejorar' 14 'Ink' 'SemiBold'; $st.Margin = '2,22,0,8'; [void]$root.Children.Add($st)
+    # ---------- what cannot wait: only when there is something
+    $script:HomeSugHead = New-Text 'Qué mejorar' 14 'Ink' 'SemiBold'; $script:HomeSugHead.Margin = '2,22,0,8'; [void]$root.Children.Add($script:HomeSugHead)
     $script:HomeSug = [Windows.Controls.StackPanel]::new(); [void]$root.Children.Add($script:HomeSug)
+
+    # ---------- what do you want to do?
+    $ask = New-Text '¿Qué quieres hacer?' 20 'Ink' 'SemiBold'; $ask.FontFamily = $window.FindResource('Display'); $ask.Margin = '2,26,0,10'; [void]$root.Children.Add($ask)
+    $script:HomeGrid = [Windows.Controls.Grid]::new(); $script:HomeGrid.Margin = '-5,0'; $script:HomeCols = 0; $script:HomeFacts = @{}
+    foreach ($col in $HomeCards) {
+        $hd = [Windows.Controls.StackPanel]::new(); $hd.Orientation = 'Horizontal'; $hd.Margin = '7,2,5,8'
+        $hi = New-Icon $col.Icon 16 $col.Color; $hi.Margin = '0,0,8,0'; [void]$hd.Children.Add($hi); [void]$hd.Children.Add((New-Text $col.Name 14 'Ink' 'SemiBold'))
+        [void]$script:HomeGrid.Children.Add($hd)
+        foreach ($c in $col.Cards) {
+            $b = [Windows.Controls.Border]::new(); $b.Style = $window.FindResource('RuleRow'); $b.CornerRadius = 8; $b.Margin = '0'; $b.Padding = '14,13,12,13'; $b.Cursor = 'Hand'; $b.MinHeight = 82
+            $g = New-Cols @('Auto', '*'); $ic = New-Icon $Pages[$c.Go].Icon 20 $col.Color; $ic.Margin = '0,1,12,0'; $ic.VerticalAlignment = 'Top'; [void](Add-At $g $ic 0)
+            $sp = [Windows.Controls.StackPanel]::new(); $tl = New-Text $c.Text 12 'Ink2'; $tl.Margin = '0,2,0,0'
+            [void]$sp.Children.Add((New-Text $c.Name 14 'Ink' 'Medium')); [void]$sp.Children.Add($tl); [void](Add-At $g $sp 1); $b.Child = $g
+            if ($c.Id) { $script:HomeFacts[$c.Id] = $tl }
+            $bare = New-Bare $b $c.Name $c { param($s) if ($s.Tag.Id -eq 'rec') { Select-Preset 'R' 'Recomendado' } else { Select-NavKey $s.Tag.Go } }; $bare.Margin = '5,0,5,10'
+            [void]$script:HomeGrid.Children.Add($bare)
+        }
+    }
+    $script:HomeGrid.Add_SizeChanged({ param($s, $e) Set-HomeColumns $(if ($e.NewSize.Width -lt 760) { 2 } else { 4 }) })
+    Set-HomeColumns 4
+    [void]$root.Children.Add($script:HomeGrid)
+    $all = New-Btn 'Ver'; $all.MinWidth = 96; $all.Add_Click({ Select-NavKey 'all' })
+    [void]$root.Children.Add((New-ActionRow 'sliders-horizontal' 'Todos los ajustes' (T "Los $($Tweaks.Count) en una lista, con filtros y con la explicación de cada uno.") $all))
     $root
+}
+
+# four wishes side by side, or two and two in a small window; the cards of a row have the same height
+function Set-HomeColumns([int]$Count) {
+    if ($script:HomeCols -eq $Count) { return }
+    $script:HomeCols = $Count; $g = $script:HomeGrid; $g.ColumnDefinitions.Clear(); $g.RowDefinitions.Clear()
+    for ($i = 0; $i -lt $Count; $i++) { $g.ColumnDefinitions.Add([Windows.Controls.ColumnDefinition]::new()) }
+    for ($i = 0; $i -lt 5 * $HomeCards.Count / $Count; $i++) { $r = [Windows.Controls.RowDefinition]::new(); $r.Height = [Windows.GridLength]::Auto; $g.RowDefinitions.Add($r) }
+    for ($i = 0; $i -lt $g.Children.Count; $i++) {   # each wish: its name and its four cards
+        $w = [math]::Floor($i / 5); [Windows.Controls.Grid]::SetColumn($g.Children[$i], $w % $Count); [Windows.Controls.Grid]::SetRow($g.Children[$i], [math]::Floor($w / $Count) * 5 + $i % 5)
+    }
+}
+# the cards that say how this PC is
+function Update-HomeCards {
+    if (-not $script:HomeFacts) { return }
+    $rec = @($script:Rows.Values | Where-Object { $_.Tweak.Presets -contains 'R' })
+    if (@($rec | Where-Object { $null -ne $_.Applied }).Count) {
+        $n = @($rec | Where-Object { $_.Applied -eq $false }).Count
+        $script:HomeFacts.rec.Text = T $(if ($n) { "$n sin aplicar. Se pueden deshacer" } else { 'Ya los tienes todos' })
+    }
+    $script:HomeFacts.startup.Text = T "$(@($script:HomeStartup).Count) se abren con Windows"
+    $clean = [double]0; if ($script:CleanRows) { foreach ($r in $script:CleanRows.Values) { if ($null -ne $r.Bytes) { $clean += $r.Bytes } } }
+    if ($clean -ge 200MB) { $script:HomeFacts.clean.Text = T "$(Format-Size $clean) para borrar" }
+    if ($script:RingVals) { $script:HomeFacts.disk.Text = $script:RingVals.space.Text }
 }
 
 # the ring's center shows the score, or the segment under the mouse (and that segment gets thicker)
@@ -134,16 +184,12 @@ function Set-RingHover([int]$Index) {
         $t = if ($i -eq $Index) { $RingThick + 6 } else { $RingThick }
         $script:RingSeg[$i].Track.StrokeThickness = $t; $script:RingSeg[$i].Fill.StrokeThickness = $t
     }
-    if ($Index -lt 0 -or -not $script:RingVals) {
-        $script:RingIcon.Visibility = 'Collapsed'
-        $script:RingNum.Text = "$($script:RingScore)"; $script:RingOf.Text = '/100'
-        $script:RingLabel.Text = T 'Estado del equipo'
-        return
-    }
-    $part = $RingParts[$Index]; $v = $script:RingVals[$part.Id]
-    $script:RingIcon.Content = (New-Icon $part.Icon 22 $part.Color); $script:RingIcon.Visibility = 'Visible'
-    $script:RingNum.Text = "$([int][math]::Round($v.F * 100))"; $script:RingOf.Text = '%'
-    $script:RingLabel.Text = (T $part.Name) + "`n" + $v.Text
+    if (-not $script:RingVals) { return }
+    # with no segment under the mouse: the score, and the segment that takes the most from it
+    $part = if ($Index -ge 0) { $RingParts[$Index] } else { @($RingParts | Sort-Object { $script:RingVals[$_.Id].F })[0] }
+    $v = $script:RingVals[$part.Id]
+    $script:RingNum.Text = "$(if ($Index -ge 0) { [int][math]::Round($v.F * 100) } else { $script:RingScore })"; $script:RingOf.Text = $(if ($Index -ge 0) { '%' } else { '' })
+    $script:RingLabel.Text = if ($script:RingVals.Known -or $Index -ge 0) { "$(T $part.Name): $($v.Text)" } else { '' }
 }
 
 # animation: the segments grow from where they were to their value while the score counts up (~0.9 s, easing out)
@@ -162,7 +208,7 @@ function Start-RingAnimation {
             $s.Fill.Data = Get-ArcGeometry $s.From ($s.From + ($s.To - $s.From) * $s.Now); $s.Glow.Data = $s.Fill.Data
         }
         $script:RingShown = [int][math]::Round($a.FromScore + ($a.ToScore - $a.FromScore) * $e)
-        if ($script:RingOf.Text -eq '/100') { $script:RingNum.Text = "$($script:RingShown)" }
+        if ($script:RingHoverAt -lt 0) { $script:RingNum.Text = "$($script:RingShown)" }
         if ($t -ge 1) { [Windows.Media.CompositionTarget]::remove_Rendering($script:RingHandler); $script:RingHandler = $null }
     }
     $script:RingHandler = [EventHandler]$step
@@ -175,7 +221,6 @@ function Update-HomeStats {
     $script:RingVals = Get-RingValues
     $sum = 0.0; foreach ($p in $RingParts) { $sum += $script:RingVals[$p.Id].F }
     $script:RingScore = [int][math]::Round($sum / $RingParts.Count * 100)
-    $low = @($RingParts | Where-Object { $script:RingVals[$_.Id].F -lt 0.8 }).Count
     $script:RingSummary.Text = if (-not $script:RingVals.Known) { T 'Comprobando el estado de los ajustes...' }
                                elseif ($script:RingScore -ge 80) { T 'Tu PC está en buena forma.' }
                                elseif ($script:RingScore -ge 50) { T 'Tu PC está bien, pero hay cosas que mejorar.' }
@@ -197,6 +242,7 @@ function Update-HomeStats {
         [void]$script:RingLegend.Children.Add((New-Bare $it $RingParts[$i].Name $i { param($s) Select-NavKey $RingParts[[int]$s.Tag].Go }))
     }
     Set-RingHover $(if ($null -ne $script:RingHoverAt) { $script:RingHoverAt } else { -1 })   # a refresh while hovering keeps that segment's detail
+    Update-HomeCards
     Start-RingAnimation
 }
 
@@ -224,7 +270,7 @@ function Start-HomeClean {
         Close-Working $script:FreeWork; Set-Busy $false
         $msg = "Liberados $(Format-Size $script:FreeRam) de RAM y $(Format-Size $P.Bytes) de disco."
         Write-Log $msg 'OK'; Add-History 'home' 'free-up' $msg
-        $script:FreeResult.Text = T $msg; $script:FreeResult.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Accent')
+        $script:FreeResult.Text = T $msg; $script:FreeResult.Visibility = 'Visible'
         Update-HomeStats
     }
 }
@@ -258,7 +304,9 @@ function Add-HomeCheck {
         if ($c[$i].Kind -eq 'space') { $script:HomeSug.Children.Insert(0, (New-Suggestion 'hard-drive' $c[$i].Title (T 'Windows y los juegos necesitan sitio para actualizarse. Mira qué carpetas ocupan más.') 'Ver' { Select-NavKey 'disk' })); continue }
         $script:HomeSug.Children.Insert(0, (New-Suggestion 'game-controller' $c[$i].Title (T 'Se arregla gratis y se nota al jugar.') 'Ver cómo' { Open-GameCheck }))
     }
+    Update-HomeSugHead
 }
+function Update-HomeSugHead { $script:HomeSugHead.Visibility = if ($script:HomeSug.Children.Count) { 'Visible' } else { 'Collapsed' } }
 function Open-GameCheck {
     Select-NavKey 'hardware'
     $script:GcBtn.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
@@ -291,26 +339,15 @@ function Update-HomeView {
         [void]$script:HomeInfo.Children.Add((New-InfoBar 'lock-simple' 'Ves el estado de todo, pero para aplicar cambios hace falta abrir el panel como administrador.' 'warn' 'Reiniciar como admin' { Restart-AsAdmin }))
     }
 
-    # what to improve, most important first; only what applies to this PC
+    # what cannot wait, most important first; the rest is on the cards
     $script:HomeSug.Children.Clear()
     $ready = $script:StatusReady -or @($script:Rows.Values | Where-Object { $null -ne $_.Applied }).Count -gt 0
     $outside = @($script:Rows.Values | Where-Object { $_.Applied -eq $false -and (Get-Backup $_.Tweak.Id) })
     if ($ready -and $outside.Count) {
-        [void]$script:HomeSug.Children.Add((New-Suggestion 'warning' (T "Windows ha deshecho $($outside.Count) ajustes") ((($outside | Select-Object -First 3 | ForEach-Object { T $_.Tweak.Name }) -join ', ') + $(if ($outside.Count -gt 3) { '...' }) + '. ' + (T 'Revisar los deja marcados para volver a aplicarlos.')) 'Revisar' { Select-OutsideTweaks } -Primary))
+        [void]$script:HomeSug.Children.Add((New-Suggestion 'warning' (T $(if ($outside.Count -eq 1) { 'Windows ha deshecho un ajuste' } else { "Windows ha deshecho $($outside.Count) ajustes" })) ((($outside | Select-Object -First 3 | ForEach-Object { T $_.Tweak.Name }) -join ', ') + $(if ($outside.Count -gt 3) { '...' }) + '. ' + (T 'Revisar los deja marcados para volver a aplicarlos.')) 'Revisar' { Select-OutsideTweaks } -Primary))
     }
-    $rec = @($script:Rows.Values | Where-Object { $_.Applied -eq $false -and $_.Tweak.Presets -contains 'R' })
-    if ($ready -and $rec.Count) {
-        [void]$script:HomeSug.Children.Add((New-Suggestion 'shield-check' (T "$($rec.Count) ajustes recomendados sin aplicar") (T 'Seguros para casi todos los equipos. Se marcan en la hoja y los revisas antes de aplicar.') 'Revisar' { Select-Preset 'R' 'Recomendado' }))
-    }
-    $clean = 0; if ($script:CleanRows) { foreach ($r in $script:CleanRows.Values) { if ($null -ne $r.Bytes) { $clean += $r.Bytes } } }
-    if ($clean -ge 200MB) { [void]$script:HomeSug.Children.Add((New-Suggestion 'broom' (T "Liberar $(Format-Size $clean)") (T 'Temporales, cachés y restos de actualizaciones.') 'Abrir' { Select-NavKey 'cleanup' })) }
-    elseif (-not $script:CleanRows) { [void]$script:HomeSug.Children.Add((New-Suggestion 'broom' (T 'Mira cuánto espacio puedes liberar') (T 'Temporales, cachés y restos de actualizaciones.') 'Analizar' { Select-NavKey 'cleanup' })) }
-    $startup = $script:HomeStartup
-    if ($startup.Count -ge 6) {
-        [void]$script:HomeSug.Children.Add((New-Suggestion 'sign-in' (T "$($startup.Count) apps se abren al iniciar Windows") (($startup | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') 'Revisar' { Select-NavKey 'startup' }))
-    }
-    [void]$script:HomeSug.Children.Add((New-Suggestion 'lightning' (T 'Antes de jugar') (T 'Sesión de juego cierra lo que sobra y lo devuelve al terminar.') 'Abrir' { Select-NavKey 'booster' }))
     # the gaming check of My PC and the serious entries of Crashes and restarts, read once in the background
+    Update-HomeSugHead
     if ($null -ne $script:HomeCheck) { Add-HomeCheck }
     elseif (-not $script:HomeChecking) {
         $script:HomeChecking = $true
