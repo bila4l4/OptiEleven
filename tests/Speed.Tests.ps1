@@ -16,6 +16,7 @@ Describe 'Get-DebloatPresent (cached package names, loops instead of nested pipe
     BeforeAll {
         # the package list never comes from the PC here: the cache is filled before every call
         function Get-AppxPackage { throw 'Get-AppxPackage must not run in this test' }
+        . ([scriptblock]::Create((Get-SpeedFunction 'Get-AppNames')))
         . ([scriptblock]::Create((Get-SpeedFunction 'Get-DebloatPresent')))
         # the code it replaced, word for word
         function Get-DebloatPresentOld([string[]]$List, [string[]]$names) {

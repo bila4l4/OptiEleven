@@ -42,6 +42,7 @@ $RepairDefs = @(
        # opened through Explorer so the browser doesn't inherit administrator rights
        Run = @("powercfg /batteryreport /output `"$env:TEMP\bateria.html`"", "explorer.exe `"$env:TEMP\bateria.html`"") }
 )
+if ($script:OtherAccount) { $RepairDefs = @($RepairDefs | Where-Object { $_.Icon -ne 'image' }) }   # the icon cache is of one account (Get-OtherAccount in OptiEleven.ps1)
 
 # What the console runs. It says whether it has administrator rights (its own title used to hide it), and without the ones it needs it does nothing.
 function Get-ConsoleScript([string]$Title, [string[]]$Commands, [bool]$Admin) {

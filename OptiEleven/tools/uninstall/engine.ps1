@@ -94,6 +94,7 @@ $UninstallRoots = @(
     @{ Key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; Scope = 'machine' }
     @{ Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'; Scope = 'user' }
 )
+if ($script:OtherAccount) { $UninstallRoots = @($UninstallRoots | Where-Object { $_.Scope -ne 'user' }) }   # it would list the programs of another account
 function Get-InstalledPrograms($Roots = $UninstallRoots) {
     foreach ($r in $Roots) {
         if (-not (Test-Path -LiteralPath $r.Key)) { continue }

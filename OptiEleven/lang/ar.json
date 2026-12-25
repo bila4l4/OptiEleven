@@ -1654,7 +1654,9 @@
     "Hay una cosa importante": "هناك أمر مهم واحد",
     "Tu PC está bien y se puede mejorar una cosa": "‏‏جهازك بخير ويمكن تحسين أمر واحد",
     "Abrir con Ctrl + Alt + B": "الفتح باستخدام Ctrl + Alt + B",
-    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "‏‏تفتح هذه النافذة من أي مكان، حتى أثناء اللعب في نافذة بلا حدود."
+    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "‏‏تفتح هذه النافذة من أي مكان، حتى أثناء اللعب في نافذة بلا حدود.",
+    "OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.": "‏‏OptiEleven مفتوح بحساب مسؤول آخر، وهذه الجلسة تخص {0}. ما يخص حسابك وحده (بعض الإعدادات وبدء التشغيل والملفات المؤقتة والتنزيلات والألعاب) لا يتغير من هنا. ما يخص الجهاز كله يعمل كالمعتاد.",
+    "Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.": "‏‏هذا يخص حسابك في Windows، وOptiEleven مفتوح بحساب مسؤول آخر: لا يمكن تطبيقه أو التراجع عنه أو التحقق منه من هنا."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],
