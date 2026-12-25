@@ -1533,7 +1533,8 @@
     "Abrir con Ctrl + Alt + B": "Open with Ctrl + Alt + B",
     "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "Opens this window from anywhere, also while you play in borderless window.",
     "OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.": "OptiEleven is open with another administrator account, and this session belongs to {0}. What is only yours (some tweaks, startup, temporary files, downloads and games) isn't changed from here. What is for the whole PC works as usual.",
-    "Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.": "This belongs to your Windows account, and OptiEleven is open with another administrator account: it can't be applied, undone or checked from here."
+    "Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.": "This belongs to your Windows account, and OptiEleven is open with another administrator account: it can't be applied, undone or checked from here.",
+    "Tu PC está bien y se puede mejorar en una cosa": "Your PC is fine. One thing can be better"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],
