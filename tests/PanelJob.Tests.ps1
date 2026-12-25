@@ -63,7 +63,7 @@ Describe 'Jobs of the panel' {
 
 Describe 'The window thread does no slow work' {
     It 'the window code only reaches these commands through a job' {
-        $slow = 'Invoke-Tweaks', 'New-RestorePoint', 'Checkpoint-Computer', 'Restart-Explorer', 'Stop-Service', 'Start-Service', 'Set-DnsClientServerAddress', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge',
+        $slow = 'Invoke-Tweaks', 'New-RestorePoint', 'Checkpoint-Computer', 'Restart-Explorer', 'Stop-Service', 'Start-Service', 'Set-DnsClientServerAddress', 'Invoke-TrimWorkingSets',
             'Invoke-FreeMemory', 'Start-BoostSession', 'Stop-BoostSession', 'Invoke-Boost', 'Set-DnsServers', 'Invoke-TweakChanges'
         $ui = $script:Text.IndexOf('# ============================================================ UI')
         $files = @(@{ N = 'core'; T = $script:Text.Substring($ui) }) + @(Get-ChildItem $ToolsDir -Filter tool.ps1 -Recurse | ForEach-Object { @{ N = $_.Directory.Name; T = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8) } })

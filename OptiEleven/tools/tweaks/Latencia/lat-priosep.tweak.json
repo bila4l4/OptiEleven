@@ -13,8 +13,13 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Windows ya funciona así de serie: no cambiaba nada.",
+                       "en":  "Windows already works this way: it changed nothing."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

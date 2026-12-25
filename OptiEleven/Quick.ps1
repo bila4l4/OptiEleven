@@ -28,7 +28,7 @@ function Invoke-QuickClean([string[]]$Ids) {
 function Get-QuickCheck {
     $steps = 'Buscando virus con Defender', 'Buscando archivos raros', 'Midiendo la basura', 'Leyendo los fallos de Windows', 'Mirando el disco'
     $r = Invoke-PcScan @{ Step = 0; Say = { param($i) Set-JobStage $steps[$i] ($i / 5) } }
-    $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $script:AppxNames = try { @(Get-AppNames) } catch { @() }
     $rec = @($Tweaks | Where-Object { $_.Presets -contains 'R' -and -not $_.Irreversible } | Where-Object { $(try { Test-Tweak $_ } catch { $null }) -eq $false })
     $rows = @(if ($r.Crashes) { Get-CrashReport $r.Crashes.Events })
     $order = @{ bad = 0; warn = 1 }

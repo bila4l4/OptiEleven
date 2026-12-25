@@ -13,8 +13,13 @@
                 },
     "risk":  "advanced",
     "presets":  [
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Rompe los solucionadores de problemas de Windows, y no hay pruebas de que ayude.",
+                       "en":  "It breaks the Windows troubleshooters, and there is no proof that it helps."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

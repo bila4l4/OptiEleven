@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Algunos procesadores, como los Ryzen X3D de dos bloques, lo necesitan como viene para los juegos.",
+                       "en":  "Some processors, like the dual-chiplet Ryzen X3D, need it as it comes for games."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

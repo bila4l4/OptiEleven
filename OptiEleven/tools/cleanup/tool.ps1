@@ -75,7 +75,7 @@ function New-CleanerPage {
     $script:CleanRows = [ordered]@{}
     $BgP = [Windows.Controls.Border]::BackgroundProperty; $BrP = [Windows.Controls.Border]::BorderBrushProperty
 
-    # big header, like Boost FPS: how much gets freed and the buttons
+    # big header: how much gets freed and the buttons
     $hero = [Windows.Controls.Border]::new(); $hero.CornerRadius = 8; $hero.Padding = '20,18'; $hero.Margin = '0,0,0,14'; $hero.BorderThickness = 1
     $hero.SetResourceReference($BgP, 'Glass'); $hero.SetResourceReference($BrP, 'GlassEdge')
     $hg = New-Cols @('Auto', '*', 'Auto')

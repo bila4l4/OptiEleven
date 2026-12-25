@@ -95,6 +95,7 @@ function Get-OELatestRelease([int]$TimeoutSec = 8, [string]$Repo = $script:OERep
 
 function Invoke-OEDownload([string]$Url, [string]$OutFile, [int]$TimeoutSec = 120) {
     if ($Url -notlike 'https://github.com/*') { throw "refusing to download from $Url" }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $pp = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'   # the progress bar makes PS 5.1 downloads very slow
     try { Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -TimeoutSec $TimeoutSec -UserAgent 'OptiEleven-updater' -ErrorAction Stop }
     finally { $ProgressPreference = $pp }
@@ -153,7 +154,7 @@ function Assert-OESignatures([string]$Dir, [string[]]$RequiredSigner) {
     $bad = @($sigs | Where-Object { $_.Status -ne 'Valid' })
     if ($bad) { throw "$($bad.Count) script(s) without a valid signature, e.g. $($bad[0].Path) ($($bad[0].Status))" }
     # what runs besides the scripts (native\OptiEleven-Apps.exe can't be signed: the panel appends the app list to it)
-    foreach ($n in 'OptiEleven.exe', 'OptiEleven-Tray.exe', 'native\OptiEleven.Native.dll') {
+    foreach ($n in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'native\OptiEleven.Native.dll') {
         $f = Join-Path $Dir $n
         if ((Test-Path -LiteralPath $f) -and (Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid') { throw "the scripts are signed but $n has no valid signature" }
     }
@@ -557,6 +558,9 @@ function Invoke-OESwap([string]$AppDir, [int]$Retries = 20, [switch]$Any) {
     'swapped'
 }
 
+# here and not in Admin.ps1, because the update helper only has this file
+function Clear-OETasks { try { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $f = $s.GetFolder('\OptiEleven'); foreach ($t in @($f.GetTasks(1))) { $f.DeleteTask($t.Name, 0) } } catch {} }
+
 # Puts <name>.prev back and remembers the version that failed, so it is not downloaded again.
 # Returns rolledback, noprev, refused, locked or failed.
 function Invoke-OERollback([string]$AppDir, [int]$Retries = 20) {
@@ -574,6 +578,8 @@ function Invoke-OERollback([string]$AppDir, [int]$Retries = 20) {
     if (Test-Path -LiteralPath $p.Trial) { Remove-Item -LiteralPath $p.Trial -Force -ErrorAction SilentlyContinue }
     if ($bad) { Write-OEJson $p.Skip ([pscustomobject]@{ Version = $bad; Noticed = $false }) }
     [void](Remove-OEOwnDir $p.Failed)
+    # 2.8 and older have no OptiEleven-Admin.exe: the tasks that start it would open nothing. Without them Windows asks once, and that version makes its own
+    if ((Test-OEInstalled $AppDir) -and -not (Test-Path -LiteralPath (Join-Path $p.App 'OptiEleven-Admin.exe'))) { Clear-OETasks }
     # run.ps1's copy of the version keeps saying the one that failed: the install line would put it back otherwise
     'rolledback'
 }

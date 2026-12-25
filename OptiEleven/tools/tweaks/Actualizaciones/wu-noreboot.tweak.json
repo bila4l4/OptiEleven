@@ -13,9 +13,13 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Windows 11 no siempre le hace caso. Deshazlo y usa «Reinicios fuera de tus horas».",
+                       "en":  "Windows 11 doesn’t always follow it. Undo it and use “Restarts outside your hours”."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

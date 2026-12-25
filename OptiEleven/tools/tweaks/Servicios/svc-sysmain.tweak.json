@@ -13,9 +13,13 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "En pruebas publicadas, sin SysMain las apps se abren algo más despacio.",
+                       "en":  "In published tests, apps open a little slower without SysMain."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

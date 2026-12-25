@@ -13,9 +13,13 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "No hay pruebas de que ayude, y toca los servicios que actualizan Edge y Chrome.",
+                       "en":  "There is no proof that it helps, and it changes the services that update Edge and Chrome."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

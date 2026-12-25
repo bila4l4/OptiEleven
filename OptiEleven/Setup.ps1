@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 # What OptiEleven-Setup.exe does (launcher\Setup.cs runs it from the release it carries, after Update.ps1, Desktop.ps1 and Admin.ps1; it also
-# needs GP.Link of the native DLL). It installs in the user's own folder, so no administrator rights are needed; the panel puts itself in
-# Program Files the first time it opens (Admin.ps1).
+# needs GP.Link of the native DLL). With the permission of the user it goes to Program Files, from files that only administrators can write; what is
+# of the user (shortcuts, the entry in Settings) is done without it. If they say no, and there is nothing in Program Files, it goes to their own folder.
 # Run as a script it takes OptiEleven out: OptiEleven.exe -Uninstall opens a copy of it, as administrator, and ends.
 param(
     [int]$OERemove = 0,   # the process to wait for. 0 when dot-sourced
@@ -11,6 +11,46 @@ param(
 $script:OEUninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven'
 
 function Test-OEInUse([string]$App) { (Test-OEMutex $App 'panel') -or (Test-OEMutex $App 'helper') }
+
+# ---------- in Program Files
+
+# Is this version, or a newer one, already there with all its files? Then there is nothing to ask the user for
+function Test-OEReady([string]$From, [string]$App = (Get-OEInstalledApp)) {
+    $there = Get-OEVersionAt $App; $list = Join-Path $App 'files.txt'
+    if (-not $there -or -not (Test-Path -LiteralPath $list) -or (Test-OENewer (Get-OEVersionAt $From) $there)) { return $false }
+    -not @([IO.File]::ReadAllLines($list, [Text.Encoding]::UTF8) | Where-Object { $_ -and -not (Test-Path -LiteralPath (Join-Path $App $_)) })
+}
+
+# Closes the windows of OptiEleven, of any copy, as their X does: only one is open at a time, and the old one would come to the front instead of the
+# new one. A window with something to say first (a change halfway, a Boost to restore) stays until the user answers. $false if one is still open
+function Close-OEPanels([int]$WaitSec = 30, [string]$Name = 'OptiEleven') {
+    $s = (Get-Process -Id $PID).SessionId
+    $run = @(Get-Process -Name $Name -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $s -and $_.MainWindowHandle -ne 0 })
+    foreach ($q in $run) { [void]$q.CloseMainWindow() }
+    $end = (Get-Date).AddSeconds($WaitSec)
+    while (($left = @($run | Where-Object { Test-OERunning $_.Id })) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+    -not $left
+}
+
+# As administrator: the unpacked release $From, which only administrators can write, goes in, and the task that opens it without asking.
+# Returns the same as Install-OEProtected
+function Install-OEForAll([string]$From, [string]$App = (Get-OEInstalledApp)) {
+    if (-not (Test-OENewer (Get-OEVersionAt $App) (Get-OEVersionAt $From)) -and -not (Close-OEPanels)) { return 'open' }
+    $r = Install-OEProtected $From $App
+    # with the password of another account the task would be of that account: Windows asks every time, as always
+    if ($r -eq 'installed' -and (Test-OEOwnDesktop)) { try { Sync-OETask $App } catch { Write-OELog "no task: $($_.Exception.Message)" } }
+    $r
+}
+
+# For the user at the screen, and it needs no administrator: their shortcuts, the entry in Settings, and the copy they had in their own folder goes
+function Complete-OEInstall([string]$App = (Get-OEInstalledApp)) {
+    Move-OELinks (Get-OEUserCopy) $App
+    Remove-OEUserCopy $App
+    Register-OEInstalled $App
+    [void](Set-OEStartMenu $App)
+}
+
+# ---------- in the folder of the user
 
 # Puts the unpacked release $From in $AppDir; a copy already there is replaced as an automatic update does, with the user's files kept.
 # Returns 'installed', 'newer' (the copy there is newer: it stays) or 'open' (OptiEleven has to be closed first). Throws if it can't.

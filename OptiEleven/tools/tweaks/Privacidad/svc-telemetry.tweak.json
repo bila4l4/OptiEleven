@@ -8,8 +8,8 @@
                  "en":  "Telemetry services off"
              },
     "summary":  {
-                    "es":  "DiagTrack, informes de errores e inventario.",
-                    "en":  "DiagTrack, error reporting and inventory."
+                    "es":  "DiagTrack e inventario de apps.",
+                    "en":  "DiagTrack and app inventory."
                 },
     "risk":  "safe",
     "presets":  [
@@ -36,7 +36,8 @@
                     {
                         "service":  "WerSvc",
                         "startup":  "Disabled",
-                        "default":  "Manual"
+                        "default":  "Manual",
+                        "undoOnly":  true
                     },
                     {
                         "service":  "InventorySvc",
@@ -50,7 +51,7 @@
                     }
                 ],
     "details":  {
-                    "es":  "DiagTrack (experiencias del usuario conectado), dmwappushservice, InventorySvc (inventario de apps para Microsoft) y WerSvc.",
-                    "en":  "DiagTrack (connected user experiences), dmwappushservice, InventorySvc (app inventory for Microsoft) and WerSvc."
+                    "es":  "DiagTrack (experiencias del usuario conectado), dmwappushservice e InventorySvc (inventario de apps para Microsoft). Los informes de errores se quedan: ayudan a saber por qué falla un programa.",
+                    "en":  "DiagTrack (connected user experiences), dmwappushservice and InventorySvc (app inventory for Microsoft). Error reporting stays: it helps to know why a program fails."
                 }
 }

@@ -31,8 +31,14 @@ BeforeAll {
 
 Describe 'Tweak manifests' {
 
-    It 'there are 61 tweak files' {
-        $script:TweakFiles.Count | Should -Be 61
+    It 'there are 63 tweak files: 42 in use and 21 retired' {
+        $script:TweakFiles.Count | Should -Be 63
+        @($script:Tweaks | Where-Object { $_.Json.retired }).Count | Should -Be 21
+    }
+
+    It 'no preset has a tweak that can not be undone or a retired one, and who still has a retired one is told why' {
+        @($script:Tweaks | Where-Object { @($_.Json.presets).Count -and (-not $_.Json.reversible -or $_.Json.retired) } | ForEach-Object { $_.File.Name }) | Should -BeNullOrEmpty
+        @($script:Tweaks | Where-Object { $_.Json.retired -and $_.Json.reversible -and -not (Test-Lang $_.Json.retiredWhy) } | ForEach-Object { $_.File.Name }) | Should -BeNullOrEmpty
     }
 
     It 'every tweak .json parses' {
@@ -58,7 +64,8 @@ Describe 'Tweak manifests' {
             if ($j.script -and $j.script -ne "$($j.id).tweak.ps1") { "${n}: script should be '$($j.id).tweak.ps1'" }
             if (-not $j.script -and @($j.actions).Count -eq 0) { "${n}: no actions and no script" }
             foreach ($a in @($j.actions)) {
-                $keys = @($a.PSObject.Properties.Name | Sort-Object) -join ','
+                $keys = @($a.PSObject.Properties.Name | Where-Object { $_ -ne 'undoOnly' } | Sort-Object) -join ','
+                if ($null -ne $a.undoOnly -and $a.undoOnly -ne $true) { "${n}: undoOnly must be true or not there" }
                 if ($a.registry) {
                     if ($keys -ne 'default,name,registry,type,value') { "${n}: registry action has fields $keys" }
                     if ($a.registry -notmatch '^(HKLM|HKCU):\\') { "${n}: registry path '$($a.registry)'" }

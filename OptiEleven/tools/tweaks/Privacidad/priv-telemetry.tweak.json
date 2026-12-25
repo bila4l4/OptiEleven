@@ -98,10 +98,12 @@
                         "name":  "Disabled",
                         "type":  "DWord",
                         "value":  1,
-                        "default":  null
+                        "default":  null,
+                        "undoOnly":  true
                     },
                     {
-                        "task":  "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser"
+                        "task":  "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser",
+                        "undoOnly":  true
                     },
                     {
                         "task":  "\\Microsoft\\Windows\\Application Experience\\MareBackup"
@@ -110,7 +112,8 @@
                         "task":  "\\Microsoft\\Windows\\Application Experience\\PcaPatchDbTask"
                     },
                     {
-                        "task":  "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting"
+                        "task":  "\\Microsoft\\Windows\\Windows Error Reporting\\QueueReporting",
+                        "undoOnly":  true
                     },
                     {
                         "task":  "\\Microsoft\\Windows\\Device Information\\Device"
@@ -143,7 +146,8 @@
                         "task":  "\\Microsoft\\Office\\OfficeTelemetryAgentFallBack2016"
                     },
                     {
-                        "task":  "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser Exp"
+                        "task":  "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser Exp",
+                        "undoOnly":  true
                     },
                     {
                         "task":  "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater"
@@ -168,7 +172,7 @@
                     }
                 ],
     "details":  {
-                    "es":  "Diagnósticos al mínimo que permite Windows Pro, sin programa de mejora (CEIP), sin inventario de apps y sin las tareas programadas que recogen datos.",
-                    "en":  "Diagnostics at the minimum Windows Pro allows, no improvement program (CEIP), no app inventory and none of the scheduled tasks that collect data."
+                    "es":  "Diagnósticos al mínimo que permite tu edición, sin programa de mejora (CEIP), sin inventario de apps y sin las tareas programadas que recogen datos. En Windows Home y Pro se siguen enviando los datos obligatorios.",
+                    "en":  "Diagnostics at the minimum your edition allows, no improvement program (CEIP), no app inventory and none of the scheduled tasks that collect data. Windows Home and Pro still send the required data."
                 }
 }

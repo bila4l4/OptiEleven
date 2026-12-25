@@ -8,8 +8,8 @@
                  "en":  "GPU scheduling (HAGS)"
              },
     "summary":  {
-                    "es":  "La GPU gestiona su propia cola: menos latencia.",
-                    "en":  "The GPU manages its own queue: lower latency."
+                    "es":  "La GPU gestiona su propia cola. Hace falta para Frame Generation.",
+                    "en":  "The GPU manages its own queue. Needed for Frame Generation."
                 },
     "risk":  "safe",
     "presets":  [
@@ -32,7 +32,7 @@
                     }
                 ],
     "details":  {
-                    "es":  "La GPU gestiona su propia cola de trabajo: menos latencia y menos carga de CPU. Necesario para Frame Generation.",
-                    "en":  "The GPU manages its own work queue: lower latency and less CPU load. Required for Frame Generation."
+                    "es":  "La GPU gestiona su propia cola de trabajo y descarga un poco a la CPU. Microsoft dice que casi no se nota; hace falta para Frame Generation.",
+                    "en":  "The GPU manages its own work queue and takes a little load off the CPU. Microsoft says that you will hardly notice it; Frame Generation needs it."
                 }
 }

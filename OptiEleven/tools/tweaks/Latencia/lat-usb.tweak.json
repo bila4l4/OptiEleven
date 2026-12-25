@@ -8,12 +8,12 @@
                  "en":  "USB always awake"
              },
     "summary":  {
-                    "es":  "Sin suspensión selectiva: ratón y mando sin cortes.",
-                    "en":  "No selective suspend: mouse and controller without dropouts."
+                    "es":  "Windows no duerme los puertos USB. Solo enchufado.",
+                    "en":  "Windows doesn’t put USB ports to sleep. Plugged in only."
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
     "requiresAdmin":  true,
     "reboot":  false,
@@ -26,7 +26,7 @@
                 ],
     "script":  "lat-usb.tweak.ps1",
     "details":  {
-                    "es":  "Windows deja de dormir los puertos USB para ahorrar energía: ratón, teclado y mando sin microcortes. Solo enchufado.",
-                    "en":  "Windows stops putting USB ports to sleep to save power: mouse, keyboard and controller without micro-dropouts. Plugged in only."
+                    "es":  "Windows deja de dormir los puertos USB para ahorrar energía. Pruébalo si un ratón, un teclado o un mando se desconecta solo. Solo enchufado.",
+                    "en":  "Windows stops putting USB ports to sleep to save power. Try it if a mouse, keyboard or controller disconnects by itself. Plugged in only."
                 }
 }

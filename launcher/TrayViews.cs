@@ -70,7 +70,7 @@ public partial class BoostWindow {
 
     // ---------- play
     static Guid Power { get { Guid g; try { GP.PowerOverlay.PowerGetEffectiveOverlayScheme(out g); } catch { g = Guid.Empty; } return g; } }
-    void ListPlay() { Play("", ""); }
+    void ListPlay() { ShowApps(); Play("", ""); }
     void Play(string head, string text) {
         Clear(); bool open = File.Exists(BoostFile), can = Admin.HasTask();
         if (head != "") Title(head, text);

@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Los juegos ya evitan este retardo por su cuenta: no hay pruebas de que ayude.",
+                       "en":  "Games already avoid this delay on their own: there is no proof that it helps."
+                   },
     "requiresAdmin":  true,
     "reboot":  true,
     "reversible":  true,

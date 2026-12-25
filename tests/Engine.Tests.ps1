@@ -183,11 +183,11 @@ Describe 'Import-Tweaks' {
         $TweakPresets['competitive'] | Should -Be 'C'
     }
 
-    It 'loads all 61 real tweak files with no warnings' {
+    It 'loads all 63 real tweak files with no warnings' {
         $script:Logged.Clear()
         $list = @(Import-Tweaks $TweaksDir)
         $script:Logged | Should -BeNullOrEmpty
-        $list.Count | Should -Be 61
+        $list.Count | Should -Be 63
     }
 }
 
