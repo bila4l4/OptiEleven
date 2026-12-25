@@ -96,7 +96,7 @@ Describe 'Closing the windows' {
     It 'asks them to close and says if one stays' {
         # two windows of the test, with a name of their own: never those of OptiEleven
         $name = "oewin$([guid]::NewGuid().ToString('N').Substring(0, 8))"; $exe = Join-Path $TestDrive "$name.exe"
-        Add-Type -TypeDefinition 'using System; using System.Windows.Forms; static class W { [STAThread] static void Main(string[] a) { var f = new Form { Text = "OptiEleven test", ShowInTaskbar = false }; if (a.Length > 0) f.FormClosing += (s, e) => e.Cancel = true; Application.Run(f); } }' -ReferencedAssemblies System.Windows.Forms -OutputAssembly $exe -OutputType WindowsApplication
+        Add-Type -TypeDefinition 'using System; using System.Windows.Forms; static class W { [STAThread] static void Main(string[] a) { var f = new Form { Text = "OptiEleven test" }; if (a.Length > 0) f.FormClosing += (s, e) => e.Cancel = true; Application.Run(f); } }' -ReferencedAssemblies System.Windows.Forms -OutputAssembly $exe -OutputType WindowsApplication
         Close-OEPanels 1 $name | Should -BeTrue   # none
         foreach ($stays in $false, $true) {
             $q = if ($stays) { Start-Process $exe -ArgumentList 'stay' -PassThru } else { Start-Process $exe -PassThru }
