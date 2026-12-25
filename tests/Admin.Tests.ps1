@@ -204,7 +204,9 @@ Describe 'With administrator rights' -Skip:(-not $script:Elevated) {
             $x.Task.Settings.MultipleInstancesPolicy | Should -Be 'Parallel'; $x.Task.Settings.ExecutionTimeLimit | Should -Be 'PT0S'
             # the user can start it and not change it
             $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            $t.GetSecurityDescriptor(4) | Should -Match ([regex]::Escape("(A;;0x1200a9;;;$me)"))
+            $acl = [Security.AccessControl.RawSecurityDescriptor]::new($t.GetSecurityDescriptor(4)).DiscretionaryAcl   # Windows writes some users with a short name
+            @($acl | Where-Object { $_.SecurityIdentifier.Value -eq $me } | ForEach-Object { '{0:x}' -f $_.AccessMask }) | Should -Contain '1200a9'
+            @($acl | Where-Object { $_.SecurityIdentifier.Value -notin 'S-1-5-18', 'S-1-5-32-544' -and ($_.AccessMask -band 0xD0116) }) | Should -BeNullOrEmpty
         }
         finally { Unregister-OETask }
         Get-OETask | Should -BeNullOrEmpty

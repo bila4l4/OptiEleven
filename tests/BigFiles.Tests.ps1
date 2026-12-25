@@ -63,6 +63,9 @@ Describe 'Which one stays' {
         $p = @{ Index = 0; Current = '' }; $r = & $BigRecycleWork @{ Files = @($x); Same = ${function:Test-BigSame}.ToString() } $p
         $r.Gone | Should -BeFalse; $r.Err | Should -Be 'changed'; $f | Should -Exist
     }
+    It 'asks for administrator rights before anything else' {
+        [IO.File]::ReadAllText((Join-Path $ToolsDir 'bigfiles\tool.ps1')) | Should -Match 'function Start-BigRecycle \{\s+if \(-not \(Confirm-Admin\)\) \{ return \}'
+    }
     It 'only knows the recycle bin' {
         $t = -join ('engine.ps1', 'tool.ps1' | ForEach-Object { [IO.File]::ReadAllText((Join-Path $ToolsDir "bigfiles\$_")) })
         $t | Should -Match "DeleteFile\(\`$f\.Path, 'AllDialogs', 'SendToRecycleBin'\)"; $t | Should -Not -Match 'Remove-Item|DeletePermanently|\[IO\.File\]::Delete'

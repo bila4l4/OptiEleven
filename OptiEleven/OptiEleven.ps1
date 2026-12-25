@@ -3476,6 +3476,8 @@ try {
     if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
+        # a task opens it, not the click, so Windows may leave it behind the window that was in front
+        $window.Topmost = $true; $window.Topmost = $false; [void]$window.Activate()
         $timer.Start(); & $updateStats
         # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
         if ($script:UpdateReady) {
