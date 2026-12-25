@@ -8,8 +8,8 @@
                  "en":  "Feature updates a year later"
              },
     "summary":  {
-                    "es":  "Sigues recibiendo los parches de seguridad.",
-                    "en":  "You still get security patches."
+                    "es":  "Sigues recibiendo los parches de seguridad. Necesita Windows Pro.",
+                    "en":  "You still get security patches. Needs Windows Pro."
                 },
     "risk":  "moderate",
     "presets":  [
@@ -38,7 +38,7 @@
                     }
                 ],
     "details":  {
-                    "es":  "Sigues recibiendo los parches de seguridad, pero las actualizaciones grandes (25H2, 26H2...) llegan 365 días después, ya pulidas.",
-                    "en":  "You still get security patches, but the big updates (25H2, 26H2...) arrive 365 days later, already polished."
+                    "es":  "Sigues recibiendo los parches de seguridad, pero las versiones nuevas de Windows (25H2, 26H2...) llegan 365 días después. En Windows Home no hace nada.",
+                    "en":  "You still get security patches, but new versions of Windows (25H2, 26H2...) arrive 365 days later. On Windows Home it does nothing."
                 }
 }

@@ -66,12 +66,16 @@ function Get-CheckDefender {
     try { $d.Other = [string](Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | Where-Object { $_.displayName -notmatch 'Defender' -and ($_.productState -band 0x1000) } | Select-Object -First 1).displayName } catch {}
     $d
 }
+# memory integrity (Core isolation), only to tell: $true running, $false off, $null when Windows does not say. Nothing here changes it
+function Get-MemoryIntegrity {
+    try { @((Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).SecurityServicesRunning) -contains 2 } catch { $null }
+}
 # $P.Step tells the page what is being looked at. Each part on its own: one that fails leaves its name in Failed and the rest goes on.
 # Needs Get-PathBytes and $CleanItems (cleanup), Get-StartupEntries (startup) and Read-CrashEvents (crashes).
 function Invoke-PcScan([hashtable]$P) {
     $r = @{ Failed = @() }
     $parts = @(
-        @{ Id = 'defender'; Do = { $r.Defender = Get-CheckDefender } }
+        @{ Id = 'defender'; Do = { $r.Defender = Get-CheckDefender; $r.Integrity = Get-MemoryIntegrity } }
         @{ Id = 'files'; Do = {
             $r.Startup = @(Get-StartupEntries)
             $r.Odd = @(Get-OddFiles $r.Startup @(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} }) (Get-CheckFolders)) } }
@@ -111,6 +115,8 @@ function Get-CheckFindings([hashtable]$R, [object[]]$Recommended, [object[]]$Cra
             }
         }
     }
+    if ($R.Integrity -eq $true) { & $new 'memory-integrity' 'ok' '' 'shield-check' (T 'La integridad de memoria está encendida') (T 'Windows no deja que un driver malicioso toque su núcleo.') }
+    elseif ($R.Integrity -eq $false) { & $new 'memory-integrity' 'info' '' 'shield' (T 'La integridad de memoria está apagada') (T 'Protege el núcleo de Windows de drivers maliciosos, y algunos antitrampas la piden. Se enciende en Seguridad de Windows > Seguridad del dispositivo > Aislamiento del núcleo.') }
     $odd = @($R.Odd | Where-Object { $_ })
     if ($odd.Count) {
         & $new 'odd' 'fix' 'warn' 'file-text' ((T 'Archivos raros: {0}') -f $odd.Count) (T 'Defender los analiza uno a uno. Si alguno es un virus, lo pone en cuarentena; los demás se quedan donde están.') @{ Id = 'scan-files'; Files = @($odd | ForEach-Object Path) } ($d -and $d.On)
@@ -118,7 +124,7 @@ function Get-CheckFindings([hashtable]$R, [object[]]$Recommended, [object[]]$Cra
     elseif ('files' -notin $R.Failed) { & $new 'no-odd' 'ok' '' 'files' (T 'Ningún archivo raro') (T 'Ni documentos que son programas, ni programas sueltos donde no deberían estar.') }
     foreach ($n in $R.Disks) { & $new 'disk-health' 'info' 'bad' 'hard-drive' ((T 'El disco {0} avisa de que falla') -f $n) (T 'Haz copia de lo importante hoy. Esto no se arregla con un programa.') $null $false 'hardware' }
     if ($R.Size -and ($R.Free / $R.Size) -lt 0.1) { & $new 'space' 'info' 'warn' 'hard-drive' ((T 'Disco de Windows casi lleno: quedan {0:N0} GB') -f ($R.Free / 1GB)) (T 'Mira qué carpetas ocupan más y decide qué sobra.') $null $false 'disk' }
-    if ($R.Junk -ge 200MB) { & $new 'junk' 'fix' '' 'broom' ((T 'Archivos basura: {0}') -f (Format-Size $R.Junk)) (T 'Temporales, restos de actualizaciones, registros e informes de errores. No toca tus archivos ni la papelera. No se puede deshacer.') @{ Id = 'clean' } $true }
+    if ($R.Junk -ge 200MB) { & $new 'junk' 'fix' '' 'broom' ((T 'Archivos basura: {0}') -f (Format-Size $R.Junk)) (T 'Temporales y restos de actualizaciones. No toca tus archivos ni la papelera. No se puede deshacer.') @{ Id = 'clean' } $true }
     elseif ($null -ne $R.Junk) { & $new 'no-junk' 'ok' '' 'broom' (T 'Casi no hay archivos basura') (Format-Size $R.Junk) }
     $rec = @($Recommended | Where-Object { $_ })
     if ($rec.Count) { & $new 'tweaks' 'fix' '' 'sliders-horizontal' ((T 'Ajustes recomendados sin aplicar: {0}') -f $rec.Count) ((($rec | Select-Object -First 4 | ForEach-Object { T $_.Name }) -join ', ') + $(if ($rec.Count -gt 4) { '...' }) + '. ' + (T 'Se deshacen desde Historial.')) @{ Id = 'tweaks'; Tweaks = @($rec | ForEach-Object Id) } $true }

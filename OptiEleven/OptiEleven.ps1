@@ -600,19 +600,7 @@ namespace GP {
         }
     }
     public static class Mem {
-        [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
-        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr h, int access, out IntPtr token);
-        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool LookupPrivilegeValue(string sys, string name, out long luid);
-        [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct TokPriv { public int Count; public long Luid; public int Attr; }
-        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokPriv newState, int len, IntPtr prev, IntPtr ret);
         [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
-        public static int PurgeStandby() {
-            IntPtr tok; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out tok)) return -1;
-            TokPriv tp = new TokPriv(); tp.Count = 1; tp.Attr = 2;
-            if (!LookupPrivilegeValue(null, "SeProfileSingleProcessPrivilege", out tp.Luid)) return -2;
-            AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-            int cmd = 4; return NtSetSystemInformation(80, ref cmd, 4);
-        }
     }
 }
 '@
@@ -936,18 +924,19 @@ $CDM = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
 $MM  = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
 
 $DebloatApps = @(
-    'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
+    'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.Getstarted',
     'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.WindowsFeedbackHub', 'Clipchamp.Clipchamp',
     'Microsoft.PowerAutomateDesktop', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub',
     'Microsoft.WindowsMaps', 'Microsoft.549981C3F5F10', 'Microsoft.People',
-    'Microsoft.ZuneVideo', 'MicrosoftCorporationII.QuickAssist', 'Microsoft.Windows.DevHome',
+    'Microsoft.ZuneVideo', 'Microsoft.Windows.DevHome',
     # more Microsoft apps that come preinstalled or arrive with updates
     'Microsoft.WindowsCommunicationsApps', 'Microsoft.SkypeApp', 'Microsoft.MixedReality.Portal', 'Microsoft.Microsoft3DViewer',
     'Microsoft.Print3D', 'Microsoft.MSPaint', 'Microsoft.Office.OneNote', 'Microsoft.Wallet', 'Microsoft.Messaging', 'Microsoft.OneConnect',
     'Microsoft.BingFinance', 'Microsoft.BingSports', 'Microsoft.BingTranslator', 'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness',
-    'Microsoft.BingTravel', 'Microsoft.News', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.Windows.Ai.Copilot.Provider',
+    'Microsoft.BingTravel', 'Microsoft.News', 'Microsoft.Windows.Ai.Copilot.Provider',
     'MicrosoftWindows.Client.WebExperience', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist'
-    # Not here, on purpose (this tweak is in Recomendado, removes for every account and can't be undone):
+    # Not here, on purpose (this tweak removes for every account and can't be undone):
+    # Get Help (the Windows troubleshooters open in it), Quick Assist (remote help) and Family (parental controls);
     # Teams (MSTeams is also the work/school one), the new Outlook and To Do, which people use daily, and the
     # sponsored third-party apps (Candy Crush, TikTok, Instagram, Disney+, Duolingo...): a wildcard can't tell
     # an app Windows pushed from one a user installed from the Store on purpose. Those are removed by hand.
@@ -1080,6 +1069,27 @@ function Undo-XboxPopupFix {
     $chg = Get-ChangeList $fix $true; Invoke-RevertTweak $fix; Add-History 'tweak' 'revert' '' $fix.Id $true $chg
 }
 $PhoneApps = @('Microsoft.YourPhone', 'MicrosoftWindows.CrossDevice')
+# Why OneDrive can't be removed now ('' when it can): without it, a file that is only in the cloud can no longer be opened from this PC,
+# and a Desktop or Documents that lives inside its folder stops syncing without notice. What can't be checked counts as a reason.
+function Get-OneDriveBlock([string[]]$Roots, [string[]]$Folders) {
+    foreach ($r in @($Roots | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique)) {
+        if (-not [IO.Directory]::Exists($r)) { continue }
+        foreach ($f in $Folders) { if ("$f\" -like "$([Management.Automation.WildcardPattern]::Escape($r))\*") { return (T 'El Escritorio, Documentos o Imágenes están dentro de OneDrive. Antes, en OneDrive > Configuración > Copia de seguridad, deja de guardarlos allí.') } }
+        try {   # Offline, RecallOnOpen, RecallOnDataAccess: reading the attributes downloads nothing
+            foreach ($i in [IO.DirectoryInfo]::new($r).EnumerateFiles('*', 'AllDirectories')) { if ([int]$i.Attributes -band 0x441000) { return (T 'Hay archivos de OneDrive que solo están en la nube. Antes, en su carpeta, elige «Mantener siempre en este dispositivo» y espera a que se descarguen.') } }
+        } catch { return (T 'No se ha podido comprobar si todos los archivos de OneDrive están en este PC, así que no se quita.') }
+    }
+    ''
+}
+# One key of the "Key=Value;" list where Windows keeps its graphics options for all apps (Settings > System > Display > Graphics).
+# The other keys (Auto HDR, variable refresh rate) stay as they are. $null: the key is not there.
+$DxGlobal = @{ Path = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'; Name = 'DirectXUserGlobalSettings' }
+function Get-DxOption([string]$Key) { if ("$((Get-RegState $DxGlobal).Value)" -match "(?:^|;)\s*$Key=([^;]*)") { $Matches[1] } }
+function Set-DxOption([string]$Key, $Value) {
+    $keep = @("$((Get-RegState $DxGlobal).Value)" -split ';' | Where-Object { $_.Trim() -and $_ -notmatch "^\s*$Key=" })
+    if ($null -ne $Value) { $keep += "$Key=$Value" }
+    if ($keep.Count) { Set-RegValue $DxGlobal.Path $DxGlobal.Name (($keep -join ';') + ';') 'String' } else { Remove-RegValue $DxGlobal.Path $DxGlobal.Name }
+}
 # old optional components: capability name and the file that shows whether it is still installed
 $OldCapabilities = @(
     @{ Cap = 'App.StepsRecorder*';             File = "$env:SystemRoot\System32\psr.exe" }
@@ -1108,9 +1118,17 @@ function Import-Tweaks([string]$Dir) {
             if ($j.details) { $tw.Detail = (Get-ToolText $j.details) }   # the long text, for "More info"
             if ($j.reboot) { $tw.Reboot = $true }
             if (-not $j.reversible) { $tw.Irreversible = $true }
-            $reg = @(foreach ($a in $j.actions) { if ($a.registry) { RegV $a.registry $a.name $a.value $a.type $a.default } })
-            $svc = @(foreach ($a in $j.actions) { if ($a.service) { SvcV $a.service $a.startup $a.default } })
-            $task = @(foreach ($a in $j.actions) { if ($a.task) { [string]$a.task } })
+            # "retired": it no longer earns its place. Only who has it applied sees it, to undo it, with the reason instead of its text
+            if ($j.retired) { $tw.Retired = $true; $tw.Desc = $tw.Detail = "$(T 'Retirado:') $(if ($j.retiredWhy) { Get-ToolText $j.retiredWhy })" }
+            $reg = @(foreach ($a in $j.actions) { if ($a.registry -and -not $a.undoOnly) { RegV $a.registry $a.name $a.value $a.type $a.default } })
+            $svc = @(foreach ($a in $j.actions) { if ($a.service -and -not $a.undoOnly) { SvcV $a.service $a.startup $a.default } })
+            $task = @(foreach ($a in $j.actions) { if ($a.task -and -not $a.undoOnly) { [string]$a.task } })
+            # "undoOnly": an older version changed it and this one doesn't. A backup from then still puts it back
+            if (@($j.actions | Where-Object { $_.undoOnly }).Count) {
+                $tw.Old = @{ Reg  = @(foreach ($a in $j.actions) { if ($a.registry -and $a.undoOnly) { RegV $a.registry $a.name $a.value $a.type $a.default } })
+                             Svc  = @(foreach ($a in $j.actions) { if ($a.service -and $a.undoOnly) { SvcV $a.service $a.startup $a.default } })
+                             Task = @(foreach ($a in $j.actions) { if ($a.task -and $a.undoOnly) { [string]$a.task } }) }
+            }
             if ($reg.Count) { $tw.Reg = $reg }
             if ($svc.Count) { $tw.Svc = $svc }
             if ($task.Count) { $tw.Task = $task }
@@ -1123,12 +1141,15 @@ function Import-Tweaks([string]$Dir) {
     }
     @($list | Sort-Object Order | ForEach-Object { $_.Tweak })
 }
-$Tweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks')
+$AllTweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks')
+# the catalog of this PC: a retired tweak is in it only while there is something to undo
+function Select-LiveTweaks($List) { @($List | Where-Object { -not $_.Retired -or (Get-Backup $_.Id) }) }
+$Tweaks = Select-LiveTweaks $AllTweaks
 
 # what was applied with v1 is already in backup.json (same file and format), so it can be undone the same way;
 # the first time it is also added to the history, with the date it was applied
 if ($script:Store -and -not $StatusData -and -not $PanelJob -and -not (Test-Path -LiteralPath $script:HistoryFile -ErrorAction SilentlyContinue)) {
-    $known = @($Tweaks | ForEach-Object { $_.Id })
+    $known = @($AllTweaks | ForEach-Object { $_.Id })
     foreach ($p in @($script:Store.PSObject.Properties | Where-Object { $known -contains $_.Name } | Sort-Object { [string]$_.Value.Time })) {
         Add-History 'tweak' 'apply' 'Aplicado con una versión anterior' $p.Name $true $null '' ([string]$p.Value.Time)
     }
@@ -1140,8 +1161,8 @@ $TweakIcons = @{
     'svc-telemetry' = 'bug'; 'svc-misc' = 'gear-six'; 'svc-sysmain' = 'hard-drives'; 'svc-search' = 'files'; 'svc-print' = 'printer'; 'svc-geo' = 'map-pin'; 'svc-xbox' = 'headset'
     'perf-powermode' = 'gauge'; 'perf-ultimate' = 'fire'; 'perf-mmcss' = 'speaker-high'; 'perf-netthrottle' = 'arrows-down-up'; 'perf-bgapps' = 'app-window'
     'perf-faststartup' = 'power'; 'perf-visual' = 'magic-wand'; 'perf-vbs' = 'shield-slash'; 'perf-startupdelay' = 'timer'
-    'game-mode' = 'game-controller'; 'game-hags' = 'graphics-card'; 'game-dvr' = 'record'; 'game-mouse' = 'mouse'; 'game-sticky' = 'keyboard'
-    'wu-noreboot' = 'arrows-clockwise'; 'wu-delivery' = 'share-network'; 'wu-drivers' = 'circuitry'; 'wu-feature' = 'calendar-x'
+    'game-mode' = 'game-controller'; 'game-hags' = 'graphics-card'; 'game-dvr' = 'record'; 'game-mouse' = 'mouse'; 'game-sticky' = 'keyboard'; 'game-windowed' = 'app-window'
+    'wu-noreboot' = 'arrows-clockwise'; 'wu-activehours' = 'arrows-clockwise'; 'wu-delivery' = 'share-network'; 'wu-drivers' = 'circuitry'; 'wu-feature' = 'calendar-x'
     'ui-ext' = 'file-text'; 'ui-context' = 'list-dashes'; 'ui-endtask' = 'x-square'
     'app-debloat' = 'trash'; 'app-onedrive' = 'cloud-slash'
     'priv-input' = 'microphone-slash'; 'priv-feedback' = 'chat-circle-dots'; 'priv-edge' = 'browser'; 'priv-office' = 'microsoft-word-logo'
@@ -1160,12 +1181,14 @@ function Import-Profile([string]$Path) {
     $j = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
     if (-not $j.ajustes) { throw 'El archivo no es un perfil de OptiEleven.' }
     $known = @($Tweaks | ForEach-Object { $_.Id })
+    foreach ($t in $AllTweaks) { if ($t.Retired -and $known -notcontains $t.Id -and $j.ajustes -contains $t.Id) { Write-Log "Retirado, no se aplica: $($t.Name)" 'WARN' } }
     @($j.ajustes | Where-Object { $known -contains $_ })
 }
 
 # ============================================================ engine
 function Test-Tweak($t) {
     $bk = Get-Backup $t.Id
+    if ($t.Retired) { return [bool]$bk }   # applied while there is something to undo, even if Windows changed part of it back
     $checks = New-Object System.Collections.Generic.List[bool]
     foreach ($r in @($t.Reg))  { if ($r) { $checks.Add([bool](Test-Reg $r)) } }
     foreach ($s in @($t.Svc))  { if ($s) { $st = Get-SvcState $s.Name; if ($st) { $checks.Add([bool]($st.Start -eq (Get-StartCode $s.Start))) } } }
@@ -1200,9 +1223,9 @@ function Invoke-ApplyTweak($t) {
 # Revert writes only what this tweak's apply step can write (its own values, services and tasks); anything else
 # in backup.json (edited by hand, or by someone else) is skipped with a warning.
 function Get-AllowedBackup($t, $bk) {
-    $reg = @{}; foreach ($r in @($t.Reg)) { if ($r) { $reg["$($r.Path)|$($r.Name)"] = $true } }
-    $svc = @{}; foreach ($s in @($t.Svc)) { if ($s) { $svc[[string]$s.Name] = $true } }
-    $task = @{}; foreach ($x in @($t.Task)) { if ($x) { $task[[string]$x] = $true } }
+    $reg = @{}; foreach ($r in @($t.Reg) + @($t.Old.Reg)) { if ($r) { $reg["$($r.Path)|$($r.Name)"] = $true } }
+    $svc = @{}; foreach ($s in @($t.Svc) + @($t.Old.Svc)) { if ($s) { $svc[[string]$s.Name] = $true } }
+    $task = @{}; foreach ($x in @($t.Task) + @($t.Old.Task)) { if ($x) { $task[[string]$x] = $true } }
     $ok = [pscustomobject]@{ Reg = @(); Svc = @(); Task = @() }
     foreach ($s in @($bk.Reg)) {
         if (-not $s) { continue }
@@ -1277,6 +1300,7 @@ function Invoke-Tweaks($List, [string]$Mode) {
         try {
             if ($Mode -eq 'Apply') {
                 if ((Test-Tweak $t) -eq $true) { Write-Log "Ya aplicado: $($t.Name)"; continue }
+                if ($t.Retired) { Write-Log "Retirado, no se aplica: $($t.Name)" 'WARN'; continue }
                 Write-Log "Aplicando: $($t.Name)"
                 $chg = Get-ChangeList $t $false
                 Invoke-ApplyTweak $t
@@ -1332,7 +1356,8 @@ function Get-ShortKey([string]$p) {
 }
 # what will actually change, for the history (only the lines that change)
 function Get-ChangeList($t, [bool]$Revert) {
-    try { @(Get-TweakDiff $t $Revert | Where-Object { -not $_.Same } | ForEach-Object { [ordered]@{ what = $_.Target; before = $_.Before; after = $_.After } }) } catch { $null }
+    # through a variable: Get-TweakDiff gives its list as one object, and a pipeline would look at all its lines as if they were one
+    try { $d = Get-TweakDiff $t $Revert; @($d | Where-Object { -not $_.Same } | ForEach-Object { [ordered]@{ what = $_.Target; before = $_.Before; after = $_.After } }) } catch { $null }
 }
 function New-DiffLine([string]$Kind, [string]$Target, [string]$Before, [string]$After) {
     [pscustomobject]@{ Kind = $Kind; Target = $Target; Before = $Before; After = $After; Same = ($Before -eq $After) }
@@ -1341,7 +1366,14 @@ function New-DiffLine([string]$Kind, [string]$Target, [string]$Before, [string]$
 function Get-TweakDiff($t, [bool]$Revert) {
     $bk = Get-Backup $t.Id
     $out = New-Object System.Collections.Generic.List[object]
-    foreach ($r in @($t.Reg)) {
+    # what only an older version changed counts if this backup has it
+    $old = @{ Reg = @(); Svc = @(); Task = @() }
+    if ($Revert -and $bk -and $t.Old) {
+        $old.Reg  = @(foreach ($r in $t.Old.Reg)  { if (@($bk.Reg)  | Where-Object { $_.Path -eq $r.Path -and $_.Name -eq $r.Name }) { $r } })
+        $old.Svc  = @(foreach ($s in $t.Old.Svc)  { if (@($bk.Svc)  | Where-Object { $_.Name -eq $s.Name }) { $s } })
+        $old.Task = @(foreach ($x in $t.Old.Task) { if (@($bk.Task) | Where-Object { $_.Task -eq $x }) { $x } })
+    }
+    foreach ($r in @($t.Reg) + $old.Reg) {
         if (-not $r) { continue }
         $now = Format-RegState (Get-RegState $r)
         if ($Revert) {
@@ -1351,7 +1383,7 @@ function Get-TweakDiff($t, [bool]$Revert) {
         else { $then = "$($r.Value) ($($r.Kind))" }
         $out.Add((New-DiffLine 'reg' "$(Get-ShortKey $r.Path)\$($r.Name)" $now $then))
     }
-    foreach ($s in @($t.Svc)) {
+    foreach ($s in @($t.Svc) + $old.Svc) {
         if (-not $s) { continue }
         $cur = Get-SvcState $s.Name
         if (-not $cur) { continue }   # the service doesn't exist in this Windows version
@@ -1363,7 +1395,7 @@ function Get-TweakDiff($t, [bool]$Revert) {
         else { $then = $StartNames[(Get-StartCode $s.Start)] }
         $out.Add((New-DiffLine 'svc' "servicio $($s.Name)" $now $then))
     }
-    foreach ($x in @($t.Task)) {
+    foreach ($x in @($t.Task) + $old.Task) {
         if (-not $x) { continue }
         $cur = Get-TaskState $x
         if (-not $cur) { continue }
@@ -1463,7 +1495,7 @@ if ($NoGui) {
         $list = @($Tweaks | Where-Object { $_.Presets -contains $code })
     }
     else { Write-Log 'Indica -Preset Recomendado|Avanzado o -Config perfil.json.' 'ERROR'; exit 1 }
-    # without the restore point there is no safety net (the presets include changes that can't be undone): stop
+    # without the restore point there is no safety net (a profile can include changes that can't be undone): stop
     if (-not (New-RestorePoint)) { Write-Log 'Sin punto de restauración no se aplica nada. Activa la Protección del sistema en C: y vuelve a probar.' 'ERROR'; exit 2 }
     $r = Invoke-Tweaks $list 'Apply'
     if ($r) { Write-Log 'Reinicia el equipo para completar los cambios.' 'WARN' }
@@ -2541,7 +2573,7 @@ try {
     $ui.BtnLang.Add_Click({ $ui.BtnLang.ContextMenu.IsOpen = $true })
 
     [Windows.Automation.AutomationProperties]::SetName($ui.Log, (T 'Actividad'))
-    # ---------- preset buttons: large, with an icon, like the Boost FPS one
+    # ---------- preset buttons: large, with an icon
     foreach ($pb in @(@($ui.BtnRec, 'shield-check', 'Recomendado'), @($ui.BtnComp, 'lightning', 'Avanzado'))) {
         $c = [Windows.Controls.StackPanel]::new(); $c.Orientation = 'Horizontal'
         $i = New-BtnIcon $pb[1] 19; $i.Margin = '0,0,9,0'
@@ -2874,7 +2906,7 @@ try {
         $t = $row.Tweak; $sp = [Windows.Controls.StackPanel]::new()
         $d = New-Text $(if ($t.Detail) { $t.Detail } else { $t.Desc }) 13 'Ink2'; $d.Margin = '0,0,0,8'; [void]$sp.Children.Add($d)
         $chips = [Windows.Controls.WrapPanel]::new(); $chips.Margin = '0,0,0,8'
-        [void]$chips.Children.Add((New-Chip $(if ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Subtle' 'Ink2'))
+        [void]$chips.Children.Add((New-Chip $(if ($t.Retired) { 'Retirado' } elseif ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Subtle' 'Ink2'))
         if ($t.Reboot) { [void]$chips.Children.Add((New-Chip 'Pide reinicio' 'Subtle' 'Ink2')) }
         [void]$chips.Children.Add((New-Chip $(if ($t.Irreversible) { 'Sin vuelta atrás' } else { 'Se puede deshacer' }) 'Subtle' 'Ink2'))
         [void]$sp.Children.Add($chips)
@@ -2933,7 +2965,7 @@ try {
 
         $chips = [Windows.Controls.WrapPanel]::new()
         $rc = $riskChip[$t.Risk]; [void]$chips.Children.Add((New-Chip $rc[0] $rc[1] $rc[2]))
-        [void]$chips.Children.Add((New-Chip $(if ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Paper3' 'Ink2'))
+        [void]$chips.Children.Add((New-Chip $(if ($t.Retired) { 'Retirado' } elseif ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Paper3' 'Ink2'))
         if ($t.Reboot) { [void]$chips.Children.Add((New-Chip 'Reinicio' 'Paper3' 'Ink2')) }
         if ($t.Irreversible) { [void]$chips.Children.Add((New-Chip 'Sin vuelta atrás' 'Paper3' 'Ink2')) }
         [void]$d.Children.Add($chips)
@@ -3289,8 +3321,22 @@ try {
         $ui.BtnApply.IsEnabled = $script:IsAdmin -and $pend.Count -gt 0 -and -not $script:Busy
         $ui.BtnDiscard.IsEnabled = $pend.Count -gt 0 -and -not $script:Busy
     }
-    # Checking the 61 tweaks takes seconds (registry, services, tasks, installed apps), so it runs in the background:
+    # Checking every tweak takes seconds (registry, services, tasks, installed apps), so it runs in the background:
     # the script runs itself with -StatusData in a runspace and the window only paints the result.
+    # a retired tweak that was undone leaves the lists, the counters and the search
+    function Remove-UndoneRetired {
+        $gone = @($script:Rows.Values | Where-Object { $_.Tweak.Retired -and $_.Applied -eq $false })
+        if (-not $gone.Count) { return }
+        foreach ($row in $gone) {
+            $ui.TweakList.Children.Remove($row.Card); $script:Rows.Remove($row.Tweak.Id)
+            if ($script:Selected -eq $row) { $script:Selected = $null }
+        }
+        $ids = @($gone | ForEach-Object { $_.Tweak.Id }); $script:Tweaks = @($script:Tweaks | Where-Object { $ids -notcontains $_.Id }); $script:SearchIndex = $null
+        foreach ($key in $script:TabParts.Keys) {
+            $n = @($script:Tweaks | Where-Object { $key -eq 'all' -or $_.Cat -eq $key }).Count; $tb = $script:TabParts[$key]
+            $tb.Content.Children[1].Text = "$n"; $tb.ToolTip = (T "$n ajustes")
+        }
+    }
     function Update-Status {
         $ui.LedgerSub.Text = T 'Comprobando el estado...'
         if ($script:StatusRunning) { $script:StatusAgain = $true; return }   # one check at a time; a request meanwhile runs right after
@@ -3305,10 +3351,11 @@ try {
             }
             if ($map.Count) {
                 foreach ($row in @($script:Rows.Values)) {
-                    $row.Applied = $map[[string]$row.Tweak.Id]
+                    $row.Applied = if ($row.Tweak.Retired) { [bool]$map[[string]$row.Tweak.Id] } else { $map[[string]$row.Tweak.Id] }   # a retired one with nothing to undo is not in the check
                     if ($null -eq $row.Applied) { $row.Switch.IsEnabled = $false }
                     else { $row.Switch.IsEnabled = -not $script:Busy; $row.Switch.IsChecked = [bool]$row.Applied }
                 }
+                Remove-UndoneRetired
             } else { Write-Log 'No se pudo comprobar el estado de los ajustes.' 'WARN' }
             Update-Pending
             Show-Detail $script:Selected

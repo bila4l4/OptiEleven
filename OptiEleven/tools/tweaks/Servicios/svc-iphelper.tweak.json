@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Puede romper el chat y el multijugador de Xbox.",
+                       "en":  "It can break Xbox chat and multiplayer."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

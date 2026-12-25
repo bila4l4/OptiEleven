@@ -29,7 +29,7 @@ function Get-IconNames {
 
 # Source text of the core's top-level functions and the few lookup tables the engine reads, without running
 # anything else of OptiEleven.ps1 (no ProgramData folders, no Add-Type, no window). Dot-source the result.
-$EngineVars = 'TweakRisk', 'TweakPresets', 'StartNames', 'OverlayNames', 'CustomDiff'
+$EngineVars = 'TweakRisk', 'TweakPresets', 'StartNames', 'OverlayNames', 'CustomDiff', 'DxGlobal'
 function Get-EngineCode {
     $tokens = $null; $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($CorePath, [ref]$tokens, [ref]$errors)

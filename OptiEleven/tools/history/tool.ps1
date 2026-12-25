@@ -10,7 +10,7 @@ function New-HistoryPage {
 
 function Get-HistoryTitle($e) {
     if ($e.source -eq 'tweak') {
-        $tw = $Tweaks | Where-Object Id -eq $e.id | Select-Object -First 1
+        $tw = $AllTweaks | Where-Object Id -eq $e.id | Select-Object -First 1
         $name = if ($tw) { T $tw.Name } else { $e.id }
         $verb = if ($e.action -eq 'revert') { T 'Revertido' } else { T 'Aplicado' }
         return "$verb$(T ': ')$name"

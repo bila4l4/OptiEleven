@@ -20,7 +20,8 @@ Describe 'Booster' {
     It 'Start-BoostSession writes boost.json before stopping anything and again in a finally (BH-7)' {
         $f = Get-ToolFunction 'booster' 'Start-BoostSession' 'engine.ps1'
         $text = $f.Extent.Text
-        $text.IndexOf('Save-BoostState') | Should -BeLessThan $text.IndexOf('Stop-Process')
+        $text.IndexOf('Save-BoostState') | Should -BeLessThan $text.IndexOf('Stop-BoostApps')
+        $text | Should -Not -Match 'Stop-Process'   # only Stop-BoostApps, which asks first
         $text.IndexOf('Save-BoostState $closed @($paused') | Should -BeLessThan $text.IndexOf('Stop-Service')
         $try = $f.Find({ param($a) $a -is [Management.Automation.Language.TryStatementAst] -and $a.Finally }, $true)
         $try.Finally.Extent.Text | Should -Match 'Save-BoostState'
@@ -93,7 +94,6 @@ Describe 'Network and Home' {
     It 'flushing the DNS cache looks at ipconfig''s exit code before saying it worked (BH-21)' {
         $net = [IO.File]::ReadAllText((Join-Path $ToolsDir 'network\tool.ps1'), [Text.Encoding]::UTF8)
         $net | Should -Match "ipconfig /flushdns 2>&1\s*\r?\n[^\r\n]*\r?\n\s*if \(\`$LASTEXITCODE -eq 0\) \{ Write-Log 'Caché DNS vaciada\.' 'OK' \}"
-        (Get-ToolFunction 'booster' 'Invoke-FreeMemory' 'engine.ps1').Extent.Text | Should -Match '\$dnsOk = \(\$LASTEXITCODE -eq 0\)'
     }
 
     It 'changing the DNS keeps the servers it had in the log and the history (BH-12)' {

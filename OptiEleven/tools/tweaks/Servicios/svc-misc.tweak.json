@@ -13,9 +13,13 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Estos servicios casi nunca están en marcha: apagarlos no libera nada.",
+                       "en":  "These services are almost never running: turning them off frees nothing."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

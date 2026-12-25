@@ -13,8 +13,13 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "El límite de Windows está muy por encima de lo que envía un juego.",
+                       "en":  "The Windows limit is far above what a game sends."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

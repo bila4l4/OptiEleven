@@ -121,7 +121,7 @@ function New-HomePage {
     $bt = [Windows.Controls.StackPanel]::new(); $bt.VerticalAlignment = 'Center'
     $chk = New-Btn 'Revisar mi PC' -Primary; $chk.MinHeight = 42; $chk.Padding = '22,0'; $chk.ToolTip = T 'Virus, espacio, arranque, fallos y archivos raros. Ves el plan antes de cambiar nada.'; $chk.Add_Click({ Select-NavKey 'check' })
     # Only things with no lasting effect: it touches no tweak
-    $free = New-Btn 'Liberar memoria'; $free.MinHeight = 38; $free.Margin = '0,8,0,0'; $free.ToolTip = T 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'; $free.Add_Click({ Invoke-HomeFreeUp })
+    $free = New-Btn 'Liberar memoria'; $free.MinHeight = 38; $free.Margin = '0,8,0,0'; $free.ToolTip = T 'Libera RAM y borra archivos temporales. No cambia ningún ajuste.'; $free.Add_Click({ Invoke-HomeFreeUp })
     [void]$bt.Children.Add($chk); [void]$bt.Children.Add($free); [void](Add-At $cg $bt 2)
 
     # ---------- what cannot wait: only when there is something
@@ -246,14 +246,13 @@ function Update-HomeStats {
     Start-RingAnimation
 }
 
-# Free memory: trims the RAM of running processes, empties standby memory (with admin), flushes the DNS cache
-# and deletes temp files and crash dumps. Not the recycle bin (that would be permanent) nor the shader cache (causes stutter in games).
+# Free memory: trims the RAM of running processes and deletes temp files. Not the crash dumps (they tell why something failed), the recycle bin (that would be permanent) nor the shader cache (causes stutter in games).
 function Invoke-HomeFreeUp {
     if (-not (Confirm-Admin)) { return }
     if ($script:Busy) { return }
     Set-Busy $true
     $script:FreeWork = Show-Working (T 'Liberando memoria') (T 'Liberando memoria RAM...'); Set-WorkingProgress $script:FreeWork 0.1
-    Start-PanelJob 'Invoke-FreeMemory' @{ Dns = $true } 'booster' -Work $script:FreeWork -Done {
+    Start-PanelJob 'Invoke-FreeMemory' @{} 'booster' -Work $script:FreeWork -Done {
         param($r)
         $script:FreeRam = [double]$r.Ram
         $script:FreeWork.Detail.Text = T 'Borrando archivos temporales...'; Set-WorkingProgress $script:FreeWork 0.4
@@ -262,7 +261,7 @@ function Invoke-HomeFreeUp {
 }
 function Start-HomeClean {
     if (-not (Confirm-Admin)) { return }
-    Start-CleanJob @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win', 'dumps' }) -OnTick {
+    Start-CleanJob @($CleanItems | Where-Object { $_.Id -in 'temp-user', 'temp-win' }) -OnTick {
         param($P)
         if ($P.Current) { Set-WorkingProgress $script:FreeWork (0.4 + 0.6 * ([math]::Max(0, $P.Index - 1) + 0.5) / [math]::Max(1, $P.Count)) }
     } -Done {

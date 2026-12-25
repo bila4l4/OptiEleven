@@ -1,4 +1,4 @@
-﻿# Cleanup engine: what can be cleaned, how it is measured and the delete itself. No window code: Cleanup, Boost FPS and Home run it in the
+﻿# Cleanup engine: what can be cleaned, how it is measured and the delete itself. No window code: Cleanup and Home run it in the
 # background (Start-CleanJob) and the notification area Boost in its own process.
 
 # An update is being installed, or waits for a restart to finish. IUpdateInstaller.IsBusy and ISystemInformation.RebootRequired are
@@ -22,8 +22,8 @@ $CleanItems = @(
        Desc = 'Copias de actualizaciones guardadas para compartir con otros equipos.'
        Paths = { @("$env:SystemRoot\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache") }
        Clean = { try { Delete-DeliveryOptimizationCache -Force -ErrorAction Stop } catch { Write-Log "Optimización de distribución: $($_.Exception.Message)" 'WARN' } } }
-    @{ Id = 'dumps'; Icon = 'warning-octagon'; On = $true; Admin = $true; Name = 'Volcados e informes de errores'
-       Desc = 'Informes de cuelgues de apps y de Windows de hace más de un día.'
+    @{ Id = 'dumps'; Icon = 'warning-octagon'; On = $false; Admin = $true; Name = 'Volcados e informes de errores'
+       Desc = 'Informes de cuelgues de apps y de Windows de hace más de un día. Sirven para averiguar por qué falló algo: bórralos si todo va bien.'
        Paths = { @("$env:LOCALAPPDATA\CrashDumps", "$env:SystemRoot\Minidump", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue") }; Old = $true }
     @{ Id = 'shader'; Icon = 'graphics-card'; On = $false; Name = 'Caché de sombreadores de la GPU'
        Desc = 'DirectX, AMD y NVIDIA. Límpiala tras cambiar de driver; la primera partida de cada juego irá a tirones mientras se rehace.'
@@ -42,7 +42,7 @@ $CleanItems = @(
        Paths = { $open = @(Get-Process -Name Discord, steam -ErrorAction SilentlyContinue | ForEach-Object Name)   # like the browsers
                  if ($open -notcontains 'discord') { foreach ($c in 'Cache\Cache_Data', 'Code Cache', 'GPUCache') { "$env:APPDATA\discord\$c" } }
                  if ($open -notcontains 'steam') { "$env:LOCALAPPDATA\Steam\htmlcache"; "${env:ProgramFiles(x86)}\Steam\appcache\httpcache" } } }
-    @{ Id = 'winlogs'; Icon = 'file-text'; On = $true; Admin = $true; Name = 'Registros de Windows'
+    @{ Id = 'winlogs'; Icon = 'file-text'; On = $false; Admin = $true; Name = 'Registros de Windows'
        Desc = 'Logs de instalaciones y reparaciones (CBS, DISM). Solo sirven para diagnosticar fallos antiguos.'
        Paths = { @("$env:SystemRoot\Logs\CBS", "$env:SystemRoot\Logs\DISM", "$env:SystemRoot\Logs\WindowsUpdate") } }
     @{ Id = 'thumbs'; Icon = 'images'; On = $false; Name = 'Miniaturas del Explorador'
@@ -135,7 +135,7 @@ $CleanJobWork = {
             $b = Get-JobBytes $j; try { & ([scriptblock]::Create($j.Clean)) } catch { Write-Log "$($j.Name): $($_.Exception.Message)" 'WARN' }
             $P.Bytes += [math]::Max([double]0, [double]($b - (Get-JobBytes $j))); continue
         }
-        # only the services this job stops are started again: Boost FPS may have paused them on purpose
+        # only the services this job stops are started again: a game session may have paused them on purpose
         $stopped = @(foreach ($svc in $(if ($j.Paths) { $j.Services })) {   # nothing to delete (an update is being installed): nothing to stop
             $s = Get-Service -Name $svc -ErrorAction SilentlyContinue
             if ($s -and $s.Status -eq 'Running') { Stop-Service $svc -Force -ErrorAction SilentlyContinue; $svc }

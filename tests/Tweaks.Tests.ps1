@@ -62,9 +62,9 @@ Describe 'Single tweaks' {
     }
 }
 
-Describe 'Recommended app removal (BH-3)' {
+Describe 'App removal (BH-3)' {
 
-    It 'the list removed by app-debloat (in Recomendado, for every account, no undo) has no wildcards nor apps used daily' {
+    It 'the list removed by app-debloat (for every account, no undo) has no wildcards, apps used daily nor help tools' {
         $tk = $null; $er = $null
         $ast = [Management.Automation.Language.Parser]::ParseFile($CorePath, [ref]$tk, [ref]$er)
         $asg = $ast.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.AssignmentStatementAst] -and $_.Left.VariablePath.UserPath -eq 'DebloatApps' }
@@ -72,6 +72,6 @@ Describe 'Recommended app removal (BH-3)' {
         $names = @($asg.Right.FindAll({ param($a) $a -is [Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value)
         $names.Count | Should -BeGreaterThan 20
         @($names | Where-Object { $_ -match '[*?]' }) | Should -BeNullOrEmpty
-        foreach ($daily in 'MSTeams', 'Microsoft.OutlookForWindows', 'Microsoft.Todos') { $names | Should -Not -Contain $daily }
+        foreach ($daily in 'MSTeams', 'Microsoft.OutlookForWindows', 'Microsoft.Todos', 'Microsoft.GetHelp', 'MicrosoftCorporationII.QuickAssist', 'MicrosoftCorporationII.MicrosoftFamily') { $names | Should -Not -Contain $daily }
     }
 }

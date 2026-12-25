@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Quitaba una ayuda para encontrar un PC perdido. Si no la quieres, se apaga en Configuración.",
+                       "en":  "It removed a help to find a lost PC. If you don’t want it, turn it off in Settings."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

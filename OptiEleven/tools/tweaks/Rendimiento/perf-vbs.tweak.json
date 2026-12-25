@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Quitaba una protección de Windows que algunos antitrampas piden. Mejor vuelve a encenderla.",
+                       "en":  "It removed a Windows protection that some anti-cheats ask for. Better turn it back on."
+                   },
     "requiresAdmin":  true,
     "reboot":  true,
     "reversible":  true,
