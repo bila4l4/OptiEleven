@@ -96,6 +96,21 @@ public static class Tray {
         get { return File.Exists(AutoFile); }
         set { if (value) { Directory.CreateDirectory(Data); File.WriteAllText(AutoFile, ""); } else File.Delete(AutoFile); }
     }
+    // ---------- the keys that open the window: off until the user turns them on
+    static string KeysFile { get { return Path.Combine(Data, "keys.txt"); } }
+    public static bool Keys {
+        get { return File.Exists(KeysFile); }
+        set { if (value) { Directory.CreateDirectory(Data); File.WriteAllText(KeysFile, ""); } else File.Delete(KeysFile); }
+    }
+    class HotKey : NativeWindow {
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        readonly Action pressed;
+        public HotKey(Action pressed) { this.pressed = pressed; CreateHandle(new CreateParams()); }
+        public void Set(bool on) { UnregisterHotKey(Handle, 1); if (on) RegisterHotKey(Handle, 1, 0x4003, 0x42); }   // Ctrl + Alt, no repeats; B
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312) pressed(); base.WndProc(ref m); }
+    }
+
     // low twice in a row (a minute apart), half an hour after the last time, and never over a game, a video or a presentation in full screen
     public static bool Due(double used, bool before, double minutes, int state) { return used >= 0.85 && before && minutes >= 30 && state != 2 && state != 3 && state != 4; }
     static bool low; static DateTime freed = DateTime.MinValue;
@@ -138,8 +153,15 @@ public static class Tray {
             var watch = new System.Windows.Forms.Timer { Interval = 60000 }; watch.Tick += delegate { ThreadPool.QueueUserWorkItem(delegate { Watch(); }); }; watch.Start();
             var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             ThreadPool.RegisterWaitForSingleObject(quit, delegate { ui.Post(delegate { Application.Exit(); }, null); }, null, -1, true);
+            // the window is another process: the file tells
+            var keys = new HotKey(delegate { ShowWindow(show); }); keys.Set(Keys); FileSystemWatcher see = null;
+            try {
+                see = new FileSystemWatcher(Data, "keys.txt"); FileSystemEventHandler change = delegate { ui.Post(delegate { keys.Set(Keys); }, null); };
+                see.Created += change; see.Deleted += change; see.EnableRaisingEvents = true;
+            }
+            catch { }
             Application.Run();
-            ni.Visible = false;
+            ni.Visible = false; if (see != null) see.Dispose(); keys.Set(false);
         }
     }
 

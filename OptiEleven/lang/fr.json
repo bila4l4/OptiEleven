@@ -1650,7 +1650,11 @@
     "Ninguna app tuya se abre con Windows.": "Aucune de vos applications ne s’ouvre avec Windows.",
     "De todos los usuarios": "Pour tous les utilisateurs",
     "Se cambian en el panel: afectan a todas las cuentas.": "Elles se changent dans le panneau : elles concernent tous les comptes.",
-    "Ver más en el panel": "Voir plus dans le panneau"
+    "Ver más en el panel": "Voir plus dans le panneau",
+    "Hay una cosa importante": "Il y a un point important",
+    "Tu PC está bien y se puede mejorar una cosa": "Votre PC va bien et une chose peut être améliorée",
+    "Abrir con Ctrl + Alt + B": "Ouvrir avec Ctrl + Alt + B",
+    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "Ouvre cette fenêtre de n’importe où, même quand vous jouez en fenêtré sans bordure."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

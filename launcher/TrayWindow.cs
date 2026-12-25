@@ -307,6 +307,7 @@ public partial class BoostWindow {
         Title(T("Este icono"), "");
         var st = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         Switch(T("Abrir al iniciar Windows"), T("Solo el icono: el panel no se abre."), File.Exists(Tray.StartupLink(st)), true, delegate(bool v) { Tray.SetStartup(st, v); });
+        Switch(T("Abrir con Ctrl + Alt + B"), T("Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes."), Tray.Keys, true, delegate(bool v) { Tray.Keys = v; });
         Title(T("Se cierran al liberar memoria"), T("Las que marques, si están abiertas. Se cierran sin preguntar: guarda antes lo que tengas a medias."));
         LoadApps();
         foreach (var a in apps) { var n = a.Name; Switch(T(n), T(a.Desc), Marked(a), true, delegate(bool v) { choice[n] = v; Tray.SaveChoice(n, v); }); }
@@ -378,7 +379,7 @@ public partial class BoostWindow {
         var all = new List<StartApp>(); const string run = @"Software\Microsoft\Windows\CurrentVersion\Run", ok = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
         Microsoft.Win32.RegistryKey me = Microsoft.Win32.Registry.CurrentUser, pc = Microsoft.Win32.Registry.LocalMachine;
         foreach (var k in new[] { new { Hive = me, Key = run, Ok = ok + "Run" }, new { Hive = pc, Key = run, Ok = ok + "Run" }, new { Hive = pc, Key = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", Ok = ok + "Run32" } })
-            try { using (var r = k.Hive.OpenSubKey(k.Key)) using (var a = k.Hive.OpenSubKey(k.Ok)) if (r != null) foreach (var v in r.GetValueNames()) if (v != "") all.Add(new StartApp { Name = v, Value = v, Approved = k.Ok, User = k.Hive == me, On = Enabled(a, v) }); } catch { }
+            try { using (var r = k.Hive.OpenSubKey(k.Key)) using (var a = k.Hive.OpenSubKey(k.Ok)) if (r != null) foreach (var v in r.GetValueNames()) if (v != "") all.Add(new StartApp { Name = Friendly(v, "" + r.GetValue(v)), Value = v, Approved = k.Ok, User = k.Hive == me, On = Enabled(a, v) }); } catch { }
         foreach (var f in new[] { new { Dir = Environment.SpecialFolder.Startup, Hive = me }, new { Dir = Environment.SpecialFolder.CommonStartup, Hive = pc } })
             try {
                 using (var a = f.Hive.OpenSubKey(ok + "StartupFolder")) foreach (var x in Directory.GetFiles(Environment.GetFolderPath(f.Dir))) {
@@ -387,6 +388,15 @@ public partial class BoostWindow {
             }
             catch { }
         return all;
+    }
+    // "com.company.app" is the name of the registry; the program says how it is called
+    public static string Friendly(string name, string command) {
+        try {
+            var m = System.Text.RegularExpressions.Regex.Match(Environment.ExpandEnvironmentVariables(command), "\\A\\s*(?:\"([^\"]+)\"|(.+?\\.exe)(?=\\s|\\z))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var d = FileVersionInfo.GetVersionInfo(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).FileDescription; if (!string.IsNullOrWhiteSpace(d) && d.Trim().Length < 40) return d.Trim();
+        }
+        catch { }
+        return name;
     }
     public static int CountStartup() { return StartApps().Count(a => a.On); }
     // the switch of Task Manager, for what is only of this user. The same bytes as Set-StartupApproved (tools\startup\engine.ps1)

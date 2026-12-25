@@ -1495,7 +1495,11 @@
     "Ninguna app tuya se abre con Windows.": "None of your apps open with Windows.",
     "De todos los usuarios": "For all users",
     "Se cambian en el panel: afectan a todas las cuentas.": "They are changed in the panel: they affect every account.",
-    "Ver más en el panel": "See more in the panel"
+    "Ver más en el panel": "See more in the panel",
+    "Hay una cosa importante": "There is one important thing",
+    "Tu PC está bien y se puede mejorar una cosa": "Your PC is fine and one thing can be better",
+    "Abrir con Ctrl + Alt + B": "Open with Ctrl + Alt + B",
+    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "Opens this window from anywhere, also while you play in borderless window."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],
