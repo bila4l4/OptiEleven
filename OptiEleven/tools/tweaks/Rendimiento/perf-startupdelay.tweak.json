@@ -13,9 +13,13 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Windows retrasa esas apps a propósito, para que no estorben al entrar.",
+                       "en":  "Windows delays those apps on purpose, so that they don’t get in the way when you sign in."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

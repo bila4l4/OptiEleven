@@ -15,10 +15,11 @@ Open an issue with:
 Each tweak is one file: `OptiEleven/tools/tweaks/<category>/<id>.tweak.json`. The panel loads every file on start, sorted by `order`.
 
 - Fields: `id`, `kind` (`"tweak"`), `category` (the tab it goes in), `order`, `name` and `summary` (each `{ "es": "...", "en": "..." }`), `risk` (`safe`, `moderate` or `advanced`), `presets` (`recommended`, `advanced`), `requiresAdmin`, `reboot`, `reversible`, `undo` and `actions`.
-- `actions` is a list of `{ "registry", "name", "type", "value", "default" }`, `{ "service", "startup", "default" }` and `{ "task" }`. The engine saves the current state before applying and restores it on revert, so these need no code.
+- `actions` is a list of `{ "registry", "name", "type", "value", "default" }`, `{ "service", "startup", "default" }` and `{ "task" }`. The engine saves the current state before applying and restores it on revert, so these need no code. `"undoOnly": true` on an action means that an older version made that change and this one doesn't: it is never applied, but a backup from then still puts it back.
+- To take a tweak out of the catalog, don't delete its file: set `"retired": true`, empty `presets` and say why in `retiredWhy` (`{ "es", "en" }`). Only people who have it applied still see it, to undo it.
 - If a tweak needs code (power plans, app removal…), add `"script": "<id>.tweak.ps1"` and put next to it a file that returns `@{ Backup; Test; Apply; Revert; Diff }` scriptblocks.
 
-Every tweak must be reversible, or set `"reversible": false` and say why in `undo.note`. A file with a missing field or a repeated `id` is skipped with a warning in Activity.
+Every tweak must be reversible, or set `"reversible": false` and say why in `undo.note`. A tweak that can't be undone never goes in a preset. A file with a missing field or a repeated `id` is skipped with a warning in Activity.
 
 Please include in the PR:
 

@@ -20,7 +20,7 @@ BeforeAll {
         foreach ($f in Get-ChildItem $ToolsDir -Filter tool.json -Recurse) { $j = Read-JsonFile $f.FullName; $Pages[$j.id] = @{ Label = $j.name.$Lang; Title = $j.title.$Lang; Desc = $j.summary.$Lang; Icon = $j.icon; Tool = $j } }
         $TweakIcons = @{}; $script:Rows = @{}
         foreach ($f in Get-ChildItem $TweaksDir -Filter *.tweak.json -Recurse) {
-            $j = Read-JsonFile $f.FullName; if (-not $Pages.Contains($j.category)) { $Pages[$j.category] = @{ Label = $j.category; Title = $j.category; Desc = ''; Icon = 'x' } }
+            $j = Read-JsonFile $f.FullName; if ($j.retired) { continue }; if (-not $Pages.Contains($j.category)) { $Pages[$j.category] = @{ Label = $j.category; Title = $j.category; Desc = ''; Icon = 'x' } }
             $script:Rows[$j.id] = @{ Tweak = @{ Id = $j.id; Cat = $j.category; Name = $j.name.$Lang; Desc = $j.summary.$Lang; Also = "$($j.name.es) $($j.name.en) $($j.keywords)" } }
         }
         Get-SearchIndex
@@ -33,7 +33,7 @@ Describe 'Search' {
     It 'has the pages, the tweaks, the repairs and the apps' {
         foreach ($l in 'es', 'en') {
             $i = $script:Index[$l]
-            @($i | Where-Object Tweak).Count | Should -Be @(Get-ChildItem $TweaksDir -Filter *.tweak.json -Recurse).Count
+            @($i | Where-Object Tweak).Count | Should -Be 42
             @($i | Where-Object App).Count | Should -BeGreaterThan 90
             @($i | Where-Object { $_.Key -eq 'repair' }).Count | Should -Be ($RepairDefs.Count + 1)
             @($i | Where-Object { -not $_.Name -or -not $_.Icon }).Count | Should -Be 0
@@ -41,8 +41,8 @@ Describe 'Search' {
     }
     It 'ignores accents and capitals' {
         Get-PlainText 'ÁÉÍÓÚ Ñ ü' | Should -Be 'aeiou n u'
-        (Find-Name es 'raton')[0] | Should -Be 'game-mouse'
-        (Find-Name es 'RATÓN')[0] | Should -Be 'game-mouse'
+        @(Find-Name es 'raton')[0] | Should -Be 'game-mouse'
+        @(Find-Name es 'RATÓN')[0] | Should -Be 'game-mouse'
     }
     It '<Lang>: "<Query>" finds <Is> among the first three' -ForEach @(
         @{ Lang = 'es'; Query = 'lag'; Is = 'network' }, @{ Lang = 'es'; Query = 'internet'; Is = 'network' }, @{ Lang = 'es'; Query = 'ping'; Is = 'network' }

@@ -1,0 +1,37 @@
+{
+    "id": "game-windowed",
+    "kind": "tweak",
+    "category": "Juegos",
+    "order": 245,
+    "name": {
+        "es": "Juegos en ventana más fluidos",
+        "en": "Smoother games in a window"
+    },
+    "summary": {
+        "es": "La opción de Windows para los juegos en ventana o sin bordes.",
+        "en": "The Windows option for windowed and borderless games."
+    },
+    "risk": "safe",
+    "presets": [
+        "advanced"
+    ],
+    "requiresAdmin": true,
+    "reboot": false,
+    "reversible": true,
+    "undo": {
+        "type": "script"
+    },
+    "actions": [],
+    "script": "game-windowed.tweak.ps1",
+    "details": {
+        "es": "Activa «Optimizaciones para juegos en ventana» de Configuración: menos retardo en juegos de DirectX 10 y 11 en ventana o sin bordes, y permite Auto HDR y frecuencia variable. No cambia nada a pantalla completa. Reinicia el juego para notarlo.",
+        "en": "Turns on “Optimizations for windowed games” in Settings: less delay in DirectX 10 and 11 games in a window or borderless, and it allows Auto HDR and variable refresh rate. It changes nothing in full screen. Restart the game to notice it."
+    },
+    "keywords": [
+        "ventana",
+        "sin bordes",
+        "borderless",
+        "windowed",
+        "latencia"
+    ]
+}

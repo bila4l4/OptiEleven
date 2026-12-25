@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Solo arrancan cuando hacen falta: apagarlos no libera nada y rompe Game Pass.",
+                       "en":  "They only start when needed: turning them off frees nothing and breaks Game Pass."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

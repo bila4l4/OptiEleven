@@ -8,6 +8,12 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Ctrl + Alt + B** opens that window from anywhere, if you turn it on in its preferences.
 - **Cleanup leaves recent files alone**: anything from the last 24 hours or in use stays in the temporary folders, and Windows Update's downloads are not touched while an update is unfinished.
 - **More at home in Windows 11**: one button in the taskbar from the first moment, with its own tasks on right-click; it follows the theme, the contrast themes, the text size, the animations and the scale of each screen; and it closes at once when Windows shuts down.
+- **Fewer tweaks, only the ones that do something**: 42. 21 are retired because they did nothing on today's Windows, or cost more than they gave. If you have one applied, you still see it, with the reason and its Undo.
+- **No preset removes apps any more.** What can't be undone is turned on one by one. OneDrive isn't uninstalled while it has files that are only in the cloud, or your Desktop, Documents or Pictures inside.
+- **Two new tweaks**: Windows restarts for updates outside your hours, and the Windows optimization for games in a window.
+- **"Boost FPS" is now "Get ready to play"**, which is what it does. It asks apps to close before forcing them, and it no longer deletes anything.
+- **Check my PC** says whether memory integrity is on. Crash dumps and Windows logs are no longer marked by default in Cleanup.
+- **History** keeps every change of a tweak, also when it changes more than one thing.
 
 ## 2.8.0 (2026-12-25)
 

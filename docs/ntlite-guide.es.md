@@ -46,7 +46,7 @@ Después quita esto (todo es seguro para jugar):
 - **Edge WebView2**: muchos launchers (Riot, EA, Battle.net…) lo necesitan. Puedes quitar Edge, pero deja WebView2.
 - **Search / Start Menu / ShellExperienceHost**: rompen el menú Inicio.
 - **.NET, Visual C++ y DirectX**: los juegos los necesitan.
-- **Hyper‑V / plataforma de virtualización**: si algún anticheat o WSL lo necesita. VBS se puede desactivar luego desde el panel.
+- **Hyper‑V / plataforma de virtualización**: si algún anticheat o WSL lo necesita. El panel ya no desactiva VBS ni la integridad de memoria: protegen Windows, y algunos antitrampas las piden.
 - **Defender**: déjalo. Se puede ajustar, pero quitarlo por completo da más problemas que FPS.
 
 ## 3. Features

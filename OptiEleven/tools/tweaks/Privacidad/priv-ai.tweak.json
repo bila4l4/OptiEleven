@@ -4,12 +4,12 @@
     "category":  "Privacidad",
     "order":  30,
     "name":  {
-                 "es":  "Sin Copilot ni Recall",
-                 "en":  "No Copilot or Recall"
+                 "es":  "Sin Recall ni Click to Do",
+                 "en":  "No Recall or Click to Do"
              },
     "summary":  {
-                    "es":  "Desactiva la IA integrada en Windows.",
-                    "en":  "Turns off the AI built into Windows."
+                    "es":  "Ni la IA de Paint y del Bloc de notas.",
+                    "en":  "Nor the AI in Paint and Notepad."
                 },
     "risk":  "safe",
     "presets":  [
@@ -93,7 +93,8 @@
                     }
                 ],
     "details":  {
-                    "es":  "Desactiva Copilot, Recall, Click to Do, la IA de Paint y del Bloc de notas, y el servicio de IA que arranca con Windows (WSAIFabricSvc).",
-                    "en":  "Turns off Copilot, Recall, Click to Do, the AI in Paint and Notepad, and the AI service that starts with Windows (WSAIFabricSvc)."
-                }
+                    "es":  "Desactiva Recall, Click to Do, la IA de Paint y del Bloc de notas, y el servicio de IA que arranca con Windows (WSAIFabricSvc). La app Copilot es aparte: se quita en Desinstalador.",
+                    "en":  "Turns off Recall, Click to Do, the AI in Paint and Notepad, and the AI service that starts with Windows (WSAIFabricSvc). The Copilot app is separate: remove it in Uninstaller."
+                },
+    "keywords":  ["copilot", "ia", "ai"]
 }

@@ -73,6 +73,11 @@ Describe 'What is found' {
         @(Get-CheckFindings $s @() @() | Where-Object Level -eq 'bad' | ForEach-Object Key) | Should -Be @('defender-on')
         $s.Defender.Other = 'Other AV'; @(Get-CheckFindings $s @() @() | Where-Object Key -like 'defender*').Count | Should -Be 0
     }
+    It 'says whether memory integrity is on, never offers to change it, and says nothing when Windows does not' {
+        $s = New-Scan; $s.Integrity = $true; (Get-CheckFindings $s @() @() | Where-Object Key -eq 'memory-integrity').Kind | Should -Be 'ok'
+        $s.Integrity = $false; $f = Get-CheckFindings $s @() @() | Where-Object Key -eq 'memory-integrity'; $f.Kind | Should -Be 'info'; $f.Plan | Should -BeNullOrEmpty; $f.Text | Should -Match 'Aislamiento del núcleo'
+        $CheckActions -match 'integrity' | Should -BeNullOrEmpty
+    }
     It 'reads the program out of a startup command' {
         Get-CommandPath '"C:\a b\c.exe" -x' | Should -Be 'C:\a b\c.exe'
         Get-CommandPath 'C:\a b\c.exe -x "y.exe"' | Should -Be 'C:\a b\c.exe'

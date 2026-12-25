@@ -8,12 +8,12 @@
                  "en":  "Uninstall OneDrive"
              },
     "summary":  {
-                    "es":  "Tus archivos se quedan en el PC.",
-                    "en":  "Your files stay on the PC."
+                    "es":  "Solo si todos tus archivos están ya en el PC.",
+                    "en":  "Only if all your files are already on the PC."
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
     "requiresAdmin":  true,
     "reboot":  false,
@@ -30,7 +30,7 @@
                 ],
     "script":  "app-onedrive.tweak.ps1",
     "details":  {
-                    "es":  "Quita OneDrive y su sincronización en segundo plano. Tus archivos de la carpeta OneDrive se quedan en el disco. Se puede reinstalar desde onedrive.com.",
-                    "en":  "Removes OneDrive and its background sync. Your files in the OneDrive folder stay on disk. It can be reinstalled from onedrive.com."
+                    "es":  "Quita OneDrive y su sincronización. Antes comprueba que no quedan archivos solo en la nube ni carpetas como Escritorio o Documentos dentro de OneDrive; si los hay, no toca nada y te lo dice. Se puede reinstalar desde onedrive.com.",
+                    "en":  "Removes OneDrive and its sync. It first checks that no files are only in the cloud and that no folder like Desktop or Documents is inside OneDrive; if there are, it changes nothing and tells you. It can be reinstalled from onedrive.com."
                 }
 }

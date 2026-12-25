@@ -3,6 +3,9 @@
            PerUser = $true   # OneDrive installs in the folder of each account
            Test   = { param($bk) -not ((Test-Path "$env:LOCALAPPDATA\Microsoft\OneDrive\OneDrive.exe") -or (Test-Path "$env:ProgramFiles\Microsoft OneDrive\OneDrive.exe")) }
            Apply  = { param($bk)
+               $roots = @($env:OneDrive, $env:OneDriveCommercial) + @(Get-ItemProperty 'HKCU:\Software\Microsoft\OneDrive\Accounts\*' -ErrorAction SilentlyContinue | ForEach-Object { $_.UserFolder })
+               $why = Get-OneDriveBlock $roots @('Desktop', 'MyDocuments', 'MyPictures' | ForEach-Object { [Environment]::GetFolderPath($_) })
+               if ($why) { throw $why }
                Stop-Process -Name OneDrive -Force -ErrorAction SilentlyContinue
                # without winget (LTSC, App Installer not registered for this account) "& winget" would throw before the plan B
                $code = 1; $out = 'winget no está disponible'

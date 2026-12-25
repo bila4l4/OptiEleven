@@ -23,34 +23,14 @@ $BoostServices = @(
     @{ Icon = 'arrows-clockwise'; Name = 'wuauserv';  Label = 'Windows Update';                 On = $true }
     @{ Icon = 'cloud-arrow-down'; Name = 'BITS';      Label = 'Transferencia en segundo plano';  On = $true }
     @{ Icon = 'share-network'; Name = 'DoSvc';     Label = 'Optimización de distribución';    On = $true }
-    @{ Icon = 'files'; Name = 'WSearch';   Label = 'Indexación de búsqueda';          On = $true }
-    @{ Icon = 'hard-drives'; Name = 'SysMain';   Label = 'SysMain';                         On = $true }
+    @{ Icon = 'files'; Name = 'WSearch';   Label = 'Indexación de búsqueda';          On = $false }
+    @{ Icon = 'hard-drives'; Name = 'SysMain';   Label = 'SysMain';                         On = $false }
     @{ Icon = 'printer'; Name = 'Spooler';   Label = 'Cola de impresión';               On = $false }
     @{ Icon = 'broadcast'; Name = 'DiagTrack'; Label = 'Telemetría';                      On = $true }
 )
 $script:BoostFile = Join-Path $script:Secure 'boost.json'   # admin-only folder: holds the services and paths to reopen
 
-# empty the standby memory list (what ISLC does): NtSetSystemInformation with MemoryPurgeStandbyList
-if (-not ('GP.Mem' -as [type])) {
-    Add-Type -Namespace GP -Name Mem -MemberDefinition @'
-[DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
-[DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr h, int access, out IntPtr token);
-[DllImport("advapi32.dll", SetLastError = true)] public static extern bool LookupPrivilegeValue(string sys, string name, out long luid);
-[StructLayout(LayoutKind.Sequential, Pack = 4)] public struct TokPriv { public int Count; public long Luid; public int Attr; }
-[DllImport("advapi32.dll", SetLastError = true)] public static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokPriv newState, int len, IntPtr prev, IntPtr ret);
-[DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
-public static int PurgeStandby() {
-    IntPtr tok; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out tok)) return -1;
-    TokPriv tp = new TokPriv(); tp.Count = 1; tp.Attr = 2;
-    if (!LookupPrivilegeValue(null, "SeProfileSingleProcessPrivilege", out tp.Luid)) return -2;
-    AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-    int cmd = 4; return NtSetSystemInformation(80, ref cmd, 4);
-}
-'@
-}
-
-# trim the working set of running processes (what "RAM boosters" do): Windows moves the pages not in use
-# to the standby list, and emptying it afterwards leaves them as free RAM for the game
+# trim the working set of running processes: Windows moves the pages not in use to the standby list, which counts as available RAM
 if (-not ('GP.Ws' -as [type])) {
     Add-Type -Namespace GP -Name Ws -MemberDefinition '[DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);'
 }
@@ -74,8 +54,17 @@ function Get-FreeRam {
 
 function Get-BoostState { if ($script:SecureOk -eq $false) { return $null }; if (Test-Path $script:BoostFile) { try { Get-Content $script:BoostFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null } } }
 
+# Closes these processes like the X of their window does, so they can save what they had; what is still there after $Seconds, or has no
+# window to close, is ended.
+function Stop-BoostApps([string[]]$Names, [int]$Seconds = 5) {
+    $asked = @(Get-Process -Name $Names -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { try { if ($_.CloseMainWindow()) { $_.Id } } catch {} })
+    $end = (Get-Date).AddSeconds($Seconds)
+    while ($asked -and (Get-Process -Id $asked -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+    Get-Process -Name $Names -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 # Closes the apps and pauses the services with these names (from the tables above), and with $Power sets the power mode to maximum.
-function Start-BoostSession([string[]]$Apps, [string[]]$Services, [bool]$Power, [bool]$Purge) {
+function Start-BoostSession([string[]]$Apps, [string[]]$Services, [bool]$Power) {
     if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).') }
     # boost.json is written after every change, and again in the finally: if something fails halfway (or the panel
     # is closed), what was already stopped is on record and "Terminar y restaurar" can bring it back
@@ -86,9 +75,11 @@ function Start-BoostSession([string[]]$Apps, [string[]]$Services, [bool]$Power, 
             if (-not $procs) { continue }
             $paths = @($procs | ForEach-Object { try { $_.Path } catch {} } | Where-Object { $_ } | Select-Object -Unique)
             $closed += [pscustomobject]@{ Name = $app.Name; Paths = $paths }
-            Save-BoostState $closed $paused $overlay
-            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-            Write-Log "Booster: cerrada $($app.Name)"
+        }
+        if ($closed) {
+            Save-BoostState $closed $paused $overlay   # on record before any of them is closed
+            Stop-BoostApps @($BoostApps | Where-Object { $closed.Name -contains $_.Name } | ForEach-Object { $_.Proc })
+            foreach ($c in $closed) { Write-Log "Booster: cerrada $($c.Name)" }
         }
         foreach ($s in $BoostServices | Where-Object { $Services -contains $_.Name }) {
             $svc = Get-Service -Name $s.Name -ErrorAction SilentlyContinue
@@ -105,7 +96,6 @@ function Start-BoostSession([string[]]$Apps, [string[]]$Services, [bool]$Power, 
                 Set-OverlayGuid 'ded574b5-45a0-4f42-8737-46345c09c238'; Write-Log 'Booster: modo de energía en máximo rendimiento'
             } catch { Write-Log "Booster: no se pudo cambiar el modo de energía: $($_.Exception.Message)" 'WARN' }
         }
-        if ($Purge) { Invoke-StandbyPurge }
         $done = $true
     }
     finally {
@@ -167,7 +157,7 @@ function Invoke-QuickBoost([string[]]$Apps) {
     $open = @($BoostApps | Where-Object { $Apps -contains $_.Name -and (Get-Process -Name $_.Proc -ErrorAction SilentlyContinue) } | ForEach-Object { $_.Name })
     if ($open -and -not (Get-BoostState)) {
         Set-JobStage 'Cerrando apps...' 0.1
-        Start-BoostSession $open @() $false $false
+        Start-BoostSession $open @() $false
         $closed = @((Get-BoostState).Apps | Where-Object { $_ }).Count
     }
     Set-JobStage 'Liberando memoria RAM...' 0.3
@@ -182,38 +172,24 @@ function Invoke-QuickBoost([string[]]$Apps) {
     @{ Ram = $ram; Disk = $w.P.Bytes; Apps = $closed }
 }
 
-function Invoke-StandbyPurge {
-    $before = Get-FreeRam
-    $r = [GP.Mem]::PurgeStandby()
-    Start-Sleep -Milliseconds 300
-    $after = Get-FreeRam
-    if ($r -eq 0) { Write-Log "Memoria en espera vaciada: $(Format-Size ([math]::Max([double]0, [double]($after - $before)))) más de RAM libre." 'OK' }
-    else { Write-Log "No se pudo vaciar la memoria en espera (código $r). Necesita administrador." 'WARN' }
-}
-
-# trims the open processes and empties the standby memory; with $Dns the DNS cache too. Returns the processes trimmed and the RAM gained.
-function Invoke-FreeMemory([switch]$Dns) {
+# Asks the open programs to give back the memory they are not using. Returns the processes trimmed and the RAM gained. The standby memory is
+# not emptied: Windows already counts it as available and gives it to whoever asks, so emptying it frees nothing and slows down what comes next.
+function Invoke-FreeMemory {
     $before = Get-FreeRam
     $n = Invoke-TrimWorkingSets
     Start-Sleep -Milliseconds 400
-    Invoke-StandbyPurge
-    $freed = [math]::Max([double]0, [double]((Get-FreeRam) - $before))
-    if ($Dns) {
-        $dnsOk = $false; try { ipconfig /flushdns | Out-Null; $dnsOk = ($LASTEXITCODE -eq 0) } catch {}   # ipconfig doesn't throw: its exit code tells
-        if (-not $dnsOk) { Write-Log 'No se pudo vaciar la caché DNS.' 'WARN' }
-    }
-    [pscustomobject]@{ Trimmed = $n; Ram = $freed }
+    [pscustomobject]@{ Trimmed = $n; Ram = [math]::Max([double]0, [double]((Get-FreeRam) - $before)) }
 }
 
 # everything of a boost except the disk: starts the session if there is none and frees the memory. The RAM gained counts what the closed apps used.
 function Invoke-Boost([string[]]$Apps, [string[]]$Services, [bool]$Power) {
     $before = Get-FreeRam
     Set-JobStage 'Cerrando apps y pausando servicios...' 0.08
-    if (-not (Get-BoostState)) { Start-BoostSession $Apps $Services $Power $false }
+    if (-not (Get-BoostState)) { Start-BoostSession $Apps $Services $Power }
     $st = Get-BoostState
     Set-JobStage 'Liberando memoria RAM...' 0.3
     $m = Invoke-FreeMemory
     $freed = [math]::Max([double]0, [double]((Get-FreeRam) - $before))
-    Write-Log "Boost FPS: memoria recortada en $($m.Trimmed) procesos, $(Format-Size $freed) más de RAM libre." 'OK'
+    Write-Log "Listo para jugar: memoria recortada en $($m.Trimmed) procesos, $(Format-Size $freed) más de RAM libre." 'OK'
     [pscustomobject]@{ Apps = @($st.Apps | Where-Object { $_ }).Count; Services = @($st.Servicios | Where-Object { $_ }).Count; Ram = $freed }
 }

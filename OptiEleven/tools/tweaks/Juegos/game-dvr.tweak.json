@@ -4,17 +4,16 @@
     "category":  "Juegos",
     "order":  240,
     "name":  {
-                 "es":  "Sin grabación en segundo plano",
-                 "en":  "Background recording off"
+                 "es":  "Sin grabación de juegos",
+                 "en":  "Game recording off"
              },
     "summary":  {
-                    "es":  "La Game Bar deja de grabar sin parar.",
-                    "en":  "Game Bar stops recording all the time."
+                    "es":  "La Game Bar no puede grabar clips ni partidas.",
+                    "en":  "Game Bar can’t record clips or games."
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
     "requiresAdmin":  true,
     "reboot":  false,
@@ -39,8 +38,8 @@
                     }
                 ],
     "details":  {
-                    "es":  "Desactiva la captura continua de la Xbox Game Bar. Si grabas clips con Win+G, déjalo como está.",
-                    "en":  "Turns off the Xbox Game Bar\u0027s continuous capture. If you record clips with Win+G, leave it as it is."
+                    "es":  "Bloquea toda la grabación de la Xbox Game Bar, también la que haces tú con Win+G. Solo tiene sentido si no grabas nunca: la grabación en segundo plano ya viene apagada.",
+                    "en":  "Blocks all recording in the Xbox Game Bar, also what you record with Win+G. It only makes sense if you never record: background recording already comes turned off."
                 },
     "keywords":  ["game bar", "grabar", "xbox"]
 }

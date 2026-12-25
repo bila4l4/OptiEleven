@@ -13,9 +13,13 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Windows no usa parte de estos valores, y no hay pruebas de que dé más FPS.",
+                       "en":  "Windows doesn’t use some of these values, and there is no proof that it gives more FPS."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

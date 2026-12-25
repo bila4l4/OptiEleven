@@ -13,7 +13,7 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
     "requiresAdmin":  true,
     "reboot":  false,
@@ -26,7 +26,7 @@
                 ],
     "script":  "lat-pcie.tweak.ps1",
     "details":  {
-                    "es":  "Desactiva la administración de energía del enlace PCIe: la GPU y el SSD no bajan de estado entre fotogramas. Solo enchufado.",
-                    "en":  "Turns off PCIe link state power management: the GPU and SSD don\u0027t drop power states between frames. Plugged in only."
+                    "es":  "Desactiva el ahorro de energía del enlace PCIe, el de la GPU y el SSD. Gasta más y normalmente no se nota. Solo enchufado.",
+                    "en":  "Turns off power saving on the PCIe link, the one of the GPU and the SSD. It uses more power and you normally won’t notice it. Plugged in only."
                 }
 }

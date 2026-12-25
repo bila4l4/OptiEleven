@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Repite el modo de energía, y no hay pruebas de que dé más FPS.",
+                       "en":  "It repeats the power mode, and there is no proof that it gives more FPS."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

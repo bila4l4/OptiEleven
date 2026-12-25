@@ -13,8 +13,13 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "No hay pruebas de que ayude, y con poca memoria perjudica.",
+                       "en":  "There is no proof that it helps, and with little memory it does harm."
+                   },
     "requiresAdmin":  true,
     "reboot":  true,
     "reversible":  true,
