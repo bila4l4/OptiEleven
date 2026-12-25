@@ -23,7 +23,7 @@
     aiCant: 'Lo que no tiene forma de hacer', aiN1: 'Ejecutar un comando o abrir un archivo', aiN2: 'Apagar Defender', aiN3: 'Aplicar algo: ese botón es tuyo',
     boH: 'Boost vive junto al reloj',
     boP: 'Un clic abre una ventana pequeña con la memoria en uso. Pulsa Liberar memoria y el 11 de nuestro logo despega con todo lo que sobraba.',
-    bo1: 'Boost cierra las apps que dejes marcadas, libera memoria y vacía los archivos temporales. Las vuelve a abrir cuando quieras.', bo2: 'El icono arranca con Windows y se abre sin el aviso de administrador. En sus preferencias se apagan las dos cosas.', bo3: 'Clic derecho para quitarlo.',
+    bo1: 'Limpia, revisa tu PC, prepárate para jugar, mide FPS y elige qué se abre con Windows, todo en esa ventana. El panel sigue cerrado mientras juegas.', bo2: 'El icono arranca con Windows y se abre sin el aviso de administrador. En sus preferencias se apagan las dos cosas.', bo3: 'Clic derecho y Salir de OptiEleven lo cierra todo.',
     boostAlt: 'La ventana del icono: el logo con el 71 por ciento de la memoria en uso, un botón Liberar memoria y, debajo, archivos temporales, espacio libre y programas al arrancar',
     boostFlyAlt: 'La misma ventana un momento después: el 11 del logo sale volando del anillo',
     twH: '42 ajustes que enseñan antes su cambio',

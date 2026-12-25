@@ -14,6 +14,9 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **"Boost FPS" is now "Get ready to play"**, which is what it does. It asks apps to close before forcing them, and it no longer deletes anything.
 - **Check my PC** says whether memory integrity is on. Crash dumps and Windows logs are no longer marked by default in Cleanup.
 - **History** keeps every change of a tweak, also when it changes more than one thing.
+- **The installer goes straight to Program Files**: one administrator prompt, and nothing is left in your user folder. If you say no, it installs only for you, as before.
+- **Safer as administrator.** What opens the panel without the prompt is now a small native program that starts from a clean environment, so another program can't slip a DLL in. The panel doesn't trust a data folder that something else made first, it loads only the PowerShell modules of Windows, and the links and files you open from it run without administrator rights.
+- **With the password of another account**, OptiEleven says so and leaves alone what belongs only to your account, instead of changing it in the other one.
 
 ## 2.8.0 (2026-12-25)
 
