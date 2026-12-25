@@ -28,7 +28,8 @@ namespace OptiEleven {
         static string Note(string k) { return Path.Combine(Dir, k + ".page.txt"); }
 
         // The one to open its window? If not, the open one already has the page and this process has nothing else to do
-        public static bool Enter(string page, bool admin) {
+        public static bool Enter(string page, bool admin) { return Enter(page, admin, true); }
+        static bool Enter(string page, bool admin, bool again) {
             string k = Kind(admin); bool made = true; EventWaitHandle ev = null;
             try {
                 if (admin) {
@@ -39,7 +40,9 @@ namespace OptiEleven {
                 else ev = new EventWaitHandle(false, EventResetMode.AutoReset, Names + k, out made);
             }
             catch (UnauthorizedAccessException) { return !Show(page, admin) && !Show(page, true); }   // it is open, or the event is of another program and it opens anyway
-            if (!made) { ev.Dispose(); return !Show(page, admin); }
+            catch (WaitHandleCannotBeOpenedException) { return true; }   // another program has something else with that name
+            // if the first one closed just now, once more: a window without its event could not be found by the next click
+            if (!made) { ev.Dispose(); return !Show(page, admin) && (!again || Enter(page, admin, false)); }
             mine = ev; kind = k;
             if (admin) Show(Exit, false);
             return true;
@@ -67,8 +70,10 @@ namespace OptiEleven {
         // For the timer of the window: null if nobody has asked, or the page ("" if what they left is not one)
         public static string Asked() {
             if (mine == null || !mine.WaitOne(0)) return null;
-            try { var p = File.ReadAllText(Note(kind)); return Regex.IsMatch(p, "\\A[A-Za-z0-9_-]{1,40}\\z") ? p : ""; } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            return "";
+            // read once: an old "exit" must not close the panel if a later note can't be written
+            string p = "";
+            try { p = File.ReadAllText(Note(kind)); File.Delete(Note(kind)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return Regex.IsMatch(p, "\\A[A-Za-z0-9_-]{1,40}\\z") ? p : "";
         }
         // the window has closed, and this process may open another one (a new language, an update)
         public static void Leave() { if (mine != null) { mine.Dispose(); mine = null; } }

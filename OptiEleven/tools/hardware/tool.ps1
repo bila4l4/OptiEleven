@@ -216,7 +216,7 @@ function New-GameCheckRow($c) {
     [void](Add-At $g $tx 1)
     if ($c.Uri) {
         $b = New-Btn $c.Button; $b.Margin = '16,0,0,0'; $b.VerticalAlignment = 'Center'; $b.Tag = $c.Uri
-        $b.Add_Click({ param($s) if ($s.Tag -like 'page:*') { Select-NavKey $s.Tag.Substring(5) } else { Start-Process $s.Tag } })   # page: = one of the panel's own
+        $b.Add_Click({ param($s) if ($s.Tag -like 'page:*') { Select-NavKey $s.Tag.Substring(5) } else { Open-Outside $s.Tag } })   # page: = one of the panel's own
         [void](Add-At $g $b 2)
     }
     $row.Child = $g
