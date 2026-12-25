@@ -16,9 +16,11 @@ Include what you found, how to reproduce it, and which version and Windows build
 
 Since 2.7.0 the installed copy asks for administrator once and then opens through a task in Task Scheduler (`OptiEleven\Panel <your SID>`), so any program you run can start it too. What keeps that from being a way in:
 
-- The task only opens `Program Files\OptiEleven\app\OptiEleven.exe`. Only administrators and SYSTEM can write in that folder; your own user can't, without a prompt.
+- The task only starts `Program Files\OptiEleven\app\OptiEleven-Admin.exe`, which opens `OptiEleven.exe` beside it. Only administrators and SYSTEM can write in that folder; your own user can't, without a prompt.
 - The task passes on a page of the panel, or a Boost with names of apps that are looked up in the panel's own list. Any other argument is dropped. No file, command or setting can be chosen from outside.
-- The launcher works out the environment variables again before it runs any script, because any program of the user can change them. PowerShell modules come only from the folders of Windows and Program Files, also in the consoles it opens and in the uninstaller. **Not covered yet:** the variables that .NET itself reads before the first line of the launcher runs.
+- `OptiEleven-Admin.exe` (`launcher/admin.c`) is a small native program: it drops all the environment variables it gets, which any program of the user can change, and gives `OptiEleven.exe` new ones worked out from Windows. .NET would load the DLL named in some of them (`COR_PROFILER`) before running a line of ours, so 2.7 and 2.8, whose task started `OptiEleven.exe` itself, were open to that. The new version removes those tasks the first time it opens as administrator.
+- What goes to `Program Files` never comes from a folder that other programs can write: the installer unpacks its own zip there, and a copy opened from your folder downloads its release again and checks it against `SHA256SUMS.txt`.
+- The launcher works out the environment variables again before it runs any script, because any program of the user can change them. PowerShell modules come only from the folders of Windows and Program Files, also in the consoles it opens and in the uninstaller.
 - With User Account Control at **Always notify**, or with **Open without asking every time** turned off in the gear menu, there is no task and Windows asks every time.
 
 ## What it writes and what it opens

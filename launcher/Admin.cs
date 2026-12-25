@@ -1,5 +1,6 @@
 // How OptiEleven.exe and OptiEleven-Tray.exe open the panel as administrator. The copy installed in Program Files has a task in Task Scheduler
 // (OptiEleven\Admin.ps1 makes it with the first permission of the user), and Windows starts it without asking. Any other copy asks.
+// The task starts OptiEleven-Admin.exe (admin.c), which opens OptiEleven.exe without the environment variables of the user.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,6 +31,8 @@ static class Admin {
         }
         return true;
     }
+    // what the icon does by itself from time to time: nobody has clicked, so Windows must not ask for it
+    public static bool Unasked(string[] a) { return a.Length > 1 && a[0] == "-QuickBoost" && a[1] == "memory"; }
     public static string Line(string[] a) {
         var s = new StringBuilder();
         foreach (var x in a) s.Append(s.Length > 0 ? " " : "").Append(x.Length > 0 && x.IndexOfAny(new[] { ' ', '\t', '"' }) < 0 ? x : "\"" + Regex.Replace(Regex.Replace(x, "(\\\\*)\"", "$1$1\\\""), "(\\\\+)\\z", "$1$1") + "\"");
@@ -37,16 +40,26 @@ static class Admin {
     }
 
     static object Get(object o, string name, BindingFlags how, params object[] a) { return o.GetType().InvokeMember(name, how, null, o, a); }
-    // the task of this user, or null
+    // the task of this user, or null. Also null if it does not start OptiEleven-Admin.exe (those of 2.7 and 2.8): Windows asks, and the panel puts
+    // the right one as administrator (OptiEleven\Admin.ps1)
     static object Task() {
         if (!Installed) return null;
         try {
             object s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
             Get(s, "Connect", BindingFlags.InvokeMethod);
             object f = Get(s, "GetFolder", BindingFlags.InvokeMethod, "\\OptiEleven");
-            return Get(f, "GetTask", BindingFlags.InvokeMethod, "Panel " + WindowsIdentity.GetCurrent().User.Value);
+            object t = Get(f, "GetTask", BindingFlags.InvokeMethod, "Panel " + WindowsIdentity.GetCurrent().User.Value);
+            string exe = Path.Combine(App, "OptiEleven-Admin.exe");
+            return File.Exists(exe) && exe.Equals(Starts(t), StringComparison.OrdinalIgnoreCase) ? t : null;
         }
         catch { return null; }
+    }
+    // the program that a task starts, or null if it does anything else
+    public static string Starts(object task) {
+        object a = Get(Get(task, "Definition", BindingFlags.GetProperty), "Actions", BindingFlags.GetProperty);
+        if (Convert.ToInt32(Get(a, "Count", BindingFlags.GetProperty)) != 1) return null;
+        object x = Get(a, "Item", BindingFlags.GetProperty, 1);
+        return Convert.ToInt32(Get(x, "Type", BindingFlags.GetProperty)) == 0 ? (string)Get(x, "Path", BindingFlags.GetProperty) : null;
     }
     public static bool HasTask() { return Task() != null; }
     // starts it; null if this copy has none (or it was turned off), and then Windows has to ask
