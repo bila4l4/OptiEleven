@@ -2,7 +2,7 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## 2.8.0 (not released yet)
+## 2.8.0 (2026-12-25)
 
 - **One window.** However many times you click, there is one OptiEleven: the other clicks bring it to the front. While it loads, a small window says so.
 - **It opens maximized** the first time, and after that as you left it: size, place and maximized or not.
