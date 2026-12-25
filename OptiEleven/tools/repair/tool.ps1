@@ -42,6 +42,7 @@ $RepairDefs = @(
        # opened through Explorer so the browser doesn't inherit administrator rights
        Run = @("powercfg /batteryreport /output `"$env:TEMP\bateria.html`"", "explorer.exe `"$env:TEMP\bateria.html`"") }
 )
+if ($script:OtherAccount) { $RepairDefs = @($RepairDefs | Where-Object { $_.Icon -ne 'image' }) }   # the icon cache is of one account (Get-OtherAccount in OptiEleven.ps1)
 
 # What the console runs. It says whether it has administrator rights (its own title used to hide it), and without the ones it needs it does nothing.
 function Get-ConsoleScript([string]$Title, [string[]]$Commands, [bool]$Admin) {
@@ -50,7 +51,8 @@ function Get-ConsoleScript([string]$Title, [string[]]$Commands, [bool]$Admin) {
     $Commands = @($Commands | ForEach-Object {
         [regex]::Replace($_, "Write-Host '((?:[^']|'')+)'", { param($m) "Write-Host '" + ((T ($m.Groups[1].Value -replace "''", "'")) -replace "'", "''") + "'" }) })
     $tx = @{}; foreach ($k in 'Administrador', 'Con permisos de administrador', 'Sin permisos de administrador', 'Esta reparación necesita permisos de administrador y la consola no los tiene: no se ha hecho nada.', 'Terminado. Pulsa Intro para cerrar.') { $tx[$k] = (T $k) -replace "'", "''" }
-    $lines = @('$adm = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
+    # first of all, where modules come from: opened as administrator from a panel that is not, the console gets the list of the user, with Documents in front
+    $lines = @('$env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath(''ProgramFiles''))\WindowsPowerShell\Modules"', '$adm = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
                "`$Host.UI.RawUI.WindowTitle = `$(if (`$adm) { '$($tx['Administrador']): ' }) + 'OptiEleven - $tl'", "Write-Host '$tl' -ForegroundColor Cyan",
                "Write-Host `$(if (`$adm) { '$($tx['Con permisos de administrador'])' } else { '$($tx['Sin permisos de administrador'])' }) -ForegroundColor DarkGray", "Write-Host ''") +
              $(if ($Admin) { "if (-not `$adm) { Write-Host '$($tx['Esta reparación necesita permisos de administrador y la consola no los tiene: no se ha hecho nada.'])' -ForegroundColor Red } else {" }) +

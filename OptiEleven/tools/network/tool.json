@@ -18,6 +18,7 @@
     "icon":  "wifi-high",
     "color": "Cat-Latencia",
     "view":  "New-NetworkPage",
+    "uses":  [],
     "risk":  "safe",
     "requiresAdmin":  true,
     "reversible":  true,

@@ -18,6 +18,7 @@
     "icon":  "gauge",
     "color": "Cat-Juegos",
     "view":  "New-CanRunPage",
+    "uses":  [],
     "risk":  "safe",
     "requiresAdmin":  false,
     "reversible":  true,

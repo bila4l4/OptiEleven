@@ -9,7 +9,7 @@
   - A newer release is downloaded (OptiEleven.zip + SHA256SUMS.txt of that release), checked like run.ps1 does
     (the zip must match SHA256SUMS.txt; if any script is signed, all must have a valid signature) and stricter:
     a release without SHA256SUMS.txt is refused, and if this copy is signed the new one must be signed by the same
-    signer. It is unpacked next to the install and goes in before the window
+    signer, or by one that this copy lists ($OESigners). It is unpacked next to the install and goes in before the window
     opens, or at the next start if the download took longer.
   - Only a folder the user can write, and whose parent folder lets nobody else in, is updated in place (never
     Windows, ProgramData or Program Files, except the copy that OptiEleven itself puts there, Admin.ps1, which only
@@ -121,21 +121,33 @@ function Assert-OEZipHash([string]$Zip, [string]$SumsFile) {
 }
 
 # Subject of the certificate that signed this folder's scripts, or $null when they are not signed
+# Who else may sign an update of a signed copy: the Subject of each certificate, exactly as Windows shows it. Whoever signed the copy may always.
+# To change certificate, or for a buyer that will sign with its own: (1) publish a release signed with the certificate of now and the new Subject here;
+# (2) once people have it, publish with the new certificate. A copy that skipped the release of step 1 refuses the new ones, so leave time between
+# them. Take out a Subject when it will no longer sign (the old one after a change). The list is code of a signed file, never a loose file or
+# something downloaded: only somebody who can already sign can change it. No entry here makes an unsigned release acceptable.
+$OESigners = @()
+
+# the subjects that an update of the copy in $Dir may be signed by; nothing if that copy is not signed
 function Get-OESigner([string]$Dir) {
     if (-not $Dir -or -not (Test-Path -LiteralPath (Join-Path $Dir 'OptiEleven.ps1'))) { return $null }
     $s = Get-AuthenticodeSignature -LiteralPath (Join-Path $Dir 'OptiEleven.ps1')
     if (-not $s.SignerCertificate) { return $null }
     if ($s.Status -ne 'Valid') { return "(this copy's own signature is not valid: $($s.Status))" }   # matches no signer: the update is refused
-    $s.SignerCertificate.Subject
+    $mine = $s.SignerCertificate.Subject; $mine
+    # $OESigners is in Update.ps1: it counts only if whoever signed the copy signed that file too
+    $u = Get-AuthenticodeSignature -LiteralPath (Join-Path $Dir 'Update.ps1')
+    if ($u.Status -eq 'Valid' -and $u.SignerCertificate.Subject -eq $mine) { $OESigners | Where-Object { $_ } }
 }
 
 # If any script is signed, all must have a valid signature (as run.ps1). If $RequiredSigner is given (this copy is
-# signed), the new one must be signed by the same subject: an unsigned or differently signed update is refused.
-function Assert-OESignatures([string]$Dir, [string]$RequiredSigner) {
+# signed; see Get-OESigner), the new one must be signed by one of those subjects: an unsigned or differently signed update is refused.
+function Assert-OESignatures([string]$Dir, [string[]]$RequiredSigner) {
+    $RequiredSigner = @($RequiredSigner | Where-Object { $_ })
     $sigs = @(Get-ChildItem -LiteralPath $Dir -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1' } | Get-AuthenticodeSignature)
     $signed = @($sigs | Where-Object { $_.SignerCertificate })
     if (-not $signed) {
-        if ($RequiredSigner) { throw "this copy is signed by $RequiredSigner but the update is not signed" }
+        if ($RequiredSigner) { throw "this copy is signed by $($RequiredSigner[0]) but the update is not signed" }
         return 'unsigned'
     }
     $bad = @($sigs | Where-Object { $_.Status -ne 'Valid' })
@@ -147,7 +159,7 @@ function Assert-OESignatures([string]$Dir, [string]$RequiredSigner) {
     }
     $other = @($signed | Where-Object { $_.SignerCertificate.Subject -ne $signed[0].SignerCertificate.Subject })
     if ($other) { throw "the scripts are signed by more than one signer" }
-    if ($RequiredSigner -and $signed[0].SignerCertificate.Subject -ne $RequiredSigner) { throw "signed by $($signed[0].SignerCertificate.Subject), expected $RequiredSigner" }
+    if ($RequiredSigner -and $RequiredSigner -notcontains $signed[0].SignerCertificate.Subject) { throw "signed by $($signed[0].SignerCertificate.Subject), expected $($RequiredSigner -join ' or ')" }
     "signed: $($signed[0].SignerCertificate.Subject)"
 }
 

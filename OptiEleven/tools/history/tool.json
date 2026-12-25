@@ -18,6 +18,7 @@
     "icon":  "clock-counter-clockwise",
     "color": "Cat-Apps",
     "view":  "New-HistoryPage",
+    "uses":  [],
     "onShow":  "Update-HistoryView",
     "risk":  "safe",
     "requiresAdmin":  false,

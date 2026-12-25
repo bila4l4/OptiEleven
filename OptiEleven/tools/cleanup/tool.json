@@ -18,6 +18,7 @@
     "icon":  "broom",
     "color": "Cat-Juegos",
     "view":  "New-CleanerPage",
+    "uses":  [],
     "onShow":  "Invoke-CleanerOnShow",
     "risk":  "moderate",
     "requiresAdmin":  false,

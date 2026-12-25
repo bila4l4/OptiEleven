@@ -533,9 +533,7 @@ function Use-CanRunPrefill {
 function Open-CanRunUrl([string]$Url) {
     # only a Steam store page built from a numeric app id by Get-SteamStoreUrl
     if ($Url -notmatch '\Ahttps://store\.steampowered\.com/app/[0-9]{1,10}/\z') { throw "Refused URL: $Url" }
-    # through Explorer so the browser doesn't inherit administrator rights (same as filecheck and the battery report in repair)
-    # shortcut: relies on Explorer running unelevated and opening URLs, the repo's usual pattern; upgrade with the rest of the repo if that changes
-    Start-Process explorer.exe -ArgumentList "`"$Url`""
+    Open-Outside $Url
 }
 
 function Set-CanRunStatus([string]$Text, [string]$Brush = 'Muted', [switch]$Offline) {

@@ -75,7 +75,7 @@ function Invoke-PcScan([hashtable]$P) {
         @{ Id = 'files'; Do = {
             $r.Startup = @(Get-StartupEntries)
             $r.Odd = @(Get-OddFiles $r.Startup @(Get-Process -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} }) (Get-CheckFolders)) } }
-        @{ Id = 'junk'; Do = { $n = [double]0; foreach ($it in $CleanItems | Where-Object On) { foreach ($x in @(& $it.Paths)) { $n += Get-PathBytes $x } }; $r.Junk = $n } }
+        @{ Id = 'junk'; Do = { $n = [double]0; foreach ($it in $CleanItems | Where-Object On) { foreach ($x in @(& $it.Paths)) { $n += Get-PathBytes $x -Old:([bool]$it.Old) } }; $r.Junk = $n } }
         @{ Id = 'crashes'; Do = { $r.Crashes = Read-CrashEvents 30 } }
         @{ Id = 'disk'; Do = {
             $d = [IO.DriveInfo]::new($env:SystemDrive); $r.Free = $d.AvailableFreeSpace; $r.Size = $d.TotalSize
@@ -83,7 +83,7 @@ function Invoke-PcScan([hashtable]$P) {
             $r.Days = [int][math]::Floor(((Get-Date) - (Get-CimInstance Win32_OperatingSystem -Property LastBootUpTime -ErrorAction Stop).LastBootUpTime).TotalDays) } }
     )
     for ($i = 0; $i -lt $parts.Count; $i++) {
-        $P.Step = $i
+        $P.Step = $i; if ($P.Say) { & $P.Say $i }
         try { . $parts[$i].Do } catch { $r.Failed += $parts[$i].Id }
     }
     $P.Step = $parts.Count

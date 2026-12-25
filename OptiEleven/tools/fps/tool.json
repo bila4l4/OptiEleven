@@ -18,6 +18,7 @@
     "icon": "pulse",
     "color": "Cat-Juegos",
     "view": "New-FpsPage",
+    "uses":  ["booster", "cleanup", "hardware"],
     "risk": "safe",
     "requiresAdmin": true,
     "reversible": true,

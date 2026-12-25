@@ -18,6 +18,7 @@
     "icon": "stethoscope",
     "color": "Cat-Interfaz",
     "view": "New-CrashesPage",
+    "uses":  [],
     "risk": "safe",
     "requiresAdmin": false,
     "reversible": true,

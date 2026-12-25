@@ -90,7 +90,9 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
 2. Start on **Home**: press **Check my PC**, or pick what you want to do.
 3. To apply tweaks, flip them, review the change sheet and press **Apply changes**. The panel offers a restore point first. Restart if it asks you to.
 
-Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: run the command and decline the administrator prompt. `OptiEleven.exe` and `OptiEleven.cmd` need administrator and don't open if you decline.
+Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: decline the administrator prompt. `OptiEleven.exe` also opens read-only if you decline; `OptiEleven.cmd` doesn't open.
+
+If Windows asks for the password of another administrator, OptiEleven runs with that account. It says so when it opens, and it doesn't change or show as applied what belongs only to your account, such as some tweaks, your startup apps and your temporary files. What is for the whole PC works as usual.
 
 ### One administrator prompt
 
@@ -181,7 +183,7 @@ OptiEleven has no telemetry and, apart from the update check, only connects when
 
 **Buttons are greyed out ("Needs administrator rights").** The panel opened read-only because the administrator prompt was declined. Close it and open it again, and accept the prompt.
 
-**Where is the log?** In `%ProgramData%\OptiEleven\panel.log`. Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
+**Where is the log?** In `%ProgramData%\OptiEleven\panel.log` (in `%LOCALAPPDATA%\OptiEleven\data` if you opened it without administrator rights). Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
 
 ### How to report a problem
 

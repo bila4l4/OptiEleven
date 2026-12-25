@@ -1,5 +1,5 @@
 // The window of OptiEleven-Tray.exe (see Tray.cs), by the clock: the logo as memory gauge and button (TrayCore.cs), three facts of this PC and a
-// dock. The open apps, the tools and the settings are views inside it; the rest opens the panel on its page.
+// dock. What is done often is done in views inside it (TrayViews.cs); the rest opens the panel on its page.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -22,7 +22,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-public class BoostWindow {
+public partial class BoostWindow {
     // the accents of the panel ($Themes in OptiEleven.ps1) on a background of its own
     static readonly string[] Keys = { "Top", "Bottom", "Edge", "Card", "CardOver", "Ink", "Ink2", "Accent", "AccentInk", "Bright", "Track", "Hot", "Red" };
     static readonly string[] Light = { "#f3fbf9", "#ffffff", "#c9dcd8", "#eaf4f2", "#dcedea", "#13211f", "#50625f", "#0d7a72", "#ffffff", "#17a89c", "#dbe8e5", "#c2570c", "#b3261e" };
@@ -104,7 +104,9 @@ public class BoostWindow {
 </Window>";
 
     Window w; Core core; List<Tray.BoostApp> apps; Dictionary<string, bool> choice; readonly List<string> close = new List<string>();
-    object worker; string token, action; DispatcherTimer tick; int slow; bool busy, hiding, still, frames; string view = ""; DateTime hidden = DateTime.MinValue, quiet;
+    object worker; string token; Action<Dictionary<string, object>, string> done; Action next; DispatcherTimer tick; int slow; bool busy, hiding, still, frames; string view = ""; DateTime hidden = DateTime.MinValue, quiet;
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int i, int v);
     readonly Stopwatch clock = Stopwatch.StartNew(); double drawn;
     readonly Dictionary<string, TextBlock> facts = new Dictionary<string, TextBlock>();
     static string T(string s) { return Tray.T(s); }
@@ -123,22 +125,22 @@ public class BoostWindow {
         ThreadPool.RegisterWaitForSingleObject(show, delegate { w.Dispatcher.BeginInvoke(new Action(Toggle)); }, null, -1, false);
         var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; quiet = DateTime.UtcNow;
         end.Tick += delegate { if (!w.IsVisible && !busy && (DateTime.UtcNow - quiet).TotalSeconds > 45) app.Shutdown(); }; end.Start();
-        new WindowInteropHelper(w).EnsureHandle();
+        var h = new WindowInteropHelper(w).EnsureHandle(); SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80);   // WS_EX_TOOLWINDOW: not in Alt+Tab
         if (now) Show();
         app.Run();
     }
     // a second click on the icon puts it away. By then it is already going, because the click took the focus from it
     void Toggle() { if (w.IsVisible && !hiding) Hide(); else if (hiding || (DateTime.UtcNow - hidden).TotalMilliseconds < 350) hidden = DateTime.MinValue; else Show(); }
     void Show() {
-        Paint(); Place(); Go("");
-        core.SetLevel(0); slow = 0; ShowMemory(); ShowApps(); ShowFacts(); Rest();
+        Paint(); Place();
+        if (!busy) { Go(""); core.SetLevel(0); slow = 0; ShowMemory(); ShowApps(); ShowFacts(); Rest(); }   // in the middle of something it comes back as it was
         w.Show(); w.Activate(); Find<Button>("Go").Focus(); tick.Start(); Frames(true);
         Slide(0, 1, 0.24, null);
     }
     void Hide() {
         if (hiding || !w.IsVisible) return;
         hiding = true;
-        Slide(28, 0, 0.13, delegate { w.Hide(); hiding = false; hidden = quiet = DateTime.UtcNow; tick.Stop(); Frames(false); });
+        Slide(28, 0, 0.13, delegate { w.Hide(); hiding = false; hidden = quiet = DateTime.UtcNow; if (!busy) tick.Stop(); Frames(false); });
     }
     void Slide(double y, double opacity, double seconds, Action done) {
         var root = Find<Grid>("Root"); var m = root.RenderTransform as TranslateTransform;
@@ -150,14 +152,24 @@ public class BoostWindow {
         root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromSeconds(seconds)) { EasingFunction = ease });
         m.BeginAnimation(TranslateTransform.YProperty, a);
     }
-    // by the clock (on the left if Windows is in Arabic), and smaller if the screen is too short for it
+    // by the clock (on the left if Windows is in Arabic), as big as the text size of Windows asks for and no bigger than the screen
     void Place() {
-        var a = SystemParameters.WorkArea; double k = Math.Min(1, a.Height / 652);
+        var px = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; var d = VisualTreeHelper.GetDpi(w);   // the scale of now, not the one of when Windows started
+        var a = new Rect(px.X / d.DpiScaleX, px.Y / d.DpiScaleY, px.Width / d.DpiScaleX, px.Height / d.DpiScaleY); double k = Math.Min(TextSize(), Math.Min(a.Height / 652, a.Width / 440));
         Find<Grid>("Root").LayoutTransform = new ScaleTransform(k, k); w.Width = 440 * k; w.Height = 652 * k;
         w.Left = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? a.Left - 8 * k : a.Right - w.Width + 8 * k; w.Top = a.Bottom - w.Height + 8 * k;
     }
+    static double TextSize() {
+        try { var v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", 100); return v is int ? Math.Max(100, Math.Min(225, (int)v)) / 100.0 : 1; }
+        catch { return 1; }
+    }
+    // the colours that the user chose in Windows, in the order of Keys
+    static string[] Contrast() {
+        string back = SystemColors.WindowColor.ToString(), ink = SystemColors.WindowTextColor.ToString(), mark = SystemColors.HighlightColor.ToString(), on = SystemColors.HighlightTextColor.ToString(), gray = SystemColors.GrayTextColor.ToString();
+        return new[] { back, back, ink, back, back, ink, ink, mark, on, ink, gray, ink, ink };
+    }
     void Paint() {
-        bool dark = Words.Dark(); var c = dark ? DarkC : Light;
+        var c = SystemParameters.HighContrast ? Contrast() : Words.Dark() ? DarkC : Light;
         Func<int, Color> col = delegate(int i) { return (Color)ColorConverter.ConvertFromString(c[i]); };
         for (int i = 0; i < Keys.Length; i++) w.Resources[Keys[i]] = new SolidColorBrush(col(i));
         Find<GradientStop>("G0").Color = col(0); Find<GradientStop>("G1").Color = col(1);
@@ -182,13 +194,13 @@ public class BoostWindow {
         var back = Find<Button>("Back"); back.Content = Arrow(); back.Click += delegate { Go(""); }; AutomationProperties.SetName(back, T("Volver"));
         var gear = Find<Button>("Gear"); gear.Content = Icon("gear-six", 18, "Ink2"); gear.ToolTip = T("Preferencias"); gear.Click += delegate { Go(view == "settings" ? "" : "settings"); }; AutomationProperties.SetName(gear, T("Preferencias"));
         var open = Find<Button>("Panel"); open.Content = Text(T("Abrir panel"), 13, "Ink2"); open.Click += delegate { OpenPage("home"); }; AutomationProperties.SetName(open, T("Abrir panel"));
-        Fact("temp", "trash", T("Temporales"), delegate { OpenPage("cleanup"); });
-        Fact("disk", "hard-drive", T("Libres en disco"), delegate { OpenPage("disk"); });
-        Fact("startup", "sign-in", T("Al arrancar"), delegate { OpenPage("startup"); });
+        Fact("temp", "trash", T("Temporales"), delegate { Go("clean"); });
+        Fact("disk", "hard-drive", T("Libres en disco"), delegate { Go("clean"); });
+        Fact("startup", "sign-in", T("Al arrancar"), delegate { Go("startup"); });
         Dock("app-window", T("Apps"), delegate { Go("apps"); });
-        Dock("stethoscope", T("Revisar"), delegate { OpenPage("check"); });
-        Dock("broom", T("Limpiar"), delegate { OpenPage("cleanup"); });
-        Dock("game-controller", T("Jugar"), delegate { OpenPage("booster"); });
+        Dock("stethoscope", T("Revisar"), delegate { Go("check"); });
+        Dock("broom", T("Limpiar"), delegate { Go("clean"); });
+        Dock("game-controller", T("Jugar"), delegate { Go("play"); });
         Dock("wrench", T("Más"), delegate { Go("tools"); });
         tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; tick.Tick += delegate { Tick(); };
         return w;
@@ -250,8 +262,8 @@ public class BoostWindow {
         FrameworkElement home = Find<StackPanel>("Home"), sub = Find<Grid>("Sub"), on = to == "" ? home : sub;
         home.Visibility = to == "" ? Visibility.Visible : Visibility.Collapsed; sub.Visibility = to == "" ? Visibility.Collapsed : Visibility.Visible;
         Find<Button>("Back").Visibility = sub.Visibility; Find<Button>("Panel").Visibility = home.Visibility;
-        Find<TextBlock>("Where").Text = to == "apps" ? T("Apps abiertas") : to == "tools" ? T("Más herramientas") : to == "settings" ? T("Preferencias") : "OptiEleven";
-        if (to == "apps") ListApps(); else if (to == "tools") ListTools(); else if (to == "settings") ListSettings();
+        Find<TextBlock>("Where").Text = to == "apps" ? T("Apps abiertas") : to == "tools" ? T("Más herramientas") : to == "settings" ? T("Preferencias") : to == "clean" ? T("Limpiar") : to == "play" ? T("Jugar") : to == "check" ? T("Revisar mi PC") : to == "startup" ? T("Se abren con Windows") : "OptiEleven";
+        if (to == "apps") ListApps(); else if (to == "tools") ListTools(); else if (to == "settings") ListSettings(); else if (to == "clean") ListClean(); else if (to == "play") ListPlay(); else if (to == "check") ListCheck(); else if (to == "startup") ListStartup();
         Find<ScrollViewer>("Scroll").ScrollToTop();
         if (to != "") Find<Button>("Back").Focus();
         if (still || !w.IsVisible) return;
@@ -274,15 +286,20 @@ public class BoostWindow {
         var b = new Button { Content = Row(Icon(icon, 20, "Accent"), name, note), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 9, 12, 9) };
         AutomationProperties.SetName(b, name); b.Click += delegate { click(); }; Find<StackPanel>("List").Children.Add(b);
     }
-    void Switch(string name, string note, bool on, bool can, Action<bool> set) {
+    CheckBox Switch(string name, string note, bool on, bool can, Action<bool> set) {
         var b = new CheckBox { Content = Row(null, name, note), IsChecked = on, IsEnabled = can }; AutomationProperties.SetName(b, name);
-        b.Click += delegate { try { set(b.IsChecked == true); } catch (Exception e) { b.IsChecked = !b.IsChecked; MessageBox.Show(e.Message, Tray.Title, MessageBoxButton.OK, MessageBoxImage.Warning); } };
-        Find<StackPanel>("List").Children.Add(b);
+        // not Click: a screen reader changes it without one
+        bool undo = false; RoutedEventHandler change = delegate {
+            if (undo) return;
+            try { set(b.IsChecked == true); } catch (Exception e) { undo = true; b.IsChecked = !b.IsChecked; undo = false; MessageBox.Show(e.Message, Tray.Title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        b.Checked += change; b.Unchecked += change;
+        Find<StackPanel>("List").Children.Add(b); return b;
     }
 
     void ListTools() {
         Title("OptiEleven", "");
-        Item("pulse", T("Medir FPS"), T("Un minuto de juego y sabes qué lo frena"), delegate { OpenPage("fps"); });
+        Item("pulse", T("Medir FPS"), T("Un minuto de juego y sabes qué lo frena"), delegate { Go("play"); });
         Item("files", T("Archivos grandes y repetidos"), T("Lo que más ocupa, también en Descargas"), delegate { OpenPage("bigfiles"); });
         Item("wrench", T("Windows va mal"), T("Sonido, red, iconos, actualizaciones..."), delegate { OpenPage("repair"); });
         Item("shield-check", T("¿Este archivo es seguro?"), T("Lo miran Defender y VirusTotal"), delegate { OpenPage("filecheck"); });
@@ -307,6 +324,7 @@ public class BoostWindow {
         Title(T("Este icono"), "");
         var st = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         Switch(T("Abrir al iniciar Windows"), T("Solo el icono: el panel no se abre."), File.Exists(Tray.StartupLink(st)), true, delegate(bool v) { Tray.SetStartup(st, v); });
+        Switch(T("Abrir con Ctrl + Alt + B"), T("Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes."), Tray.Keys, true, delegate(bool v) { Tray.Keys = v; });
         Title(T("Se cierran al liberar memoria"), T("Las que marques, si están abiertas. Se cierran sin preguntar: guarda antes lo que tengas a medias."));
         LoadApps();
         foreach (var a in apps) { var n = a.Name; Switch(T(n), T(a.Desc), Marked(a), true, delegate(bool v) { choice[n] = v; Tray.SaveChoice(n, v); }); }
@@ -373,25 +391,59 @@ public class BoostWindow {
     // ---------- the facts of this PC
     static string DiskText() { try { return Tray.Size(new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).AvailableFreeSpace); } catch { return "-"; } }
     // what Task Manager shows as enabled: Windows notes a disabled one with an odd first byte in StartupApproved
-    public static int CountStartup() {
-        int n = 0; const string run = @"Software\Microsoft\Windows\CurrentVersion\Run", ok = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
-        foreach (var k in new[] { new { Hive = Microsoft.Win32.Registry.CurrentUser, Key = run, Ok = ok + "Run" }, new { Hive = Microsoft.Win32.Registry.LocalMachine, Key = run, Ok = ok + "Run" },
-                                  new { Hive = Microsoft.Win32.Registry.LocalMachine, Key = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", Ok = ok + "Run32" } })
-            try { using (var r = k.Hive.OpenSubKey(k.Key)) using (var a = k.Hive.OpenSubKey(k.Ok)) if (r != null) foreach (var v in r.GetValueNames()) if (v != "" && Enabled(a, v)) n++; } catch { }
-        foreach (var f in new[] { new { Dir = Environment.SpecialFolder.Startup, Hive = Microsoft.Win32.Registry.CurrentUser }, new { Dir = Environment.SpecialFolder.CommonStartup, Hive = Microsoft.Win32.Registry.LocalMachine } })
-            try { using (var a = f.Hive.OpenSubKey(ok + "StartupFolder")) foreach (var x in Directory.GetFiles(Environment.GetFolderPath(f.Dir))) if (!x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase) && Enabled(a, Path.GetFileName(x))) n++; } catch { }
-        return n;
+    public class StartApp { public string Name, Value, Approved; public bool User, On; }
+    public static List<StartApp> StartApps() {
+        var all = new List<StartApp>(); const string run = @"Software\Microsoft\Windows\CurrentVersion\Run", ok = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+        Microsoft.Win32.RegistryKey me = Microsoft.Win32.Registry.CurrentUser, pc = Microsoft.Win32.Registry.LocalMachine;
+        foreach (var k in new[] { new { Hive = me, Key = run, Ok = ok + "Run" }, new { Hive = pc, Key = run, Ok = ok + "Run" }, new { Hive = pc, Key = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", Ok = ok + "Run32" } })
+            try { using (var r = k.Hive.OpenSubKey(k.Key)) using (var a = k.Hive.OpenSubKey(k.Ok)) if (r != null) foreach (var v in r.GetValueNames()) if (v != "") all.Add(new StartApp { Name = Friendly(v, "" + r.GetValue(v)), Value = v, Approved = k.Ok, User = k.Hive == me, On = Enabled(a, v) }); } catch { }
+        foreach (var f in new[] { new { Dir = Environment.SpecialFolder.Startup, Hive = me }, new { Dir = Environment.SpecialFolder.CommonStartup, Hive = pc } })
+            try {
+                using (var a = f.Hive.OpenSubKey(ok + "StartupFolder")) foreach (var x in Directory.GetFiles(Environment.GetFolderPath(f.Dir))) {
+                    var n = Path.GetFileName(x); if (!n.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) all.Add(new StartApp { Name = Path.GetFileNameWithoutExtension(n), Value = n, Approved = ok + "StartupFolder", User = f.Hive == me, On = Enabled(a, n) });
+                }
+            }
+            catch { }
+        return all;
     }
+    // "com.company.app" is the name of the registry; the program says how it is called
+    public static string Friendly(string name, string command) {
+        try {
+            var m = System.Text.RegularExpressions.Regex.Match(Environment.ExpandEnvironmentVariables(command), "\\A\\s*(?:\"([^\"]+)\"|(.+?\\.exe)(?=\\s|\\z))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var d = FileVersionInfo.GetVersionInfo(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).FileDescription; if (!string.IsNullOrWhiteSpace(d) && d.Trim().Length < 40) return d.Trim();
+        }
+        catch { }
+        return name;
+    }
+    public static int CountStartup() { return StartApps().Count(a => a.On); }
+    // the switch of Task Manager, for what is only of this user. The same bytes as Set-StartupApproved (tools\startup\engine.ps1)
+    public static byte[] ApprovedBytes(bool on) { var b = new byte[12]; b[0] = (byte)(on ? 2 : 3); if (!on) BitConverter.GetBytes(DateTime.Now.ToFileTime()).CopyTo(b, 4); return b; }
     static bool Enabled(Microsoft.Win32.RegistryKey approved, string name) {
         var b = approved == null ? null : approved.GetValue(name) as byte[]; return b == null || b.Length == 0 || b[0] % 2 == 0;
     }
-    // the temp folder of the user, on another thread and without following links out of it
+    // what Cleanup would delete in the temp folder of the user: the same rule as Get-CleanTree -Old (tools/cleanup/engine.ps1).
+    // Each entry of dir counts whole or not at all: nothing if part of it is from the last 24 hours, cannot be read or is running
     public static long FolderSize(string dir) {
-        long n = 0; var todo = new Stack<string>(); todo.Push(dir);
-        while (todo.Count > 0) {
-            var d = todo.Pop();
-            try { foreach (var f in new DirectoryInfo(d).EnumerateFiles()) try { n += f.Length; } catch { } } catch { }
-            try { foreach (var x in new DirectoryInfo(d).EnumerateDirectories()) if ((x.Attributes & FileAttributes.ReparsePoint) == 0) todo.Push(x.FullName); } catch { }
+        long n = 0; var limit = DateTime.UtcNow.AddHours(-24); FileSystemInfo[] units;
+        try {
+            var root = new DirectoryInfo(dir); if (root.Parent == null || (root.Attributes & FileAttributes.ReparsePoint) != 0) return 0;
+            units = root.GetFileSystemInfos();
+        } catch { return 0; }
+        foreach (var u in units) {
+            long size = 0; var todo = new Stack<FileSystemInfo>(); todo.Push(u);
+            try {
+                while (todo.Count > 0) {
+                    var e = todo.Pop();
+                    if (e.LastWriteTimeUtc > limit || e.CreationTimeUtc > limit) { size = 0; break; }
+                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var d = e as DirectoryInfo;
+                    if (d != null) { foreach (var x in d.GetFileSystemInfos()) todo.Push(x); continue; }
+                    var ext = e.Extension.ToLowerInvariant();
+                    if (ext == ".exe" || ext == ".dll") try { File.Open(e.FullName, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete).Dispose(); } catch (UnauthorizedAccessException) { }
+                    size += ((FileInfo)e).Length;
+                }
+            } catch { size = 0; }
+            n += size;
         }
         return n;
     }
@@ -422,16 +474,31 @@ public class BoostWindow {
     void Busy(bool on) { busy = on; Find<Button>("Go").IsEnabled = !on; Find<UniformGrid>("Facts").IsEnabled = !on; if (on) core.Hover = false; }
     void Say(string head, string text) { Find<TextBlock>("Head").Text = head; Find<TextBlock>("Say").Text = text; }
     void Start(string what) {
-        ShowApps(); token = Guid.NewGuid().ToString("N"); action = what; worker = null;
-        var args = new List<string> { "-QuickBoost", what, "-BoostToken", token }; if (what == "run" && close.Count > 0 && !File.Exists(BoostFile)) { args.Add("-CloseApps"); args.Add(string.Join(",", close)); }
-        Busy(true); Say(what == "undo" ? T("Devolviendo todo...") : T("Despegando..."), ""); core.Launch(); moving = true;
+        ShowApps();
+        var args = new List<string> { "-QuickBoost", what }; if (what == "run" && close.Count > 0 && !File.Exists(BoostFile)) { args.Add("-CloseApps"); args.Add(string.Join(",", close)); }
+        Say(what == "undo" ? T("Devolviendo todo...") : T("Despegando..."), ""); core.Launch(); moving = true;
+        Call(args, delegate(Dictionary<string, object> r, string err) { var s = r == null ? Failed(err) : Summary(r, what); End(s[0], s[1]); });
+    }
+    static string[] Failed(string err) { return err == null ? new[] { T("No se pudo completar"), T("Abre OptiEleven y mira Actividad.") } : new[] { T("No se ha hecho nada"), err }; }
+    // asks the elevated process (OptiEleven\Quick.ps1) for something. One at a time: what is asked meanwhile waits
+    void Call(List<string> args, Action<Dictionary<string, object>, string> then) {
+        if (busy) { next = delegate { Call(args, then); }; return; }
+        token = Guid.NewGuid().ToString("N"); worker = null; done = then; Busy(true); if (!tick.IsEnabled) tick.Start();
+        var all = args.Concat(new[] { "-BoostToken", token }).ToArray();
         // on another thread: if Windows asks for administrator, this only comes back with the answer
         ThreadPool.QueueUserWorkItem(delegate {
             object p = null; string err = null;
-            try { p = Admin.RunTask(args.ToArray()) ?? (object)Admin.Ask(args.ToArray()); }
+            try { p = Admin.RunTask(all) ?? (object)Admin.Ask(all); }
             catch (Win32Exception e) { err = e.NativeErrorCode == 1223 ? T("No has dado permiso de administrador: no se ha cambiado nada.") : e.Message; }
-            w.Dispatcher.BeginInvoke(new Action(delegate { if (p == null) End(T("No se ha hecho nada"), err ?? T("No se pudo completar. Abre OptiEleven y mira Actividad.")); else worker = p; }));
+            w.Dispatcher.BeginInvoke(new Action(delegate { if (p == null) Finish(null, err ?? T("No se pudo completar. Abre OptiEleven y mira Actividad.")); else worker = p; }));
         });
+    }
+    void Finish(Dictionary<string, object> r, string err) {
+        worker = null; Busy(false); quiet = DateTime.UtcNow; done(r, err);
+        if (!w.IsVisible) tick.Stop();
+        // the user went to another window meanwhile: it goes away by itself after a while
+        else if (!w.IsActive) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) }; t.Tick += delegate { t.Stop(); if (!w.IsActive && !busy) Hide(); }; t.Start(); }
+        var n = next; next = null; if (n != null) n();
     }
     // the last thing the elevated process wrote about this boost (its token), or null
     public static Dictionary<string, object> ReadResult(string file, string token) {
@@ -452,17 +519,15 @@ public class BoostWindow {
             (disk < 1 << 20 ? "" : string.Format(T("{0} de basura borrados."), Tray.Size(disk)) + " ") + (apps == 0 ? "" : apps == 1 ? T("Una app cerrada.") : string.Format(T("{0} apps cerradas."), apps)) };
     }
     void End(string head, string text) {
-        worker = null; Busy(false); core.Land(); ShowMemory(); ShowApps(); ShowFacts(); Rest(); Say(head, text);
-        Find<Button>("Go").Focus();
-        // the user went to another window meanwhile: it goes away by itself after a while
-        if (!w.IsActive) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) }; t.Tick += delegate { t.Stop(); if (!w.IsActive && !busy) Hide(); }; t.Start(); }
+        core.Land(); ShowMemory(); ShowApps(); ShowFacts(); Rest(); Say(head, text);
+        if (view == "") Find<Button>("Go").Focus();
     }
     static bool Ended(object p) { var q = p as Process; if (q == null) return Admin.Ended(p); try { return q.HasExited; } catch { return true; } }
     void Tick() {
         if (worker == null) { if (!busy && ++slow % 4 == 0) ShowMemory(); return; }
         ShowMemory();
-        bool ended = Ended(worker); var r = ReadResult(ResultFile, token); bool done = r != null && Convert.ToBoolean(r["Done"]);
-        if (r != null && !done) Find<TextBlock>("Say").Text = (string)r["Stage"];
-        if (done) { var s = Summary(r, action); End(s[0], s[1]); } else if (ended) End(T("No se pudo completar"), T("Abre OptiEleven y mira Actividad."));
+        bool ended = Ended(worker); var r = ReadResult(ResultFile, token); bool ok = r != null && Convert.ToBoolean(r["Done"]);
+        if (r != null && !ok) { var line = view == "" ? Find<TextBlock>("Say") : stage; if (line != null && (string)r["Stage"] != "") line.Text = (string)r["Stage"]; }
+        if (ok) Finish(r, null); else if (ended) Finish(null, null);
     }
 }

@@ -19,12 +19,13 @@ static class Admin {
 
     public static bool Is() { using (var me = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator); }
 
-    // All that the task lets through: a page of the panel, or a Boost with the names of apps (the booster looks them up in its own list).
+    // All that the task lets through: a page of the panel, or what the window of the icon does (OptiEleven\Quick.ps1), with the names of apps and
+    // the ids of what to clean (each engine looks them up in its own list).
     // Any program of the user can start the task, so nothing here may choose a file, a command or a setting.
     public static bool Allowed(string[] a) {
         if (a.Length % 2 != 0) return false;
         for (int i = 0; i < a.Length; i += 2) {
-            string rule = a[i] == "-Page" ? "[A-Za-z0-9_-]{1,40}" : a[i] == "-QuickBoost" ? "run|undo|memory" : a[i] == "-BoostToken" ? "[0-9a-f]{32}" : a[i] == "-CloseApps" ? "[^\"\\\\/:*?<>|\\r\\n]{1,1000}" : null;
+            string rule = a[i] == "-Page" ? "[A-Za-z0-9_-]{1,40}" : a[i] == "-QuickBoost" ? "run|undo|memory|game|sizes|clean|check|fps" : a[i] == "-BoostToken" ? "[0-9a-f]{32}" : a[i] == "-CleanIds" ? "[a-z,-]{1,200}" : a[i] == "-CloseApps" ? "[^\"\\\\/:*?<>|\\r\\n]{1,1000}" : null;
             if (rule == null || !Regex.IsMatch(a[i + 1], "\\A(?:" + rule + ")\\z")) return false;
         }
         return true;
@@ -78,6 +79,7 @@ static class Admin {
             { "CommonProgramFiles", dir(Environment.SpecialFolder.CommonProgramFiles) }, { "CommonProgramW6432", dir(Environment.SpecialFolder.CommonProgramFiles) }, { "CommonProgramFiles(x86)", dir(Environment.SpecialFolder.CommonProgramFilesX86) },
             { "PUBLIC", Path.GetDirectoryName(dir(Environment.SpecialFolder.CommonDocuments)) }, { "USERPROFILE", me }, { "HOMEDRIVE", me.Substring(0, 2) }, { "HOMEPATH", me.Substring(2) },
             { "LOCALAPPDATA", local }, { "APPDATA", Under(Environment.GetEnvironmentVariable("APPDATA"), me, me + "\\AppData\\Roaming") }, { "TEMP", temp }, { "TMP", temp } };
+        v["PSModulePath"] = Modules(win, pf, Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.Machine));
         foreach (var n in new[] { "USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "COMPUTERNAME", "LOGONSERVER", "SESSIONNAME" }) v[n] = Environment.GetEnvironmentVariable(n);
         if (Directory.Exists(drive + "\\Program Files (Arm)")) { v["ProgramFiles(Arm)"] = drive + "\\Program Files (Arm)"; v["CommonProgramFiles(Arm)"] = drive + "\\Program Files (Arm)\\Common Files"; }
         foreach (string n in new ArrayList(Environment.GetEnvironmentVariables().Keys)) if (!v.ContainsKey(n)) Environment.SetEnvironmentVariable(n, null);
@@ -85,6 +87,12 @@ static class Admin {
         // after the lines above, because these are written with %SystemRoot%
         foreach (DictionaryEntry x in Environment.GetEnvironmentVariables(EnvironmentVariableTarget.Machine)) if (!v.ContainsKey("" + x.Key)) Environment.SetEnvironmentVariable("" + x.Key, "" + x.Value);
         Environment.SetEnvironmentVariable("PATH", (Environment.GetEnvironmentVariable("PATH") ?? win + "\\System32;" + win) + Winget(pf));
+    }
+    // Where PowerShell finds its modules: only folders of administrators. When this is exactly the value of the computer, Windows PowerShell 5.1 puts
+    // the Documents of the user in front, so then the two go the other way round. The consoles opened from here get it too
+    public static string Modules(string win, string pf, string computer) {
+        string a = win + "\\System32\\WindowsPowerShell\\v1.0\\Modules", b = pf + "\\WindowsPowerShell\\Modules";
+        return (a + ";" + b).Equals(computer, StringComparison.OrdinalIgnoreCase) ? b + ";" + a : a + ";" + b;
     }
     // winget is only in the PATH of the user, through a link in a folder of theirs: here it is the program that link opens
     static string Winget(string pf) {

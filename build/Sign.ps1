@@ -18,8 +18,11 @@
   With none of them set it prints "signing skipped (no certificate)" and succeeds, so forks and local builds work.
 
   Since June 2023 public CAs only issue code-signing keys on hardware (a token or an HSM), so a .pfx from a public CA
-  is no longer something you can download; pfx mode is for older certificates or a private CA. The cloud mode is the
-  realistic one for a public, trusted signature.
+  is no longer something you can download; pfx mode is for older certificates or a private CA. The azure mode is the
+  simplest one for a public, trusted signature, but Microsoft gives public trust to individuals only in the United States and
+  Canada; anywhere else it needs a registered company in one of its countries. The alternatives are in CONTRIBUTING.md, "Signing".
+  Before the first release with another certificate, read $OESigners in OptiEleven\Update.ps1: signed copies refuse a signer they
+  don't know.
 #>
 param([Parameter(Mandatory = $true)][string]$Path)
 

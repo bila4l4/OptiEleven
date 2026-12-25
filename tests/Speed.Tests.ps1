@@ -16,6 +16,7 @@ Describe 'Get-DebloatPresent (cached package names, loops instead of nested pipe
     BeforeAll {
         # the package list never comes from the PC here: the cache is filled before every call
         function Get-AppxPackage { throw 'Get-AppxPackage must not run in this test' }
+        . ([scriptblock]::Create((Get-SpeedFunction 'Get-AppNames')))
         . ([scriptblock]::Create((Get-SpeedFunction 'Get-DebloatPresent')))
         # the code it replaced, word for word
         function Get-DebloatPresentOld([string[]]$List, [string[]]$names) {
@@ -148,7 +149,7 @@ Describe 'What is left for after the window is on the screen' {
             Should -Be @(1, 2, 3, 'Segundo plano: x')
     }
     It 'only the window leaves the code of the tweaks for later: what checks or changes the PC reads it at once' {
-        $script:SpeedText | Should -Match ([regex]::Escape("-CodeLater:(-not (`$NoGui -or `$Status -or `$StatusData -or `$PanelJob -or `$QuickBoost -or `$Preset -or `$Config))"))
+        $script:SpeedText | Should -Match ([regex]::Escape("-CodeLater:(-not (`$script:OtherAccount -or `$NoGui -or `$Status -or `$StatusData -or `$PanelJob -or `$QuickBoost -or `$Preset -or `$Config))"))
         $script:SpeedText | Should -Match 'Add-Later \{ Import-TweakCode \}'
         [regex]::Matches($script:SpeedText, '-CodeLater').Count | Should -Be 2   # that call and the comment of the function
     }

@@ -13,6 +13,7 @@ $StartupSources = @(
     @{ Kind = 'Folder'; Path = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp";
        Approved = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder'; Scope = 'Todos los usuarios'; Admin = $true }
 )
+if ($script:OtherAccount) { $StartupSources = @($StartupSources | Where-Object { $_.Admin }) }   # "Tu usuario" would be another account (Get-OtherAccount in OptiEleven.ps1)
 
 function Get-StartupApproved([string]$Key, [string]$Name) {
     try {

@@ -40,12 +40,12 @@ static class Probe {
 
 Describe 'What the task lets through' {
     It 'opens a page or a Boost' {
-        foreach ($a in @('-Page', 'cleanup'), @('-Page', 'cat-clean'), @('-QuickBoost', 'run', '-BoostToken', ('a' * 32)), @('-QuickBoost', 'run', '-BoostToken', ('0' * 32), '-CloseApps', 'Discord,Epic Games Launcher'), @('-QuickBoost', 'undo', '-BoostToken', ('f' * 32))) {
+        foreach ($a in @('-Page', 'cleanup'), @('-Page', 'cat-clean'), @('-QuickBoost', 'run', '-BoostToken', ('a' * 32)), @('-QuickBoost', 'run', '-BoostToken', ('0' * 32), '-CloseApps', 'Discord,Epic Games Launcher'), @('-QuickBoost', 'undo', '-BoostToken', ('f' * 32)), @('-QuickBoost', 'clean', '-BoostToken', ('f' * 32), '-CleanIds', 'temp-user,wu'), @('-QuickBoost', 'fps', '-BoostToken', ('f' * 32))) {
             & $script:Exe allowed @a | Should -Be 'True' -Because "$a"
         }
     }
     It 'and nothing else' {
-        foreach ($a in @('-Config', 'C:\x.json'), @('-Preset', 'Avanzado'), @('-NoGui'), @('-Page', 'a b'), @('-Page', '..\x'), @('-Page', "home`n"), @('-QuickBoost', 'other'), @('-BoostToken', 'x'), @('-CloseApps', 'a|b'), @('-page', 'home'), @('home'), @('-Uninstall'), @('-Page')) {
+        foreach ($a in @('-Config', 'C:\x.json'), @('-Preset', 'Avanzado'), @('-NoGui'), @('-Page', 'a b'), @('-Page', '..\x'), @('-Page', "home`n"), @('-QuickBoost', 'other'), @('-BoostToken', 'x'), @('-CloseApps', 'a|b'), @('-CleanIds', 'C:\x'), @('-CleanIds', 'a b'), @('-page', 'home'), @('home'), @('-Uninstall'), @('-Page')) {
             & $script:Exe allowed @a | Should -Be 'False' -Because "$a"
         }
     }

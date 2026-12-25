@@ -138,7 +138,7 @@ function Stop-BoostSession {
         foreach ($p in @($a.Paths)) {
             # they are reopened without administrator rights, as Windows would open them (through Explorer)
             if ($p -and (Test-Path -LiteralPath $p)) {
-                try { Start-Process explorer.exe -ArgumentList "`"$p`""; Write-Log "Booster: reabierta $($a.Name)" }
+                try { Open-Outside $p; Write-Log "Booster: reabierta $($a.Name)" }
                 catch { Write-Log "Booster: no se pudo reabrir $($a.Name): $($_.Exception.Message)" 'WARN' }
                 break
             }

@@ -18,6 +18,7 @@
     "icon":  "joystick",
     "color":  "Cat-Juegos",
     "view":  "New-GamesPage",
+    "uses":  [],
     "risk":  "safe",
     "requiresAdmin":  false,
     "reversible":  true,

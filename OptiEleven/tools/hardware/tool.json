@@ -18,6 +18,7 @@
     "icon":  "laptop",
     "color": "Cat-Sistema",
     "view":  "New-HardwarePage",
+    "uses":  [],
     "risk":  "safe",
     "requiresAdmin":  false,
     "reversible":  true,

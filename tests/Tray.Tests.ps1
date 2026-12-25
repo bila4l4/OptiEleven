@@ -8,13 +8,13 @@ BeforeAll {
     $script:OEDataDir = Join-Path $TestDrive 'data'; $script:OELogFile = Join-Path $TestDrive 'data\update.log'
     $repo = Split-Path $AppDir -Parent
     $script:Core = [IO.File]::ReadAllText($CorePath, [Text.Encoding]::UTF8)
-    $script:Src = @('Tray.cs', 'TrayWindow.cs', 'TrayCore.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $repo "launcher\$_"), [Text.Encoding]::UTF8) }
+    $script:Src = @('Tray.cs', 'TrayWindow.cs', 'TrayViews.cs', 'TrayCore.cs') | ForEach-Object { [IO.File]::ReadAllText((Join-Path $repo "launcher\$_"), [Text.Encoding]::UTF8) }
     $gp = Join-Path $TestDrive 'gp.cs'
     [IO.File]::WriteAllText($gp, [regex]::Match($script:Core, "(?s)\$GpSource = @'\r?\n(.+?)\r?\n'@").Groups[1].Value, [Text.UTF8Encoding]::new($true))
     $net = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
     $script:Exe = Join-Path $TestDrive 'OptiEleven-Tray.exe'
     $refs = 'System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll', "$net\WPF\WindowsBase.dll", "$net\WPF\PresentationCore.dll", "$net\WPF\PresentationFramework.dll" | ForEach-Object { "/r:$_" }
-    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\One.cs" "$repo\launcher\Words.cs" "$repo\launcher\Admin.cs" $gp
+    $log = & "$net\csc.exe" /nologo /target:winexe "/out:$($script:Exe)" "/win32manifest:$repo\launcher\tray.manifest" @refs "$repo\launcher\Tray.cs" "$repo\launcher\TrayWindow.cs" "$repo\launcher\TrayViews.cs" "$repo\launcher\TrayCore.cs" "$repo\launcher\One.cs" "$repo\launcher\Words.cs" "$repo\launcher\Admin.cs" $gp
     if ($LASTEXITCODE) { throw "$log" }
     $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($script:Exe))
     $script:Tray = $asm.GetType('Tray'); $script:Win = $asm.GetType('BoostWindow'); $script:Words = $asm.GetType('Words')
@@ -88,10 +88,15 @@ Describe 'Icon next to the clock' {
     }
     It 'counts what opens with Windows like Task Manager, and the temp folder without following links' {
         . ([scriptblock]::Create((Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\OptiEleven\tools\startup\engine.ps1') -Raw)))
+        $script:Win::Friendly('com.x.y', '"' + (Join-Path $env:windir 'explorer.exe') + '" /x') | Should -Not -Be 'com.x.y'
+        $script:Win::Friendly('com.x.y', 'C:\not there\a.exe -b') | Should -Be 'com.x.y'; $script:Win::Friendly('com.x.y', '') | Should -Be 'com.x.y'
         $script:Win::CountStartup() | Should -Be @(Get-StartupEntries | Where-Object Enabled).Count
         $a = Join-Path $TestDrive 'size\a'; $b = Join-Path $TestDrive 'size\b'; New-Item -ItemType Directory -Path $a, $b -Force | Out-Null
         [IO.File]::WriteAllBytes("$a\1.bin", (New-Object byte[] 1000)); [IO.File]::WriteAllBytes("$b\2.bin", (New-Object byte[] 5000))
         New-Item -ItemType Junction -Path "$a\link" -Target $b | Out-Null
+        $old = (Get-Date).AddHours(-48); foreach ($x in "$a\1.bin", "$b\2.bin") { [IO.File]::SetCreationTime($x, $old); [IO.File]::SetLastWriteTime($x, $old) }
+        $l = [IO.DirectoryInfo]::new("$a\link"); $l.CreationTime = $old; $l.LastWriteTime = $old
+        [IO.File]::WriteAllBytes("$a\new.bin", (New-Object byte[] 300))   # of today: Cleanup leaves it, so it does not count
         $script:Win::FolderSize($a) | Should -Be 1000
     }
     It 'frees the memory by itself only when it is low, not often, and never over a full screen' {

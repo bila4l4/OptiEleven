@@ -168,6 +168,24 @@ Describe 'Tool manifests' {
         @($script:Tools | Where-Object Json | ForEach-Object { $_.Json.uses } | Where-Object { $_ -and $ids -notcontains $_ }) | Should -BeNullOrEmpty
     }
 
+    It 'uses has every tool whose functions the tool calls, or its page would open without them' {
+        $tools = @($script:Tools | Where-Object Json); $of = @{}; $asts = @{}
+        foreach ($t in $tools) {
+            $asts[$t.Json.id] = @(Get-ChildItem -LiteralPath $t.File.DirectoryName -Filter '*.ps1' | ForEach-Object { (Test-ParseFile $_.FullName).Ast })
+            foreach ($a in $asts[$t.Json.id]) { foreach ($s in $a.EndBlock.Statements) { if ($s -is [Management.Automation.Language.FunctionDefinitionAst]) { $of[$s.Name] = $t.Json.id } } }
+        }
+        $bad = foreach ($t in $tools) {
+            if ($null -eq $t.Json.uses) { continue }
+            foreach ($a in $asts[$t.Json.id]) { foreach ($n in $a.FindAll({ param($x) $x -is [Management.Automation.Language.StringConstantExpressionAst] }, $true)) {
+                $o = $of[$n.Value]; if (-not $o -or $o -eq $t.Json.id -or $t.Json.uses -contains $o) { continue }
+                # Home opens with less: a click or Start-HomeCheck read the rest first (Complete-Later, Import-Tools)
+                if ($t.Json.id -eq 'home' -and $o -in 'booster', 'cleanup', 'crashes', 'hardware') { continue }
+                "$($t.Json.id): $($n.Value) is of $o"
+            } }
+        }
+        @($bad) | Should -BeNullOrEmpty
+    }
+
     It 'tool ids are unique and not reserved' {
         $ids = @($script:Tools | Where-Object Json | ForEach-Object { [string]$_.Json.id })
         @($ids | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name) | Should -BeNullOrEmpty   # Group-Object ignores case

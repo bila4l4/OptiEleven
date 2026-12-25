@@ -8,12 +8,13 @@ using System.Text.RegularExpressions;
 static class Words {
     // where a language comes from: the folder of the app, or the zip inside OptiEleven-Setup.exe
     public static Func<string, string> Load = delegate(string code) { return File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lang\\" + code + ".json"), Encoding.UTF8); };
-    // what the user chose in the panel (lang.txt, theme.txt)
+    // where the panel keeps what the user chose (lang.txt, theme.txt): with administrator rights, and without them
+    public static string[] Dirs = { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OptiEleven"), Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "OptiEleven\\data") };
+    // the one written last, as Read-Pref in OptiEleven.ps1
     public static string Pref(string name) {
-        foreach (var dir in new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OptiEleven"), Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "OptiEleven\\data") }) {
-            try { var f = Path.Combine(dir, name); if (File.Exists(f)) return File.ReadAllText(f).Trim(); } catch { }
-        }
-        return "";
+        string best = null;
+        foreach (var dir in Dirs) { var f = Path.Combine(dir, name); if (File.Exists(f) && (best == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(best))) best = f; }
+        try { return best == null ? "" : File.ReadAllText(best).Trim(); } catch { return ""; }
     }
     public static string Chosen;   // for the tests: instead of lang.txt
     static string code, json;
