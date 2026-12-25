@@ -12,6 +12,17 @@ Please don't open a public issue. Report it privately on GitHub: **[Security →
 
 Include what you found, how to reproduce it, and which version and Windows build you used. You'll get an answer within a few days. Once there's a fix, it ships in a new release and the advisory is published, with credit to you if you want it.
 
+## Opening without a prompt
+
+Since 2.7.0 the installed copy asks for administrator once and then opens through a task in Task Scheduler (`OptiEleven\Panel <your SID>`), so any program you run can start it too. What keeps that from being a way in:
+
+- The task only opens `Program Files\OptiEleven\app\OptiEleven.exe`. Only administrators and SYSTEM can write in that folder; your own user can't, without a prompt.
+- The task passes on a page of the panel, or a Boost with names of apps that are looked up in the panel's own list. Any other argument is dropped. No file, command or setting can be chosen from outside.
+- The launcher works out the environment variables again before it runs anything, because any program of the user can change them.
+- With User Account Control at **Always notify**, or with **Open without asking every time** turned off in the gear menu, there is no task and Windows asks every time.
+
+What it doesn't protect from: a program that already runs as your user in an administrator account has other known ways to get past User Account Control at its default level. Microsoft doesn't treat that prompt as a security boundary, and neither does this list.
+
 ## What counts
 
 For example: a way for a program without admin rights to make OptiEleven change something as administrator, scripts that run without the checks described in the README, the installer or the install command running something other than the published release, the optional AI receiving more than **See what is sent** shows or doing more than ticking fixes already in the plan, or a remote answer (the Steam store, the Claude API) that makes OptiEleven run code, change settings or write files. A tweak that does what its description says is not a security problem, but tell us in a normal issue if the description is wrong.

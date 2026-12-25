@@ -2,6 +2,17 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 2.7.0 (not released yet)
+
+- **One administrator prompt.** Windows asks once, the first time; after that the panel and the icon next to the clock open without it. For that OptiEleven moves to `Program Files\OptiEleven`, where programs without administrator rights can't change it, and opens through a task of its own in Task Scheduler. An installed copy moves by itself the first time it opens after the update, with its shortcuts. You can turn this off in the gear menu, and it stays off if your User Account Control is at **Always notify**. How it is kept safe is in [SECURITY.md](SECURITY.md).
+- **A new window next to the clock**, with a look of its own: our logo shows how much memory is in use, and when you press it the 11 takes off while it frees memory and temporary files. It has new pages: the apps that are open, to close them; the rest of the tools; and its preferences.
+- **Boost by itself**, if you turn it on: when memory stays almost full it frees some, at most every 30 minutes and never over a full-screen game. It closes no apps.
+- **Large and duplicate files**, a new tool in Clean up: finds what takes the most space in your folders or in a whole drive, the files you have twice (it compares what is inside, not the name) and the downloads nobody has touched in three months. You choose, and everything goes to the Recycle Bin. One copy of each duplicate always stays, and it doesn't look inside Windows, programs or games.
+- **New Home.** Everything the panel can do is in sight, in plain words, under **What do you want to do?** The health ring is smaller, with **Check my PC** next to it.
+- **The menu opens.** Click a section and its pages appear under it, so you no longer have to guess what is inside.
+- The icon next to the clock starts with Windows in an installed copy. Its preferences turn that off, and a notice says so the first time.
+- Opening OptiEleven when it is already open brings its window to the front instead of opening another.
+
 ## 2.6.0 (2026-12-25)
 
 - **OptiEleven-Setup.exe**, a one-file installer: download it, open it, and the panel appears. It installs for your user, adds the Start menu shortcut, and Settings > Apps > Installed apps can remove it. The PowerShell line and the zip still work, and an installed copy updates itself like the others.
