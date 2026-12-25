@@ -722,6 +722,16 @@ namespace GP {
             }
         }
     }
+    public static class Session {
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int info, out IntPtr text, out int bytes);
+        [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
+        static string Ask(int info) {
+            IntPtr p; int n; if (!WTSQuerySessionInformationW(IntPtr.Zero, -1, info, out p, out n)) return "";   // -1: the session of this process
+            try { return Marshal.PtrToStringUni(p) ?? ""; } finally { WTSFreeMemory(p); }
+        }
+        // PC\\user signed in to this desktop, whoever runs this process; "" if nobody is (a service, a job of a server)
+        public static string User() { string u = Ask(5); return u == "" ? "" : Ask(7) + "\\" + u; }
+    }
     public static class Mem {
         [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
         [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr h, int access, out IntPtr token);
@@ -762,6 +772,20 @@ if (-not ('GP.PowerOverlay' -as [type])) {
     catch {} }
     if (-not $loaded -and -not ('GP.PowerOverlay' -as [type])) { Add-Type -TypeDefinition $GpSource }
 }
+
+# Windows can open the panel as administrator with another account: a standard user who types the password of an administrator, or
+# Administrator protection, which uses a hidden account. HKCU, %APPDATA% and %TEMP% are then of that account and not of whoever is at
+# the desktop, so what is only of one account is neither changed nor shown as applied. It is not written to HKEY_USERS\<SID> instead:
+# the undo copies are of the whole PC (one per tweak), and it would be an administrator writing where any program of a standard user can.
+# The name of the account of this desktop when it is not the one of the panel, or ''.
+function Get-OtherAccount([string]$Desktop = [GP.Session]::User(), [string]$Me = [Security.Principal.WindowsIdentity]::GetCurrent().Name) {
+    if (-not $Desktop -or $Desktop -eq $Me) { return '' }
+    # the same account can have two spellings (a company or Microsoft account): its identifier decides
+    try { if (([Security.Principal.NTAccount]$Desktop).Translate([Security.Principal.SecurityIdentifier]).Value -eq ([Security.Principal.NTAccount]$Me).Translate([Security.Principal.SecurityIdentifier]).Value) { return '' } } catch {}
+    $Desktop
+}
+$script:OtherAccount = if ($script:IsAdmin) { Get-OtherAccount } else { '' }
+$OtherAccountWhy = 'Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.'
 
 # ============================================================ utilities
 function Update-Ui {
@@ -1103,10 +1127,15 @@ $DebloatApps = @(
     # sponsored third-party apps (Candy Crush, TikTok, Instagram, Disney+, Duolingo...): a wildcard can't tell
     # an app Windows pushed from one a user installed from the Store on purpose. Those are removed by hand.
 )
+function Get-AppNames {
+    # an error is thrown and not an empty list: "no apps" would show as "already removed"
+    if ($script:OtherAccount) { return @(Get-AppxPackage -User $script:OtherAccount -ErrorAction Stop | ForEach-Object Name) }
+    @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+}
 function Get-DebloatPresent([string[]]$List) {
     # names from the list that are still installed (with wildcards). The package list (~200 ms) is read once and kept:
     # the status check sends it to the window, and Invoke-Tweaks / Remove-AppList drop it so decisions read it live.
-    if (-not $script:AppxNames) { $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name) }
+    if (-not $script:AppxNames) { $script:AppxNames = @(Get-AppNames) }
     # same result as "-like" (case-insensitive wildcards), with plain loops instead of a pipeline inside a pipeline
     @(foreach ($pat in $List) { $w = [Management.Automation.WildcardPattern]::new($pat, 'IgnoreCase'); foreach ($n in $script:AppxNames) { if ($w.IsMatch($n)) { $pat; break } } })
 }
@@ -1269,6 +1298,8 @@ function Import-Tweaks([string]$Dir) {
                 if ([string]$j.script -notmatch '\A[\w.-]+\.ps1\z') { throw "script no válido: $($j.script)" }   # only a file next to the .json, no paths
                 $tw.Custom = . (Join-Path $f.DirectoryName $j.script)
             }
+            # changes something that is only of one account: see Get-OtherAccount
+            if (($tw.Custom -and $tw.Custom.PerUser) -or @(foreach ($r in $reg) { if ($r.Path -like 'HKCU:*') { 1 } }).Count) { $tw.PerUser = $true }
             [pscustomobject]@{ Order = [int]$j.order; Tweak = $tw }
         } catch { Write-Log "Ajuste no cargado ($($f.Name)): $($_.Exception.Message)" 'WARN' }   # one broken tweak doesn't take down the rest
     }
@@ -1316,6 +1347,7 @@ function Import-Profile([string]$Path) {
 
 # ============================================================ engine
 function Test-Tweak($t) {
+    if ($script:OtherAccount -and $t.PerUser) { return $null }   # it would read the settings of another account
     $bk = Get-Backup $t.Id
     $checks = New-Object System.Collections.Generic.List[bool]
     foreach ($r in @($t.Reg))  { if ($r) { $checks.Add([bool](Test-Reg $r)) } }
@@ -1327,6 +1359,7 @@ function Test-Tweak($t) {
 }
 
 function Invoke-ApplyTweak($t) {
+    if ($script:OtherAccount -and $t.PerUser) { throw (T $OtherAccountWhy) }
     $bk = Get-Backup $t.Id
     if (-not $bk) {
         $regs = @(); $svcs = @(); $tasks = @()
@@ -1372,6 +1405,7 @@ function Get-AllowedBackup($t, $bk) {
 }
 
 function Invoke-RevertTweak($t) {
+    if ($script:OtherAccount -and $t.PerUser) { throw (T $OtherAccountWhy) }   # before anything: its undo copy has to stay for the right account
     # without the backups, "revert" would write the Windows defaults over what the user had
     if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).') }
     $bk = Get-Backup $t.Id
@@ -1469,7 +1503,8 @@ function Restart-Explorer {
     Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
     # Windows restarts it on its own; starting it from here (elevated) would give a desktop with administrator rights
     for ($i = 0; $i -lt 40 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
-    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { runas /trustlevel:0x20000 explorer.exe }
+    # (nor with another account, which would give the desktop of that account)
+    if (-not $script:OtherAccount -and -not (Get-Process explorer -ErrorAction SilentlyContinue)) { runas /trustlevel:0x20000 explorer.exe }
 }
 
 # ============================================================ diff: exactly what each tweak touches
@@ -1490,6 +1525,7 @@ function New-DiffLine([string]$Kind, [string]$Target, [string]$Before, [string]$
 }
 # $Revert: $true = show what will happen on revert (from the backup or the Windows defaults)
 function Get-TweakDiff($t, [bool]$Revert) {
+    if ($script:OtherAccount -and $t.PerUser) { return }
     $bk = Get-Backup $t.Id
     $out = New-Object System.Collections.Generic.List[object]
     foreach ($r in @($t.Reg)) {
@@ -1566,7 +1602,7 @@ $CustomDiff = @{
 # ============================================================ no-UI modes
 if ($StatusData) {
     # one object per tweak: { Id, Applied } (true / false / null when it can't be checked); read by Update-Status
-    $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $script:AppxNames = try { @(Get-AppNames) } catch { @() }   # empty: Get-DebloatPresent asks again, and its error means "not known"
     # the package list goes to the window too (reserved id, no tweak can use it): its app cards then don't read it again on every click
     [pscustomobject]@{ Id = '__appx'; Names = $script:AppxNames }
     foreach ($t in $Tweaks) { [pscustomobject]@{ Id = $t.Id; Applied = $(try { Test-Tweak $t } catch { $null }) } }
@@ -2802,6 +2838,7 @@ try {
         $script:WarnBar = New-InfoBar 'info' 'Casi todo se puede deshacer desde Historial. Crea un punto de restauración antes del primer cambio.' 'info' $(if ($script:IsAdmin) { 'Crear punto' } else { $null }) { if (Confirm-Admin) { Start-PanelJob 'New-RestorePoint' -Title 'Creando el punto de restauración' } } { try { Set-Content -LiteralPath $script:WarnFile -Value (Get-Date -Format s) } catch {} }
         [void]$ui.InfoHost.Children.Add($script:WarnBar)
     }
+    if ($script:OtherAccount) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' ((T 'OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.') -f $script:OtherAccount) 'warn')) }
     # what happened to secure\: without its backups nothing can be undone, so it is said in the window and not only in the log
     if ($script:SecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:SecureNote 'warn')) }
     if ($script:OldSecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:OldSecureNote 'warn')) }
@@ -2891,6 +2928,7 @@ try {
     # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
     $miAsk = [Windows.Controls.MenuItem]::new(); $miAsk.Header = T 'Abrir sin pedir permiso cada vez'
     $miAsk.ToolTip = T 'Una tarea de Windows abre OptiEleven como administrador. Sin ella, Windows te pregunta siempre.'
+    if ($script:OtherAccount) { $miAsk.Visibility = 'Collapsed' }   # the task would be of the other account
     $miAsk.Add_Click({
         try { Set-OEAsk ([bool](Get-OETask)); Write-Log $(if (Get-OETask) { 'OptiEleven se abre sin pedir permiso cada vez.' } else { 'Windows pide permiso cada vez que se abre OptiEleven.' }) }
         catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
@@ -3111,6 +3149,7 @@ try {
         if ($t.Reboot) { [void]$chips.Children.Add((New-Chip 'Pide reinicio' 'Subtle' 'Ink2')) }
         [void]$chips.Children.Add((New-Chip $(if ($t.Irreversible) { 'Sin vuelta atrás' } else { 'Se puede deshacer' }) 'Subtle' 'Ink2'))
         [void]$sp.Children.Add($chips)
+        if ($script:OtherAccount -and $t.PerUser) { [void]$sp.Children.Add((New-Text $OtherAccountWhy 12 'Ink2')); $m.Child = $sp; $m.Visibility = 'Visible'; $row.Chev.Text = [string][char]0xE70E; return }
         $revert = [bool]$row.Applied
         $diff = try { @(Get-TweakDiff $t $revert) } catch { @() }
         $ht = New-Text $(if ($revert) { 'Qué vuelve al revertir' } else { 'Qué cambia al aplicar' }) 12 'Ink' 'SemiBold'; $ht.Margin = '0,4,0,4'; [void]$sp.Children.Add($ht)
@@ -3170,6 +3209,7 @@ try {
         if ($t.Reboot) { [void]$chips.Children.Add((New-Chip 'Reinicio' 'Paper3' 'Ink2')) }
         if ($t.Irreversible) { [void]$chips.Children.Add((New-Chip 'Sin vuelta atrás' 'Paper3' 'Ink2')) }
         [void]$d.Children.Add($chips)
+        if ($script:OtherAccount -and $t.PerUser) { $ot = New-Text $OtherAccountWhy 13.5 'Ink'; $ot.Margin = '0,16,0,0'; [void]$d.Children.Add($ot); return }
         $revert = [bool]$row.Applied
         $diff = try { @(Get-TweakDiff $t $revert) } catch { @() }
         $changes = @($diff | Where-Object { -not $_.Same }).Count
@@ -3491,7 +3531,7 @@ try {
             if ($row.ChipKey -eq $key) { continue }
             $row.ChipKey = $key
             switch ($key) {
-                'na' { Set-Chip $row.State 'No disponible' 'Subtle' 'Ink2' }
+                'na' { Set-Chip $row.State 'No disponible' 'Subtle' 'Ink2'; if ($script:OtherAccount -and $row.Tweak.PerUser) { $row.State.ToolTip = T $OtherAccountWhy } }
                 'pending-True' { Set-Chip $row.State 'Se aplicará' 'Accent' 'AccentInk' }
                 'pending-False' { Set-Chip $row.State 'Se revertirá' 'Accent' 'AccentInk' }
                 'applied' { Set-Chip $row.State 'Aplicado' 'GreenSoft' 'Green' }
@@ -3649,7 +3689,8 @@ try {
         elseif ($isModule) {
             if (-not $script:ModuleCache.ContainsKey($Key)) {
                 $ui.ModuleHost.Content = (New-Loader (T "Cargando $(T $pg.Title)...")); Update-Ui
-                try { $script:ModuleCache[$Key] = & $pg.Module }
+                # these two pages are only of one account
+                try { $script:ModuleCache[$Key] = if ($script:OtherAccount -and $Key -in 'games', 'bigfiles') { New-Text $OtherAccountWhy 14 'Ink2' } else { & $pg.Module } }
                 catch {
                     Write-Log "$($pg.Title): $($_.Exception.Message) (línea $($_.InvocationInfo.ScriptLineNumber))" 'ERROR'
                     $script:ModuleCache[$Key] = New-Text "No se pudo cargar este apartado: $($_.Exception.Message)" 14 'Red'
@@ -3658,7 +3699,7 @@ try {
             $ui.ModuleHost.Content = $script:ModuleCache[$Key]
             $ui.ModulePage.ScrollToTop()
             if ($ui.ModuleHost.Content -is [Windows.Controls.Panel]) { Start-Stagger @($ui.ModuleHost.Content.Children) 10 } else { Start-FadeIn $ui.ModuleHost }
-            if ($pg.OnShow) { try { & $pg.OnShow } catch { Write-Log "$($pg.Title): $($_.Exception.Message)" 'ERROR' } }   # "onShow" from tool.json
+            if ($pg.OnShow -and -not ($script:OtherAccount -and $Key -eq 'bigfiles')) { try { & $pg.OnShow } catch { Write-Log "$($pg.Title): $($_.Exception.Message)" 'ERROR' } }   # "onShow" from tool.json
             # pages are built once and cached: remember the box they registered, and give it back on later visits
             if ($script:PageSearch) { $script:PageSearches[$Key] = $script:PageSearch } elseif ($script:PageSearches.ContainsKey($Key)) { $script:PageSearch = $script:PageSearches[$Key] }
         }

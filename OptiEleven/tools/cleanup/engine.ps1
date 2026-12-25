@@ -53,6 +53,8 @@ $CleanItems = @(
        Size = { $s = 0; try { foreach ($i in (New-Object -ComObject Shell.Application).NameSpace(10).Items()) { $s += [double]$i.Size } } catch {}; $s }
        Clean = { Clear-RecycleBin -Force -ErrorAction SilentlyContinue } }
 )
+# opened with another account (Get-OtherAccount in OptiEleven.ps1), these would be the files of that account
+if ($script:OtherAccount) { $CleanItems = @($CleanItems | Where-Object { $_.Id -notin 'temp-user', 'shader', 'browsers', 'appcache', 'thumbs', 'recycle' }) }
 
 # Files under $Dir (with -Dirs: its subfolders, deepest first) without ever entering a junction or a symbolic link.
 # Windows PowerShell 5.1's Get-ChildItem -Recurse follows them: an elevated clean of C:\Windows\Temp, where any user can
