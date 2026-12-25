@@ -189,7 +189,7 @@ function Set-RingHover([int]$Index) {
     $part = if ($Index -ge 0) { $RingParts[$Index] } else { @($RingParts | Sort-Object { $script:RingVals[$_.Id].F })[0] }
     $v = $script:RingVals[$part.Id]
     $script:RingNum.Text = "$(if ($Index -ge 0) { [int][math]::Round($v.F * 100) } else { $script:RingScore })"; $script:RingOf.Text = $(if ($Index -ge 0) { '%' } else { '' })
-    $script:RingLabel.Text = if ($script:RingVals.Known -or $Index -ge 0) { "$(T $part.Name): $($v.Text)" } else { '' }
+    $script:RingLabel.Text = if ($script:RingVals.Known -or $Index -ge 0) { "$(T $part.Name)$(T ': ')$($v.Text)" } else { '' }
 }
 
 # animation: the segments grow from where they were to their value while the score counts up (~0.9 s, easing out)
@@ -325,7 +325,7 @@ function Update-HomeView {
     # greeting based on the time of day, with your Windows user name and the PC name
     $hour = (Get-Date).Hour
     $hi = if ($hour -lt 12) { T 'Buenos días' } elseif ($hour -lt 20) { T 'Buenas tardes' } else { T 'Buenas noches' }
-    $ui.PageTitle.Text = "$hi, $env:USERNAME"
+    $ui.PageTitle.Text = (T '{0}, {1}') -f $hi, $env:USERNAME
     $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
     $os = if ($cv) { ([string]$cv.ProductName -replace 'Windows 10', $(if ([int]$cv.CurrentBuild -ge 22000) { 'Windows 11' } else { 'Windows 10' })) + " $($cv.DisplayVersion)" } else { 'Windows 11' }
     $ui.PageDesc.Text = "$env:COMPUTERNAME  ·  $os  ·  " + (T $(if ($script:IsAdmin) { 'Administrador' } else { 'Sin permisos de administrador' }))

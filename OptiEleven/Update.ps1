@@ -3,13 +3,14 @@
   OptiEleven automatic updates. Dot-sourced by OptiEleven.ps1 (functions only, nothing runs); run as a script with
   -OEUpdateAction it is the helper process that swaps the folders once the panel has closed.
 
-  - Once a day at most (and never if "Check for updates automatically" is off) the panel asks github.com for the
+  - Each time it opens (and never if "Check for updates automatically" is off) the panel asks github.com for the
     newest release, the same way as run.ps1 (the installer at optieleven.app): the redirect of
     github.com/<repo>/releases/latest names the tag. No API, no account, nothing sent but a normal HTTPS request.
   - A newer release is downloaded (OptiEleven.zip + SHA256SUMS.txt of that release), checked like run.ps1 does
     (the zip must match SHA256SUMS.txt; if any script is signed, all must have a valid signature) and stricter:
     a release without SHA256SUMS.txt is refused, and if this copy is signed the new one must be signed by the same
-    signer. It is unpacked next to the install and waits for the next start.
+    signer. It is unpacked next to the install and goes in before the window
+    opens, or at the next start if the download took longer.
   - Only a folder the user can write, and whose parent folder lets nobody else in, is updated in place (never
     Windows, ProgramData or Program Files, except the copy that OptiEleven itself puts there, Admin.ps1, which only
     administrators can write). Otherwise the panel only shows a notice with the link to the release.
@@ -632,11 +633,12 @@ function Restore-OEExtras([string]$From, [string]$To) {
 
 # The whole check, for the panel's background job. Returns one object: State = off, notdue, noversion, uptodate,
 # skipped, ready (Tag: restart to update), manual (Tag, Page, Reason: this folder can't update itself) or error (Error).
-function Invoke-OEUpdateCheck([string]$AppDir, [switch]$Force, [string]$SettingsPath = $script:OESettingsFile) {
+# -Now asks GitHub even if it did a while ago. $Progress.Tag says which version is being downloaded.
+function Invoke-OEUpdateCheck([string]$AppDir, [switch]$Force, [string]$SettingsPath = $script:OESettingsFile, [switch]$Now, [hashtable]$Progress = @{}) {
     $r = { param($state, $more) $o = [ordered]@{ State = $state; Tag = ''; Page = ''; Reason = ''; Error = ''; Current = '' }; if ($more) { foreach ($k in $more.Keys) { $o[$k] = $more[$k] } }; [pscustomobject]$o }
     $s = Get-OESettings $SettingsPath
     if (-not $Force -and -not $s.Enabled) { return (& $r 'off') }
-    $due = $Force -or (Test-OECheckDue $s.LastCheck)
+    $due = $Force -or $Now -or (Test-OECheckDue $s.LastCheck)
     $staged = Get-OEStaged $AppDir
     if ($staged -and -not $due) { return (& $r 'ready' @{ Tag = $staged }) }
     if (-not $due) { return (& $r 'notdue') }
@@ -656,10 +658,32 @@ function Invoke-OEUpdateCheck([string]$AppDir, [switch]$Force, [string]$Settings
     if (Test-OESameVersion $rel.Tag (Get-OESkip $AppDir)) { & $done; return (& $r 'skipped' @{ Tag = $rel.Tag; Page = $rel.Page; Current = $cur }) }
     $u = Test-OEUpdatable $AppDir
     if (-not $u.Ok) { & $done; return (& $r 'manual' @{ Tag = $rel.Tag; Page = $rel.Page; Reason = $u.Reason; Current = $cur }) }
+    $Progress.Tag = $rel.Tag
     try { [void](Save-OEUpdate $rel $AppDir) } catch { Write-OELog "download of $($rel.Tag) refused: $($_.Exception.Message)"; return (& $r 'error' @{ Tag = $rel.Tag; Error = $_.Exception.Message; Current = $cur }) }
     & $done
     Write-OELog "$($rel.Tag) downloaded and verified, waiting for a restart"
     & $r 'ready' @{ Tag = $rel.Tag; Current = $cur }
+}
+
+# Each time the panel opens, it asks GitHub in the background while it loads. If a new version is there by then (or on its way: it is about a
+# megabyte), it goes in before the window opens; if GitHub is slow or there is no connection, the panel opens as it is.
+function Start-OEUpdateJob([string]$AppDir) {
+    if (-not (Get-OESettings).Enabled) { return $null }
+    $p = [hashtable]::Synchronized(@{ Tag = '' }); $ps = [powershell]::Create()
+    [void]$ps.AddScript({ param($Lib, $App, $P) . ([scriptblock]::Create(($Lib -replace '(?m)^#Requires.*$', ''))); Invoke-OEUpdateCheck -AppDir $App -Now -Progress $P }.ToString())
+    foreach ($a in [IO.File]::ReadAllText((Join-Path $AppDir 'Update.ps1'), [Text.Encoding]::UTF8), $AppDir, $p) { [void]$ps.AddArgument($a) }
+    @{ Ps = $ps; Handle = $ps.BeginInvoke(); Progress = $p }
+}
+# The version that is ready to go in, or ''. $OnWait is told which one is being downloaded
+function Wait-OEUpdateJob($Job, [string]$AppDir, [scriptblock]$OnWait, [int]$WaitSec = 30) {
+    $end = (Get-Date).AddSeconds($WaitSec); $told = $false
+    while (-not $Job.Handle.IsCompleted -and $Job.Progress.Tag -and (Get-Date) -lt $end) {
+        if (-not $told) { $told = $true; & $OnWait $Job.Progress.Tag }
+        Start-Sleep -Milliseconds 100
+    }
+    # not while this version has yet to show its first window (the trial), nor right after a try that failed: the helper opens the panel again
+    if (-not $Job.Handle.IsCompleted -or -not (Test-OEOwnProcess) -or (Test-Path -LiteralPath (Get-OEPaths $AppDir).Trial) -or (Test-OEHelperRecent $AppDir) -or -not (Test-OEUpdatable $AppDir).Ok) { return '' }
+    [string](Get-OEStaged $AppDir)
 }
 
 # Starts the helper (a copy of this file in %TEMP%, because the panel's folder is about to be renamed; the one for the
@@ -692,9 +716,9 @@ function Start-OEHelper([string]$Action, [string]$AppDir, [string]$Page = 'home'
     Write-OELog "helper started: $Action $app (waits for process $WaitPid)"
 }
 
-# $true if the helper already worked on this folder today: it opens the panel again when it can't swap, so without
+# $true if the helper already worked on this folder in the last hour: it opens the panel again when it can't swap, so without
 # this it would go round in circles. "Restart" on the notice tries again whenever the user wants.
-function Test-OEHelperRecent([string]$AppDir, [double]$Hours = 24) {
+function Test-OEHelperRecent([string]$AppDir, [double]$Hours = 1) {
     $f = (Get-OEPaths $AppDir).Helper
     if (-not (Test-Path -LiteralPath $f)) { return $false }
     try { $t = [string]@([IO.File]::ReadAllLines($f))[0] } catch { return $true }
@@ -759,7 +783,7 @@ function Invoke-OEHelper([string]$Action, [string]$AppDir, [int]$WaitPid, [strin
             if ((Get-Date) -lt $end) { Start-Sleep -Milliseconds 100; continue }
             Write-OELog "the panel is still open: $Action skipped"
             # a panel with its window holds its mutex. Without it, it was handing over and has no window: the user would see nothing
-            if (-not (Test-OEMutex $AppDir 'panel')) { [void](Start-OEPanel $AppDir $Page) }
+            if (-not (Test-OEMutex $AppDir 'panel')) { if ($busy) { $busy.Dispose() }; [void](Start-OEPanel $AppDir $Page) }   # while this mutex is there, OptiEleven.exe leaves the opening to the helper
             return
         }
         $say = { param($x) try { [IO.File]::WriteAllLines($p.Helper, [string[]]@((Get-Date).ToUniversalTime().ToString('o'), $x)) } catch {} }

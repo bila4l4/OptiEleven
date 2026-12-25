@@ -274,6 +274,28 @@ Describe 'Download into <name>.next' {
         (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $settings).State | Should -Be 'notdue'
         Test-OECheckDue (Get-OESettings $settings).LastCheck -Now (Get-Date).ToUniversalTime().AddMinutes(61) | Should -BeTrue
     }
+    It 'asks again each time the panel opens, and says which version it is downloading' {
+        $settings = Join-Path $script:Rel 'update.json'; New-FakeRelease $script:Rel 'v2.5.0' | Out-Null
+        Set-OESettings $settings -Checked
+        Mock Get-OELatestRelease { Get-OEReleaseInfo 'v2.5.0' }
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $settings).State | Should -Be 'notdue'
+        $p = @{ Tag = '' }
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $settings -Now -Progress $p).State | Should -Be 'ready'
+        $p.Tag | Should -Be 'v2.5.0'
+        Set-OESettings $settings -Enabled $false
+        (Invoke-OEUpdateCheck -AppDir $script:App -SettingsPath $settings -Now).State | Should -Be 'off'
+    }
+    It 'puts it in before the window opens, but does not wait for GitHub nor go round in circles' {
+        Mock Test-OEOwnProcess { $true }
+        $wait = { param($Done, $Tag = '') $script:Said = @(); Wait-OEUpdateJob @{ Handle = @{ IsCompleted = $Done }; Progress = @{ Tag = $Tag } } $script:App { param($v) $script:Said += $v } 1 }
+        New-FakeApp "$($script:App).next" 'v2.5.0' 'waiting' | Out-Null
+        & $wait $true | Should -Be 'v2.5.0'
+        $sw = [Diagnostics.Stopwatch]::StartNew(); & $wait $false | Should -Be ''; $sw.ElapsedMilliseconds | Should -BeLessThan 700   # GitHub has not answered
+        & $wait $false 'v2.5.0' | Should -Be ''; $script:Said | Should -Be @('v2.5.0')   # the download is slow: it waits a little, and it is told once
+        $trial = (Get-OEPaths $script:App).Trial; Set-Content -LiteralPath $trial -Value '{}'
+        & $wait $true | Should -Be ''; Remove-Item -LiteralPath $trial   # the last update has not shown its window yet
+        Mock Test-OEHelperRecent { $true }; & $wait $true | Should -Be ''   # it has just failed
+    }
     It 'does not download again a version that was rolled back' {
         Write-OEJson (Get-OEPaths $script:App).Skip ([pscustomobject]@{ Version = 'v2.5.0'; Noticed = $true })
         Mock Get-OELatestRelease { Get-OEReleaseInfo 'v2.5.0' }

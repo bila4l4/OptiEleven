@@ -55,27 +55,6 @@ function Set-OEAsk([bool]$Ask) {
     else { Remove-ItemProperty -LiteralPath $script:OEAskKey -Name (Get-OEAskName) -ErrorAction SilentlyContinue; Register-OETask }
 }
 
-# ---------- one panel: opened again, the page goes to the one that is open. The page is in the folder that only administrators write, and
-# the open panel deletes it when it reads it: another program that holds an event of this name can't keep the panel from opening
-$script:OEPageFile = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven.secure\page.txt'
-function New-OEPageEvent([string]$AppDir) { try { New-Object Threading.EventWaitHandle $false, 'AutoReset', (Get-OEMutexName $AppDir 'page') } catch { $null } }
-function Send-OEPage([string]$AppDir, [string]$Page, [int]$WaitMs = 2000) {
-    if ($Page -notmatch '\A[A-Za-z0-9_-]{1,40}\z') { return $false }
-    try { $ev = [Threading.EventWaitHandle]::OpenExisting((Get-OEMutexName $AppDir 'page')) } catch { return $false }
-    try {
-        [IO.File]::WriteAllText($script:OEPageFile, $Page); [void]$ev.Set()
-        for ($i = 0; $i -lt $WaitMs; $i += 50) { Start-Sleep -Milliseconds 50; if (-not [IO.File]::Exists($script:OEPageFile)) { return $true } }
-        [IO.File]::Delete($script:OEPageFile)
-    }
-    catch {}
-    finally { $ev.Dispose() }
-    $false
-}
-function Receive-OEPage {
-    try { $p = [IO.File]::ReadAllText($script:OEPageFile); [IO.File]::Delete($script:OEPageFile); if ($p -match '\A[A-Za-z0-9_-]{1,40}\z') { return $p } } catch {}
-    ''
-}
-
 # ---------- the copy in Program Files
 
 # Only administrators write in it: not even this user, whose other programs have the same rights. OW is the owner of a file, who

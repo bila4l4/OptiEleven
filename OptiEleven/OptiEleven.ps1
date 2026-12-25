@@ -59,15 +59,16 @@ $script:UpdateReady = $false
 if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config) -and (Test-Path -LiteralPath $script:UpdateLib)) {
     try {
         . $script:UpdateLib; . (Join-Path $PSScriptRoot 'Desktop.ps1'); . (Join-Path $PSScriptRoot 'Admin.ps1')
-        # the panel is already open: it comes to the front with this page, and this process ends
-        if ($script:IsAdmin -and (Send-OEPage $PSScriptRoot $Page)) { return }
         $script:UpdateReady = $true
         if ((Invoke-OEStartup -AppDir $PSScriptRoot -Page $Page) -eq 'handoff') { return }
         # opened with a double click, the current folder is the app's: Windows would not rename it, nor while a program opened from here runs
         if (Test-OEOwnProcess) { Set-Location -LiteralPath $env:windir; [Environment]::CurrentDirectory = $env:windir }
+        $script:UpdateJob = Start-OEUpdateJob $PSScriptRoot
     }
     catch { $script:UpdateError = $_.Exception.Message }   # an update problem never keeps the panel from opening
 }
+# From OptiEleven.exe (launcher\): the notice it shows while this loads, and the events that keep a single panel open. Not there with powershell.exe
+$script:Splash = 'OptiEleven.Splash' -as [type]; $script:One = 'OptiEleven.Panel' -as [type]
 
 $script:Root       = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven'
 # a link there may have been put by another account: nothing is written through it (log, history and preferences go to the user's folder)
@@ -655,25 +656,28 @@ function Update-Ui {
 # To add a language, copy en.json under another code (fr.json...) and translate the values.
 $script:LangDir  = Join-Path $PSScriptRoot 'lang'
 $script:LangFile = Join-Path $script:Root 'lang.txt'
-$script:LangCode = 'en'
+# the one the user chose here; if none, the one Windows is in, and English when there is no file for it
+$script:LangCode = [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName
 try { if (Test-Path $script:LangFile) { $c = (Get-Content -LiteralPath $script:LangFile -Raw).Trim(); if ($c -match '^[a-z]{2}(-[A-Za-z]{2})?$') { $script:LangCode = $c } } } catch {}
+if (-not (Test-Path -LiteralPath (Join-Path $script:LangDir "$script:LangCode.json"))) { $script:LangCode = 'en' }
+$script:Rtl = $script:LangCode -eq 'ar'
 $script:LangStrings = $null; $script:LangPatterns = @()
 function Get-Languages {
-    Add-Type -AssemblyName System.Web.Extensions
-    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 16MB
+    # only the names, which come first in each file: reading the four files in full makes the panel open later
     foreach ($f in (Get-ChildItem -LiteralPath $script:LangDir -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {
-        try { $d = $js.DeserializeObject([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)); [pscustomobject]@{ Code = $f.BaseName; Name = [string]$d['name']; Data = $d } } catch {}
+        try { if ([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) -match '"name"\s*:\s*"([^"]+)"') { [pscustomobject]@{ Code = $f.BaseName; Name = $Matches[1] } } } catch {}
     }
 }
 function Import-Language([string]$Code) {
     # JavaScriptSerializer is case-sensitive ("Instalada" and "instalada" are separate entries), PS 5.1's ConvertFrom-Json is not
     $script:LangStrings = $null; $script:LangPatterns = @()
-    $l = Get-Languages | Where-Object Code -eq $Code | Select-Object -First 1
-    if (-not $l) { return }
+    Add-Type -AssemblyName System.Web.Extensions
+    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 16MB
+    try { $d = $js.DeserializeObject([IO.File]::ReadAllText((Join-Path $script:LangDir "$Code.json"), [Text.Encoding]::UTF8)) } catch { return }
     $dict = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
-    if ($l.Data['strings']) { foreach ($k in $l.Data['strings'].Keys) { $dict[$k] = [string]$l.Data['strings'][$k] } }
+    if ($d['strings']) { foreach ($k in $d['strings'].Keys) { $dict[$k] = [string]$d['strings'][$k] } }
     if ($dict.Count) { $script:LangStrings = $dict }
-    $script:LangPatterns = @(foreach ($p in @($l.Data['patterns'])) { if ($p -and $p.Count -ge 2) { , @([regex]::new([string]$p[0]), [string]$p[1]) } })
+    $script:LangPatterns = @(foreach ($p in @($d['patterns'])) { if ($p -and $p.Count -ge 2) { , @([regex]::new([string]$p[0]), [string]$p[1]) } })
 }
 function T([string]$Text) {
     if ([string]::IsNullOrEmpty($Text) -or (-not $script:LangStrings -and -not $script:LangPatterns.Count)) { return $Text }
@@ -717,8 +721,9 @@ function Write-QuickBoost([hashtable]$Data) {
     }
 }
 function Format-Size([double]$Bytes) {
-    if ($Bytes -ge 1GB) { '{0:N1} GB' -f ($Bytes / 1GB) } elseif ($Bytes -ge 1MB) { '{0:N0} MB' -f ($Bytes / 1MB) }
-    elseif ($Bytes -gt 0) { '{0:N0} KB' -f ($Bytes / 1KB) } else { '0 MB' }
+    $b = if ($script:LangCode -eq 'fr') { 'o' } else { 'B' }   # Go, Mo and Ko in French
+    if ($Bytes -ge 1GB) { "{0:N1} G$b" -f ($Bytes / 1GB) } elseif ($Bytes -ge 1MB) { "{0:N0} M$b" -f ($Bytes / 1MB) }
+    elseif ($Bytes -gt 0) { "{0:N0} K$b" -f ($Bytes / 1KB) } else { "0 M$b" }
 }
 
 # ---------- registry
@@ -913,9 +918,11 @@ function Start-Panel([string]$Page, [switch]$Admin) {
     else { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Page', $Page) @verb -ErrorAction Stop }
 }
 function Get-ToolText($Value) {
-    # manifest texts: { "es": "...", "en": "..." } (or a plain string); if the language is missing, Spanish
+    # manifest texts: { "es": "...", "en": "..." } (or a plain string). The other languages have them in lang\<code>.json with the rest; if not, English
     if ($null -eq $Value -or $Value -is [string]) { return [string]$Value }
-    $x = $Value.$($script:LangCode); if (-not $x) { $x = $Value.es }
+    $x = $Value.$($script:LangCode); if ($x) { return [string]$x }
+    $x = T $Value.es
+    if ($x -ceq $Value.es -and $Value.en) { $x = $Value.en }
     [string]$x
 }
 # ============================================================ tweak catalog
@@ -1912,7 +1919,7 @@ $BrandColors = @{
       </ScrollViewer>
       <Border x:Name="LogPage" Grid.Row="3" Visibility="Collapsed" Margin="40,0,36,24" Background="{DynamicResource Card}" CornerRadius="8"
               BorderBrush="{DynamicResource CardEdge}" BorderThickness="1">
-        <TextBox x:Name="Log" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink2}"
+        <TextBox x:Name="Log" FlowDirection="LeftToRight" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink2}"
                  FontFamily="{StaticResource Mono}" FontSize="12.5" Padding="14,12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
       </Border>
       <ScrollViewer x:Name="ModulePage" Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="40,4,30,24" Visibility="Collapsed">
@@ -2072,6 +2079,7 @@ try {
         try { if ($script:Busy) { Set-Busy $false } } catch {}
         try { [void][Windows.MessageBox]::Show($window, (T 'Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).') + "`n`n$($ex.Message)", 'OptiEleven', 'OK', 'Warning') } catch {}
     })
+    if ($script:Rtl) { $window.FlowDirection = 'RightToLeft' }
     $wa = [System.Windows.SystemParameters]::WorkArea
     $window.Height = [math]::Min($window.Height, $wa.Height - 24)
     $window.Width  = [math]::Min($window.Width, $wa.Width - 24)
@@ -2135,6 +2143,7 @@ try {
         'windows-logo' = 0xE7F4; 'wrench' = 0xE90F; 'x-circle' = 0xEA39; 'x-square' = 0xE711; 'info' = 0xE946; 'warning' = 0xE7BA; 'error' = 0xE783
         'chevron' = 0xE76C; 'chevron-down' = 0xE70D; 'chevron-up' = 0xE70E; 'search' = 0xE721; 'history' = 0xE81C; 'admin' = 0xE7EF; 'apps' = 0xE71D; 'eraser' = 0xE75C
     }
+    if ($script:Rtl) { $IconGlyphs['chevron'] = 0xE76B }
     $script:IconData = $null; $script:GeoCache = @{}
     try { $script:IconData = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'assets\icons.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch {}
     function New-Icon($Code, [double]$Size = 18, [string]$Brush = 'Ink2') {
@@ -2147,6 +2156,7 @@ try {
             $p.SetResourceReference($FillProp, $Brush)
             $c = [Windows.Controls.Canvas]::new(); $c.Width = $ic.vb; $c.Height = $ic.vb; [void]$c.Children.Add($p)
             $v = [Windows.Controls.Viewbox]::new(); $v.Width = $Size; $v.Height = $Size; $v.Child = $c; $v.VerticalAlignment = 'Center'
+            $v.FlowDirection = 'LeftToRight'   # a drawing is not mirrored in Arabic
             return $v
         }
         if ($Code -is [string]) { $Code = 0xE713 }
@@ -2249,7 +2259,10 @@ try {
         [void]$ps.AddScript($Work.ToString())
         foreach ($a in $ArgList) { [void]$ps.AddArgument($a) }
         if ($null -ne $Progress) { [void]$ps.AddParameter('P', $Progress) }   # by name: the $Work blocks that use it call it $P
-        $script:BgJobs.Add(@{ Ps = $ps; Handle = $ps.BeginInvoke(); Done = $Done; Tick = $OnTick; Progress = $Progress })
+        Add-BgJob @{ Ps = $ps; Handle = $ps.BeginInvoke(); Done = $Done; Tick = $OnTick; Progress = $Progress }
+    }
+    function Add-BgJob([hashtable]$Job) {
+        $script:BgJobs.Add($Job)
         if (-not $script:BgTimer) {
             $script:BgTimer = [System.Windows.Threading.DispatcherTimer]::new(); $script:BgTimer.Interval = [TimeSpan]::FromMilliseconds(120)
             $script:BgTimer.Add_Tick({
@@ -2450,8 +2463,32 @@ try {
         [Windows.Shell.WindowChrome]::SetWindowChrome($window, $chrome)
         $ui.TitleRow.Height = [Windows.GridLength]::new(32)
         # when maximized, Windows puts the resize border off screen: compensate so the content isn't cut off
-        $window.Add_StateChanged({ $ui.Root.Margin = if ($window.WindowState -eq 'Maximized') { '7' } else { '0' } })
+        $fit = { $ui.Root.Margin = if ($window.WindowState -eq 'Maximized') { '7' } else { '0' } }
+        $window.Add_StateChanged($fit); $window.Add_ContentRendered($fit)
     }
+    # ---------- the window opens as the user left it: maximized the first time
+    function Get-WindowPlace([string]$Text, [Windows.Rect]$Screen, [Windows.Size]$Min) {
+        $p = @{ State = 'Maximized'; Bounds = $null }
+        if ($Text -notmatch '\A(Maximized|Normal) (-?\d{1,5}) (-?\d{1,5}) (\d{1,5}) (\d{1,5})\z') { return $p }
+        $p.State = $Matches[1]; $b = [Windows.Rect]::new([int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5])
+        # only if its title bar can still be reached: the other screen may be gone
+        $bar = [Windows.Rect]::Intersect([Windows.Rect]::new($b.X, $b.Y, $b.Width, 32), $Screen)
+        if ($b.Width -ge $Min.Width -and $b.Height -ge $Min.Height -and -not $bar.IsEmpty -and $bar.Width -ge 200 -and $bar.Height -ge 16) { $p.Bounds = $b }
+        $p
+    }
+    $script:WindowFile = Join-Path $script:Root 'window.txt'
+    $sp = [Windows.SystemParameters]
+    $place = Get-WindowPlace $(try { [IO.File]::ReadAllText($script:WindowFile).Trim() } catch { '' }) ([Windows.Rect]::new($sp::VirtualScreenLeft, $sp::VirtualScreenTop, $sp::VirtualScreenWidth, $sp::VirtualScreenHeight)) ([Windows.Size]::new($window.MinWidth, $window.MinHeight))
+    # (centered by hand: opened maximized, Windows would not center the size it goes back to)
+    if (-not $place.Bounds) { $place.Bounds = [Windows.Rect]::new($wa.X + [Math]::Max(0, ($wa.Width - $window.Width) / 2), $wa.Y + [Math]::Max(0, ($wa.Height - $window.Height) / 2), $window.Width, $window.Height) }
+    $window.WindowStartupLocation = 'Manual'; $window.Left = $place.Bounds.X; $window.Top = $place.Bounds.Y; $window.Width = $place.Bounds.Width; $window.Height = $place.Bounds.Height
+    $window.WindowState = $place.State; $script:LastState = $place.State
+    $window.Add_StateChanged({ if ($window.WindowState -ne 'Minimized') { $script:LastState = "$($window.WindowState)" } })
+    function Save-WindowPlace {
+        $b = $window.RestoreBounds; if ($b.IsEmpty) { return }
+        try { [IO.File]::WriteAllText($script:WindowFile, ('{0} {1:0} {2:0} {3:0} {4:0}' -f $script:LastState, $b.X, $b.Y, $b.Width, $b.Height)) } catch {}   # read-only: it opens as before
+    }
+    function Show-Front { if ($window.WindowState -eq 'Minimized') { $window.WindowState = $script:LastState }; $window.Topmost = $true; $window.Topmost = $false; [void]$window.Activate() }
     $window.Add_SourceInitialized({
         $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
         $v = [int]$Themes[$script:ThemeName].Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4)
@@ -2474,7 +2511,7 @@ try {
             $path.StrokeThickness = 6.5; $path.StrokeStartLineCap = 'Round'; $path.StrokeEndLineCap = 'Round'; $path.StrokeLineJoin = 'Round'
             [void]$logo.Children.Add($path)
         }
-        $vb = [Windows.Controls.Viewbox]::new(); $vb.Width = $Size; $vb.Height = $Size; $vb.Child = $logo; $vb.Margin = '0,1,0,0'
+        $vb = [Windows.Controls.Viewbox]::new(); $vb.Width = $Size; $vb.Height = $Size; $vb.Child = $logo; $vb.Margin = '0,1,0,0'; $vb.FlowDirection = 'LeftToRight'
         $vb
     }
     $ui.BrandMark.Content = New-Logo 20
@@ -2590,13 +2627,12 @@ try {
     function Start-UpdateCheck([switch]$Manual) {
         if (-not $script:UpdateReady -or $script:UpdateChecking) { return }
         if (-not $Manual) {
-            # nothing to do in the background when it is off or was checked today (and nothing waits for a restart)
-            $s = Get-OESettings
-            if (-not $s.Enabled) { return }
-            if (-not (Test-OECheckDue $s.LastCheck) -and -not (Get-OEStaged $PSScriptRoot)) { return }
+            if (-not (Get-OESettings).Enabled) { return }
         }
         $script:UpdateChecking = $true; $script:UpdateManual = [bool]$Manual
         if ($Manual) { Show-UpdateBar 'arrows-clockwise' 'Buscando actualizaciones...' 'info' }
+        # the one that started with the panel (Start-OEUpdateJob) has not ended yet, or its answer is waiting
+        if (-not $Manual -and $script:UpdateJob) { $script:UpdateJob.Done = { param($res) $script:UpdateChecking = $false; Show-UpdateResult (@($res) | Select-Object -Last 1) $false }; Add-BgJob $script:UpdateJob; $script:UpdateJob = $null; return }
         # the job gets the library as text: a new runspace may not be allowed to run script files
         $lib = [IO.File]::ReadAllText($script:UpdateLib, [Text.Encoding]::UTF8)
         Start-Bg -Work { param($LibText, $AppDir, $Force) . ([scriptblock]::Create(($LibText -replace '(?m)^#Requires.*$', ''))); Invoke-OEUpdateCheck -AppDir $AppDir -Force:$Force } -ArgList @($lib, $PSScriptRoot, [bool]$Manual) -Done {
@@ -2609,14 +2645,6 @@ try {
     $ui.SettingsIcon.Content = (New-Icon 'gear-six' 16 'Ink')
     $setMenu = [Windows.Controls.ContextMenu]::new()
     $setMenu.PlacementTarget = $ui.BtnSettings; $setMenu.Placement = 'Top'
-    # the icon next to the clock (OptiEleven-Tray.exe): it comes with the panel until the user turns it off
-    function Switch-TrayIcon {
-        if (-not $script:UpdateReady) { return }
-        if (Test-OEMutex $PSScriptRoot 'tray') { [void](Stop-OETray $PSScriptRoot); Clear-OETray; Write-Log 'Icono de Boost quitado.'; return }
-        if (-not (Test-OEOwnDesktop)) { [void][Windows.MessageBox]::Show($window, (T 'OptiEleven está abierto con otra cuenta de Windows. Para poner el icono, abre OptiEleven-Tray.exe en su carpeta.'), 'OptiEleven', 'OK', 'Information'); return }
-        Start-OETray $PSScriptRoot
-        [void][Windows.MessageBox]::Show($window, ((T 'El icono de OptiEleven está junto al reloj. Windows lo guarda dentro de la flecha: arrástralo fuera para verlo siempre.') + "`n`n" + (T 'Haz clic en él para el Boost rápido. Con el botón derecho puedes hacer que se abra al iniciar Windows o quitarlo.')), 'OptiEleven', 'OK', 'Information')
-    }
     $miAuto = [Windows.Controls.MenuItem]::new(); $miAuto.Header = T 'Buscar actualizaciones automáticamente'
     $miAuto.Add_Click({
         param($sender)
@@ -2626,9 +2654,9 @@ try {
     $miNow = [Windows.Controls.MenuItem]::new(); $miNow.Header = T 'Buscar ahora'
     $miNow.Add_Click({ Start-UpdateCheck -Manual })
     $miVer = [Windows.Controls.MenuItem]::new(); $miVer.IsEnabled = $false
-    $miTray = [Windows.Controls.MenuItem]::new(); $miTray.Header = T 'Icono de Boost junto al reloj'
-    $miTray.Add_Click({ Switch-TrayIcon })
-    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'OptiEleven-Tray.exe'))) { $miTray.Visibility = 'Collapsed' }   # a git checkout has no exe
+    # closing the window leaves the icon next to the clock (OptiEleven-Tray.exe); this closes both
+    $miExit = [Windows.Controls.MenuItem]::new(); $miExit.Header = T 'Salir de OptiEleven'
+    $miExit.Add_Click({ $script:ExitAll = $true; $window.Close() })
     # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
     $miAsk = [Windows.Controls.MenuItem]::new(); $miAsk.Header = T 'Abrir sin pedir permiso cada vez'
     $miAsk.ToolTip = T 'Una tarea de Windows abre OptiEleven como administrador. Sin ella, Windows te pregunta siempre.'
@@ -2637,14 +2665,13 @@ try {
         catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
     })
     if (-not ($script:UpdateReady -and $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
-    foreach ($mi in @($miAuto, $miNow, $miTray, $miAsk, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
+    foreach ($mi in @($miAuto, $miNow, $miAsk, [Windows.Controls.Separator]::new(), $miVer, [Windows.Controls.Separator]::new(), $miExit)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
         $on = $false; $ver = $null
         if ($script:UpdateReady) { try { $on = (Get-OESettings).Enabled; $ver = Get-OEVersionAt $PSScriptRoot } catch {} }
         $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
         $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
-        $miTray.Icon = $(if ($script:UpdateReady -and (Test-OEMutex $PSScriptRoot 'tray')) { New-Icon 'check' 14 'Accent' } else { $null })
         $miAsk.Icon = $(if ($miAsk.Visibility -eq 'Visible' -and (Get-OETask)) { New-Icon 'check' 14 'Accent' } else { $null })
         $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
         $ui.BtnSettings.ContextMenu.IsOpen = $true
@@ -2860,7 +2887,7 @@ try {
             if ($shown -ge 12) { [void]$sp.Children.Add((New-Text "y $($diff.Count - 12) más" 12 'Ink2')); break }
             $li = New-Cols @('*', 'Auto'); $li.Margin = '0,2,0,2'
             $tg = New-Mono $l.Target 11.5 'Ink2'; $tg.TextTrimming = 'CharacterEllipsis'; $tg.ToolTip = $l.Target; [void](Add-At $li $tg 0)
-            $vv = New-Mono $(if ($l.Same) { T "$($l.Before)" } else { "$(T $l.Before)  →  $(T $l.After)" }) 11.5 $(if ($l.Same) { 'Muted' } else { 'Ink' }); $vv.Margin = '16,0,0,0'
+            $vv = New-Mono $(if ($l.Same) { T "$($l.Before)" } else { "$(T $l.Before)$(T '  →  ')$(T $l.After)" }) 11.5 $(if ($l.Same) { 'Muted' } else { 'Ink' }); $vv.Margin = '16,0,0,0'
             [void](Add-At $li $vv 1)
             [void]$sp.Children.Add($li); $shown++
         }
@@ -3167,17 +3194,18 @@ try {
     # don't close with the booster on without warning: paused services would stay paused
     $window.Add_Closing({
         param($src, $e)
+        Save-WindowPlace
         if ($script:CloseNow) { return }
         if ($script:PanelJobNow) {
             # closing would cut the change halfway
-            $e.Cancel = $true
+            $e.Cancel = $true; $script:ExitAll = $false
             [void][Windows.MessageBox]::Show($window, (T 'OptiEleven está terminando un cambio en tu PC. Espera a que acabe para cerrarlo.'), 'OptiEleven', 'OK', 'Information')
             return
         }
         # no prompt when switching language or updating: the booster stays on and the new window reads it from boost.json
         if (-not $script:Relaunch -and -not $script:UpdateRestart -and $script:BoostFile -and (Test-Path $script:BoostFile) -and $script:IsAdmin) {
             $r = [Windows.MessageBox]::Show($window, (T "El Game Booster sigue activo: hay servicios pausados y apps cerradas.`n`n¿Restaurarlo todo antes de salir?"), 'OptiEleven', 'YesNoCancel', 'Warning')
-            if ($r -eq 'Cancel') { $e.Cancel = $true }
+            if ($r -eq 'Cancel') { $e.Cancel = $true; $script:ExitAll = $false }
             elseif ($r -eq 'Yes') { $e.Cancel = $true; Stop-Boost { $script:CloseNow = $true; $window.Close() } }   # it closes once everything is back
         }
     })
@@ -3476,8 +3504,8 @@ try {
     if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
-        # a task opens it, not the click, so Windows may leave it behind the window that was in front
-        $window.Topmost = $true; $window.Topmost = $false; [void]$window.Activate()
+        if ($script:Splash) { $script:Splash::Close() }
+        Show-Front   # a task opens it, not the click, so Windows may leave it behind the window that was in front
         $timer.Start(); & $updateStats
         # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
         if ($script:UpdateReady) {
@@ -3487,7 +3515,7 @@ try {
                 $r = @{ App = $App; Error = '' }
                 try { $r.App = Invoke-OEOnePermission $App } catch { $r.Error = $_.Exception.Message }
                 Sync-OEInstalledVersion $r.App; $r.Menu = Set-OEStartMenu $r.App
-                try { if ((Test-OETrayWanted) -and (Test-OEOwnDesktop) -and -not (Test-OEMutex $r.App 'tray')) { Start-OETray $r.App } } catch {}
+                try { if ((Test-OEOwnDesktop) -and -not (Test-OEMutex $r.App 'tray')) { Start-OETray $r.App } } catch {}
                 $r
             } -ArgList @($PSScriptRoot) -Done {
                 param($r) $r = @($r)[-1]
@@ -3495,27 +3523,43 @@ try {
                 elseif ($r.App -ne $PSScriptRoot) { Write-Log 'Listo: la próxima vez OptiEleven se abre sin pedir permiso de administrador.' }
                 if ("$($r.Menu)" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$($r.Menu)".Substring(6))" 'WARN' }
             }
-            # opened again (the icon next to the clock, the Start menu): Send-OEPage leaves the page here
-            $script:PageEvent = if ($script:IsAdmin) { New-OEPageEvent $PSScriptRoot }
-            if ($script:PageEvent) {
-                $script:PageTimer = [Windows.Threading.DispatcherTimer]::new(); $script:PageTimer.Interval = [TimeSpan]::FromMilliseconds(250)
-                $script:PageTimer.Add_Tick({
-                    if (-not $script:PageEvent.WaitOne(0)) { return }
-                    $pg = Receive-OEPage
-                    if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }
-                    [void]$window.Activate()
-                    if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Select-NavKey $pg }
-                })
-                $script:PageTimer.Start()
-            }
+        }
+        # opened again (the icon next to the clock, the Start menu), or "Exit OptiEleven" in the menu of the icon: launcher\One.cs
+        if ($script:One) {
+            $script:PageTimer = [Windows.Threading.DispatcherTimer]::new(); $script:PageTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+            $script:PageTimer.Add_Tick({
+                $pg = $script:One::Asked(); if ($null -eq $pg) { return }
+                if ($pg -eq 'exit') {
+                    if ($script:PanelJobNow -or ($script:BoostFile -and (Test-Path $script:BoostFile))) { Show-Front }   # it has something to say before closing
+                    $window.Close(); return
+                }
+                Show-Front
+                if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Select-NavKey $pg }
+            })
+            $script:PageTimer.Start()
         }
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
         if (-not $script:IsAdmin) { Write-Log 'Sin permisos de administrador: solo se muestra el estado.' 'WARN' }
     })
+    # a new version that is ready goes in now, before the window (Update.ps1)
+    if ($script:UpdateJob) {
+        try {
+            $new = Wait-OEUpdateJob $script:UpdateJob $PSScriptRoot { param($v) if ($script:Splash) { $script:Splash::Say((T 'Actualizando a {0}...') -f $v) } }
+            if ($new) {
+                if ($script:Splash) { $script:Splash::Say((T 'Actualizando a {0}...') -f $new) }
+                Start-OEHelper 'swap' $PSScriptRoot $Page $PID
+                $script:Telemetry.Stop = $true; Close-OEPanelMutex
+                return
+            }
+        }
+        catch { $script:UpdateError = $_.Exception.Message }
+    }
     [void]$window.ShowDialog()
     $script:Telemetry.Stop = $true
-    if ($script:PageTimer) { $script:PageTimer.Stop(); $script:PageEvent.Dispose() }
+    if ($script:PageTimer) { $script:PageTimer.Stop() }
+    if ($script:One) { $script:One::Leave() }
+    if ($script:ExitAll -and $script:UpdateReady) { [void](Stop-OETray $PSScriptRoot) }
     if ($script:OEPanelMutex) { Close-OEPanelMutex }
     # language change: reopens on the same section (if closing was cancelled, the window stays open and this is never reached)
     if ($script:Relaunch) { Start-Panel $script:Relaunch }
@@ -3526,6 +3570,7 @@ try {
 }
 catch {
     if ($script:OEPanelMutex) { Close-OEPanelMutex }
+    if ($script:Splash) { $script:Splash::Close() }
     $script:LogBox = $null
     Write-Log "Error al iniciar el panel: $($_.Exception.Message) | $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim()) | $($_.ScriptStackTrace -replace "`r?`n", ' <- ')" 'ERROR'
     [void][System.Windows.MessageBox]::Show(((T 'OptiEleven no ha podido abrirse: {0}') -f $_.Exception.Message) + "`n`n" + ((T 'Los detalles están en {0}. Abre un reporte en github.com/bila4l4/OptiEleven/issues y pega las últimas líneas de ese archivo.') -f $script:LogFile), 'OptiEleven', 'OK', 'Error')

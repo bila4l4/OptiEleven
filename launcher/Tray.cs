@@ -1,5 +1,5 @@
-// OptiEleven-Tray.exe - the icon next to the clock and its small window. It comes with the panel until the user removes it, and
-// it starts with Windows unless the user turns that off in its menu.
+// OptiEleven-Tray.exe - the icon next to the clock and its small window. It always comes with the panel and stays when its window closes, and
+// it starts with Windows unless the user turns that off in its menu. "Exit OptiEleven" closes it all: the icon, its window and the panel.
 // It has no administrator rights and changes nothing by itself, unless the user turns on freeing the memory when it runs low. Boost opens OptiEleven.exe -QuickBoost as administrator (Admin.cs: the
 // installed copy without asking); that process does the work with the same code as the panel and leaves the result in the folder that
 // only administrators can write.
@@ -30,48 +30,11 @@ using System.Windows.Forms;
 public static class Tray {
     public static string App = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
     public static string Data = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "", "OptiEleven");
-    static string Common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-    public static string Secure = Path.Combine(Common, "OptiEleven.secure");
+    public static string Secure = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OptiEleven.secure");
     public const string Title = "OptiEleven Boost";
 
-    // the same names as Get-OEMutexName in Update.ps1: one set per app folder
-    public static string ObjectName(string dir, string kind) {
-        using (var sha = SHA256.Create()) {
-            var h = sha.ComputeHash(Encoding.Unicode.GetBytes(Path.GetFullPath(dir).TrimEnd('\\').ToUpperInvariant()));
-            var s = new StringBuilder("Local\\OptiEleven-" + kind + "-");
-            for (int i = 0; i < 8; i++) s.Append(h[i].ToString("x2"));
-            return s.ToString();
-        }
-    }
-
-    // ---------- language and theme: the ones chosen in the panel, or those of Windows
-    static string pref(string name) {
-        foreach (var dir in new[] { Path.Combine(Common, "OptiEleven"), Path.Combine(Data, "data") }) {
-            try { var f = Path.Combine(dir, name); if (File.Exists(f)) return File.ReadAllText(f).Trim(); } catch { }
-        }
-        return "";
-    }
-    static string words;
-    public static string T(string es) {
-        if (words == null) {
-            var lang = pref("lang.txt"); if (lang.Length < 2) lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            words = "";
-            if (!lang.StartsWith("es")) try { words = File.ReadAllText(Path.Combine(App, "lang\\en.json"), Encoding.UTF8); } catch { }
-        }
-        return Translate(words, es);
-    }
-    // one text of en.json, without loading a JSON library for it
-    public static string Translate(string json, string es) {
-        if (json == "") return es;
-        var m = Regex.Match(json, "^\\s*\"" + Regex.Escape(es.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n")) + "\": \"((?:[^\"\\\\]|\\\\.)*)\"", RegexOptions.Multiline);
-        return m.Success ? m.Groups[1].Value.Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\\\", "\\") : es;
-    }
-    public static bool Dark() {
-        var t = pref("theme.txt");
-        if (t.StartsWith("Dark")) return true;
-        if (t.StartsWith("Light")) return false;
-        try { return (int)Microsoft.Win32.Registry.GetValue("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 1) == 0; } catch { return false; }
-    }
+    public static string ObjectName(string dir, string kind) { return OptiEleven.Panel.ObjectName(dir, kind); }
+    public static string T(string es) { return Words.T(es); }
 
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
@@ -104,7 +67,18 @@ public static class Tray {
     public static void OpenPanel(string page) {
         ThreadPool.QueueUserWorkItem(delegate {
             var args = new[] { "-Page", page };
-            try { if (Admin.RunTask(args) == null) Admin.Ask(args); } catch (Win32Exception) { }   // the user said no
+            try { if (!OptiEleven.Panel.Show(page, true) && Admin.RunTask(args) == null) Admin.Ask(args); } catch (Win32Exception) { }   // the user said no
+        });
+    }
+    // Everything: the panel first, which may have to say something before (a change halfway, a Boost to restore). If the user leaves it open, the icon stays too
+    static void Leave(EventWaitHandle quit) {
+        ThreadPool.QueueUserWorkItem(delegate {
+            foreach (var admin in new[] { true, false }) {
+                OptiEleven.Panel.Show(OptiEleven.Panel.Exit, admin);
+                for (int i = 0; i < 1200 && OptiEleven.Panel.IsOpen(admin); i++) Thread.Sleep(100);
+                if (OptiEleven.Panel.IsOpen(admin)) return;
+            }
+            quit.Set();   // the icon and its window
         });
     }
     static DateTime started;
@@ -136,15 +110,15 @@ public static class Tray {
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void RunIcon(EventWaitHandle quit, EventWaitHandle show) {
         Application.EnableVisualStyles();
-        string note = Path.Combine(Data, "tray.txt"), off = Path.Combine(Data, "trayoff.txt");   // off: the panel does not start the icon again
+        string note = Path.Combine(Data, "tray.txt");
         bool first = !File.Exists(note);
-        try { Directory.CreateDirectory(Data); File.WriteAllText(note, App); File.Delete(off); } catch { }
+        try { Directory.CreateDirectory(Data); File.WriteAllText(note, App); File.Delete(Path.Combine(Data, "trayoff.txt")); } catch { }   // versions before 2.8 could hide the icon
         var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         // the installed copy starts with Windows from its first time on; turned off once, it stays off
         string told = Path.Combine(Data, "startup.txt"); bool starts = false;
         if (Admin.Installed && !File.Exists(told)) try { File.WriteAllText(told, ""); starts = !File.Exists(StartupLink(startup)); if (starts) SetStartup(startup, true); } catch { starts = false; }
         using (var ni = new NotifyIcon()) {
-            var menu = new ContextMenu();
+            var menu = new ContextMenu { RightToLeft = Words.Rtl ? RightToLeft.Yes : RightToLeft.No };
             var boost = new MenuItem(T("Liberar memoria y más"), delegate { ShowWindow(show); }) { DefaultItem = true };
             var auto = new MenuItem(T("Abrir al iniciar Windows"));
             auto.Click += delegate {
@@ -153,7 +127,7 @@ public static class Tray {
             };
             menu.Popup += delegate { auto.Checked = File.Exists(StartupLink(startup)); };
             menu.MenuItems.AddRange(new[] { boost, new MenuItem(T("Abrir OptiEleven"), delegate { OpenPanel("home"); }), new MenuItem("-"), auto,
-                new MenuItem(T("Quitar este icono"), delegate { try { File.WriteAllText(off, ""); File.Delete(note); SetStartup(startup, false); } catch { } Application.Exit(); }) });
+                new MenuItem("-"), new MenuItem(T("Salir de OptiEleven"), delegate { Leave(quit); }) });
             try { ni.Icon = new Icon(Path.Combine(App, "assets\\optieleven.ico"), SystemInformation.SmallIconSize); } catch { ni.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             ni.Text = "OptiEleven"; ni.ContextMenu = menu;
             ni.MouseMove += delegate { Ready(); };
@@ -196,9 +170,10 @@ public static class Tray {
         try { Directory.CreateDirectory(Data); File.WriteAllLines(ChoiceFile, l.ToArray()); } catch { }
     }
     public static string Size(double b) {
-        if (b >= 1 << 30) return (b / (1 << 30)).ToString("N1") + " GB";
-        if (b >= 1 << 20) return (b / (1 << 20)).ToString("N0") + " MB";
-        return b > 0 ? (b / 1024).ToString("N0") + " KB" : "0 MB";
+        string u = Words.Code == "fr" ? "o" : "B";
+        if (b >= 1 << 30) return (b / (1 << 30)).ToString("N1") + " G" + u;
+        if (b >= 1 << 20) return (b / (1 << 20)).ToString("N0") + " M" + u;
+        return b > 0 ? (b / 1024).ToString("N0") + " K" + u : "0 M" + u;
     }
     [StructLayout(LayoutKind.Sequential)] public struct MemStatus { public uint Length, Load; public ulong Total, Free, F1, F2, F3, F4, F5; }
     [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx(ref MemStatus m);
