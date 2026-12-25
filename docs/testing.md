@@ -19,6 +19,7 @@ Note the Windows edition, version and build (`winver`).
 - [ ] Accept the administrator prompt. The panel opens. How long did it take?
 - [ ] Note any warning: SmartScreen, antivirus, execution policy. Write down the exact text.
 - [ ] `C:\Program Files\OptiEleven\app` holds the app a few seconds later. Close the panel and open it from the Start menu: no administrator prompt.
+- [ ] Click the Start menu entry five times in a row: one window opens, maximized. Make it smaller, close it and open it: it comes back as you left it.
 - [ ] Click the icon next to the clock and press the logo: it takes off, memory is freed, and there is no prompt.
 
 ## 3. Install from the zip
@@ -33,7 +34,7 @@ Note the Windows edition, version and build (`winver`).
 - [ ] Home shows the greeting, the health ring and the four parts. Hover each part: does the detail make sense?
 - [ ] **What do you want to do?** Without help, find how to free up space, and how to know why the PC restarted.
 - [ ] Click **Optimize** in the menu: its pages open under it. Click it again: they close.
-- [ ] Switch **EN / ES** and **light / dark**. Everything is translated and readable.
+- [ ] Switch the language (English, Spanish, French, Arabic) and **light / dark**. Everything is translated and readable.
 - [ ] Press **Ctrl+K** and search for "disk". The result opens Disk space.
 
 ## 5. Everyday tasks

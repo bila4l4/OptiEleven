@@ -2,6 +2,15 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 2.8.0 (not released yet)
+
+- **One window.** However many times you click, there is one OptiEleven: the other clicks bring it to the front. While it loads, a small window says so.
+- **It opens maximized** the first time, and after that as you left it: size, place and maximized or not.
+- **The icon next to the clock is always there** while OptiEleven is running. Its menu, and the gear menu, have **Exit OptiEleven**, which closes the panel and the icon, with nothing left in the background. "Remove this icon" is gone.
+- **French and Arabic**, next to English and Spanish. OptiEleven starts in the language of your Windows, and in Arabic everything goes from right to left. The language button still changes it.
+- **It updates itself when you open it.** It looks for a new version each time, and if there is one it goes in before the window opens. Turn it off in the gear menu.
+- The website opens in English; EN / ES changes it.
+
 ## 2.7.0 (2026-12-25)
 
 - **One administrator prompt.** Windows asks once, the first time; after that the panel and the icon next to the clock open without it. For that OptiEleven moves to `Program Files\OptiEleven`, where programs without administrator rights can't change it, and opens through a task of its own in Task Scheduler. An installed copy moves by itself the first time it opens after the update, with its shortcuts. You can turn this off in the gear menu, and it stays off if your User Account Control is at **Always notify**. How it is kept safe is in [SECURITY.md](SECURITY.md).
