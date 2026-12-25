@@ -107,7 +107,7 @@ public partial class BoostWindow {
     object worker; string token; Action<Dictionary<string, object>, string> done; Action next; DispatcherTimer tick; int slow; bool busy, hiding, still, frames; string view = ""; DateTime hidden = DateTime.MinValue, quiet;
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int i, int v);
-    readonly Stopwatch clock = Stopwatch.StartNew(); double drawn;
+    readonly Stopwatch clock = Stopwatch.StartNew(); double drawn; bool unseen;
     readonly Dictionary<string, TextBlock> facts = new Dictionary<string, TextBlock>();
     static string T(string s) { return Tray.T(s); }
     TE Find<TE>(string n) where TE : class { return (TE)w.FindName(n); }
@@ -124,7 +124,7 @@ public partial class BoostWindow {
         ThreadPool.RegisterWaitForSingleObject(quit, delegate { w.Dispatcher.BeginInvoke(new Action(app.Shutdown)); }, null, -1, true);
         ThreadPool.RegisterWaitForSingleObject(show, delegate { w.Dispatcher.BeginInvoke(new Action(Toggle)); }, null, -1, false);
         var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; quiet = DateTime.UtcNow;
-        end.Tick += delegate { if (!w.IsVisible && !busy && (DateTime.UtcNow - quiet).TotalSeconds > 45) app.Shutdown(); }; end.Start();
+        end.Tick += delegate { if (!w.IsVisible && !busy && (DateTime.UtcNow - quiet).TotalSeconds > (unseen ? 1800 : 45)) app.Shutdown(); }; end.Start();
         var h = new WindowInteropHelper(w).EnsureHandle(); SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80);   // WS_EX_TOOLWINDOW: not in Alt+Tab
         if (now) Show();
         app.Run();
@@ -133,7 +133,8 @@ public partial class BoostWindow {
     void Toggle() { if (w.IsVisible && !hiding) Hide(); else if (hiding || (DateTime.UtcNow - hidden).TotalMilliseconds < 350) hidden = DateTime.MinValue; else Show(); }
     void Show() {
         Paint(); Place();
-        if (!busy) { Go(""); core.SetLevel(0); slow = 0; ShowMemory(); ShowApps(); ShowFacts(); Rest(); }   // in the middle of something it comes back as it was
+        if (!busy && !unseen) { Go(""); core.SetLevel(0); slow = 0; ShowMemory(); ShowApps(); ShowFacts(); Rest(); }   // in the middle of something, or with an answer that nobody has read, it comes back as it was
+        unseen = false;
         w.Show(); w.Activate(); Find<Button>("Go").Focus(); tick.Start(); Frames(true);
         Slide(0, 1, 0.24, null);
     }
@@ -494,7 +495,7 @@ public partial class BoostWindow {
         });
     }
     void Finish(Dictionary<string, object> r, string err) {
-        worker = null; Busy(false); quiet = DateTime.UtcNow; done(r, err);
+        worker = null; Busy(false); quiet = DateTime.UtcNow; unseen = !w.IsVisible; done(r, err);
         if (!w.IsVisible) tick.Stop();
         // the user went to another window meanwhile: it goes away by itself after a while
         else if (!w.IsActive) { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) }; t.Tick += delegate { t.Stop(); if (!w.IsActive && !busy) Hide(); }; t.Start(); }
