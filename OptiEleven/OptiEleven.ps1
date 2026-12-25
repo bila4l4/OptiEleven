@@ -2696,11 +2696,12 @@ try {
     # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
     $miAsk = [Windows.Controls.MenuItem]::new(); $miAsk.Header = T 'Abrir sin pedir permiso cada vez'
     $miAsk.ToolTip = T 'Una tarea de Windows abre OptiEleven como administrador. Sin ella, Windows te pregunta siempre.'
+    if ($script:OtherAccount) { $miAsk.Visibility = 'Collapsed' }   # the task would be of the other account
     $miAsk.Add_Click({
         try { Set-OEAsk ([bool](Get-OETask)); Write-Log $(if (Get-OETask) { 'OptiEleven se abre sin pedir permiso cada vez.' } else { 'Windows pide permiso cada vez que se abre OptiEleven.' }) }
         catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
     })
-    if (-not ($script:UpdateReady -and $script:IsAdmin -and -not $script:OtherAccount -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
+    if (-not ($script:UpdateReady -and $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
     foreach ($mi in @($miAuto, $miNow, $miAsk, [Windows.Controls.Separator]::new(), $miVer, [Windows.Controls.Separator]::new(), $miExit)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
