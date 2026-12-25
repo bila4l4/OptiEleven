@@ -105,6 +105,8 @@ public partial class BoostWindow {
 
     Window w; Core core; List<Tray.BoostApp> apps; Dictionary<string, bool> choice; readonly List<string> close = new List<string>();
     object worker; string token; Action<Dictionary<string, object>, string> done; Action next; DispatcherTimer tick; int slow; bool busy, hiding, still, frames; string view = ""; DateTime hidden = DateTime.MinValue, quiet;
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int i, int v);
     readonly Stopwatch clock = Stopwatch.StartNew(); double drawn;
     readonly Dictionary<string, TextBlock> facts = new Dictionary<string, TextBlock>();
     static string T(string s) { return Tray.T(s); }
@@ -123,7 +125,7 @@ public partial class BoostWindow {
         ThreadPool.RegisterWaitForSingleObject(show, delegate { w.Dispatcher.BeginInvoke(new Action(Toggle)); }, null, -1, false);
         var end = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; quiet = DateTime.UtcNow;
         end.Tick += delegate { if (!w.IsVisible && !busy && (DateTime.UtcNow - quiet).TotalSeconds > 45) app.Shutdown(); }; end.Start();
-        new WindowInteropHelper(w).EnsureHandle();
+        var h = new WindowInteropHelper(w).EnsureHandle(); SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80);   // WS_EX_TOOLWINDOW: not in Alt+Tab
         if (now) Show();
         app.Run();
     }
@@ -150,14 +152,24 @@ public partial class BoostWindow {
         root.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromSeconds(seconds)) { EasingFunction = ease });
         m.BeginAnimation(TranslateTransform.YProperty, a);
     }
-    // by the clock (on the left if Windows is in Arabic), and smaller if the screen is too short for it
+    // by the clock (on the left if Windows is in Arabic), as big as the text size of Windows asks for and no bigger than the screen
     void Place() {
-        var a = SystemParameters.WorkArea; double k = Math.Min(1, a.Height / 652);
+        var px = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea; var d = VisualTreeHelper.GetDpi(w);   // the scale of now, not the one of when Windows started
+        var a = new Rect(px.X / d.DpiScaleX, px.Y / d.DpiScaleY, px.Width / d.DpiScaleX, px.Height / d.DpiScaleY); double k = Math.Min(TextSize(), Math.Min(a.Height / 652, a.Width / 440));
         Find<Grid>("Root").LayoutTransform = new ScaleTransform(k, k); w.Width = 440 * k; w.Height = 652 * k;
         w.Left = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? a.Left - 8 * k : a.Right - w.Width + 8 * k; w.Top = a.Bottom - w.Height + 8 * k;
     }
+    static double TextSize() {
+        try { var v = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", 100); return v is int ? Math.Max(100, Math.Min(225, (int)v)) / 100.0 : 1; }
+        catch { return 1; }
+    }
+    // the colours that the user chose in Windows, in the order of Keys
+    static string[] Contrast() {
+        string back = SystemColors.WindowColor.ToString(), ink = SystemColors.WindowTextColor.ToString(), mark = SystemColors.HighlightColor.ToString(), on = SystemColors.HighlightTextColor.ToString(), gray = SystemColors.GrayTextColor.ToString();
+        return new[] { back, back, ink, back, back, ink, ink, mark, on, ink, gray, ink, ink };
+    }
     void Paint() {
-        bool dark = Words.Dark(); var c = dark ? DarkC : Light;
+        var c = SystemParameters.HighContrast ? Contrast() : Words.Dark() ? DarkC : Light;
         Func<int, Color> col = delegate(int i) { return (Color)ColorConverter.ConvertFromString(c[i]); };
         for (int i = 0; i < Keys.Length; i++) w.Resources[Keys[i]] = new SolidColorBrush(col(i));
         Find<GradientStop>("G0").Color = col(0); Find<GradientStop>("G1").Color = col(1);
@@ -276,7 +288,12 @@ public partial class BoostWindow {
     }
     CheckBox Switch(string name, string note, bool on, bool can, Action<bool> set) {
         var b = new CheckBox { Content = Row(null, name, note), IsChecked = on, IsEnabled = can }; AutomationProperties.SetName(b, name);
-        b.Click += delegate { try { set(b.IsChecked == true); } catch (Exception e) { b.IsChecked = !b.IsChecked; MessageBox.Show(e.Message, Tray.Title, MessageBoxButton.OK, MessageBoxImage.Warning); } };
+        // not Click: a screen reader changes it without one
+        bool undo = false; RoutedEventHandler change = delegate {
+            if (undo) return;
+            try { set(b.IsChecked == true); } catch (Exception e) { undo = true; b.IsChecked = !b.IsChecked; undo = false; MessageBox.Show(e.Message, Tray.Title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        b.Checked += change; b.Unchecked += change;
         Find<StackPanel>("List").Children.Add(b); return b;
     }
 
@@ -307,6 +324,7 @@ public partial class BoostWindow {
         Title(T("Este icono"), "");
         var st = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         Switch(T("Abrir al iniciar Windows"), T("Solo el icono: el panel no se abre."), File.Exists(Tray.StartupLink(st)), true, delegate(bool v) { Tray.SetStartup(st, v); });
+        Switch(T("Abrir con Ctrl + Alt + B"), T("Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes."), Tray.Keys, true, delegate(bool v) { Tray.Keys = v; });
         Title(T("Se cierran al liberar memoria"), T("Las que marques, si están abiertas. Se cierran sin preguntar: guarda antes lo que tengas a medias."));
         LoadApps();
         foreach (var a in apps) { var n = a.Name; Switch(T(n), T(a.Desc), Marked(a), true, delegate(bool v) { choice[n] = v; Tray.SaveChoice(n, v); }); }
@@ -378,7 +396,7 @@ public partial class BoostWindow {
         var all = new List<StartApp>(); const string run = @"Software\Microsoft\Windows\CurrentVersion\Run", ok = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
         Microsoft.Win32.RegistryKey me = Microsoft.Win32.Registry.CurrentUser, pc = Microsoft.Win32.Registry.LocalMachine;
         foreach (var k in new[] { new { Hive = me, Key = run, Ok = ok + "Run" }, new { Hive = pc, Key = run, Ok = ok + "Run" }, new { Hive = pc, Key = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", Ok = ok + "Run32" } })
-            try { using (var r = k.Hive.OpenSubKey(k.Key)) using (var a = k.Hive.OpenSubKey(k.Ok)) if (r != null) foreach (var v in r.GetValueNames()) if (v != "") all.Add(new StartApp { Name = v, Value = v, Approved = k.Ok, User = k.Hive == me, On = Enabled(a, v) }); } catch { }
+            try { using (var r = k.Hive.OpenSubKey(k.Key)) using (var a = k.Hive.OpenSubKey(k.Ok)) if (r != null) foreach (var v in r.GetValueNames()) if (v != "") all.Add(new StartApp { Name = Friendly(v, "" + r.GetValue(v)), Value = v, Approved = k.Ok, User = k.Hive == me, On = Enabled(a, v) }); } catch { }
         foreach (var f in new[] { new { Dir = Environment.SpecialFolder.Startup, Hive = me }, new { Dir = Environment.SpecialFolder.CommonStartup, Hive = pc } })
             try {
                 using (var a = f.Hive.OpenSubKey(ok + "StartupFolder")) foreach (var x in Directory.GetFiles(Environment.GetFolderPath(f.Dir))) {
@@ -387,6 +405,15 @@ public partial class BoostWindow {
             }
             catch { }
         return all;
+    }
+    // "com.company.app" is the name of the registry; the program says how it is called
+    public static string Friendly(string name, string command) {
+        try {
+            var m = System.Text.RegularExpressions.Regex.Match(Environment.ExpandEnvironmentVariables(command), "\\A\\s*(?:\"([^\"]+)\"|(.+?\\.exe)(?=\\s|\\z))", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var d = FileVersionInfo.GetVersionInfo(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).FileDescription; if (!string.IsNullOrWhiteSpace(d) && d.Trim().Length < 40) return d.Trim();
+        }
+        catch { }
+        return name;
     }
     public static int CountStartup() { return StartApps().Count(a => a.On); }
     // the switch of Task Manager, for what is only of this user. The same bytes as Set-StartupApproved (tools\startup\engine.ps1)

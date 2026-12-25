@@ -17,7 +17,7 @@ BeforeAll {
         actions = @(@{ registry = $script:Key; name = 'v'; value = 5; type = 'DWord' }) } | ConvertTo-Json -Depth 5))
     function Invoke-Job([string]$Do, [hashtable]$Params = @{}, [string[]]$Engines = @()) {
         $P = [hashtable]::Synchronized(@{ Log = [Collections.Concurrent.ConcurrentQueue[string]]::new(); Detail = ''; Fraction = 0.0 })
-        $job = @{ Do = $Do; Params = $Params; Engines = $Engines; Progress = $P; Secure = $script:Sec; BackupFile = (Join-Path $script:Sec 'backup.json'); SecureOk = $true; OldSecureNote = '' }
+        $job = @{ Do = $Do; Params = $Params; Engines = $Engines; Progress = $P; Root = $script:Data; Secure = $script:Sec; BackupFile = (Join-Path $script:Sec 'backup.json'); SecureOk = $true; OldSecureNote = '' }
         $ps = [powershell]::Create()
         try {
             [void]$ps.AddScript('param($s, $j) Set-ExecutionPolicy Bypass -Scope Process -Force; & $s -PanelJob $j').AddArgument($script:Core).AddArgument($job)

@@ -21,6 +21,7 @@
     "Si vuelve a pasar, cuéntalo en github.com/bila4l4/OptiEleven/issues.": "If it happens again, report it at github.com/bila4l4/OptiEleven/issues.",
     "OptiEleven está instalado": "OptiEleven is installed",
     "Lo tienes en el menú Inicio. La primera vez que lo abras, Windows te pedirá permiso.": "It is in the Start menu. The first time you open it, Windows asks for permission.",
+    "Usar el tema de Windows": "Use the Windows theme",
     "Salir de OptiEleven": "Exit OptiEleven",
     "Actualizando a {0}...": "Updating to {0}...",
     "Abriendo...": "Opening...",
@@ -1495,7 +1496,13 @@
     "Ninguna app tuya se abre con Windows.": "None of your apps open with Windows.",
     "De todos los usuarios": "For all users",
     "Se cambian en el panel: afectan a todas las cuentas.": "They are changed in the panel: they affect every account.",
-    "Ver más en el panel": "See more in the panel"
+    "Ver más en el panel": "See more in the panel",
+    "Hay una cosa importante": "There is one important thing",
+    "Tu PC está bien y se puede mejorar una cosa": "Your PC is fine and one thing can be better",
+    "Abrir con Ctrl + Alt + B": "Open with Ctrl + Alt + B",
+    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "Opens this window from anywhere, also while you play in borderless window.",
+    "OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.": "OptiEleven is open with another administrator account, and this session belongs to {0}. What is only yours (some tweaks, startup, temporary files, downloads and games) isn't changed from here. What is for the whole PC works as usual.",
+    "Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.": "This belongs to your Windows account, and OptiEleven is open with another administrator account: it can't be applied, undone or checked from here."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],
@@ -1658,6 +1665,10 @@
     ["^  no se pudo quitar (.*?): (.*)$", "  couldn't remove $1: $2"],
     ["^Error al iniciar el panel: (.*)$", "Error starting the panel: $1"],
     ["^Error al iniciar el panel:$", "Error starting the panel:"],
-    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies of what was removed ($1)"]
+    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies of what was removed ($1)"],
+    ["^La carpeta de datos la podía cambiar otra cuenta\\. Se ha apartado como (.*) y se ha creado una nueva con tus preferencias y tu historial\\.$", "Another account could change the data folder. It was set aside as $1 and a new one was made with your preferences and your history."],
+    ["^No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: (.*)$", "Couldn't protect the data folder, so this time the one of your user is used: $1"],
+    ["^El Explorador de Windows está cerrado y no se ha podido abrir: (.*)$", "File Explorer is closed, so this couldn't be opened: $1"],
+    ["^No se pudo abrir (.*?): (.*)$", "Couldn't open $1: $2"]
   ]
 }

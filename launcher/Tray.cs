@@ -96,6 +96,21 @@ public static class Tray {
         get { return File.Exists(AutoFile); }
         set { if (value) { Directory.CreateDirectory(Data); File.WriteAllText(AutoFile, ""); } else File.Delete(AutoFile); }
     }
+    // ---------- the keys that open the window: off until the user turns them on
+    static string KeysFile { get { return Path.Combine(Data, "keys.txt"); } }
+    public static bool Keys {
+        get { return File.Exists(KeysFile); }
+        set { if (value) { Directory.CreateDirectory(Data); File.WriteAllText(KeysFile, ""); } else File.Delete(KeysFile); }
+    }
+    class HotKey : NativeWindow {
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        readonly Action pressed;
+        public HotKey(Action pressed) { this.pressed = pressed; CreateHandle(new CreateParams()); }
+        public void Set(bool on) { UnregisterHotKey(Handle, 1); if (on) RegisterHotKey(Handle, 1, 0x4003, 0x42); }   // Ctrl + Alt, no repeats; B
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312) pressed(); base.WndProc(ref m); }
+    }
+
     // low twice in a row (a minute apart), half an hour after the last time, and never over a game, a video or a presentation in full screen
     public static bool Due(double used, bool before, double minutes, int state) { return used >= 0.85 && before && minutes >= 30 && state != 2 && state != 3 && state != 4; }
     static bool low; static DateTime freed = DateTime.MinValue;
@@ -106,6 +121,11 @@ public static class Tray {
         double used = 1 - (double)m.Free / m.Total; bool due = Due(used, low, (DateTime.UtcNow - freed).TotalMinutes, state); low = used >= 0.85;
         if (due) { freed = DateTime.UtcNow; Admin.RunTask(new[] { "-QuickBoost", "memory", "-BoostToken", Guid.NewGuid().ToString("N") }); }
     }
+
+    // the menu of the icon in the dark theme of Windows. These two have no name and no documentation; without them it is white, as before
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#136")] static extern void FlushMenuThemes();
+    static void DarkMenu() { try { SetPreferredAppMode(Words.Dark() ? 2 : 3); FlushMenuThemes(); } catch { } }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void RunIcon(EventWaitHandle quit, EventWaitHandle show) {
@@ -125,6 +145,7 @@ public static class Tray {
                 try { SetStartup(startup, !File.Exists(StartupLink(startup))); }
                 catch (Exception e) { MessageBox.Show(T("No se pudo cambiar el inicio con Windows.") + "\n\n" + e.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             };
+            DarkMenu(); ni.MouseDown += delegate { DarkMenu(); };
             menu.Popup += delegate { auto.Checked = File.Exists(StartupLink(startup)); };
             menu.MenuItems.AddRange(new[] { boost, new MenuItem(T("Abrir OptiEleven"), delegate { OpenPanel("home"); }), new MenuItem("-"), auto,
                 new MenuItem("-"), new MenuItem(T("Salir de OptiEleven"), delegate { Leave(quit); }) });
@@ -138,14 +159,21 @@ public static class Tray {
             var watch = new System.Windows.Forms.Timer { Interval = 60000 }; watch.Tick += delegate { ThreadPool.QueueUserWorkItem(delegate { Watch(); }); }; watch.Start();
             var ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             ThreadPool.RegisterWaitForSingleObject(quit, delegate { ui.Post(delegate { Application.Exit(); }, null); }, null, -1, true);
+            // the window is another process: the file tells
+            var keys = new HotKey(delegate { ShowWindow(show); }); keys.Set(Keys); FileSystemWatcher see = null;
+            try {
+                see = new FileSystemWatcher(Data, "keys.txt"); FileSystemEventHandler change = delegate { ui.Post(delegate { keys.Set(Keys); }, null); };
+                see.Created += change; see.Deleted += change; see.EnableRaisingEvents = true;
+            }
+            catch { }
             Application.Run();
-            ni.Visible = false;
+            ni.Visible = false; if (see != null) see.Dispose(); keys.Set(false);
         }
     }
 
     // ---------- the window
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void RunWindow(EventWaitHandle quit, EventWaitHandle show, bool now) { new BoostWindow().Run(quit, show, now); }
+    static void RunWindow(EventWaitHandle quit, EventWaitHandle show, bool now) { OptiEleven.Panel.ModernWpf(); new BoostWindow().Run(quit, show, now); }
 
     public class BoostApp { public string Name; public string[] Proc; public bool On; public string Desc; public double Memory; }
     // the table of the booster (tools\booster\engine.ps1), so there is only one list of what can be closed

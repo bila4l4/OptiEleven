@@ -90,6 +90,7 @@ static class Admin {
             { "CommonProgramFiles", dir(Environment.SpecialFolder.CommonProgramFiles) }, { "CommonProgramW6432", dir(Environment.SpecialFolder.CommonProgramFiles) }, { "CommonProgramFiles(x86)", dir(Environment.SpecialFolder.CommonProgramFilesX86) },
             { "PUBLIC", Path.GetDirectoryName(dir(Environment.SpecialFolder.CommonDocuments)) }, { "USERPROFILE", me }, { "HOMEDRIVE", me.Substring(0, 2) }, { "HOMEPATH", me.Substring(2) },
             { "LOCALAPPDATA", local }, { "APPDATA", Under(Environment.GetEnvironmentVariable("APPDATA"), me, me + "\\AppData\\Roaming") }, { "TEMP", temp }, { "TMP", temp } };
+        v["PSModulePath"] = Modules(win, pf, Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.Machine));
         foreach (var n in new[] { "USERNAME", "USERDOMAIN", "USERDOMAIN_ROAMINGPROFILE", "COMPUTERNAME", "LOGONSERVER", "SESSIONNAME" }) v[n] = Environment.GetEnvironmentVariable(n);
         if (Directory.Exists(drive + "\\Program Files (Arm)")) { v["ProgramFiles(Arm)"] = drive + "\\Program Files (Arm)"; v["CommonProgramFiles(Arm)"] = drive + "\\Program Files (Arm)\\Common Files"; }
         foreach (string n in new ArrayList(Environment.GetEnvironmentVariables().Keys)) if (!v.ContainsKey(n)) Environment.SetEnvironmentVariable(n, null);
@@ -97,6 +98,12 @@ static class Admin {
         // after the lines above, because these are written with %SystemRoot%
         foreach (DictionaryEntry x in Environment.GetEnvironmentVariables(EnvironmentVariableTarget.Machine)) if (!v.ContainsKey("" + x.Key)) Environment.SetEnvironmentVariable("" + x.Key, "" + x.Value);
         Environment.SetEnvironmentVariable("PATH", (Environment.GetEnvironmentVariable("PATH") ?? win + "\\System32;" + win) + Winget(pf));
+    }
+    // Where PowerShell finds its modules: only folders of administrators. When this is exactly the value of the computer, Windows PowerShell 5.1 puts
+    // the Documents of the user in front, so then the two go the other way round. The consoles opened from here get it too
+    public static string Modules(string win, string pf, string computer) {
+        string a = win + "\\System32\\WindowsPowerShell\\v1.0\\Modules", b = pf + "\\WindowsPowerShell\\Modules";
+        return (a + ";" + b).Equals(computer, StringComparison.OrdinalIgnoreCase) ? b + ";" + a : a + ";" + b;
     }
     // winget is only in the PATH of the user, through a link in a folder of theirs: here it is the program that link opens
     static string Winget(string pf) {

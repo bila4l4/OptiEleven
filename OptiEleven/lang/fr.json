@@ -21,6 +21,7 @@
     "Si vuelve a pasar, cuéntalo en github.com/bila4l4/OptiEleven/issues.": "Si cela se reproduit, signalez-le sur github.com/bila4l4/OptiEleven/issues.",
     "OptiEleven está instalado": "OptiEleven est installé",
     "Lo tienes en el menú Inicio. La primera vez que lo abras, Windows te pedirá permiso.": "Il est dans le menu Démarrer. À la première ouverture, Windows vous demandera l’autorisation.",
+    "Usar el tema de Windows": "Utiliser le thème de Windows",
     "Salir de OptiEleven": "Quitter OptiEleven",
     "Actualizando a {0}...": "Mise à jour vers {0}...",
     "Abriendo...": "Ouverture...",
@@ -1650,7 +1651,13 @@
     "Ninguna app tuya se abre con Windows.": "Aucune de vos applications ne s’ouvre avec Windows.",
     "De todos los usuarios": "Pour tous les utilisateurs",
     "Se cambian en el panel: afectan a todas las cuentas.": "Elles se changent dans le panneau : elles concernent tous les comptes.",
-    "Ver más en el panel": "Voir plus dans le panneau"
+    "Ver más en el panel": "Voir plus dans le panneau",
+    "Hay una cosa importante": "Il y a un point important",
+    "Tu PC está bien y se puede mejorar una cosa": "Votre PC va bien et une chose peut être améliorée",
+    "Abrir con Ctrl + Alt + B": "Ouvrir avec Ctrl + Alt + B",
+    "Abre esta ventana desde cualquier sitio, también jugando en ventana sin bordes.": "Ouvre cette fenêtre de n’importe où, même quand vous jouez en fenêtré sans bordure.",
+    "OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.": "OptiEleven est ouvert avec un autre compte administrateur et cette session est celle de {0}. Ce qui ne concerne que votre compte (certains réglages, démarrage, fichiers temporaires, téléchargements et jeux) n'est pas modifié d'ici. Ce qui concerne tout le PC fonctionne comme d'habitude.",
+    "Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.": "Cela concerne votre compte Windows, et OptiEleven est ouvert avec un autre compte administrateur : impossible de l'appliquer, de l'annuler ou de le vérifier d'ici."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],
@@ -1818,6 +1825,10 @@
     ["^  no se pudo quitar (.*?): (.*)$", "  impossible de supprimer $1 : $2"],
     ["^Error al iniciar el panel: (.*)$", "Erreur au démarrage du panneau : $1"],
     ["^Error al iniciar el panel:$", "Erreur au démarrage du panneau :"],
-    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies des éléments supprimés ($1)"]
+    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies des éléments supprimés ($1)"],
+    ["^La carpeta de datos la podía cambiar otra cuenta\\. Se ha apartado como (.*) y se ha creado una nueva con tus preferencias y tu historial\\.$", "Un autre compte pouvait modifier le dossier de données. Il a été mis de côté comme $1 et un nouveau a été créé avec vos préférences et votre historique."],
+    ["^No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: (.*)$", "Impossible de protéger le dossier de données : cette fois, celui de votre compte est utilisé. $1"],
+    ["^El Explorador de Windows está cerrado y no se ha podido abrir: (.*)$", "L’Explorateur Windows est fermé, impossible d’ouvrir : $1"],
+    ["^No se pudo abrir (.*?): (.*)$", "Impossible d’ouvrir $1 : $2"]
   ]
 }

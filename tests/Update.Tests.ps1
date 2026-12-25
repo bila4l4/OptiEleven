@@ -121,6 +121,9 @@ Describe 'Hash check' {
         @{ Case = 'one altered'; One = 'Valid:CN=A'; Two = 'HashMismatch:CN=A'; Need = ''; Want = '*without a valid signature*' }
         @{ Case = 'two signers'; One = 'Valid:CN=A'; Two = 'Valid:CN=B'; Need = ''; Want = '*more than one signer*' }
         @{ Case = 'another signer than this copy'; One = 'Valid:CN=B'; Two = 'Valid:CN=B'; Need = 'CN=A'; Want = '*expected CN=A*' }
+        @{ Case = 'another signer that this copy lists'; One = 'Valid:CN=A'; Two = 'Valid:CN=A'; Need = @('CN=Old', 'CN=A'); Want = '' }
+        @{ Case = 'a signer that this copy does not list'; One = 'Valid:CN=C'; Two = 'Valid:CN=C'; Need = @('CN=A', 'CN=B'); Want = '*expected CN=A or CN=B*' }
+        @{ Case = 'two listed signers in one release'; One = 'Valid:CN=A'; Two = 'Valid:CN=B'; Need = @('CN=A', 'CN=B'); Want = '*more than one signer*' }
     ) {
         param($One, $Two, $Need, $Want)
         $script:Sig = @{ 'OptiEleven.ps1' = $One; 'Update.ps1' = $Two }
@@ -136,6 +139,32 @@ Describe 'Hash check' {
         $d = New-FakeApp (Join-Path $TestDrive 'sig') 'v2.4.0'
         Assert-OESignatures $d | Should -Be 'unsigned'
         { Assert-OESignatures $d 'CN=Someone' } | Should -Throw '*not signed*'
+        { Assert-OESignatures $d 'CN=Someone', 'CN=Next' } | Should -Throw '*not signed*'
+    }
+    It 'who may sign the next update: <Case>' -TestCases @(
+        @{ Case = 'the signer of this copy and its list'; One = 'Valid:CN=A'; Two = 'Valid:CN=A'; Want = @('CN=A', 'CN=New') }
+        @{ Case = 'not the list if Update.ps1 was altered'; One = 'Valid:CN=A'; Two = 'HashMismatch:CN=A'; Want = @('CN=A') }
+        @{ Case = 'not the list if somebody else signed Update.ps1'; One = 'Valid:CN=A'; Two = 'Valid:CN=New'; Want = @('CN=A') }
+        @{ Case = 'nobody, not even the list, if the signature of this copy is broken'; One = 'HashMismatch:CN=A'; Two = 'Valid:CN=A'; Want = $null }
+        @{ Case = 'nothing is asked of an unsigned copy'; One = 'NotSigned:'; Two = 'NotSigned:'; Want = @() }
+    ) {
+        param($One, $Two, $Want)
+        $script:Sig = @{ 'OptiEleven.ps1' = $One; 'Update.ps1' = $Two }
+        Mock Get-AuthenticodeSignature {
+            $f = if ($LiteralPath) { [string]$LiteralPath } else { [string]$FilePath }
+            $st, $cn = $script:Sig[(Split-Path $f -Leaf)].Split(':')
+            [pscustomobject]@{ Path = $f; Status = $st; SignerCertificate = $(if ($cn) { [pscustomobject]@{ Subject = $cn } }) }
+        }
+        $OESigners = @('CN=New')
+        $d = New-FakeApp (Join-Path $TestDrive 'who') 'v2.4.0'
+        $got = @(Get-OESigner $d)
+        if ($null -eq $Want) { $got.Count | Should -Be 1; $got[0] | Should -Match 'not valid' } else { $got -join '|' | Should -Be ($Want -join '|') }
+    }
+    It 'the list of signers is code of Update.ps1 and not something it reads' {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $AppDir 'Update.ps1'), [ref]$null, [ref]$null)
+        $a = @($ast.FindAll({ param($x) $x -is [Management.Automation.Language.AssignmentStatementAst] -and $x.Left.Extent.Text -match 'OESigners' }, $true))
+        $a.Count | Should -Be 1
+        @($a[0].Right.FindAll({ param($x) $x -is [Management.Automation.Language.CommandAst] -or $x -is [Management.Automation.Language.VariableExpressionAst] }, $true)).Count | Should -Be 0
     }
 }
 
