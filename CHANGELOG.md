@@ -2,7 +2,7 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
-## 2.7.0 (not released yet)
+## 2.7.0 (2026-12-25)
 
 - **One administrator prompt.** Windows asks once, the first time; after that the panel and the icon next to the clock open without it. For that OptiEleven moves to `Program Files\OptiEleven`, where programs without administrator rights can't change it, and opens through a task of its own in Task Scheduler. An installed copy moves by itself the first time it opens after the update, with its shortcuts. You can turn this off in the gear menu, and it stays off if your User Account Control is at **Always notify**. How it is kept safe is in [SECURITY.md](SECURITY.md).
 - **A new window next to the clock**, with a look of its own: our logo shows how much memory is in use, and when you press it the 11 takes off while it frees memory and temporary files. It has new pages: the apps that are open, to close them; the rest of the tools; and its preferences.
