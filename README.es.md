@@ -23,7 +23,7 @@ También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 
 [English](README.md) · Español
 
-<img src="docs/demo.gif" width="800" alt="Demo de OptiEleven: el anillo de salud del PC se dibuja, cada parte enseña su detalle, Liberar memoria libera RAM y temporales, y luego la página de Privacidad con sus ajustes">
+<img src="docs/demo.gif" width="800" alt="Demo de OptiEleven: la ventana junto al reloj sobre el panel. Al pulsar Liberar memoria el 11 del logo despega y la memoria en uso baja del 71 al 54 por ciento">
 
 </div>
 
@@ -38,18 +38,18 @@ También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 
 | | |
 |---|---|
-| **Inicio** | Una nota de 0 a 100 para tu PC, repartida en privacidad, rendimiento, espacio y arranque. Pasa el ratón para ver el detalle y pulsa para arreglarlo. **Liberar memoria** libera RAM y temporales con un clic, sin cambiar ningún ajuste. |
+| **Inicio** | Una nota de 0 a 100 para tu PC, repartida en privacidad, rendimiento, espacio y arranque. Pasa el ratón para ver el detalle y pulsa para arreglarlo. Debajo, **¿Qué quieres hacer?** enseña en palabras normales lo que sabe hacer el panel: jugar mejor, un Windows más ligero, hacer sitio y arreglar problemas. **Liberar memoria** libera RAM y temporales con un clic, sin cambiar ningún ajuste. |
 | **Revisar mi PC** | Un botón busca virus (con Windows Defender), archivos basura, programas que frenan el arranque, fallos recientes y archivos raros, y enseña un plan. Nada cambia hasta que pulsas **Arreglar lo marcado**. Con tu propia clave de Claude, una IA opcional explica el resultado y responde preguntas. |
 | **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **Medir FPS** (los FPS de un juego antes y después de un cambio, y qué lo frena), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
 | **Privacidad** | Telemetría, anuncios y sugerencias, Copilot y Recall, historial de actividad, Bing en Inicio y servicios de diagnóstico. |
-| **Limpiar** | Temporales, restos de actualizaciones, cachés y volcados, con lo que ocupa cada cosa; un árbol de **espacio en disco** como WinDirStat; quitar apps preinstaladas; y un **desinstalador** que ejecuta el de cada programa y luego busca lo que ha dejado (carpetas, registro, servicios, tareas, accesos directos, reglas del firewall), con una copia para restaurarlo. |
+| **Limpiar** | Temporales, restos de actualizaciones, cachés y volcados, con lo que ocupa cada cosa; **archivos grandes y repetidos**, con las descargas que olvidaste, que van a la papelera; un árbol de **espacio en disco** como WinDirStat; quitar apps preinstaladas; y un **desinstalador** que ejecuta el de cada programa y luego busca lo que ha dejado (carpetas, registro, servicios, tareas, accesos directos, reglas del firewall), con una copia para restaurarlo. |
 | **Instalar** | Más de 100 apps con winget, con sus logos y actualizar todo, o un instalador de un solo archivo para otro PC. |
 | **Red** | DNS con un clic (Cloudflare, Google, Quad9), latencia, test de velocidad y una prueba de lag que dice si los cortes están en tu casa o fuera. |
 | **Reparar** | DISM + SFC, comprobar disco, restablecer la red, Windows Update y la Store, caché de iconos e informe de batería. **Cierres y reinicios** dice en claro por qué se cerró un juego o se reinició el PC. |
 | **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz y cable de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica, estado de los discos), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta, ajuste, reparación o app para instalar, por su nombre o por lo que te pasa («pantalla azul», «disco lleno»). |
-| **Boost rápido** | Un icono junto al reloj con su propia ventana pequeña: cierra las apps que elijas, libera memoria y borra temporales. Luego las vuelve a abrir. Aparece al abrir OptiEleven; clic derecho para quitarlo. |
+| **El icono junto al reloj** | Una ventana pequeña con la memoria en uso dentro de nuestro logo. Lo pulsas y despega: **Boost** cierra las apps que elijas, libera memoria y borra temporales, y vuelve a abrir las apps cuando quieras. También enseña lo que está abierto para cerrarlo, puede liberar memoria solo cuando está casi llena y tiene accesos a lo demás. Arranca con Windows si instalaste OptiEleven; clic derecho para quitarlo. |
 
 61 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
 
@@ -74,7 +74,7 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
 
 ## Empezar
 
-1. Abre **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. Si Windows enseña una ventana azul (el archivo aún no está firmado), pulsa **Más información** > **Ejecutar de todas formas**. Acepta el aviso de administrador: OptiEleven se instala para tu usuario en `%LOCALAPPDATA%\OptiEleven`, con un acceso directo en el menú Inicio, y se abre.
+1. Abre **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. Si Windows enseña una ventana azul (el archivo aún no está firmado), pulsa **Más información** > **Ejecutar de todas formas**. Acepta el aviso de administrador: OptiEleven se instala en `Archivos de programa\OptiEleven`, con un acceso directo en el menú Inicio, y se abre. Es la única vez que Windows pregunta: después el panel y el icono junto al reloj se abren sin aviso ([cómo](#un-solo-aviso-de-administrador)).
 
    ¿Prefieres el comando? Clic derecho en el botón Inicio → **Terminal**, pégalo y pulsa Enter:
 
@@ -82,15 +82,21 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
    irm optieleven.app | iex
    ```
 
-   Descarga la última versión en `%LOCALAPPDATA%\OptiEleven`, la comprueba con el `SHA256SUMS.txt` de la release y la abre. Si lo vuelves a ejecutar, la actualiza. Si quieres, [lee el script](run.ps1) antes; es corto.
+   Descarga la última versión en `%LOCALAPPDATA%\OptiEleven`, la comprueba con el `SHA256SUMS.txt` de la release y la abre. Con tu permiso pasa a `Archivos de programa\OptiEleven`, como con el instalador. Si lo vuelves a ejecutar, la actualiza. Si quieres, [lee el script](run.ps1) antes; es corto.
 
    ¿Prefieres no instalar nada? **[Descarga OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, descomprímelo donde quieras y haz doble clic en **`OptiEleven.exe`**. Es un lanzador pequeño que ejecuta `OptiEleven.ps1` de la misma carpeta. Si el exe está bloqueado, `OptiEleven.cmd` hace lo mismo.
 
    Para comprobar un archivo antes, compara `Get-FileHash .\OptiEleven-Setup.exe` (o el zip) con `SHA256SUMS.txt` en la [página de la release](https://github.com/bila4l4/OptiEleven/releases/latest). Ejecútalo en la carpeta del archivo; da igual que las letras salgan en mayúsculas o minúsculas. Demuestra que la descarga es el archivo publicado; no es una firma.
-2. Empieza por **Inicio**: pulsa **Liberar memoria** o el trozo del anillo que quieras mejorar.
+2. Empieza por **Inicio**: pulsa **Revisar mi PC** o elige lo que quieres hacer.
 3. Para aplicar ajustes, actívalos, revisa la hoja de cambios y pulsa **Aplicar cambios**. El panel te ofrece antes un punto de restauración. Reinicia si te lo pide.
 
-Requisitos: Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows. Sin permisos de administrador el panel se abre en solo lectura, así que puedes mirar sin riesgo: ejecuta el comando y rechaza el aviso de administrador. `OptiEleven.exe` y `OptiEleven.cmd` siempre piden administrador y no se abren si lo rechazas.
+Requisitos: Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows. Sin permisos de administrador el panel se abre en solo lectura, así que puedes mirar sin riesgo: ejecuta el comando y rechaza el aviso de administrador. `OptiEleven.exe` y `OptiEleven.cmd` necesitan administrador y no se abren si lo rechazas.
+
+### Un solo aviso de administrador
+
+Windows pregunta una vez, la primera. Con ese permiso OptiEleven se copia a `Archivos de programa\OptiEleven`, donde otros programas sin permisos de administrador no pueden cambiarlo, y crea una tarea en el Programador de tareas que lo abre como administrador. La tarea solo abre esa copia, en una de sus páginas o para un Boost, y solo tu usuario puede iniciarla.
+
+Si prefieres que pregunte siempre, apaga **Abrir sin pedir permiso cada vez** en el menú del engranaje. Si tienes el Control de cuentas de usuario al máximo (**Notificarme siempre**), OptiEleven lo respeta y no crea la tarea. Una copia abierta desde una carpeta tuya (el zip) se queda donde está y pregunta como siempre.
 
 ### Línea de comandos
 
@@ -119,9 +125,9 @@ Otras opciones:
 
 Deshaz antes los ajustes que quieras recuperar (desde **Historial**, o desactívalos y aplica): al quitar la app se quedan como están.
 
-**Si usaste OptiEleven-Setup.exe:** Configuración > Aplicaciones > Aplicaciones instaladas > OptiEleven > **Desinstalar**. Quita la app, sus preferencias, sus accesos directos y el icono junto al reloj. El historial y los estados originales guardados se quedan en `%ProgramData%\OptiEleven` y `%ProgramData%\OptiEleven.secure`, para que una instalación nueva aún pueda deshacer; borra esas dos carpetas si no las quieres.
+**Si usaste OptiEleven-Setup.exe o el comando:** Configuración > Aplicaciones > Aplicaciones instaladas > OptiEleven > **Desinstalar**. Quita la app, sus preferencias, sus accesos directos, su tarea y el icono junto al reloj. El historial y los estados originales guardados se quedan en `%ProgramData%\OptiEleven` y `%ProgramData%\OptiEleven.secure`, para que una instalación nueva aún pueda deshacer; borra esas dos carpetas si no las quieres.
 
-**Si usaste el comando o el zip:** borra `%LOCALAPPDATA%\OptiEleven` (la app) y `%ProgramData%\OptiEleven` (historial y registro) y `%ProgramData%\OptiEleven.secure` (copias de seguridad, las copias del Desinstalador y la lista de Mis juegos), y la clave del registro `HKLM\SOFTWARE\OptiEleven`.
+**Si usaste el zip:** borra su carpeta, `%LOCALAPPDATA%\OptiEleven` (preferencias), `%ProgramData%\OptiEleven` (historial y registro) y `%ProgramData%\OptiEleven.secure` (copias de seguridad, las copias del Desinstalador y la lista de Mis juegos), y la clave del registro `HKLM\SOFTWARE\OptiEleven`.
 
 OptiEleven crea un acceso directo para tu usuario en el menú Inicio la primera vez que se abre. Para quitarlo, busca OptiEleven en Inicio, haz clic derecho > **Abrir ubicación de archivo** y borra el acceso directo. No vuelve a aparecer.
 

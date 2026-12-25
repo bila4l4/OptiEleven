@@ -4,7 +4,7 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     $script:Root = Split-Path $PSScriptRoot -Parent
-    foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Setup.ps1') { . (Join-Path $script:Root "OptiEleven\$f") }
+    foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Admin.ps1', 'Setup.ps1') { . (Join-Path $script:Root "OptiEleven\$f") }
     $src = [regex]::Match([IO.File]::ReadAllText($CorePath, [Text.Encoding]::UTF8), "(?s)\$GpSource = @'\r?\n(.+?)\r?\n'@").Groups[1].Value
     if (-not ('GP.Link' -as [type])) { Add-Type -TypeDefinition $src }
     $script:OELogFile = Join-Path $TestDrive 'update.log'
@@ -86,7 +86,7 @@ Describe 'The program' {
         $dist = Join-Path $TestDrive 'dist'; $rel = Join-Path $TestDrive 'rel\OptiEleven'; [void][IO.Directory]::CreateDirectory("$rel\native"); [void][IO.Directory]::CreateDirectory($dist)
         [IO.File]::WriteAllText("$rel\version.txt", 'v9.8.7')
         # stand-ins: they answer with what they got, and touch nothing of this PC
-        [IO.File]::WriteAllText("$rel\Update.ps1", ''); [IO.File]::WriteAllText("$rel\Desktop.ps1", 'function Set-OEStartMenu {}')
+        [IO.File]::WriteAllText("$rel\Update.ps1", 'function Get-OEVersionAt {}'); [IO.File]::WriteAllText("$rel\Admin.ps1", ''); [IO.File]::WriteAllText("$rel\Desktop.ps1", 'function Set-OEStartMenu {}')
         [IO.File]::WriteAllText("$rel\Setup.ps1", 'function Install-OECopy($From, $App) { [IO.File]::WriteAllText((Join-Path (Split-Path $App) "got.txt"), "$From|$App"); "installed" }; function Register-OEUninstall { }; function Uninstall-OECopy { "open" }')
         Add-Type -TypeDefinition 'public class SetupStandIn {}' -OutputAssembly "$rel\native\OptiEleven.Native.dll"
         Compress-Archive -LiteralPath $rel -DestinationPath "$dist\OptiEleven.zip"

@@ -18,7 +18,8 @@ Note the Windows edition, version and build (`winver`).
 - [ ] Click **Copy**, right-click Start → **Terminal**, paste and press Enter.
 - [ ] Accept the administrator prompt. The panel opens. How long did it take?
 - [ ] Note any warning: SmartScreen, antivirus, execution policy. Write down the exact text.
-- [ ] `%LOCALAPPDATA%\OptiEleven\app` now holds the app.
+- [ ] `C:\Program Files\OptiEleven\app` holds the app a few seconds later. Close the panel and open it from the Start menu: no administrator prompt.
+- [ ] Click the icon next to the clock and press the logo: it takes off, memory is freed, and there is no prompt.
 
 ## 3. Install from the zip
 
@@ -30,6 +31,8 @@ Note the Windows edition, version and build (`winver`).
 ## 4. First look
 
 - [ ] Home shows the greeting, the health ring and the four parts. Hover each part: does the detail make sense?
+- [ ] **What do you want to do?** Without help, find how to free up space, and how to know why the PC restarted.
+- [ ] Click **Optimize** in the menu: its pages open under it. Click it again: they close.
 - [ ] Switch **EN / ES** and **light / dark**. Everything is translated and readable.
 - [ ] Press **Ctrl+K** and search for "disk". The result opens Disk space.
 
@@ -60,7 +63,7 @@ Try each one without reading the README first.
 ## 8. Remove it
 
 - [ ] Undo the tweaks you want back (History, or turn them off and apply).
-- [ ] Delete `%LOCALAPPDATA%\OptiEleven` and `%ProgramData%\OptiEleven`. Nothing else is left behind.
+- [ ] Settings > Apps > Installed apps > OptiEleven > **Uninstall**. `C:\Program Files\OptiEleven`, the icon, the shortcut and the task `OptiEleven` in Task Scheduler are gone.
 
 ## Report what you found
 

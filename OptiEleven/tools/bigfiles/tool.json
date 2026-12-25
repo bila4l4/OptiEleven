@@ -1,0 +1,49 @@
+{
+  "id": "bigfiles",
+  "kind": "tool",
+  "category": "clean",
+  "order": 15,
+  "name": {
+    "es": "Grandes y repetidos",
+    "en": "Large and duplicates"
+  },
+  "title": {
+    "es": "Archivos grandes y repetidos",
+    "en": "Large and duplicate files"
+  },
+  "summary": {
+    "es": "Los que más ocupan, los que tienes dos veces y las descargas olvidadas.",
+    "en": "The ones that take the most, the ones you have twice and forgotten downloads."
+  },
+  "icon": "files",
+  "color": "Cat-Interfaz",
+  "view": "New-BigFilesPage",
+  "onShow": "Invoke-BigFilesOnShow",
+  "risk": "moderate",
+  "requiresAdmin": false,
+  "reversible": "partial",
+  "undo": {
+    "type": "recycle-bin",
+    "note": {
+      "es": "Todo va a la papelera: se recupera desde ahí hasta que la vacíes.",
+      "en": "Everything goes to the Recycle Bin: you can restore it from there until you empty it."
+    }
+  },
+  "keywords": [
+    "duplicados",
+    "repetidos",
+    "duplicate",
+    "grandes",
+    "large",
+    "descargas",
+    "downloads",
+    "fotos",
+    "photos",
+    "videos",
+    "copias",
+    "espacio",
+    "space",
+    "disco lleno",
+    "disk full"
+  ]
+}

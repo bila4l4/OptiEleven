@@ -23,7 +23,7 @@ There is also a [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 
 English · [Español](README.es.md)
 
-<img src="docs/demo.gif" width="800" alt="OptiEleven demo: the PC health ring draws in, each part shows its detail, Free up memory frees RAM and temp files, then the Privacy page with its tweaks">
+<img src="docs/demo.gif" width="800" alt="OptiEleven demo: the window next to the clock over the panel. Press Free up memory and the 11 of the logo takes off, then the memory in use goes down from 71 to 54 percent">
 
 </div>
 
@@ -38,18 +38,18 @@ English · [Español](README.es.md)
 
 | | |
 |---|---|
-| **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
+| **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. Below, **What do you want to do?** lists what the panel can do in plain words: play better, a lighter Windows, free up space and fix problems. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
 | **Check my PC** | One button looks for viruses (with Windows Defender), junk files, programs that slow down startup, recent crashes and odd files, and shows a plan. Nothing changes until you press **Fix what is marked**. With your own Claude key, an optional AI explains the result and answers questions. |
 | **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Measure FPS** (a game's FPS before and after a change, and what holds it back), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
 | **Privacy** | Telemetry, ads and suggestions, Copilot and Recall, activity history, Bing in Start and diagnostic services. |
-| **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
+| **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; **large and duplicate files**, with the downloads you forgot, which go to the Recycle Bin; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency, a speed test and a lag test that says if the drops are at home or outside. |
 | **Repair** | DISM + SFC, disk check, network reset, Windows Update reset, Store reset, icon cache and battery report. **Crashes and restarts** says in plain words why a game closed or the PC restarted. |
 | **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate and cable, memory modules and speed, graphics driver date, disk health), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool, tweak, repair or app to install, by name or by what is wrong ("blue screen", "disk full"). |
-| **Quick Boost** | An icon next to the clock with its own small window: closes the apps you choose, frees memory and deletes temporary files. Then it opens them again. It appears when you open OptiEleven; right-click it to remove it. |
+| **The icon next to the clock** | A small window with the memory in use inside our logo. Press it and it takes off: **Boost** closes the apps you choose, frees memory and deletes temporary files, and opens the apps again when you want. It also lists what is open so you can close it, can free memory by itself when it is almost full, and has shortcuts to the rest. It starts with Windows if you installed OptiEleven; right-click it to remove it. |
 
 61 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English and Spanish, light and dark.
 
@@ -74,7 +74,7 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
 
 ## Get started
 
-1. Open **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. If Windows shows a blue window (the file isn't signed yet), press **More info** > **Run anyway**. Accept the administrator prompt: OptiEleven is installed for your user in `%LOCALAPPDATA%\OptiEleven`, with a shortcut in the Start menu, and opens.
+1. Open **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. If Windows shows a blue window (the file isn't signed yet), press **More info** > **Run anyway**. Accept the administrator prompt: OptiEleven is installed in `Program Files\OptiEleven`, with a shortcut in the Start menu, and opens. It is the only time Windows asks: from then on the panel and the icon next to the clock open without the prompt ([how](#one-administrator-prompt)).
 
    Prefer the command? Right-click the Start button → **Terminal**, paste it and press Enter:
 
@@ -82,15 +82,21 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
    irm optieleven.app | iex
    ```
 
-   It downloads the latest release into `%LOCALAPPDATA%\OptiEleven`, checks it against the release's `SHA256SUMS.txt` and opens it. Running it again updates it. [Read the script](run.ps1) first if you like; it's short.
+   It downloads the latest release into `%LOCALAPPDATA%\OptiEleven`, checks it against the release's `SHA256SUMS.txt` and opens it. With your permission it moves to `Program Files\OptiEleven`, like the installer. Running it again updates it. [Read the script](run.ps1) first if you like; it's short.
 
    Prefer not to install? **[Download OptiEleven.zip](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven.zip)**, extract it anywhere and double-click **`OptiEleven.exe`**. It's a small launcher that runs `OptiEleven.ps1` from the same folder. If the exe is blocked, `OptiEleven.cmd` does the same thing.
 
    To check a file first, compare `Get-FileHash .\OptiEleven-Setup.exe` (or the zip) with `SHA256SUMS.txt` on the [release page](https://github.com/bila4l4/OptiEleven/releases/latest). Run it in the folder of the file; capital or small letters don't matter. It shows the download is the published file; it is not a signature.
-2. Start on **Home**: press **Free up memory**, or click the part of the ring you want to improve.
+2. Start on **Home**: press **Check my PC**, or pick what you want to do.
 3. To apply tweaks, flip them, review the change sheet and press **Apply changes**. The panel offers a restore point first. Restart if it asks you to.
 
-Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: run the command and decline the administrator prompt. `OptiEleven.exe` and `OptiEleven.cmd` always ask for administrator and don't open if you decline.
+Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: run the command and decline the administrator prompt. `OptiEleven.exe` and `OptiEleven.cmd` need administrator and don't open if you decline.
+
+### One administrator prompt
+
+Windows asks once, the first time. With that permission OptiEleven copies itself to `Program Files\OptiEleven`, where other programs without administrator rights can't change it, and makes a task in Task Scheduler that opens it as administrator. The task only opens that copy, on one of its pages or for a Boost, and only your user can start it.
+
+To be asked every time, turn off **Open without asking every time** in the gear menu. If your User Account Control is at its highest level (**Always notify**), OptiEleven respects it and makes no task. A copy opened from a folder of yours (the zip) stays there and asks as always.
 
 ### Command line
 
@@ -119,9 +125,9 @@ Other options:
 
 Undo the tweaks you want back first (from **History**, or turn them off and apply): removing the app leaves them as they are.
 
-**If you used OptiEleven-Setup.exe:** Settings > Apps > Installed apps > OptiEleven > **Uninstall**. It removes the app, its settings, its shortcuts and the icon next to the clock. The history and the saved original states stay in `%ProgramData%\OptiEleven` and `%ProgramData%\OptiEleven.secure`, so a new install can still undo; delete those two folders if you don't want them.
+**If you used OptiEleven-Setup.exe or the command:** Settings > Apps > Installed apps > OptiEleven > **Uninstall**. It removes the app, its settings, its shortcuts, its task and the icon next to the clock. The history and the saved original states stay in `%ProgramData%\OptiEleven` and `%ProgramData%\OptiEleven.secure`, so a new install can still undo; delete those two folders if you don't want them.
 
-**If you used the command or the zip:** delete `%LOCALAPPDATA%\OptiEleven` (the app) and `%ProgramData%\OptiEleven` (history and log) and `%ProgramData%\OptiEleven.secure` (backups, the Uninstaller's copies and the My games list), and the registry key `HKLM\SOFTWARE\OptiEleven`.
+**If you used the zip:** delete its folder, `%LOCALAPPDATA%\OptiEleven` (preferences), `%ProgramData%\OptiEleven` (history and log) and `%ProgramData%\OptiEleven.secure` (backups, the Uninstaller's copies and the My games list), and the registry key `HKLM\SOFTWARE\OptiEleven`.
 
 OptiEleven adds a shortcut to your user's Start menu the first time it opens. To remove it, search for OptiEleven in Start, right-click > **Open file location** and delete the shortcut. It doesn't come back.
 

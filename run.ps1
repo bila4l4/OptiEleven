@@ -1,7 +1,8 @@
 # OptiEleven one-line launcher
 #   irm optieleven.app | iex
 #
-# First run: downloads the latest release from GitHub into %LOCALAPPDATA%\OptiEleven and opens it.
+# First run: downloads the latest release from GitHub into %LOCALAPPDATA%\OptiEleven and opens it. When it opens, the
+# panel puts itself in Program Files, so that Windows asks for administrator only that first time, and updates itself there.
 # Later runs: a quick check on GitHub; if there's a newer release it's installed first, then the panel
 # opens. If GitHub doesn't answer, the version you have opens. Nothing else is installed.
 # Kept ASCII-only on purpose: it is read as text by Invoke-RestMethod.
@@ -92,7 +93,7 @@
 
     function Open-Panel {
         $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$entry`"")
-        $exe = Join-Path $app 'OptiEleven.exe'   # 2.0 and later; it asks for administrator itself
+        $exe = Join-Path $app 'OptiEleven.exe'   # 2.0 and later; it asks for administrator itself, only once since 2.7
         try {
             Write-Step 'Opening the panel (accept the administrator prompt)...'
             if (Test-Path $exe) { Start-Process $exe } else { Start-Process powershell.exe -ArgumentList $a -Verb RunAs }
@@ -121,6 +122,10 @@
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
         $true
     }
+
+    # already in Program Files: that copy updates itself
+    $there = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'OptiEleven\app\OptiEleven.exe'
+    if (Test-Path -LiteralPath $there) { Write-Step 'Opening the panel...'; Start-Process $there; Write-Host ''; return }
 
     # a power cut in the middle of an update can leave the app only under its backup name: put the newest copy back
     if (-not (Test-Path -LiteralPath $app)) {

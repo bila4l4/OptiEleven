@@ -18,7 +18,7 @@ param(
     [switch]$Status,
     [switch]$StatusData,  # internal: the panel runs itself with this in the background to check every tweak without freezing the window
     [hashtable]$PanelJob, # internal: and with this to run one action that changes the PC (Start-PanelJob)
-    [ValidateSet('run', 'undo')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
+    [ValidateSet('run', 'undo', 'memory')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
     [string]$BoostToken,
     [string]$CloseApps
 )
@@ -58,7 +58,9 @@ $script:UpdateLib = Join-Path $PSScriptRoot 'Update.ps1'
 $script:UpdateReady = $false
 if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config) -and (Test-Path -LiteralPath $script:UpdateLib)) {
     try {
-        . $script:UpdateLib; . (Join-Path $PSScriptRoot 'Desktop.ps1')
+        . $script:UpdateLib; . (Join-Path $PSScriptRoot 'Desktop.ps1'); . (Join-Path $PSScriptRoot 'Admin.ps1')
+        # the panel is already open: it comes to the front with this page, and this process ends
+        if ($script:IsAdmin -and (Send-OEPage $PSScriptRoot $Page)) { return }
         $script:UpdateReady = $true
         if ((Invoke-OEStartup -AppDir $PSScriptRoot -Page $Page) -eq 'handoff') { return }
         # opened with a double click, the current folder is the app's: Windows would not rename it, nor while a program opened from here runs
@@ -340,15 +342,15 @@ namespace GP {
         const int KeepFiles = 40;   // files kept per folder; the rest are added up in a single row
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
-        struct FindData {
+        internal struct FindData {
             public uint Attr; public long Created, Accessed, Written; public uint SizeHigh, SizeLow, R0, R1;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Alt;
         }
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern IntPtr FindFirstFileExW(string name, int level, out FindData data, int op, IntPtr filter, int flags);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool FindNextFileW(IntPtr h, out FindData data);
-        [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+        internal static extern IntPtr FindFirstFileExW(string name, int level, out FindData data, int op, IntPtr filter, int flags);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] internal static extern bool FindNextFileW(IntPtr h, out FindData data);
+        [DllImport("kernel32.dll")] internal static extern bool FindClose(IntPtr h);
 
         class Ctx { public System.Collections.Generic.Dictionary<string, long[]> Ext = new System.Collections.Generic.Dictionary<string, long[]>(System.StringComparer.OrdinalIgnoreCase); }
 
@@ -431,6 +433,82 @@ namespace GP {
         }
     }    public static class Ws {
         [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
+    }
+
+    // The large and the duplicate files of some folders, and the old ones of Downloads (tools/bigfiles). It leaves out what belongs to
+    // Windows, programs and games, and what is only in the cloud: reading that would download it.
+    public class BigFile { public string Path; public long Size, Written, Created; }
+    public static class BigFiles {
+        public static long Files, Bytes; public static string Current = ""; public static volatile bool Cancel;
+        const long Small = 1 << 20;   // smaller than this, a file is not worth the user's time
+        static readonly string[] Apart = { "steamapps", "xboxgames", "windowsapps", "epic games", "riot games", "gog games", "gog galaxy", "ubisoft game launcher", "battle.net", "node_modules" };
+
+        static bool Inside(string path, string dir) { return (path + "\\").StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+        static void Walk(string dir, bool top, string[] skip, System.Collections.Generic.List<BigFile> all) {
+            if (Cancel) return;
+            Current = dir; dir = dir.TrimEnd('\\');
+            var dirs = new System.Collections.Generic.List<string>(); var found = new System.Collections.Generic.List<BigFile>(); bool program = false; long seen = 0;
+            DiskScan.FindData fd; IntPtr h = DiskScan.FindFirstFileExW((dir.StartsWith(@"\\") ? dir : @"\\?\" + dir) + @"\*", 1, out fd, 0, IntPtr.Zero, 2);
+            if (h == new IntPtr(-1)) return;
+            try {
+                do {
+                    if (fd.Name == "." || fd.Name == "..") continue;
+                    if ((fd.Attr & 0x400) != 0 && (fd.R0 & 0x20000000) != 0) continue;   // junctions and links; a folder of OneDrive has the first bit and not the second
+                    string path = dir + "\\" + fd.Name;
+                    if ((fd.Attr & 0x10) != 0) {
+                        if ((fd.Attr & 6) == 0 && !fd.Name.StartsWith(".") && Array.IndexOf(Apart, fd.Name.ToLowerInvariant()) < 0 && !Array.Exists(skip, x => Inside(path, x))) dirs.Add(path);
+                        continue;
+                    }
+                    seen++;
+                    if (fd.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) program = true;
+                    long len = ((long)fd.SizeHigh << 32) | fd.SizeLow;
+                    if (len >= Small && (fd.Attr & 0x441004) == 0) found.Add(new BigFile { Path = path, Size = len, Written = fd.Written, Created = fd.Created });   // not of the system and not only in the cloud
+                } while (DiskScan.FindNextFileW(h, out fd));
+            }
+            finally { DiskScan.FindClose(h); }
+            Files += seen;
+            if (program && !top) return;   // a program or a game that is not installed: taking a file from it breaks it
+            all.AddRange(found);
+            foreach (var d in dirs) Walk(d, false, skip, all);
+        }
+
+        // edge: only the first and the last 64 KB, to discard fast. Null if it cannot be read
+        static string Hash(BigFile f, bool edge) {
+            try {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var s = new System.IO.FileStream(f.Path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete, 1 << 16, System.IO.FileOptions.SequentialScan)) {
+                    if (s.Length != f.Size) return null;
+                    var b = new byte[edge ? 1 << 16 : 1 << 20]; int n;
+                    if (edge) {
+                        n = s.Read(b, 0, b.Length); sha.TransformBlock(b, 0, n, null, 0);
+                        s.Seek(-b.Length, System.IO.SeekOrigin.End); n = s.Read(b, 0, b.Length); sha.TransformBlock(b, 0, n, null, 0);
+                    }
+                    else while ((n = s.Read(b, 0, b.Length)) > 0) { if (Cancel) return null; sha.TransformBlock(b, 0, n, null, 0); Bytes += n; }
+                    sha.TransformFinalBlock(b, 0, 0); return Convert.ToBase64String(sha.Hash);
+                }
+            }
+            catch { return null; }
+        }
+        static System.Collections.Generic.List<System.Collections.Generic.List<BigFile>> Split(System.Collections.Generic.IEnumerable<BigFile> files, Func<BigFile, string> key) {
+            var by = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<BigFile>>(); var r = new System.Collections.Generic.List<System.Collections.Generic.List<BigFile>>();
+            foreach (var f in files) { if (Cancel) break; string k = key(f); if (k == null) continue; System.Collections.Generic.List<BigFile> g; if (!by.TryGetValue(k, out g)) by[k] = g = new System.Collections.Generic.List<BigFile>(); g.Add(f); }
+            foreach (var g in by.Values) if (g.Count > 1) r.Add(g);
+            return r;
+        }
+
+        // { large files, groups of equal files (from the one that wastes the most), old files of Downloads }
+        public static object[] Scan(string[] roots, string[] skip, string downloads, long large, long before) {
+            Files = 0; Bytes = 0; Cancel = false;
+            var all = new System.Collections.Generic.List<BigFile>();
+            foreach (var r in roots) if (!Array.Exists(roots, x => !x.Equals(r, StringComparison.OrdinalIgnoreCase) && Inside(r, x))) Walk(r, true, skip, all);
+            all.Sort((a, b) => b.Size.CompareTo(a.Size));
+            var same = new System.Collections.Generic.List<BigFile[]>();
+            foreach (var size in Split(all, f => f.Size.ToString())) foreach (var edge in Split(size, f => Hash(f, true))) {
+                Current = edge[0].Path; foreach (var g in Split(edge, f => Hash(f, false))) same.Add(g.ToArray());
+            }
+            same.Sort((a, b) => (b[0].Size * (b.Length - 1)).CompareTo(a[0].Size * (a.Length - 1)));
+            return new object[] { all.FindAll(f => f.Size >= large).ToArray(), same.ToArray(), all.FindAll(f => Inside(f.Path, downloads) && f.Created < before && f.Written < before).ToArray() };
+        }
     }
     // the process whose window is in front (Measure FPS)
     public static class Front {
@@ -830,6 +908,7 @@ function Remove-Backup([string]$Id) { Sync-Store; $script:Store.PSObject.Propert
 function Start-Panel([string]$Page, [switch]$Admin) {
     $exe = Join-Path $PSScriptRoot 'OptiEleven.exe'
     $verb = @{}; if ($Admin) { $verb.Verb = 'RunAs' }
+    if ($Admin -and $script:UpdateReady -and (Test-OEInstalled $PSScriptRoot) -and (Get-OETask)) { $verb = @{} }   # OptiEleven.exe opens it as administrator without asking
     if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ArgumentList @('-Page', $Page) @verb -ErrorAction Stop }
     else { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Page', $Page) @verb -ErrorAction Stop }
 }
@@ -1348,6 +1427,7 @@ if ($QuickBoost) {
         . $script:UpdateLib; $lock = New-OEMutex $PSScriptRoot 'panel'
         foreach ($e in 'booster', 'cleanup') { . (Join-Path $PSScriptRoot "tools\$e\engine.ps1") }
         $r = if ($QuickBoost -eq 'undo') { Set-JobStage 'Devolviendo todo a como estaba' 0.3; Stop-BoostSession; @{ Left = [bool](Get-BoostState) } }
+             elseif ($QuickBoost -eq 'memory') { $m = Invoke-FreeMemory; Write-Log "Memoria casi llena: $(Format-Size $m.Ram) más de RAM libre." 'OK'; @{ Ram = $m.Ram } }   # the icon by itself, if the user turned it on
              else { Invoke-QuickBoost @("$CloseApps" -split ',') }
         $r.Done = $true; Write-QuickBoost $r
     }
@@ -1686,7 +1766,8 @@ $BrandColors = @{
       <Setter Property="FontSize" Value="12"/>
     </Style>
     <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="6"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
@@ -1930,7 +2011,7 @@ foreach ($c in @($ToolCats | Sort-Object { [int]$_.order })) {
         if (-not $g) { continue }
         $items += [pscustomobject]@{ Order = [int]$g.order; Key = $g.id; Def = @{ Tab = $g.id; Color = "Cat-$($g.id)"; Label = (Get-ToolText $g.name); Title = (Get-ToolText $g.name); Desc = (Get-ToolText $g.summary); Icon = $g.icon } }
     }
-    $items = @($items | Sort-Object Order)
+    $items = @($items | Sort-Object { [bool]$_.Def.Tab }, Order)   # what does something first, then the groups of tweaks
     if ($c.id -eq 'start') { foreach ($it in $items) { $it.Def.Nav = $true; $Pages[$it.Key] = $it.Def }; continue }
     if (-not $items.Count) { continue }
     $hub = "c-$($c.id)"; $col = if ($c.color) { $c.color } else { 'Accent' }
@@ -2495,6 +2576,7 @@ try {
                        else { T 'OptiEleven {0} está lista: reinicia para actualizar.' }
                 Show-UpdateBar 'download-simple' ($txt -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate }
             }
+            { $_ -eq 'manual' -and $r.Reason -eq 'protected' -and -not $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) } { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Ábrelo como administrador para instalarla.') -f $r.Tag) 'info' 'Reiniciar como admin' { Restart-AsAdmin }; break }
             'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } }
             'uptodate' { if ($Manual) { Show-UpdateBar 'check' ((T 'Tienes la última versión de OptiEleven ({0}).') -f $r.Current) 'ok' } }
             'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } } }
@@ -2547,7 +2629,15 @@ try {
     $miTray = [Windows.Controls.MenuItem]::new(); $miTray.Header = T 'Icono de Boost junto al reloj'
     $miTray.Add_Click({ Switch-TrayIcon })
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'OptiEleven-Tray.exe'))) { $miTray.Visibility = 'Collapsed' }   # a git checkout has no exe
-    foreach ($mi in @($miAuto, $miNow, $miTray, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
+    # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
+    $miAsk = [Windows.Controls.MenuItem]::new(); $miAsk.Header = T 'Abrir sin pedir permiso cada vez'
+    $miAsk.ToolTip = T 'Una tarea de Windows abre OptiEleven como administrador. Sin ella, Windows te pregunta siempre.'
+    $miAsk.Add_Click({
+        try { Set-OEAsk ([bool](Get-OETask)); Write-Log $(if (Get-OETask) { 'OptiEleven se abre sin pedir permiso cada vez.' } else { 'Windows pide permiso cada vez que se abre OptiEleven.' }) }
+        catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
+    })
+    if (-not ($script:UpdateReady -and $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
+    foreach ($mi in @($miAuto, $miNow, $miTray, $miAsk, [Windows.Controls.Separator]::new(), $miVer)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
         $on = $false; $ver = $null
@@ -2555,6 +2645,7 @@ try {
         $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
         $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
         $miTray.Icon = $(if ($script:UpdateReady -and (Test-OEMutex $PSScriptRoot 'tray')) { New-Icon 'check' 14 'Accent' } else { $null })
+        $miAsk.Icon = $(if ($miAsk.Visibility -eq 'Visible' -and (Get-OETask)) { New-Icon 'check' 14 'Accent' } else { $null })
         $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
         $ui.BtnSettings.ContextMenu.IsOpen = $true
     })
@@ -2610,13 +2701,38 @@ try {
     $script:NavParts = @{}
     foreach ($key in $Pages.Keys) {
         $pg = $Pages[$key]; if (-not $pg.Nav) { continue }
-        $g = New-Cols @('Auto', '*'); $g.Tag = $key
+        $g = New-Cols @('Auto', '*', 'Auto'); $g.Tag = $key
         $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink2' }); $ic.Margin = '2,0,14,0'
         [void](Add-At $g $ic 0)
         $lb = New-Text $pg.Label 14 'Ink'; $lb.VerticalAlignment = 'Center'; $lb.TextWrapping = 'NoWrap'
         [void](Add-At $g $lb 1)
+        $ch = New-Icon 'chevron-down' 11 'Muted'; $ch.VerticalAlignment = 'Center'; $ch.RenderTransformOrigin = '0.5,0.5'; $ch.RenderTransform = [Windows.Media.RotateTransform]::new(); [void](Add-At $g $ch 2)
         [void]$ui.Nav.Items.Add($g)
-        $script:NavParts[$key] = @{ Icon = $ic; Label = $lb }
+        $script:NavParts[$key] = @{ Icon = $ic; Label = $lb; Arrow = $ch }
+    }
+    # what a section has inside, in the menu itself: nobody has to guess what is behind "Optimize". One section open at a time.
+    function Get-NavKids([string]$Key) {
+        $k = @($Pages[$Key].Hub | Where-Object { $_ -and $Pages[$_] -and -not ($Pages[$_].ProOnly -and -not $script:Pro) })
+        if ($k.Count -gt 1) { $k }   # with one page only, the section is that page
+    }
+    function Open-NavSection([string]$Key) {
+        $kids = @(if ($Key) { Get-NavKids $Key })
+        if ("$($script:NavOpen) $($script:NavKids)" -ne "$Key $kids") {
+            foreach ($it in @($ui.Nav.Items | Where-Object { $script:NavKids -contains $_.Tag })) { $ui.Nav.Items.Remove($it); $script:NavParts.Remove([string]$it.Tag) }
+            $script:NavOpen = $Key; $script:NavKids = $kids
+            $at = 0; foreach ($it in $ui.Nav.Items) { $at++; if ($it.Tag -eq $Key) { break } }
+            foreach ($k in $kids) {
+                $g = [Windows.Controls.Grid]::new(); $g.Tag = $k; $g.Margin = '32,-2,0,-2'
+                $lb = New-Text $Pages[$k].Label 13 'Ink2'; $lb.TextWrapping = 'NoWrap'; $lb.TextTrimming = 'CharacterEllipsis'; [void]$g.Children.Add($lb)
+                $ui.Nav.Items.Insert($at, $g); $at++; $script:NavParts[$k] = @{ Label = $lb }
+            }
+            Start-Stagger @($ui.Nav.Items | Where-Object { $kids -contains $_.Tag })
+            if ($kids) { $ui.Nav.UpdateLayout(); $ui.Nav.ScrollIntoView($ui.Nav.Items[$at - 1]); $ui.Nav.ScrollIntoView($ui.Nav.Items[$at - 1 - $kids.Count]) }   # all of it in sight, in a small window
+        }
+        foreach ($k in $script:NavParts.Keys) {
+            $a = $script:NavParts[$k].Arrow; if (-not $a) { continue }
+            $a.Visibility = if (@(Get-NavKids $k).Count) { 'Visible' } else { 'Collapsed' }; $a.RenderTransform.Angle = $(if ($k -eq $script:NavOpen) { 180 } else { 0 })
+        }
     }
     function Update-NavColors {
         foreach ($k in $script:NavParts.Keys) {
@@ -3195,11 +3311,13 @@ try {
     $script:ModuleCache = @{}
     function Select-NavKey([string]$Key) {
         if (-not $Pages.Contains($Key)) { return }
-        # the navigation highlights the page or its category; then the requested page opens
+        # the navigation opens its section and highlights the page (the section, if it has one page only); then the requested page opens
         $navKey = if ($Pages[$Key].Nav) { $Key } else { $Pages[$Key].Parent }
+        if ($navKey) { Open-NavSection $navKey; if ($script:NavKids -contains $Key) { $navKey = $Key } }
         $item = $null; foreach ($it in $ui.Nav.Items) { if ($it -is [Windows.Controls.Grid] -and $it.Tag -eq $navKey) { $item = $it } }
         $script:NavTarget = $Key
         try { if ($item -and $ui.Nav.SelectedItem -ne $item) { $ui.Nav.SelectedItem = $item } else { Show-Page $Key } } finally { $script:NavTarget = $null }
+        if ($item) { $ui.Nav.ScrollIntoView($item) }
     }
     function Show-Page([string]$Key) {
         $pg = $Pages[$Key]
@@ -3256,8 +3374,14 @@ try {
         }
     }
     $script:PageSearches = @{}
-    $ui.Nav.Add_SelectionChanged({ Update-NavColors; if ($ui.Nav.SelectedItem) { Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { [string]$ui.Nav.SelectedItem.Tag }) } })
-    # a click (or Enter) on the section already highlighted goes back to its first page: there is no SelectionChanged then
+    $ui.Nav.Add_SelectionChanged({
+        if (-not $ui.Nav.SelectedItem) { return }   # the items of a section that closes
+        $k = [string]$ui.Nav.SelectedItem.Tag
+        if ($Pages[$k].Nav) { Open-NavSection $k }
+        Update-NavColors
+        Show-Page $(if ($script:NavTarget) { $script:NavTarget } else { $k })
+    })
+    # a click (or Enter) on the section already highlighted, where there is no SelectionChanged: back to its first page or, if it is there, it opens and closes
     $navAgain = {
         param($src, $e)
         if ($e.Key -and $e.Key -ne 'Return') { return }
@@ -3266,6 +3390,7 @@ try {
         $k = [string]$ui.Nav.SelectedItem.Tag
         # not when it is already there, nor in a section with one page only (no path above the title)
         if ($script:CurrentPage -ne $k -and ($Pages[$script:CurrentPage].Parent -ne $k -or $ui.BtnCrumb.Visibility -eq 'Visible')) { Show-Page $k }
+        elseif ($Pages[$k].Nav) { Open-NavSection $(if ($script:NavOpen -ne $k) { $k }) }
     }
     $ui.Nav.Add_PreviewMouseLeftButtonDown($navAgain); $ui.Nav.Add_PreviewKeyDown($navAgain)
     $ui.BtnCrumb.Add_Click({ if ($ui.Crumb.Tag) { Select-NavKey ([string]$ui.Crumb.Tag) } })
@@ -3315,7 +3440,11 @@ try {
     })
 
     # ---------- Pro view
-    function Update-ProNav { if ($script:CurrentPage -and $Pages[$script:CurrentPage].Hub) { Show-Page $script:CurrentPage } }   # Activity shows under System only with technical details on
+    # Activity shows under System only with technical details on
+    function Update-ProNav {
+        if ($script:NavOpen) { $sel = if ($ui.Nav.SelectedItem) { [string]$ui.Nav.SelectedItem.Tag }; Open-NavSection $script:NavOpen; if ($sel -and -not $ui.Nav.SelectedItem -and $Pages[$sel] -and ($sel -ne 'log' -or $script:Pro)) { Select-NavKey $sel; return } }
+        if ($script:CurrentPage -and $Pages[$script:CurrentPage].Hub) { Show-Page $script:CurrentPage }
+    }
     function Set-ProView([bool]$On) {
         $script:Pro = $On; $script:SearchIndex = $null
         try { if ($On) { Set-Content -LiteralPath $script:ProFile -Value 'on' } else { Remove-Item -LiteralPath $script:ProFile -ErrorAction SilentlyContinue } } catch {}
@@ -3347,16 +3476,46 @@ try {
     if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
+        # a task opens it, not the click, so Windows may leave it behind the window that was in front
+        $window.Topmost = $true; $window.Topmost = $false; [void]$window.Activate()
         $timer.Start(); & $updateStats
-        # the shortcut of the Start menu, once per user (Desktop.ps1)
-        Start-Bg -Work { param($Lib, $App) . ([scriptblock]::Create([IO.File]::ReadAllText($Lib))); Sync-OEInstalledVersion $App; Set-OEStartMenu $App } -ArgList @((Join-Path $PSScriptRoot 'Desktop.ps1'), $PSScriptRoot) -Done { param($r) if ("$r" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$r".Substring(6))" 'WARN' } }
-        try { if ($script:UpdateReady -and (Test-OETrayWanted) -and (Test-OEOwnDesktop) -and -not (Test-OEMutex $PSScriptRoot 'tray')) { Start-OETray $PSScriptRoot } } catch {}
+        # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
+        if ($script:UpdateReady) {
+            Start-Bg -Work {
+                param($App)
+                foreach ($f in 'Update.ps1', 'Desktop.ps1', 'Admin.ps1') { . ([scriptblock]::Create(([IO.File]::ReadAllText((Join-Path $App $f), [Text.Encoding]::UTF8) -replace '(?m)^#Requires.*$', ''))) }
+                $r = @{ App = $App; Error = '' }
+                try { $r.App = Invoke-OEOnePermission $App } catch { $r.Error = $_.Exception.Message }
+                Sync-OEInstalledVersion $r.App; $r.Menu = Set-OEStartMenu $r.App
+                try { if ((Test-OETrayWanted) -and (Test-OEOwnDesktop) -and -not (Test-OEMutex $r.App 'tray')) { Start-OETray $r.App } } catch {}
+                $r
+            } -ArgList @($PSScriptRoot) -Done {
+                param($r) $r = @($r)[-1]
+                if ($r.Error) { Write-Log ((T 'Windows seguirá pidiendo permiso cada vez que abras OptiEleven: {0}') -f $r.Error) 'WARN' }
+                elseif ($r.App -ne $PSScriptRoot) { Write-Log 'Listo: la próxima vez OptiEleven se abre sin pedir permiso de administrador.' }
+                if ("$($r.Menu)" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$($r.Menu)".Substring(6))" 'WARN' }
+            }
+            # opened again (the icon next to the clock, the Start menu): Send-OEPage leaves the page here
+            $script:PageEvent = if ($script:IsAdmin) { New-OEPageEvent $PSScriptRoot }
+            if ($script:PageEvent) {
+                $script:PageTimer = [Windows.Threading.DispatcherTimer]::new(); $script:PageTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+                $script:PageTimer.Add_Tick({
+                    if (-not $script:PageEvent.WaitOne(0)) { return }
+                    $pg = Receive-OEPage
+                    if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }
+                    [void]$window.Activate()
+                    if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Select-NavKey $pg }
+                })
+                $script:PageTimer.Start()
+            }
+        }
         Update-Status   # background; StatusReady and the pending cleanup scan are set when it finishes
         Write-Log ("Panel listo. {0} ajustes. Copias de seguridad en {1}" -f $Tweaks.Count, $script:Root)
         if (-not $script:IsAdmin) { Write-Log 'Sin permisos de administrador: solo se muestra el estado.' 'WARN' }
     })
     [void]$window.ShowDialog()
     $script:Telemetry.Stop = $true
+    if ($script:PageTimer) { $script:PageTimer.Stop(); $script:PageEvent.Dispose() }
     if ($script:OEPanelMutex) { Close-OEPanelMutex }
     # language change: reopens on the same section (if closing was cancelled, the window stays open and this is never reached)
     if ($script:Relaunch) { Start-Panel $script:Relaunch }
