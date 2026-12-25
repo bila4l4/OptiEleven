@@ -1823,6 +1823,10 @@
     ["^  no se pudo quitar (.*?): (.*)$", "  تعذّرت إزالة $1: $2"],
     ["^Error al iniciar el panel: (.*)$", "خطأ عند بدء اللوحة: $1"],
     ["^Error al iniciar el panel:$", "خطأ عند بدء اللوحة:"],
-    ["^Copias de lo borrado \\((\\d+)\\)$", "نسخ المحذوفات ($1)"]
+    ["^Copias de lo borrado \\((\\d+)\\)$", "نسخ المحذوفات ($1)"],
+    ["^La carpeta de datos la podía cambiar otra cuenta\\. Se ha apartado como (.*) y se ha creado una nueva con tus preferencias y tu historial\\.$", "‏‏كان بإمكان حساب آخر تغيير مجلد البيانات. نُقل جانبًا باسم $1 وأُنشئ مجلد جديد بتفضيلاتك وسجلك."],
+    ["^No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: (.*)$", "‏‏تعذرت حماية مجلد البيانات، لذلك يُستخدم هذه المرة مجلد حسابك: $1"],
+    ["^El Explorador de Windows está cerrado y no se ha podido abrir: (.*)$", "‏‏مستكشف الملفات مغلق، لذلك تعذر فتح: $1"],
+    ["^No se pudo abrir (.*?): (.*)$", "‏‏تعذر فتح $1: $2"]
   ]
 }

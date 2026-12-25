@@ -1823,6 +1823,10 @@
     ["^  no se pudo quitar (.*?): (.*)$", "  impossible de supprimer $1 : $2"],
     ["^Error al iniciar el panel: (.*)$", "Erreur au démarrage du panneau : $1"],
     ["^Error al iniciar el panel:$", "Erreur au démarrage du panneau :"],
-    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies des éléments supprimés ($1)"]
+    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies des éléments supprimés ($1)"],
+    ["^La carpeta de datos la podía cambiar otra cuenta\\. Se ha apartado como (.*) y se ha creado una nueva con tus preferencias y tu historial\\.$", "Un autre compte pouvait modifier le dossier de données. Il a été mis de côté comme $1 et un nouveau a été créé avec vos préférences et votre historique."],
+    ["^No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: (.*)$", "Impossible de protéger le dossier de données : cette fois, celui de votre compte est utilisé. $1"],
+    ["^El Explorador de Windows está cerrado y no se ha podido abrir: (.*)$", "L’Explorateur Windows est fermé, impossible d’ouvrir : $1"],
+    ["^No se pudo abrir (.*?): (.*)$", "Impossible d’ouvrir $1 : $2"]
   ]
 }

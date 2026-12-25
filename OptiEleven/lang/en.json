@@ -1663,6 +1663,10 @@
     ["^  no se pudo quitar (.*?): (.*)$", "  couldn't remove $1: $2"],
     ["^Error al iniciar el panel: (.*)$", "Error starting the panel: $1"],
     ["^Error al iniciar el panel:$", "Error starting the panel:"],
-    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies of what was removed ($1)"]
+    ["^Copias de lo borrado \\((\\d+)\\)$", "Copies of what was removed ($1)"],
+    ["^La carpeta de datos la podía cambiar otra cuenta\\. Se ha apartado como (.*) y se ha creado una nueva con tus preferencias y tu historial\\.$", "Another account could change the data folder. It was set aside as $1 and a new one was made with your preferences and your history."],
+    ["^No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: (.*)$", "Couldn't protect the data folder, so this time the one of your user is used: $1"],
+    ["^El Explorador de Windows está cerrado y no se ha podido abrir: (.*)$", "File Explorer is closed, so this couldn't be opened: $1"],
+    ["^No se pudo abrir (.*?): (.*)$", "Couldn't open $1: $2"]
   ]
 }

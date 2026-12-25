@@ -25,9 +25,7 @@ function Get-VtSearchUrl([string]$Text) {
 function Open-VtUrl([string]$Url) {
     # only VirusTotal pages, already escaped by the functions above
     if (-not $Url.StartsWith('https://www.virustotal.com/gui/', [StringComparison]::Ordinal) -or $Url -match '["\s]') { throw "Refused URL: $Url" }
-    # through Explorer so the browser doesn't inherit administrator rights (same as the battery report in repair)
-    # shortcut: relies on Explorer running unelevated and opening URLs, the repo's usual pattern; upgrade with the rest of the repo if that changes
-    Start-Process explorer.exe -ArgumentList "`"$Url`""
+    Open-Outside $Url
 }
 
 # ---------- page
@@ -126,7 +124,7 @@ function New-FileCheckPage {
     # after a threat: the next step, the file selected in Explorer so it can be deleted there
     $script:FcShow = New-Btn 'Mostrar en el Explorador'; $script:FcShow.HorizontalAlignment = 'Left'; $script:FcShow.Margin = '54,8,0,0'; $script:FcShow.Visibility = 'Collapsed'
     $script:FcShow.Add_Click({
-        try { Start-Process explorer.exe -ArgumentList "/select,`"$script:FcPath`"" } catch { Write-Log $_.Exception.Message 'WARN'; Set-FcMsg $script:FcFileMsg (T 'No se pudo abrir el Explorador.') }
+        try { Open-Outside $script:FcPath -Select } catch { Write-Log $_.Exception.Message 'WARN'; Set-FcMsg $script:FcFileMsg (T 'No se pudo abrir el Explorador.') }
     })
     [void]$root.Children.Add($script:FcShow)
     $root

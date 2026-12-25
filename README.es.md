@@ -181,7 +181,7 @@ OptiEleven no tiene telemetría y, aparte de la comprobación de actualizaciones
 
 **Los botones salen en gris ("Necesita permisos de administrador").** El panel se abrió en solo lectura porque se rechazó el aviso de administrador. Ciérralo, vuelve a abrirlo y acepta el aviso.
 
-**¿Dónde está el registro?** En `%ProgramData%\OptiEleven\panel.log`. Pega `%ProgramData%\OptiEleven` en la barra de direcciones del Explorador de archivos para abrir la carpeta.
+**¿Dónde está el registro?** En `%ProgramData%\OptiEleven\panel.log` (en `%LOCALAPPDATA%\OptiEleven\data` si lo abriste sin permisos de administrador). Pega `%ProgramData%\OptiEleven` en la barra de direcciones del Explorador de archivos para abrir la carpeta.
 
 ### Cómo avisar de un problema
 

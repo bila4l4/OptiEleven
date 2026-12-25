@@ -69,8 +69,8 @@ function New-DiskTreeRow($Node, [int]$Depth, [double]$ParentSize) {
         param($s, $e)
         if ($e.ClickCount -eq 2) {
             $n = $s.Tag.Node
-            if ($n.IsFile -and -not $n.IsRest) { Start-Process explorer.exe -ArgumentList "/select,`"$($n.Parent.Path.TrimEnd('\'))\$($n.Name)`"" }
-            elseif (-not $n.IsFile) { Start-Process explorer.exe -ArgumentList "`"$($n.Path)`"" }
+            if ($n.IsFile -and -not $n.IsRest) { Open-Outside "$($n.Parent.Path.TrimEnd('\'))\$($n.Name)" -Select }
+            elseif (-not $n.IsFile) { Open-Outside $n.Path }
             $e.Handled = $true
         }
     })
@@ -157,10 +157,10 @@ function Invoke-DiskAction($Nodes, [string]$Act) {
     $n = $Nodes[0]; $p = Get-DiskPath $n
     $dir = if ($n.IsFile) { $n.Parent.Path } else { $p }
     switch ($Act) {
-        'open' { Start-Process -FilePath $p }
-        'show' { if ($n.IsFile) { Start-Process explorer.exe -ArgumentList "/select,`"$p`"" } else { Start-Process explorer.exe -ArgumentList "`"$p`"" } }
+        'open' { Open-Outside $p }
+        'show' { Open-Outside $p -Select:$n.IsFile }
         'copy' { [Windows.Clipboard]::SetText((@($Nodes | ForEach-Object { Get-DiskPath $_ }) -join "`r`n")) }
-        'term' { Start-Process powershell.exe -WorkingDirectory $dir }
+        'term' { Open-Outside "$PSHOME\powershell.exe" -In $dir }
         'props' {
             $sh = New-Object -ComObject Shell.Application
             if ($n.IsFile) { $sh.Namespace($dir).ParseName($n.Name).InvokeVerb('properties') } else { $sh.Namespace($p).Self.InvokeVerb('properties') }

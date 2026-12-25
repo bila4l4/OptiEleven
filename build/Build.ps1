@@ -37,6 +37,13 @@ function New-Stamp([string]$Dir, [string]$Hash) {
     [IO.File]::WriteAllText($f, "[assembly: System.Reflection.AssemblyDescription(`"$Hash`")]")
     $f
 }
+# what Windows shows in Properties > Details. Title, product and description are in each program's own source
+function New-VersionInfo([string]$Dir, [string]$Version, [string]$Copyright) {
+    $f = Join-Path $Dir 'version.cs'
+    $a = [ordered]@{ AssemblyCompany = 'OptiEleven'; AssemblyCopyright = $Copyright; AssemblyVersion = $Version; AssemblyFileVersion = $Version; AssemblyInformationalVersion = $Version }
+    [IO.File]::WriteAllText($f, -join ($a.Keys | ForEach-Object { "[assembly: System.Reflection.$_(`"$($a[$_])`")]" }))
+    $f
+}
 
 $tests = Join-Path $root 'tests\Run-Tests.ps1'
 if ((Test-Path $tests) -and -not $SkipTests) {
@@ -86,27 +93,31 @@ try {
     Invoke-Csc @('/target:winexe', "/out:$(Join-Path $native 'OptiEleven-Apps.exe')", "/win32manifest:$instManifest", "/win32icon:$icon",
         '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:Microsoft.CSharp.dll', $stubCs, (New-Stamp $tmp $instHash))
 
+    # only a build of a vX.Y.Z tag has a version (see version.txt below)
+    $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else {
+        & git -C $root tag --points-at HEAD | Where-Object { $_ -cmatch '^v\d+(\.\d+){1,3}$' } | Select-Object -First 1
+    }
+    if ("$tag" -cnotmatch '^v\d+(\.\d+){1,3}$') { $tag = '' }
+    $info = New-VersionInfo $tmp $(if ($tag) { $tag.TrimStart('v') } else { '0.0.0' }) ([regex]::Match([IO.File]::ReadAllText((Join-Path $src 'LICENSE')), 'Copyright \(c\)[^\r\n]+').Value)
+
     Write-Step 'Launcher OptiEleven.exe'
     $launcher = Join-Path $src 'launcher'
     $sma = [PSObject].Assembly.Location   # System.Management.Automation of Windows PowerShell 5.1, from the GAC
     $wpf = 'WindowsBase.dll', 'PresentationCore.dll', 'PresentationFramework.dll' | ForEach-Object { Join-Path (Split-Path $csc) "WPF\$_" }
     Invoke-Csc (@('/target:winexe', "/out:$(Join-Path $app 'OptiEleven.exe')", "/win32manifest:$(Join-Path $launcher 'app.manifest')", "/win32icon:$icon",
-        "/r:$sma", '/r:System.Windows.Forms.dll', '/r:System.Xaml.dll') + @($wpf | ForEach-Object { "/r:$_" }) + @('Launcher.cs', 'Splash.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }))
+        "/r:$sma", '/r:System.Windows.Forms.dll', '/r:System.Xaml.dll') + @($wpf | ForEach-Object { "/r:$_" }) + @('Launcher.cs', 'Splash.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }) + $info)
 
     # the icon next to the clock: no administrator rights and no PowerShell in it. $gpFile gives it GP.Link and GP.Dwm
     Write-Step 'Tray icon OptiEleven-Tray.exe'
     Invoke-Csc (@('/target:winexe', "/out:$(Join-Path $app 'OptiEleven-Tray.exe')", "/win32manifest:$(Join-Path $launcher 'tray.manifest')", "/win32icon:$icon") +
         @(@('System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Xaml.dll') + $wpf | ForEach-Object { "/r:$_" }) +
-        @('Tray.cs', 'TrayWindow.cs', 'TrayViews.cs', 'TrayCore.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }) + $gpFile)
+        @('Tray.cs', 'TrayWindow.cs', 'TrayViews.cs', 'TrayCore.cs', 'One.cs', 'Words.cs', 'Admin.cs' | ForEach-Object { Join-Path $launcher $_ }) + $gpFile + $info)
 
     Copy-Item (Join-Path $src 'LICENSE'), (Join-Path $src 'THIRD-PARTY.md') -Destination $app
 
     # version.txt: the panel's automatic updates compare it with the newest release. Only a build of a vX.Y.Z tag
     # gets one; any other build has none, so it never updates itself (or anything else).
-    $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else {
-        & git -C $root tag --points-at HEAD | Where-Object { $_ -cmatch '^v\d+(\.\d+){1,3}$' } | Select-Object -First 1
-    }
-    if ("$tag" -cmatch '^v\d+(\.\d+){1,3}$') {
+    if ($tag) {
         Write-Step "Version $tag"
         [IO.File]::WriteAllText((Join-Path $app 'version.txt'), "$tag")
     }

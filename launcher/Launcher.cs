@@ -82,7 +82,7 @@ static class Launcher {
             Splash.Close();
             var err = e as RuntimeException;
             string where = (err != null && err.ErrorRecord != null && err.ErrorRecord.InvocationInfo != null) ? "\n\n" + err.ErrorRecord.InvocationInfo.PositionMessage : "";
-            MessageBox.Show("OptiEleven could not start.\n\n" + e.Message + where, "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(Words.T("OptiEleven no ha podido abrirse: {0}").Replace("{0}", e.Message) + where, "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

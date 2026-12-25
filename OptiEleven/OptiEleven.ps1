@@ -50,7 +50,9 @@ $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.Wind
 # Elevated, modules load only from Windows and Program Files: the usual list starts in Documents, where any program of the
 # user can leave a module with the name of a Windows one. Not in an open console, which would keep the change.
 if ($script:IsAdmin -and ([Diagnostics.Process]::GetCurrentProcess().ProcessName -eq 'OptiEleven' -or @([Environment]::GetCommandLineArgs()) -match '^[-/]f(i(le?)?)?$')) {
-    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"   # not $env:ProgramFiles: a program of the user can change it
+    $mods = "$PSHOME\Modules", "$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"   # not $env:ProgramFiles: a program of the user can change it
+    # with exactly the value of the computer, every PowerShell that starts from here would put Documents in front again
+    $env:PSModulePath = if (($mods -join ';') -eq [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')) { "$($mods[1]);$($mods[0])" } else { $mods -join ';' }
 }
 
 # ---------- automatic updates (Update.ps1), before anything else loads: a new version downloaded earlier goes in,
@@ -72,10 +74,13 @@ if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $
 $script:Splash = 'OptiEleven.Splash' -as [type]; $script:One = 'OptiEleven.Panel' -as [type]
 
 $script:Root       = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven'
-# a link there may have been put by another account: nothing is written through it (log, history and preferences go to the user's folder)
+# Every account reads it (the icon next to the clock takes the language and the theme from there), and only administrators write in it: see
+# Protect-Data. Without those rights the log, the history and the preferences go to the user's folder. Both are read (Read-Pref, Get-History).
+$script:Shared     = $script:Root; $script:OwnData = "$env:LOCALAPPDATA\OptiEleven\data"
+# a link there may have been put by another account: nothing is written through it
 $script:RootLink = $null
 try { if (([IO.File]::GetAttributes($script:Root)) -band [IO.FileAttributes]::ReparsePoint) { $script:RootLink = $script:Root } } catch {}   # it does not exist yet
-if ($script:RootLink) { $script:Root = Join-Path $env:LOCALAPPDATA 'OptiEleven\data' }
+if ($script:RootLink) { $script:Root = $script:OwnData }
 # What the elevated panel reads and uses to change the system (backups, booster state) goes in a folder that
 # only Administrators and SYSTEM can write; otherwise an unprivileged program could edit it and get
 # the panel to write whatever it wants to the registry on "revert". It is next to the data folder and not inside it: whoever
@@ -83,9 +88,7 @@ if ($script:RootLink) { $script:Root = Join-Path $env:LOCALAPPDATA 'OptiEleven\d
 # nobody can do that to a folder of Administrators that is directly in ProgramData.
 $script:Secure     = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven.secure'
 $script:BackupFile = Join-Path $script:Secure 'backup.json'
-$script:LogFile    = Join-Path $script:Root 'panel.log'
 $script:LogBox     = $null
-try { if (-not (Test-Path $script:Root)) { New-Item -ItemType Directory -Path $script:Root -Force | Out-Null } } catch {}
 # True only for an existing item that is not a link or junction (nor is its folder) and whose owner is Administrators
 # or SYSTEM, i.e. something an elevated panel made. Never throws: anything it cannot check is untrusted.
 function Test-TrustedItem([string]$Path) {
@@ -113,7 +116,7 @@ function Protect-Folder([string]$Path, [switch]$Again) {
         # a standard account can't make that owner. The moved files of the uninstaller's backups (uninstall\<backup>\files)
         # keep their original owner, are never run or read as settings, and are not walked.
         $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $payload = '\A' + [regex]::Escape($Path.TrimEnd('\')) + '\\uninstall\\[^\\]+\\files\z'
+        $payload = '\A' + [regex]::Escape($Path.TrimEnd('\')) + '\\(secure\\)?uninstall\\[^\\]+\\files\z'   # secure\: see Protect-Data
         $todo = New-Object System.Collections.Generic.Stack[string]; $todo.Push($Path)
         while (-not $bad -and $todo.Count) {
             $dir = $todo.Pop()
@@ -129,8 +132,9 @@ function Protect-Folder([string]$Path, [switch]$Again) {
             }
         }
         if ($bad) {
-            $aside = (Split-Path -Leaf $Path) + '.untrusted-' + (Get-Date -Format 'yyyyMMddHHmmss')
+            $aside = (Split-Path -Leaf $Path) + '.untrusted-' + [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
             Rename-Item -LiteralPath $Path -NewName $aside -ErrorAction Stop
+            $script:SetAside = Join-Path ([IO.Path]::GetDirectoryName($Path)) $aside
             $script:SecureNote = "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como $aside y se ha creado una nueva."
         }
     }
@@ -178,7 +182,7 @@ function Set-SecureMark([string]$Path) {
 function Confirm-SecureFolder([string]$Path) {
     if (Test-Path -LiteralPath $Path) {
         if ((Get-SecureMark) -eq $Path) { return }   # read after the folder was seen: another panel writes it before making the folder
-        $aside = (Split-Path -Leaf $Path) + '.untrusted-' + (Get-Date -Format 'yyyyMMddHHmmss')
+        $aside = (Split-Path -Leaf $Path) + '.untrusted-' + [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
         Rename-Item -LiteralPath $Path -NewName $aside -ErrorAction Stop
         $script:SecureNote = "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como $aside y se ha creado una nueva."
     }
@@ -201,6 +205,47 @@ function Move-OldSecure([string]$Old, [string]$New) {
         throw "no se pudo mover la carpeta segura antigua; cierra otros paneles y vuelve a abrir OptiEleven. $($_.Exception.Message)"
     }
     ''
+}
+# The folder of the log, the history and the preferences, where only administrators write. If another account could change it, it is set aside and
+# what the user had there goes on. That is read as text that anyone may have written: no file is copied, no link is followed, and only what looks
+# like ours is written again. The history only shows what was done: undoing uses backup.json, in the secure folder, and nothing from here.
+function Protect-Data([string]$Path) {
+    $old = Join-Path $Path 'secure'; $left = $ours = $false
+    if (-not $script:RootLink) {
+        # undo copies of 2.3 or older that Move-OldSecure did not take
+        $left = [bool]@(Get-ChildItem -LiteralPath $old -Force -ErrorAction SilentlyContinue).Count
+        $ours = $left -and (Test-OwnItem $Path) -and (Test-TrustedItem $old)
+    }
+    $note = $script:SecureNote; $script:SetAside = ''
+    try { Protect-Folder $Path } finally { $script:SecureNote = $note }   # that note is about the other folder
+    $from = $script:SetAside
+    if (-not $from) { return }
+    $script:DataNote = "La carpeta de datos la podía cambiar otra cuenta. Se ha apartado como $(Split-Path -Leaf $from) y se ha creado una nueva con tus preferencias y tu historial."
+    if ($left) {
+        # where the version that made them looks for them; if they can't be trusted, a note keeps undo from using the defaults of Windows instead
+        if ($ours) { try { [IO.Directory]::Move((Join-Path $from 'secure'), $old) } catch { $ours = $false } }
+        if (-not $ours) { [IO.File]::WriteAllText((Join-Path $Path 'oldsecure.txt'), (Join-Path $from 'secure')) }
+    }
+    $rules = @{ 'lang.txt' = '[a-z]{2}(-[A-Za-z]{2})?'; 'theme.txt' = '[A-Za-z]{1,20}'; 'window.txt' = '(Maximized|Normal)( -?\d{1,5}){4}'; 'pro.txt' = 'on|off'; 'warning.ok' = '[\w:.-]{1,40}'; 'history.jsonl' = ''; 'games.json' = '' }
+    foreach ($n in $rules.Keys) {
+        try {
+            $f = Join-Path $from $n
+            if (([IO.File]::GetAttributes($from) -bor [IO.File]::GetAttributes($f)) -band [IO.FileAttributes]::ReparsePoint -or (Get-Item -LiteralPath $f -Force).Length -gt 50MB) { continue }
+            if ($n -eq 'games.json' -and -not (Test-TrustedItem $f)) { continue }   # the same rule as Import-OldGameList, which reads it next
+            $when = [IO.File]::GetLastWriteTimeUtc($f); $t = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8).Trim()
+            if ($n -eq 'history.jsonl') {
+                $t = @($t -split '\r?\n' | Where-Object { try { $e = $_ | ConvertFrom-Json; $e.time -is [string] -and $e.source -is [string] -and $e.action -is [string] } catch { $false } }) -join "`r`n"
+                if (-not $t) { continue }
+                $t += "`r`n"
+            }
+            elseif ($n -eq 'games.json') { $t = $t | ConvertFrom-Json; $t = ConvertTo-Json @($t | Select-Object Name, Exe) -Depth 3 }
+            elseif ($t -notmatch "\A(?:$($rules[$n]))\z") { continue }
+            $new = Join-Path $Path $n
+            [IO.File]::WriteAllText($new, $t, [Text.UTF8Encoding]::new($false))
+            if ($when -lt [DateTime]::UtcNow) { [IO.File]::SetLastWriteTimeUtc($new, $when) }   # Read-Pref goes by the date
+        }
+        catch {}   # it was not there, or it could not be read: the default
+    }
 }
 # $script:SecureOk: secure\ is protected and its contents are the panel's own. Without it nothing in it is read or written.
 $script:SecureOk = $false; $script:SecureErr = ''; $script:SecureNote = ''; $script:OldSecureNote = ''
@@ -230,6 +275,24 @@ else {
     if (-not (Test-Path -LiteralPath $script:Secure) -and (Test-OwnItem $script:Root) -and (Test-Path -LiteralPath $oldSecure -ErrorAction SilentlyContinue)) { $script:Secure = $oldSecure; $script:BackupFile = Join-Path $oldSecure 'backup.json' }
     $script:SecureOk = Test-TrustedItem $script:Secure
 }
+# the data folder, once the old copies have left it. $script:Root: where this process writes
+$script:DataNote = ''
+if ($PanelJob) { $script:Root = $PanelJob.Root }
+elseif (-not $script:IsAdmin) { $script:Root = $script:OwnData }
+elseif (-not $StatusData) {
+    try {
+        Protect-Data $script:Shared
+        $script:Root = $script:Shared; $script:RootLink = $null
+        $f = Join-Path $script:Shared 'oldsecure.txt'
+        if (Test-TrustedItem $f) {
+            $f = [IO.File]::ReadAllText($f)
+            if (@(Get-ChildItem -LiteralPath $f -Force -ErrorAction SilentlyContinue).Count) { $script:OldSecureNote = "La carpeta segura antigua no es de fiar, porque la pudo cambiar otra cuenta: no se usa ($f)." }
+        }
+    }
+    catch { $script:Root = $script:OwnData; $script:DataNote = "No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: $($_.Exception.Message)" }
+}
+$script:LogFile = Join-Path $script:Root 'panel.log'
+try { if (-not (Test-Path -LiteralPath $script:Root)) { New-Item -ItemType Directory -Path $script:Root -Force | Out-Null } } catch {}
 if ($script:RootLink -and -not $script:SecureNote) { $script:SecureNote = "La carpeta de datos es un enlace a otro sitio: $($script:RootLink)" }
 # panel.log starts again at 1 MB and the last one is kept. Elevated, only if nobody else could have put the file or its folder there.
 if (-not $StatusData -and -not $PanelJob) {
@@ -710,6 +773,12 @@ function Update-Ui {
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
 }
 
+# A preference, as it was written last: by a panel with administrator rights, or by one without them. Whoever asks checks what it says
+function Read-Pref([string]$Name) {
+    $f = @($script:Shared, $script:OwnData | Where-Object { $_ -and $_ -ne $script:RootLink } | ForEach-Object { "$_\$Name" } | Where-Object { [IO.File]::Exists($_) } | Sort-Object { [IO.File]::GetLastWriteTimeUtc($_) } -Descending)[0]
+    try { if ($f) { [IO.File]::ReadAllText($f).Trim() } else { '' } } catch { '' }
+}
+
 # ---------- languages
 # The panel's texts are written in Spanish; lang\<code>.json provides the translation:
 #   "strings":  exact text -> translation
@@ -719,7 +788,7 @@ $script:LangDir  = Join-Path $PSScriptRoot 'lang'
 $script:LangFile = Join-Path $script:Root 'lang.txt'
 # the one the user chose here; if none, the one Windows is in, and English when there is no file for it
 $script:LangCode = [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName
-try { if (Test-Path $script:LangFile) { $c = (Get-Content -LiteralPath $script:LangFile -Raw).Trim(); if ($c -match '^[a-z]{2}(-[A-Za-z]{2})?$') { $script:LangCode = $c } } } catch {}
+$c = Read-Pref 'lang.txt'; if ($c -match '^[a-z]{2}(-[A-Za-z]{2})?$') { $script:LangCode = $c }
 if (-not (Test-Path -LiteralPath (Join-Path $script:LangDir "$script:LangCode.json"))) { $script:LangCode = 'en' }
 $script:Rtl = $script:LangCode -eq 'ar'
 $script:LangStrings = $null; $script:LangPatterns = @()
@@ -904,6 +973,7 @@ function Get-ActiveSchemeGuid { if ((powercfg /getactivescheme) -match '([0-9a-f
 # what happened to secure\ at start (Write-Log did not exist yet)
 if (-not $StatusData -and -not $PanelJob) {
     if ($script:SecureNote) { Write-Log $script:SecureNote 'WARN' }
+    if ($script:DataNote) { Write-Log $script:DataNote 'WARN' }
     if ($script:OldSecureNote) { Write-Log $script:OldSecureNote 'WARN' }
     if ($script:IsAdmin -and -not $script:SecureOk) { Write-Log "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $($script:SecureErr)" 'ERROR' }
 }
@@ -925,7 +995,7 @@ function Read-Store {
         try { $s = $raw | ConvertFrom-Json; if ($null -ne $s) { $script:StoreRead = $true; return $s } }
         catch {}
         # unreadable (cut by a power loss?): keep a copy before anything can write over it; without the copy, nothing is written
-        $copy = "$($script:BackupFile).corrupt-" + (Get-Date -Format 'yyyyMMddHHmmss')
+        $copy = "$($script:BackupFile).corrupt-" + [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
         try { Copy-Item -LiteralPath $script:BackupFile -Destination $copy -ErrorAction Stop; Write-Log "La copia de deshacer (backup.json) estaba dañada. Se ha guardado aparte: $copy" 'ERROR' }
         catch { $script:SecureOk = $false; Write-Log "La copia de deshacer (backup.json) está dañada y no se pudo apartar: no se guardará nada en ella. $($_.Exception.Message)" 'ERROR' }
     }
@@ -934,8 +1004,9 @@ function Read-Store {
 $script:Store = Read-Store
 
 # ---------- history: one JSON line per change (what, when, before and after). Shown by the History tool.
-# It goes in the open folder because it is informational only: undo uses backup.json, which is in the secure one.
+# It goes in the data folder because it is informational only: undo uses backup.json, which is in the secure one.
 $script:HistoryFile = Join-Path $script:Root 'history.jsonl'
+$script:HistoryMore = @($script:Shared, $script:OwnData | Where-Object { $_ -ne $script:Root -and $_ -ne $script:RootLink } | ForEach-Object { "$_\history.jsonl" })   # the other one, only to read it
 function Add-History([string]$Source, [string]$Action, [string]$Text = '', [string]$Id = '', [bool]$Ok = $true, $Changes = $null, [string]$Err = '', [string]$Time = '') {
     $e = [ordered]@{ time = $(if ($Time) { $Time } else { (Get-Date).ToString('s') }); source = $Source; action = $Action; id = $Id; text = $Text; ok = $Ok }
     if ($Err) { $e.error = $Err }
@@ -943,8 +1014,9 @@ function Add-History([string]$Source, [string]$Action, [string]$Text = '', [stri
     try { Add-Content -LiteralPath $script:HistoryFile -Value ($e | ConvertTo-Json -Compress -Depth 5) -Encoding UTF8 } catch {}   # without write permission nothing is logged, but nothing stops
 }
 function Get-History {
-    if (-not (Test-Path -LiteralPath $script:HistoryFile)) { return @() }
-    @(Get-Content -LiteralPath $script:HistoryFile -Encoding UTF8 | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} })
+    @(foreach ($f in @($script:HistoryFile) + @($script:HistoryMore)) {
+        if ($f -and (Test-Path -LiteralPath $f)) { Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } }
+    })
 }
 function Write-Store {
     if ($script:SecureOk -eq $false) {
@@ -970,12 +1042,31 @@ function Sync-Store {
 function Save-Backup([string]$Id, $Bk) { Sync-Store; $script:Store | Add-Member -NotePropertyName $Id -NotePropertyValue $Bk -Force; Write-Store }
 function Remove-Backup([string]$Id) { Sync-Store; $script:Store.PSObject.Properties.Remove($Id); Write-Store }
 
+# Links, pages of Settings, folders, files and programs of the user open through Explorer, which has no administrator rights: opened from here they
+# would get the ones of the panel, and what opens a link or a file is chosen in a part of the registry that any program of the user can change.
+# -In: in that folder. Explorer takes no working folder in its command line, so its desktop is asked to open it.
+function Open-Outside([string]$What, [switch]$Select, [string]$In) {
+    if (-not $What -or $What.Contains('"')) { throw "Refused: $What" }
+    $me = (Get-Process -Id $PID).SessionId
+    # without a desktop, the explorer.exe opened from here would be the desktop, and with administrator rights
+    if (-not @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $me).Count) { Write-Log "El Explorador de Windows está cerrado y no se ha podido abrir: $What" 'WARN'; return }
+    if ($In) {
+        try {
+            $windows = [Activator]::CreateInstance([type]::GetTypeFromCLSID('9BA05972-F6A8-11CF-A442-00A0C90A8F39')); $h = 0
+            $windows.FindWindowSW(0, $null, 8, [ref]$h, 1).Document.Application.ShellExecute($What, '', $In)   # 8, 1: the desktop, as an object
+        }
+        catch { Write-Log "No se pudo abrir ${What}: $($_.Exception.Message)" 'WARN' }
+        return
+    }
+    Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe') -ArgumentList $(if ($Select) { "/select,`"$What`"" } else { "`"$What`"" })
+}
+
 # reopens the panel: with OptiEleven.exe if it is next to it (the release), otherwise with powershell.exe (git checkout)
 function Start-Panel([string]$Page, [switch]$Admin) {
     $exe = Join-Path $PSScriptRoot 'OptiEleven.exe'
     $verb = @{}; if ($Admin) { $verb.Verb = 'RunAs' }
     if ($Admin -and $script:UpdateReady -and (Test-OEInstalled $PSScriptRoot) -and (Get-OETask)) { $verb = @{} }   # OptiEleven.exe opens it as administrator without asking
-    if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ArgumentList @('-Page', $Page) @verb -ErrorAction Stop }
+    if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ArgumentList (@(if (-not $Admin -and -not $script:IsAdmin) { '-Asked' }) + '-Page' + $Page) @verb -ErrorAction Stop }   # -Asked: the user has already said no
     else { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Page', $Page) @verb -ErrorAction Stop }
 }
 function Get-ToolText($Value) {
@@ -1187,7 +1278,7 @@ $Tweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks')
 
 # what was applied with v1 is already in backup.json (same file and format), so it can be undone the same way;
 # the first time it is also added to the history, with the date it was applied
-if ($script:Store -and -not $StatusData -and -not $PanelJob -and -not (Test-Path -LiteralPath $script:HistoryFile -ErrorAction SilentlyContinue)) {
+if ($script:Store -and -not $StatusData -and -not $PanelJob -and -not @(@($script:HistoryFile) + $script:HistoryMore | Where-Object { Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue }).Count) {
     $known = @($Tweaks | ForEach-Object { $_.Id })
     foreach ($p in @($script:Store.PSObject.Properties | Where-Object { $known -contains $_.Name } | Sort-Object { [string]$_.Value.Time })) {
         Add-History 'tweak' 'apply' 'Aplicado con una versión anterior' $p.Name $true $null '' ([string]$p.Value.Time)
@@ -2117,7 +2208,7 @@ $ToolDefs = @(
     @{ Icon = 'folder-open'; Name = 'Explorador de Windows'; Desc = 'Reinicia la barra de tareas y el escritorio para ver los cambios de interfaz.'; Button = 'Reiniciar'; Admin = $true
        Action = { if (Confirm-Admin) { Start-PanelJob 'Restart-Explorer' -Title 'Reiniciando el Explorador' } } }
     @{ Icon = 'archive'; Name = 'Copias de seguridad'; Desc = 'La carpeta con el estado original de cada ajuste y el registro del panel.'; Button = 'Abrir carpeta'; Admin = $false
-       Action = { Start-Process explorer.exe $script:Root } }
+       Action = { Open-Outside $script:Root } }
 )
 
 try {
@@ -2183,7 +2274,7 @@ try {
     $window.Add_SizeChanged($script:FitLayout)
     # Pro view: keys, services, tasks and paths. Without it, the panel shows only what you need to decide.
     $script:ProFile = Join-Path $script:Root 'pro.txt'
-    $script:Pro = Test-Path -LiteralPath $script:ProFile -ErrorAction SilentlyContinue
+    $script:Pro = (Read-Pref 'pro.txt') -notin '', 'off'
     $script:ProOnly = @()
     $FgProp = [Windows.Controls.TextBlock]::ForegroundProperty
     $BgProp = [Windows.Controls.Border]::BackgroundProperty
@@ -2478,7 +2569,7 @@ try {
         if ($own) { $Work = Show-Working (T $Title) (T 'Trabajando...') }
         $script:PanelJobNow = @{ Done = $Done; Work = $Work; Own = $own; P = $P }
         $a = @{ Script = $PSCommandPath; Job = @{ Do = $Do; Params = $Params; Engines = @($Engines | ForEach-Object { Join-Path $PSScriptRoot "tools\$_\engine.ps1" }); Progress = $P
-                Secure = $script:Secure; BackupFile = $script:BackupFile; SecureOk = $script:SecureOk; OldSecureNote = $script:OldSecureNote } }
+                Root = $script:Root; Secure = $script:Secure; BackupFile = $script:BackupFile; SecureOk = $script:SecureOk; OldSecureNote = $script:OldSecureNote } }
         Start-Bg -Work { param($A) & $A.Script -PanelJob $A.Job } -ArgList @($a) -OnTick { Update-PanelJob } -Done {
             param($r)
             Update-PanelJob
@@ -2611,7 +2702,7 @@ try {
     }
     $script:WindowFile = Join-Path $script:Root 'window.txt'
     $sp = [Windows.SystemParameters]
-    $place = Get-WindowPlace $(try { [IO.File]::ReadAllText($script:WindowFile).Trim() } catch { '' }) ([Windows.Rect]::new($sp::VirtualScreenLeft, $sp::VirtualScreenTop, $sp::VirtualScreenWidth, $sp::VirtualScreenHeight)) ([Windows.Size]::new($window.MinWidth, $window.MinHeight))
+    $place = Get-WindowPlace (Read-Pref 'window.txt') ([Windows.Rect]::new($sp::VirtualScreenLeft, $sp::VirtualScreenTop, $sp::VirtualScreenWidth, $sp::VirtualScreenHeight)) ([Windows.Size]::new($window.MinWidth, $window.MinHeight))
     # (centered by hand: opened maximized, Windows would not center the size it goes back to)
     if (-not $place.Bounds) { $place.Bounds = [Windows.Rect]::new($wa.X + [Math]::Max(0, ($wa.Width - $window.Width) / 2), $wa.Y + [Math]::Max(0, ($wa.Height - $window.Height) / 2), $window.Width, $window.Height) }
     $window.WindowStartupLocation = 'Manual'; $window.Left = $place.Bounds.X; $window.Top = $place.Bounds.Y; $window.Width = $place.Bounds.Width; $window.Height = $place.Bounds.Height
@@ -2636,7 +2727,7 @@ try {
         })
     })
     $script:Look = Read-Look; $script:TextSize = $script:Look.Text
-    $saved = try { [IO.File]::ReadAllText((Join-Path $script:Root 'theme.txt')).Trim() } catch { '' }
+    $saved = Read-Pref 'theme.txt'
     Set-Theme (Get-ThemeChoice $saved $script:Look.Dark)
     $window.Add_Activated({ Sync-Look })
 
@@ -2707,7 +2798,7 @@ try {
         $bar
     }
     # the first time, a single line instead of the old wall of text
-    if (-not (Test-Path -LiteralPath $script:WarnFile -ErrorAction SilentlyContinue)) {
+    if (-not (Read-Pref 'warning.ok')) {
         $script:WarnBar = New-InfoBar 'info' 'Casi todo se puede deshacer desde Historial. Crea un punto de restauración antes del primer cambio.' 'info' $(if ($script:IsAdmin) { 'Crear punto' } else { $null }) { if (Confirm-Admin) { Start-PanelJob 'New-RestorePoint' -Title 'Creando el punto de restauración' } } { try { Set-Content -LiteralPath $script:WarnFile -Value (Get-Date -Format s) } catch {} }
         [void]$ui.InfoHost.Children.Add($script:WarnBar)
     }
@@ -2727,7 +2818,7 @@ try {
     }
     function Show-ReleaseNotes {
         $v = "$(Get-OEVersionAt $PSScriptRoot)".TrimStart('v')
-        if ($v -match '^\d+(\.\d+){1,3}$') { Start-Process "https://github.com/bila4l4/OptiEleven/releases/tag/v$v" }
+        if ($v -match '^\d+(\.\d+){1,3}$') { Open-Outside "https://github.com/bila4l4/OptiEleven/releases/tag/v$v" }
     }
     function Restart-ForUpdate {
         if ($script:Busy) { return }
@@ -2752,9 +2843,9 @@ try {
                 Show-UpdateBar 'download-simple' ($txt -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate }
             }
             { $_ -eq 'manual' -and $r.Reason -eq 'protected' -and -not $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) } { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Ábrelo como administrador para instalarla.') -f $r.Tag) 'info' 'Reiniciar como admin' { Restart-AsAdmin }; break }
-            'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } }
+            'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Open-Outside $script:UpdateInfo.Page } } }
             'uptodate' { if ($Manual) { Show-UpdateBar 'check' ((T 'Tienes la última versión de OptiEleven ({0}).') -f $r.Current) 'ok' } }
-            'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } } }
+            'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Open-Outside $script:UpdateInfo.Page } } } }
             'noversion' { if ($Manual) { Show-UpdateBar 'info' 'Esta copia no tiene número de versión, así que no se actualiza sola.' 'info' } }
             'error' {
                 Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $r.Error) 'WARN'
@@ -3646,7 +3737,7 @@ try {
     }
     function Set-ProView([bool]$On) {
         $script:Pro = $On; $script:SearchIndex = $null
-        try { if ($On) { Set-Content -LiteralPath $script:ProFile -Value 'on' } else { Remove-Item -LiteralPath $script:ProFile -ErrorAction SilentlyContinue } } catch {}
+        try { Set-Content -LiteralPath $script:ProFile -Value $(if ($On) { 'on' } else { 'off' }) } catch {}
         $vis = if ($On) { 'Visible' } else { 'Collapsed' }
         foreach ($el in $script:ProOnly) { $el.Visibility = $vis }
         $ui.LedgerStats.Visibility = $vis

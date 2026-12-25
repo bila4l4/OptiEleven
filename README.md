@@ -181,7 +181,7 @@ OptiEleven has no telemetry and, apart from the update check, only connects when
 
 **Buttons are greyed out ("Needs administrator rights").** The panel opened read-only because the administrator prompt was declined. Close it and open it again, and accept the prompt.
 
-**Where is the log?** In `%ProgramData%\OptiEleven\panel.log`. Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
+**Where is the log?** In `%ProgramData%\OptiEleven\panel.log` (in `%LOCALAPPDATA%\OptiEleven\data` if you opened it without administrator rights). Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
 
 ### How to report a problem
 
