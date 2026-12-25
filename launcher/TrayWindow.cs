@@ -276,7 +276,12 @@ public partial class BoostWindow {
     }
     CheckBox Switch(string name, string note, bool on, bool can, Action<bool> set) {
         var b = new CheckBox { Content = Row(null, name, note), IsChecked = on, IsEnabled = can }; AutomationProperties.SetName(b, name);
-        b.Click += delegate { try { set(b.IsChecked == true); } catch (Exception e) { b.IsChecked = !b.IsChecked; MessageBox.Show(e.Message, Tray.Title, MessageBoxButton.OK, MessageBoxImage.Warning); } };
+        // not Click: a screen reader changes it without one
+        bool undo = false; RoutedEventHandler change = delegate {
+            if (undo) return;
+            try { set(b.IsChecked == true); } catch (Exception e) { undo = true; b.IsChecked = !b.IsChecked; undo = false; MessageBox.Show(e.Message, Tray.Title, MessageBoxButton.OK, MessageBoxImage.Warning); }
+        };
+        b.Checked += change; b.Unchecked += change;
         Find<StackPanel>("List").Children.Add(b); return b;
     }
 
