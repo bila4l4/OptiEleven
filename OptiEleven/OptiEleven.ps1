@@ -226,7 +226,7 @@ function Protect-Data([string]$Path) {
         if ($ours) { try { [IO.Directory]::Move((Join-Path $from 'secure'), $old) } catch { $ours = $false } }
         if (-not $ours) { [IO.File]::WriteAllText((Join-Path $Path 'oldsecure.txt'), (Join-Path $from 'secure')) }
     }
-    $rules = @{ 'lang.txt' = '[a-z]{2}(-[A-Za-z]{2})?'; 'theme.txt' = '[A-Za-z]{1,20}'; 'window.txt' = '(Maximized|Normal)( -?\d{1,5}){4}'; 'pro.txt' = 'on|off'; 'warning.ok' = '[\w:.-]{1,40}'; 'history.jsonl' = ''; 'games.json' = '' }
+    $rules = @{ 'lang.txt' = '[a-z]{2}(-[A-Za-z]{2})?'; 'theme.txt' = '[A-Za-z]{1,20}( chosen)?'; 'window.txt' = '(Maximized|Normal)( -?\d{1,5}){4}'; 'pro.txt' = 'on|off'; 'warning.ok' = '[\w:.-]{1,40}'; 'history.jsonl' = ''; 'games.json' = '' }
     foreach ($n in $rules.Keys) {
         try {
             $f = Join-Path $from $n
@@ -722,7 +722,7 @@ namespace GP {
             }
         }
     }
-    public static class Session {
+    public static class SignedIn {
         [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int info, out IntPtr text, out int bytes);
         [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
         static string Ask(int info) {
@@ -766,7 +766,7 @@ if (-not ('GP.PowerOverlay' -as [type])) {
 # the desktop, so what is only of one account is neither changed nor shown as applied. It is not written to HKEY_USERS\<SID> instead:
 # the undo copies are of the whole PC (one per tweak), and it would be an administrator writing where any program of a standard user can.
 # The name of the account of this desktop when it is not the one of the panel, or ''.
-function Get-OtherAccount([string]$Desktop = [GP.Session]::User(), [string]$Me = [Security.Principal.WindowsIdentity]::GetCurrent().Name) {
+function Get-OtherAccount([string]$Desktop = [GP.SignedIn]::User(), [string]$Me = [Security.Principal.WindowsIdentity]::GetCurrent().Name) {
     if (-not $Desktop -or $Desktop -eq $Me) { return '' }
     # the same account can have two spellings (a company or Microsoft account): its identifier decides
     try { if (([Security.Principal.NTAccount]$Desktop).Translate([Security.Principal.SecurityIdentifier]).Value -eq ([Security.Principal.NTAccount]$Me).Translate([Security.Principal.SecurityIdentifier]).Value) { return '' } } catch {}
