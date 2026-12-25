@@ -13,9 +13,13 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
-                    "advanced"
+
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Windows Home y Pro no le hacen caso: solo vale en Enterprise y Education.",
+                       "en":  "Windows Home and Pro ignore it: it only works on Enterprise and Education."
+                   },
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  true,

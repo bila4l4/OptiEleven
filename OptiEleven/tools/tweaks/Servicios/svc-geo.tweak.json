@@ -13,7 +13,7 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
     "requiresAdmin":  true,
     "reboot":  false,

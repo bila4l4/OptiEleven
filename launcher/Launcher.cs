@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using OptiEleven;
@@ -19,6 +20,7 @@ using OptiEleven;
 [assembly: System.Reflection.AssemblyDescription("Opens the OptiEleven panel (OptiEleven.ps1 in this folder)")]
 
 static class Launcher {
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
     [STAThread]   // the panel is WPF, which needs a single-threaded apartment
     static int Main(string[] args) {
         string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OptiEleven.ps1");
@@ -39,14 +41,18 @@ static class Launcher {
         string page = args.Length == 2 ? args[1] : "home";
         if (Admin.Is()) Admin.CleanEnvironment();
         if (panel && OptiEleven.Panel.Updating(Admin.App)) return 0;   // the update opens the panel when it ends
-        if (!Admin.Is() && !task && !asked && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
-            if (panel && OptiEleven.Panel.Show(page, true) || Admin.RunTask(args) != null) return 0;
-            try { Admin.Ask(args); return 0; }
+        if (!Admin.Is() && !asked && !(task && Admin.Unasked(args)) && !args.Any(a => a.Equals("-Status", StringComparison.OrdinalIgnoreCase))) {
+            if (!task && (panel && OptiEleven.Panel.Show(page, true) || Admin.RunTask(args) != null)) return 0;
+            // here with -FromTask, the task did not give the rights (Administrator protection may have been turned on after it was made): Windows
+            // asks once, and the icon, which looks at the task, sees it running until the other one ends
+            try { using (var p = Admin.Ask(args)) { if (!task || panel) return 0; p.WaitForExit(); return p.ExitCode; } }
             catch (Win32Exception) { if (args.Length > 0 && args[0] != "-Page") return 1; }   // the user said no: the panel opens, and only shows things
         }
         if (args.Length > 0 && args[0].Equals("-Uninstall", StringComparison.OrdinalIgnoreCase)) return Admin.Is() && Admin.Installed ? Remove(args.Length > 1) : 1;
         if (panel) {
             if (!OptiEleven.Panel.Enter(page, Admin.Is())) return 0;
+            SetCurrentProcessExplicitAppUserModelID("OptiEleven.Panel");   // before the first window: the same button in the taskbar for all, and for the shortcut
+            OptiEleven.Panel.ModernWpf();
             Splash.Open(Words.T("Abriendo..."), Words.Dark(), Words.Rtl);
         }
         try {
@@ -78,7 +84,7 @@ static class Launcher {
             Splash.Close();
             var err = e as RuntimeException;
             string where = (err != null && err.ErrorRecord != null && err.ErrorRecord.InvocationInfo != null) ? "\n\n" + err.ErrorRecord.InvocationInfo.PositionMessage : "";
-            MessageBox.Show("OptiEleven could not start.\n\n" + e.Message + where, "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(Words.T("OptiEleven no ha podido abrirse: {0}").Replace("{0}", e.Message) + where, "OptiEleven", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

@@ -18,6 +18,7 @@
     "icon":  "trash",
     "color": "Cat-Interfaz",
     "view":  "New-UninstallPage",
+    "uses":  [],
     "onShow":  "Update-UninstallPage",
     "risk":  "advanced",
     "requiresAdmin":  false,

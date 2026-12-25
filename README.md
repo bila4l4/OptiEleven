@@ -30,7 +30,7 @@ English · [Español](README.es.md)
 ## Why OptiEleven
 
 - **See before you apply.** Every tweak shows the registry values, services and tasks it changes, with the value now and the value after: press *More info* on a tweak with the **Show technical details** switch on (at the bottom of the menu; some messages call it *Expert mode*).
-- **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 6 of the 61 tweaks remove apps or Windows components and can't be undone from the panel; they are labelled *No undo*. See [what can't be undone](#what-cant-be-undone).
+- **Tweaks can be undone.** The original state is saved the first time a tweak is applied, and **History** can undo it even months later. 4 of the 42 tweaks remove apps and can't be undone from the panel; they are labelled *No undo*. See [what can't be undone](#what-cant-be-undone).
 - **One place for the PC chores.** Free memory, clean up disk space, install apps, fix the network and repair Windows without hunting through Settings.
 - **No telemetry of its own.** It's PowerShell + WPF. The scripts sit in plain text next to the exe, so you can read what you run.
 
@@ -41,7 +41,7 @@ English · [Español](README.es.md)
 | **Home** | A 0-100 health score for your PC split into privacy, performance, space and startup. Hover a part to see the detail and click it to fix it. Below, **What do you want to do?** lists what the panel can do in plain words: play better, a lighter Windows, free up space and fix problems. **Free up memory** frees RAM and temp files in one click, without changing any tweak. |
 | **Check my PC** | One button looks for viruses (with Windows Defender), junk files, programs that slow down startup, recent crashes and odd files, and shows a plan. Nothing changes until you press **Fix what is marked**. With your own Claude key, an optional AI explains the result and answers questions. |
 | **Optimize** | Performance, latency and game tweaks, **Game session** (closes what you don't need while you play and brings it back after), per-game settings (**My games**), **Measure FPS** (a game's FPS before and after a change, and what holds it back), **Can my PC run it?** (a game's requirements next to your PC) and startup apps. |
-| **Privacy** | Telemetry, ads and suggestions, Copilot and Recall, activity history, Bing in Start and diagnostic services. |
+| **Privacy** | Telemetry, ads and suggestions, Recall and Click to Do, activity history, Bing in Start and diagnostic services. |
 | **Clean up** | Temp files, update leftovers, caches and crash dumps, with the size of each first; **large and duplicate files**, with the downloads you forgot, which go to the Recycle Bin; a WinDirStat-style **disk space** tree; removal of preinstalled apps; and an **uninstaller** that runs each program's own uninstaller and then finds what it left (folders, registry, services, tasks, shortcuts, firewall rules), with a copy you can restore. |
 | **Install** | Over 100 apps through winget with real logos and update-all, or a one-file installer for another PC. |
 | **Network** | DNS in one click (Cloudflare, Google, Quad9), latency, a speed test and a lag test that says if the drops are at home or outside. |
@@ -49,9 +49,9 @@ English · [Español](README.es.md)
 | **System** | Your PC's hardware, with a **Gaming check** (screen refresh rate and cable, memory modules and speed, graphics driver date, disk health), Windows Update, interface and service tweaks, **Check a file** (SHA-256, VirusTotal and a Defender scan), backups and profiles. |
 | **History** | Every change with its date, what it changed before and after, and undo for tweaks. |
 | **Search** | **Ctrl+K** finds any tool, tweak, repair or app to install, by name or by what is wrong ("blue screen", "disk full"). |
-| **The icon next to the clock** | A small window with the memory in use inside our logo. Press it and it takes off: **Boost** closes the apps you choose, frees memory and deletes temporary files, and opens the apps again when you want. It also lists what is open so you can close it, can free memory by itself when it is almost full, and has shortcuts to the rest. It starts with Windows if you installed OptiEleven; right-click it > **Exit OptiEleven** closes everything. |
+| **The icon next to the clock** | A small window with the memory in use inside our logo. Press it and it takes off: **Boost** closes the apps you choose, frees memory and deletes temporary files, and opens the apps again when you want. It also cleans, checks your PC, starts and ends a game session, measures FPS, turns off what opens with Windows and lists what is open so you can close it, all without opening the panel. **Ctrl + Alt + B** opens it from anywhere if you turn that on. It starts with Windows if you installed OptiEleven; right-click it > **Exit OptiEleven** closes everything. |
 
-61 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English, Spanish, French and Arabic (in the language of your Windows), light and dark.
+42 tweaks with a risk level and two presets: *Recommended* (safe for almost every PC) and *Advanced*. English, Spanish, French and Arabic (in the language of your Windows), light and dark.
 
 <table>
 <tr>
@@ -90,7 +90,9 @@ OptiEleven focuses on something else: seeing the exact change before it happens,
 2. Start on **Home**: press **Check my PC**, or pick what you want to do.
 3. To apply tweaks, flip them, review the change sheet and press **Apply changes**. The panel offers a restore point first. Restart if it asks you to.
 
-Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: run the command and decline the administrator prompt. `OptiEleven.exe` and `OptiEleven.cmd` need administrator and don't open if you decline.
+Requirements: Windows 11 22H2 or later. PowerShell 5.1 and .NET are already part of Windows. Without administrator rights the panel opens read-only, so you can look around safely first: decline the administrator prompt. `OptiEleven.exe` also opens read-only if you decline; `OptiEleven.cmd` doesn't open.
+
+If Windows asks for the password of another administrator, OptiEleven runs with that account. It says so when it opens, and it doesn't change or show as applied what belongs only to your account, such as some tweaks, your startup apps and your temporary files. What is for the whole PC works as usual.
 
 ### One administrator prompt
 
@@ -108,7 +110,7 @@ Category    Tweak                             Risk     Presets Applied
 --------    -----                             ----     ------- -------
 Privacy     Minimal telemetry                 Safe     R,A     no
 Privacy     No ads or suggestions             Safe     R,A     no
-Privacy     No Copilot or Recall              Safe     R,A     no
+Privacy     No Recall or Click to Do          Safe     R,A     no
 ...
 ```
 
@@ -146,15 +148,15 @@ OptiEleven changes system settings, so read what each one does before you apply 
 
 - Backups of the original state live in `%ProgramData%\OptiEleven.secure`, a folder only administrators can write to. The panel notes that folder in the registry key `HKLM\SOFTWARE\OptiEleven` and only uses a folder it made itself.
 - The panel offers to create a system restore point before applying.
-- Tweaks that can't be undone from the panel (for example uninstalling Edge or OneDrive) are labelled and listed again in the confirmation.
+- Tweaks that can't be undone from the panel (for example uninstalling OneDrive) are labelled and listed again in the confirmation.
 - Risky tweaks are tagged *Moderate* or *Advanced* and say what they affect.
 
 If something goes wrong, see [Common problems](#common-problems) and [how to report it](#how-to-report-a-problem).
 
 ### What can't be undone
 
-- **6 tweaks**, labelled *No undo*: Remove preinstalled apps, Remove old components, Uninstall OneDrive, Remove Phone Link, Uninstall Edge and Remove Xbox apps. *Recommended* includes the first one, and *Advanced* the first four: turn them off in the list first if you don't want them. The confirmation names them again. **`-Preset … -NoGui` shows no list and asks nothing**: it removes them straight away.
-- **Files you delete** with Cleanup, **Quick Boost** (temporary files, not the Recycle Bin), **Free up memory** (temp files), **Boost FPS** in Game session (full cleanup, and it empties the Recycle Bin) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
+- **4 tweaks**, labelled *No undo*: Remove preinstalled apps, Uninstall OneDrive, Remove Phone Link and Remove Xbox apps. No preset includes them: you turn them on one by one, and the confirmation names them again. **`-Config … -NoGui` shows no list and asks nothing**: if your profile has them, it removes them straight away.
+- **Files you delete** with Cleanup, **Quick Boost** (temporary files, not the Recycle Bin), **Free up memory** (temp files) or *Delete permanently* in Disk space, and the Uninstaller's copies once you delete them.
 - **Apps you install or update** with Install apps (**Update all** also updates apps that aren't in its list).
 - **Repairs**: they run Windows' own tools (DISM, SFC, network reset...).
 - **A program you uninstall**: its leftovers are kept in a copy you can restore (History → **See copies**), but the program has to be installed again.
@@ -181,7 +183,7 @@ OptiEleven has no telemetry and, apart from the update check, only connects when
 
 **Buttons are greyed out ("Needs administrator rights").** The panel opened read-only because the administrator prompt was declined. Close it and open it again, and accept the prompt.
 
-**Where is the log?** In `%ProgramData%\OptiEleven\panel.log`. Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
+**Where is the log?** In `%ProgramData%\OptiEleven\panel.log` (in `%LOCALAPPDATA%\OptiEleven\data` if you opened it without administrator rights). Paste `%ProgramData%\OptiEleven` in the address bar of File Explorer to open the folder.
 
 ### How to report a problem
 

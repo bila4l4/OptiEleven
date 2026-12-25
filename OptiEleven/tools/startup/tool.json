@@ -18,6 +18,7 @@
     "icon":  "sign-in",
     "color":  "Cat-Servicios",
     "view":  "New-StartupPage",
+    "uses":  [],
     "risk":  "safe",
     "requiresAdmin":  false,
     "reversible":  true,

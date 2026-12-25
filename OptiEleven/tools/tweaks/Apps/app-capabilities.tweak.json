@@ -13,8 +13,9 @@
                 },
     "risk":  "moderate",
     "presets":  [
-                    "advanced"
+
                 ],
+    "retired":  true,
     "requiresAdmin":  true,
     "reboot":  true,
     "reversible":  false,

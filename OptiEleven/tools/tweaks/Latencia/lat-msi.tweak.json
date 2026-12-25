@@ -15,6 +15,11 @@
     "presets":  [
 
                 ],
+    "retired":  true,
+    "retiredWhy":  {
+                       "es":  "Los drivers de hoy ya lo hacen, y tocar las interrupciones puede dar problemas.",
+                       "en":  "Today’s drivers already do it, and changing interrupts can cause problems."
+                   },
     "requiresAdmin":  true,
     "reboot":  true,
     "reversible":  true,

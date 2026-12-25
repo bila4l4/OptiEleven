@@ -18,6 +18,7 @@
     "icon":  "download-simple",
     "color":  "Cat-Actualizaciones",
     "view":  "New-AppsPage",
+    "uses":  [],
     "risk":  "safe",
     "requiresAdmin":  false,
     "reversible":  true,

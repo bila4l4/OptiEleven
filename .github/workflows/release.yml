@@ -123,19 +123,22 @@ jobs:
           Copy-Item -LiteralPath $signed.FullName -Destination dist/OptiEleven-Setup.exe -Force
           ./build/Setup.ps1 -SumsOnly
 
-      # the real installer, on this clean machine: in, again over itself, and out without leaving anything
+      # the real installer, on this clean machine and as administrator: in, again over itself, and out without leaving anything
       - name: Try the installer
         shell: powershell
         run: |
-          $app = "$env:LOCALAPPDATA\OptiEleven\app"; $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven'
+          $pf = "$env:ProgramFiles\OptiEleven"; $app = "$pf\app"; $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven'
           foreach ($i in 1, 2) {
             $p = Start-Process dist/OptiEleven-Setup.exe -ArgumentList '-Quiet' -Wait -PassThru
-            if ($p.ExitCode -ne 0 -or -not (Test-Path "$app\OptiEleven.exe") -or -not (Test-Path $key)) { throw "install $i failed ($($p.ExitCode))" }
+            if ($p.ExitCode -ne 0 -or -not (Test-Path "$app\OptiEleven.exe") -or -not (Test-Path "$app\OptiEleven-Admin.exe") -or -not (Test-Path $key)) { throw "install $i failed ($($p.ExitCode))" }
           }
+          foreach ($t in @(Get-ScheduledTask -TaskPath '\OptiEleven\' -ErrorAction SilentlyContinue)) { if ($t.Actions.Execute -ne "$app\OptiEleven-Admin.exe") { throw "the task starts $($t.Actions.Execute)" } }
+          if (Get-ChildItem $pf | Where-Object Name -ne 'app') { throw 'something of the unpacking was left' }
           if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\OptiEleven.lnk")) { throw 'no Start menu entry' }
-          $p = Start-Process "$env:LOCALAPPDATA\OptiEleven\Uninstall.exe" -ArgumentList '-Uninstall', '-Quiet' -Wait -PassThru
+          $p = Start-Process "$app\OptiEleven.exe" -ArgumentList '-Uninstall', '-Quiet' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
-          foreach ($x in "$env:LOCALAPPDATA\OptiEleven", $key, "$([Environment]::GetFolderPath('Programs'))\OptiEleven.lnk") { if (Test-Path $x) { throw "left behind: $x" } }
+          for ($i = 0; $i -lt 120 -and ((Test-Path $pf) -or (Test-Path $key)); $i++) { Start-Sleep -Milliseconds 500 }   # a copy of the scripts does it when that program ends
+          foreach ($x in $pf, $key, "$([Environment]::GetFolderPath('Programs'))\OptiEleven.lnk") { if (Test-Path $x) { throw "left behind: $x" } }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

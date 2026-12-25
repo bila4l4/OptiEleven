@@ -54,7 +54,7 @@ function New-StartupPage {
     [void](Add-At $bar $script:StartupStatus 0)
     $btns = [Windows.Controls.StackPanel]::new(); $btns.Orientation = 'Horizontal'
     $b1 = New-Btn 'Apps de la Store'; $b1.Margin = '0,0,8,0'; $b1.ToolTip = (T 'Teams, Spotify y otras apps de la Store se gestionan en Configuración')
-    $b1.Add_Click({ Start-Process 'ms-settings:startupapps' })
+    $b1.Add_Click({ Open-Outside 'ms-settings:startupapps' })
     $b2 = New-Btn 'Volver a leer'
     $b2.Add_Click({ Update-StartupList })
     [void]$btns.Children.Add($b1); [void]$btns.Children.Add($b2)

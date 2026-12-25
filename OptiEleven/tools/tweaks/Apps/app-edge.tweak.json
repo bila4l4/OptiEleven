@@ -15,6 +15,7 @@
     "presets":  [
 
                 ],
+    "retired":  true,
     "requiresAdmin":  true,
     "reboot":  false,
     "reversible":  false,

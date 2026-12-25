@@ -13,7 +13,6 @@
                 },
     "risk":  "safe",
     "presets":  [
-                    "recommended",
                     "advanced"
                 ],
     "requiresAdmin":  true,

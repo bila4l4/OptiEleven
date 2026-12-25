@@ -16,12 +16,24 @@ Include what you found, how to reproduce it, and which version and Windows build
 
 Since 2.7.0 the installed copy asks for administrator once and then opens through a task in Task Scheduler (`OptiEleven\Panel <your SID>`), so any program you run can start it too. What keeps that from being a way in:
 
-- The task only opens `Program Files\OptiEleven\app\OptiEleven.exe`. Only administrators and SYSTEM can write in that folder; your own user can't, without a prompt.
+- The task only starts `Program Files\OptiEleven\app\OptiEleven-Admin.exe`, which opens `OptiEleven.exe` beside it. Only administrators and SYSTEM can write in that folder; your own user can't, without a prompt.
 - The task passes on a page of the panel, or a Boost with names of apps that are looked up in the panel's own list. Any other argument is dropped. No file, command or setting can be chosen from outside.
-- The launcher works out the environment variables again before it runs anything, because any program of the user can change them.
+- `OptiEleven-Admin.exe` (`launcher/admin.c`) is a small native program: it drops all the environment variables it gets, which any program of the user can change, and gives `OptiEleven.exe` new ones worked out from Windows. .NET would load the DLL named in some of them (`COR_PROFILER`) before running a line of ours, so 2.7 and 2.8, whose task started `OptiEleven.exe` itself, were open to that. Without the variables .NET looks for the same names in the registry of the user, so `OptiEleven.exe` and the programs it opens get `COR_ENABLE_PROFILING=0`, which wins over the registry. The new version removes those tasks the first time it opens as administrator.
+- What goes to `Program Files` never comes from a folder that other programs can write: the installer unpacks its own zip there, and a copy opened from your folder downloads its release again and checks it against `SHA256SUMS.txt`.
+- The launcher works out the environment variables again before it runs any script, because any program of the user can change them. PowerShell modules come only from the folders of Windows and Program Files, also in the consoles it opens and in the uninstaller.
 - With User Account Control at **Always notify**, or with **Open without asking every time** turned off in the gear menu, there is no task and Windows asks every time.
 
-What it doesn't protect from: a program that already runs as your user in an administrator account has other known ways to get past User Account Control at its default level. Microsoft doesn't treat that prompt as a security boundary, and neither does this list.
+## What it writes and what it opens
+
+- `%ProgramData%\OptiEleven.secure` has what undo needs. Only administrators and SYSTEM can write there.
+- `%ProgramData%\OptiEleven` has the log, the history and the preferences. Since 2.9.0 only administrators can write there too, and every account of the PC can read it. A folder that another account could change is renamed to `OptiEleven.untrusted-<date>`; the preferences and the history in it are read as plain text and written again in a new one, and no link is followed. Undo uses nothing from it.
+- Without administrator rights, the panel writes in `%LOCALAPPDATA%\OptiEleven\data` instead.
+- Links, pages of Settings, folders and your files open through File Explorer, without the administrator rights of the panel. So does the terminal of **Disk space**.
+
+## What it doesn't protect from
+
+- A program that already runs as your user in an administrator account has other known ways to get past User Account Control at its default level. Microsoft doesn't treat that prompt as a security boundary, and neither does this list.
+- An update is compared with the `SHA256SUMS.txt` of the same GitHub release. That shows that the file arrived whole, not who published it.
 
 ## What counts
 

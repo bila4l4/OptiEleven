@@ -13,6 +13,7 @@ $StartupSources = @(
     @{ Kind = 'Folder'; Path = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp";
        Approved = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder'; Scope = 'Todos los usuarios'; Admin = $true }
 )
+if ($script:OtherAccount) { $StartupSources = @($StartupSources | Where-Object { $_.Admin }) }   # "Tu usuario" would be another account (Get-OtherAccount in OptiEleven.ps1)
 
 function Get-StartupApproved([string]$Key, [string]$Name) {
     try {
@@ -30,8 +31,9 @@ function Set-StartupApproved([string]$Key, [string]$Name, [bool]$On) {
     New-ItemProperty -LiteralPath $Key -Name $Name -Value $bytes -PropertyType Binary -Force | Out-Null
 }
 
-function Get-StartupEntries {
-    $shell = New-Object -ComObject WScript.Shell
+# -Quick leaves the shortcuts without what they open: Home only counts, and finding it out is slow (Windows Script Host)
+function Get-StartupEntries([switch]$Quick) {
+    $shell = $null
     foreach ($s in $StartupSources) {
         if ($s.Kind -eq 'Reg') {
             if (-not (Test-Path -LiteralPath $s.Path)) { continue }
@@ -46,7 +48,7 @@ function Get-StartupEntries {
             if (-not (Test-Path -LiteralPath $s.Path)) { continue }
             foreach ($f in Get-ChildItem -LiteralPath $s.Path -File -Force -ErrorAction SilentlyContinue | Where-Object Name -ne 'desktop.ini') {
                 $cmd = $f.FullName
-                if ($f.Extension -eq '.lnk') { try { $cmd = $shell.CreateShortcut($f.FullName).TargetPath } catch {} }
+                if ($f.Extension -eq '.lnk' -and -not $Quick) { try { if (-not $shell) { $shell = New-Object -ComObject WScript.Shell }; $cmd = $shell.CreateShortcut($f.FullName).TargetPath } catch {} }
                 [pscustomobject]@{ Name = $f.BaseName; Command = $cmd; Scope = $s.Scope; Approved = $s.Approved; Admin = $s.Admin
                                    Enabled = (Get-StartupApproved $s.Approved $f.Name); FileName = $f.Name }
             }

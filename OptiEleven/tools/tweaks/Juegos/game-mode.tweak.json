@@ -8,8 +8,8 @@
                  "en":  "Game Mode"
              },
     "summary":  {
-                    "es":  "Windows prioriza el juego y pausa las actualizaciones.",
-                    "en":  "Windows prioritizes the game and pauses updates."
+                    "es":  "Windows da prioridad al juego y no te corta con avisos de reinicio.",
+                    "en":  "Windows gives the game priority and doesn’t interrupt you with restart notices."
                 },
     "risk":  "safe",
     "presets":  [
@@ -39,7 +39,7 @@
                     }
                 ],
     "details":  {
-                    "es":  "Windows prioriza el juego en primer plano y pausa Windows Update mientras juegas.",
-                    "en":  "Windows prioritizes the game in the foreground and pauses Windows Update while you play."
+                    "es":  "Windows da prioridad al juego en primer plano. Mientras juegas no instala drivers ni avisa de reinicios; las descargas de Windows Update siguen.",
+                    "en":  "Windows gives priority to the game in the foreground. While you play it doesn’t install drivers or ask to restart; Windows Update downloads go on."
                 }
 }

@@ -53,7 +53,7 @@ function Show-CheckResult {
     $fix = @($script:CheckFound | Where-Object Kind -eq 'fix'); $start = @($fix | Where-Object { $_.Plan.Id -eq 'startup' }); $main = @($fix | Where-Object { $_.Plan.Id -ne 'startup' })
     $info = @($script:CheckFound | Where-Object Kind -eq 'info'); $ok = @($script:CheckFound | Where-Object Kind -eq 'ok')
     $bad = @($script:CheckFound | Where-Object Level -eq 'bad').Count; $on = @($fix | Where-Object On).Count
-    $head = New-Text $(if ($bad) { (T 'Hay {0} cosas importantes') -f $bad } elseif ($on) { (T 'Tu PC está bien y se puede mejorar en {0} cosas') -f $on } else { T 'Tu PC está bien' }) 22 'Ink' 'SemiBold'
+    $head = New-Text $(if ($bad -eq 1) { T 'Hay una cosa importante' } elseif ($bad) { (T 'Hay {0} cosas importantes') -f $bad } elseif ($on -eq 1) { T 'Tu PC está bien y se puede mejorar en una cosa' } elseif ($on) { (T 'Tu PC está bien y se puede mejorar en {0} cosas') -f $on } else { T 'Tu PC está bien' }) 22 'Ink' 'SemiBold'
     $head.FontFamily = $window.FindResource('Display'); [void]$box.Children.Add($head)
     $sub = New-Text 'Nada ha cambiado todavía. Revisa el plan, quita lo que no quieras y pulsa el botón una vez.' 14 'Muted'; $sub.Margin = '0,4,0,14'; [void]$box.Children.Add($sub)
     if ($script:CheckData.Failed.Count) { $w = New-Text 'Una parte no se pudo mirar: puede faltar algo.' 13.5 'Amber'; $w.Margin = '0,0,0,12'; [void]$box.Children.Add($w) }
@@ -71,7 +71,7 @@ function Show-CheckResult {
 }
 function Add-OddRows {
     foreach ($o in $script:CheckData.Odd) {
-        $b = New-Btn 'Ver en su carpeta'; $b.Tag = $o.Path; $b.Add_Click({ Start-Process explorer.exe -ArgumentList "/select,`"$($this.Tag)`"" })
+        $b = New-Btn 'Ver en su carpeta'; $b.Tag = $o.Path; $b.Add_Click({ Open-Outside $this.Tag -Select })
         $row = New-ActionRow 'file-text' ([IO.Path]::GetFileName($o.Path)) $CheckWhy[$o.Why] $b; $row.Margin = '54,0,0,0'; $row.ToolTip = $o.Path; [void]$script:CheckBox.Children.Add($row)
     }
 }
@@ -137,7 +137,7 @@ function Show-AiCard {
             if ($script:AiKeyBox.SecurePassword.Length -lt 20) { [void][Windows.MessageBox]::Show($window, (T 'Pega la clave entera. Empieza por sk-ant-.'), 'OptiEleven', 'OK', 'Information'); return }
             try { Save-AiKey $script:AiKeyBox.SecurePassword; Show-AiCard } catch { Write-Log "IA: no se pudo guardar la clave: $($_.Exception.Message)" 'ERROR' }
         })
-        foreach ($x in $script:AiKeyBox, $save, (New-AiLink 'Conseguir una clave' { Start-Process explorer.exe -ArgumentList '"https://platform.claude.com/settings/keys"' })) { [void]$line.Children.Add($x) }
+        foreach ($x in $script:AiKeyBox, $save, (New-AiLink 'Conseguir una clave' { Open-Outside 'https://platform.claude.com/settings/keys' })) { [void]$line.Children.Add($x) }
         [void]$box.Children.Add($line); return
     }
     [void]$box.Children.Add((New-Text 'Pregunta lo que quieras de tu PC, o deja la casilla vacía para que te lo explique todo.' 14 'Ink'))

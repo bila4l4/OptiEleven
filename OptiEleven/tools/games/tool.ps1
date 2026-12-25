@@ -343,7 +343,7 @@ function New-GameRow($Game) {
         [void]$cm.Items.Add($mi)
     }
     $mi = [Windows.Controls.MenuItem]::new(); $mi.Header = (T 'Abrir la carpeta del juego'); $mi.Tag = $Game
-    $mi.Add_Click({ param($s) try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,"{0}"' -f $s.Tag.Exe) } catch { Write-Log "explorer: $($_.Exception.Message)" 'WARN' } })
+    $mi.Add_Click({ param($s) try { Open-Outside $s.Tag.Exe -Select } catch { Write-Log "explorer: $($_.Exception.Message)" 'WARN' } })
     [void]$cm.Items.Add($mi)
     if ($Game.Manual) {
         $mi = [Windows.Controls.MenuItem]::new(); $mi.Header = (T 'Quitar de la lista'); $mi.Tag = $Game

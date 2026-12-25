@@ -18,6 +18,7 @@
     "icon": "stethoscope",
     "color": "Cat-Interfaz",
     "view": "New-CheckPage",
+    "uses":  ["cleanup", "crashes", "filecheck", "startup", "uninstall"],
     "risk": "safe",
     "requiresAdmin": false,
     "reversible": true,

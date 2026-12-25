@@ -17,7 +17,7 @@ BeforeAll {
         actions = @(@{ registry = $script:Key; name = 'v'; value = 5; type = 'DWord' }) } | ConvertTo-Json -Depth 5))
     function Invoke-Job([string]$Do, [hashtable]$Params = @{}, [string[]]$Engines = @()) {
         $P = [hashtable]::Synchronized(@{ Log = [Collections.Concurrent.ConcurrentQueue[string]]::new(); Detail = ''; Fraction = 0.0 })
-        $job = @{ Do = $Do; Params = $Params; Engines = $Engines; Progress = $P; Secure = $script:Sec; BackupFile = (Join-Path $script:Sec 'backup.json'); SecureOk = $true; OldSecureNote = '' }
+        $job = @{ Do = $Do; Params = $Params; Engines = $Engines; Progress = $P; Root = $script:Data; Secure = $script:Sec; BackupFile = (Join-Path $script:Sec 'backup.json'); SecureOk = $true; OldSecureNote = '' }
         $ps = [powershell]::Create()
         try {
             [void]$ps.AddScript('param($s, $j) Set-ExecutionPolicy Bypass -Scope Process -Force; & $s -PanelJob $j').AddArgument($script:Core).AddArgument($job)
@@ -63,7 +63,7 @@ Describe 'Jobs of the panel' {
 
 Describe 'The window thread does no slow work' {
     It 'the window code only reaches these commands through a job' {
-        $slow = 'Invoke-Tweaks', 'New-RestorePoint', 'Checkpoint-Computer', 'Restart-Explorer', 'Stop-Service', 'Start-Service', 'Set-DnsClientServerAddress', 'Invoke-TrimWorkingSets', 'Invoke-StandbyPurge',
+        $slow = 'Invoke-Tweaks', 'New-RestorePoint', 'Checkpoint-Computer', 'Restart-Explorer', 'Stop-Service', 'Start-Service', 'Set-DnsClientServerAddress', 'Invoke-TrimWorkingSets',
             'Invoke-FreeMemory', 'Start-BoostSession', 'Stop-BoostSession', 'Invoke-Boost', 'Set-DnsServers', 'Invoke-TweakChanges'
         $ui = $script:Text.IndexOf('# ============================================================ UI')
         $files = @(@{ N = 'core'; T = $script:Text.Substring($ui) }) + @(Get-ChildItem $ToolsDir -Filter tool.ps1 -Recurse | ForEach-Object { @{ N = $_.Directory.Name; T = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8) } })

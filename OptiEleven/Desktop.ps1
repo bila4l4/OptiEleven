@@ -24,7 +24,8 @@ function Set-OEStartMenu([string]$AppDir, [string]$Programs = [Environment]::Get
         $lnk = @(Get-ChildItem -LiteralPath $Programs -Filter 'OptiEleven.lnk' -Recurse -File -ErrorAction SilentlyContinue)[0]   # the user may have moved it to a folder
         if ($lnk) {
             $t = [GP.Link]::Target($lnk.FullName)
-            if ($t -and (Test-Path -LiteralPath $t)) { return 'none' }   # it works: this copy or another one of the user's
+            # it works: this copy or another one of the user's. Without the identity of the window it would have a second button in the taskbar
+            if ($t -and (Test-Path -LiteralPath $t) -and ($t -ne $exe -or [GP.Link]::AppId($lnk.FullName) -eq 'OptiEleven.Panel')) { return 'none' }
             $file = $lnk.FullName; $did = 'updated'
         }
         elseif (Test-Path -LiteralPath $note) { return 'none' }

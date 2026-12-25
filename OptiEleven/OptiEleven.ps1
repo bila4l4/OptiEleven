@@ -18,7 +18,8 @@ param(
     [switch]$Status,
     [switch]$StatusData,  # internal: the panel runs itself with this in the background to check every tweak without freezing the window
     [hashtable]$PanelJob, # internal: and with this to run one action that changes the PC (Start-PanelJob)
-    [ValidateSet('run', 'undo', 'memory')] [string]$QuickBoost,   # internal: OptiEleven-Tray.exe opens this, as administrator, for its Boost button; no window
+    [ValidateSet('run', 'undo', 'memory', 'game', 'sizes', 'clean', 'check', 'fps')] [string]$QuickBoost,   # internal: what the window of OptiEleven-Tray.exe asks for, as administrator; no window (Quick.ps1)
+    [string]$CleanIds,   # with -QuickBoost clean: ids of tools\cleanup\engine.ps1
     [string]$BoostToken,
     [string]$CloseApps
 )
@@ -49,7 +50,9 @@ $script:IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.Wind
 # Elevated, modules load only from Windows and Program Files: the usual list starts in Documents, where any program of the
 # user can leave a module with the name of a Windows one. Not in an open console, which would keep the change.
 if ($script:IsAdmin -and ([Diagnostics.Process]::GetCurrentProcess().ProcessName -eq 'OptiEleven' -or @([Environment]::GetCommandLineArgs()) -match '^[-/]f(i(le?)?)?$')) {
-    $env:PSModulePath = "$PSHOME\Modules;$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"   # not $env:ProgramFiles: a program of the user can change it
+    $mods = "$PSHOME\Modules", "$([Environment]::GetFolderPath('ProgramFiles'))\WindowsPowerShell\Modules"   # not $env:ProgramFiles: a program of the user can change it
+    # with exactly the value of the computer, every PowerShell that starts from here would put Documents in front again
+    $env:PSModulePath = if (($mods -join ';') -eq [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')) { "$($mods[1]);$($mods[0])" } else { $mods -join ';' }
 }
 
 # ---------- automatic updates (Update.ps1), before anything else loads: a new version downloaded earlier goes in,
@@ -71,10 +74,13 @@ if (-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $
 $script:Splash = 'OptiEleven.Splash' -as [type]; $script:One = 'OptiEleven.Panel' -as [type]
 
 $script:Root       = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven'
-# a link there may have been put by another account: nothing is written through it (log, history and preferences go to the user's folder)
+# Every account reads it (the icon next to the clock takes the language and the theme from there), and only administrators write in it: see
+# Protect-Data. Without those rights the log, the history and the preferences go to the user's folder. Both are read (Read-Pref, Get-History).
+$script:Shared     = $script:Root; $script:OwnData = "$env:LOCALAPPDATA\OptiEleven\data"
+# a link there may have been put by another account: nothing is written through it
 $script:RootLink = $null
 try { if (([IO.File]::GetAttributes($script:Root)) -band [IO.FileAttributes]::ReparsePoint) { $script:RootLink = $script:Root } } catch {}   # it does not exist yet
-if ($script:RootLink) { $script:Root = Join-Path $env:LOCALAPPDATA 'OptiEleven\data' }
+if ($script:RootLink) { $script:Root = $script:OwnData }
 # What the elevated panel reads and uses to change the system (backups, booster state) goes in a folder that
 # only Administrators and SYSTEM can write; otherwise an unprivileged program could edit it and get
 # the panel to write whatever it wants to the registry on "revert". It is next to the data folder and not inside it: whoever
@@ -82,9 +88,7 @@ if ($script:RootLink) { $script:Root = Join-Path $env:LOCALAPPDATA 'OptiEleven\d
 # nobody can do that to a folder of Administrators that is directly in ProgramData.
 $script:Secure     = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'OptiEleven.secure'
 $script:BackupFile = Join-Path $script:Secure 'backup.json'
-$script:LogFile    = Join-Path $script:Root 'panel.log'
 $script:LogBox     = $null
-try { if (-not (Test-Path $script:Root)) { New-Item -ItemType Directory -Path $script:Root -Force | Out-Null } } catch {}
 # True only for an existing item that is not a link or junction (nor is its folder) and whose owner is Administrators
 # or SYSTEM, i.e. something an elevated panel made. Never throws: anything it cannot check is untrusted.
 function Test-TrustedItem([string]$Path) {
@@ -112,7 +116,7 @@ function Protect-Folder([string]$Path, [switch]$Again) {
         # a standard account can't make that owner. The moved files of the uninstaller's backups (uninstall\<backup>\files)
         # keep their original owner, are never run or read as settings, and are not walked.
         $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $payload = '\A' + [regex]::Escape($Path.TrimEnd('\')) + '\\uninstall\\[^\\]+\\files\z'
+        $payload = '\A' + [regex]::Escape($Path.TrimEnd('\')) + '\\(secure\\)?uninstall\\[^\\]+\\files\z'   # secure\: see Protect-Data
         $todo = New-Object System.Collections.Generic.Stack[string]; $todo.Push($Path)
         while (-not $bad -and $todo.Count) {
             $dir = $todo.Pop()
@@ -128,8 +132,9 @@ function Protect-Folder([string]$Path, [switch]$Again) {
             }
         }
         if ($bad) {
-            $aside = (Split-Path -Leaf $Path) + '.untrusted-' + (Get-Date -Format 'yyyyMMddHHmmss')
+            $aside = (Split-Path -Leaf $Path) + '.untrusted-' + [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
             Rename-Item -LiteralPath $Path -NewName $aside -ErrorAction Stop
+            $script:SetAside = Join-Path ([IO.Path]::GetDirectoryName($Path)) $aside
             $script:SecureNote = "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como $aside y se ha creado una nueva."
         }
     }
@@ -177,7 +182,7 @@ function Set-SecureMark([string]$Path) {
 function Confirm-SecureFolder([string]$Path) {
     if (Test-Path -LiteralPath $Path) {
         if ((Get-SecureMark) -eq $Path) { return }   # read after the folder was seen: another panel writes it before making the folder
-        $aside = (Split-Path -Leaf $Path) + '.untrusted-' + (Get-Date -Format 'yyyyMMddHHmmss')
+        $aside = (Split-Path -Leaf $Path) + '.untrusted-' + [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
         Rename-Item -LiteralPath $Path -NewName $aside -ErrorAction Stop
         $script:SecureNote = "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como $aside y se ha creado una nueva."
     }
@@ -200,6 +205,47 @@ function Move-OldSecure([string]$Old, [string]$New) {
         throw "no se pudo mover la carpeta segura antigua; cierra otros paneles y vuelve a abrir OptiEleven. $($_.Exception.Message)"
     }
     ''
+}
+# The folder of the log, the history and the preferences, where only administrators write. If another account could change it, it is set aside and
+# what the user had there goes on. That is read as text that anyone may have written: no file is copied, no link is followed, and only what looks
+# like ours is written again. The history only shows what was done: undoing uses backup.json, in the secure folder, and nothing from here.
+function Protect-Data([string]$Path) {
+    $old = Join-Path $Path 'secure'; $left = $ours = $false
+    if (-not $script:RootLink) {
+        # undo copies of 2.3 or older that Move-OldSecure did not take
+        $left = [bool]@(Get-ChildItem -LiteralPath $old -Force -ErrorAction SilentlyContinue).Count
+        $ours = $left -and (Test-OwnItem $Path) -and (Test-TrustedItem $old)
+    }
+    $note = $script:SecureNote; $script:SetAside = ''
+    try { Protect-Folder $Path } finally { $script:SecureNote = $note }   # that note is about the other folder
+    $from = $script:SetAside
+    if (-not $from) { return }
+    $script:DataNote = "La carpeta de datos la podía cambiar otra cuenta. Se ha apartado como $(Split-Path -Leaf $from) y se ha creado una nueva con tus preferencias y tu historial."
+    if ($left) {
+        # where the version that made them looks for them; if they can't be trusted, a note keeps undo from using the defaults of Windows instead
+        if ($ours) { try { [IO.Directory]::Move((Join-Path $from 'secure'), $old) } catch { $ours = $false } }
+        if (-not $ours) { [IO.File]::WriteAllText((Join-Path $Path 'oldsecure.txt'), (Join-Path $from 'secure')) }
+    }
+    $rules = @{ 'lang.txt' = '[a-z]{2}(-[A-Za-z]{2})?'; 'theme.txt' = '[A-Za-z]{1,20}( chosen)?'; 'window.txt' = '(Maximized|Normal)( -?\d{1,5}){4}'; 'pro.txt' = 'on|off'; 'warning.ok' = '[\w:.-]{1,40}'; 'history.jsonl' = ''; 'games.json' = '' }
+    foreach ($n in $rules.Keys) {
+        try {
+            $f = Join-Path $from $n
+            if (([IO.File]::GetAttributes($from) -bor [IO.File]::GetAttributes($f)) -band [IO.FileAttributes]::ReparsePoint -or (Get-Item -LiteralPath $f -Force).Length -gt 50MB) { continue }
+            if ($n -eq 'games.json' -and -not (Test-TrustedItem $f)) { continue }   # the same rule as Import-OldGameList, which reads it next
+            $when = [IO.File]::GetLastWriteTimeUtc($f); $t = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8).Trim()
+            if ($n -eq 'history.jsonl') {
+                $t = @($t -split '\r?\n' | Where-Object { try { $e = $_ | ConvertFrom-Json; $e.time -is [string] -and $e.source -is [string] -and $e.action -is [string] } catch { $false } }) -join "`r`n"
+                if (-not $t) { continue }
+                $t += "`r`n"
+            }
+            elseif ($n -eq 'games.json') { $t = $t | ConvertFrom-Json; $t = ConvertTo-Json @($t | Select-Object Name, Exe) -Depth 3 }
+            elseif ($t -notmatch "\A(?:$($rules[$n]))\z") { continue }
+            $new = Join-Path $Path $n
+            [IO.File]::WriteAllText($new, $t, [Text.UTF8Encoding]::new($false))
+            if ($when -lt [DateTime]::UtcNow) { [IO.File]::SetLastWriteTimeUtc($new, $when) }   # Read-Pref goes by the date
+        }
+        catch {}   # it was not there, or it could not be read: the default
+    }
 }
 # $script:SecureOk: secure\ is protected and its contents are the panel's own. Without it nothing in it is read or written.
 $script:SecureOk = $false; $script:SecureErr = ''; $script:SecureNote = ''; $script:OldSecureNote = ''
@@ -229,6 +275,24 @@ else {
     if (-not (Test-Path -LiteralPath $script:Secure) -and (Test-OwnItem $script:Root) -and (Test-Path -LiteralPath $oldSecure -ErrorAction SilentlyContinue)) { $script:Secure = $oldSecure; $script:BackupFile = Join-Path $oldSecure 'backup.json' }
     $script:SecureOk = Test-TrustedItem $script:Secure
 }
+# the data folder, once the old copies have left it. $script:Root: where this process writes
+$script:DataNote = ''
+if ($PanelJob) { $script:Root = $PanelJob.Root }
+elseif (-not $script:IsAdmin) { $script:Root = $script:OwnData }
+elseif (-not $StatusData) {
+    try {
+        Protect-Data $script:Shared
+        $script:Root = $script:Shared; $script:RootLink = $null
+        $f = Join-Path $script:Shared 'oldsecure.txt'
+        if (Test-TrustedItem $f) {
+            $f = [IO.File]::ReadAllText($f)
+            if (@(Get-ChildItem -LiteralPath $f -Force -ErrorAction SilentlyContinue).Count) { $script:OldSecureNote = "La carpeta segura antigua no es de fiar, porque la pudo cambiar otra cuenta: no se usa ($f)." }
+        }
+    }
+    catch { $script:Root = $script:OwnData; $script:DataNote = "No se pudo proteger la carpeta de datos, así que esta vez se usa la de tu usuario: $($_.Exception.Message)" }
+}
+$script:LogFile = Join-Path $script:Root 'panel.log'
+try { if (-not (Test-Path -LiteralPath $script:Root)) { New-Item -ItemType Directory -Path $script:Root -Force | Out-Null } } catch {}
 if ($script:RootLink -and -not $script:SecureNote) { $script:SecureNote = "La carpeta de datos es un enlace a otro sitio: $($script:RootLink)" }
 # panel.log starts again at 1 MB and the last one is kept. Elevated, only if nobody else could have put the file or its folder there.
 if (-not $StatusData -and -not $PanelJob) {
@@ -281,6 +345,56 @@ namespace GP {
     public static class Shell {
         // own taskbar identity: without it, Windows groups the window with PowerShell and shows its icon
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int RegisterApplicationRestart(string args, int flags);
+    }
+    // What Windows says right now about contrast, animations and colors. WPF keeps a copy of all this and refreshes it with a message,
+    // and Windows does not let every message of a program without administrator rights reach one that has them.
+    public static class Look {
+        [StructLayout(LayoutKind.Sequential)] struct Contrast { public int Size, Flags; public IntPtr Scheme; }
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Ask(int what, int size, ref Contrast c, int ini);
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Ask(int what, int size, ref int v, int ini);
+        [DllImport("user32.dll")] static extern int GetSysColor(int i);
+        public static bool HighContrast() { var c = new Contrast(); c.Size = Marshal.SizeOf(typeof(Contrast)); return Ask(0x42, c.Size, ref c, 0) && (c.Flags & 1) != 0; }
+        public static bool Animations() { int v = 1; Ask(0x1042, 0, ref v, 0); return v != 0; }
+        public static string Color(int i) { int c = GetSysColor(i); return string.Format("#{0:x2}{1:x2}{2:x2}", c & 255, c >> 8 & 255, c >> 16 & 255); }
+    }
+    // The place of the window in pixels of the screen. In WPF units it would come back somewhere else when the screens have different scales.
+    public static class Place {
+        [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct Placement { public int Size, Flags, Show, MinX, MinY, MaxX, MaxY; public Box Normal; }
+        [StructLayout(LayoutKind.Sequential)] struct Monitor { public int Size; public Box All, Work; public int Flags; }
+        [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Placement p);
+        [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref Placement p);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] static extern bool GetMonitorInfo(IntPtr m, ref Monitor i);
+        [DllImport("user32.dll")] public static extern int GetDpiForSystem();
+        static Placement Now(IntPtr h) { var p = new Placement(); p.Size = Marshal.SizeOf(typeof(Placement)); GetWindowPlacement(h, ref p); return p; }
+        // left, top, width and height of the window when it is not maximized
+        public static int[] Get(IntPtr h) { var b = Now(h).Normal; return new[] { b.L, b.T, b.R - b.L, b.B - b.T }; }
+        // for a window that is not on screen yet, and leaves it so
+        public static void Set(IntPtr h, int x, int y, int width, int height) {
+            for (int i = 0; i < 2; i++) {   // twice: going to a screen with another scale, Windows changes the size the first time
+                var p = Now(h); p.Show = 0; p.Normal = new Box { L = x, T = y, R = x + width, B = y + height }; SetWindowPlacement(h, ref p);
+            }
+        }
+        // width and height without the taskbar, of the screen the window is on
+        public static int[] WorkArea(IntPtr h) { var i = new Monitor(); i.Size = Marshal.SizeOf(typeof(Monitor)); GetMonitorInfo(MonitorFromWindow(h, 2), ref i); return new[] { i.Work.R - i.Work.L, i.Work.B - i.Work.T }; }
+    }
+    // Windows turns off or signs out, or an installer asks the program to close (Restart Manager). $busy: can it not close now? It only counts for
+    // the installer: Windows is never kept waiting. $end: the last moment to keep something.
+    public static class Session {
+        delegate IntPtr Proc(IntPtr h, int msg, IntPtr w, IntPtr l, IntPtr id, IntPtr data);
+        [DllImport("comctl32.dll")] static extern bool SetWindowSubclass(IntPtr h, Proc p, IntPtr id, IntPtr data);
+        [DllImport("comctl32.dll")] static extern IntPtr DefSubclassProc(IntPtr h, int msg, IntPtr w, IntPtr l);
+        static Proc proc;   // Windows keeps only its address
+        public static bool Watch(IntPtr h, Func<bool> busy, Action end) {
+            proc = delegate(IntPtr hw, int msg, IntPtr w, IntPtr l, IntPtr id, IntPtr data) {
+                if (msg == 0x11) return new IntPtr((l.ToInt64() & 1) != 0 && busy() ? 0 : 1);   // WM_QUERYENDSESSION, ENDSESSION_CLOSEAPP
+                if (msg == 0x16) { if (w != IntPtr.Zero) end(); return IntPtr.Zero; }           // WM_ENDSESSION
+                return DefSubclassProc(hw, msg, w, l);
+            };
+            return SetWindowSubclass(h, proc, new IntPtr(1), IntPtr.Zero);
+        }
     }
     // Shortcuts (.lnk) with the taskbar identity of the panel. Not WScript.Shell: it breaks paths with characters outside the
     // language of Windows (a user folder in another alphabet), and it can't write the identity.
@@ -327,6 +441,16 @@ namespace GP {
                 var s = new System.Text.StringBuilder(1024); ((IShellLinkW)o).GetPath(s, s.Capacity, IntPtr.Zero, 0); return s.ToString();
             }
             finally { Marshal.ReleaseComObject(o); }
+        }
+        // the taskbar identity in it, or ""
+        public static string AppId(string lnk) {
+            object o = new CShellLink(); var v = new PropVar();
+            try {
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Load(lnk, 0);
+                var k = new PropKey { Id = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Pid = 5 };
+                ((IPropertyStore)o).GetValue(ref k, out v); return v.Type == 31 ? Marshal.PtrToStringUni(v.Value) : "";
+            }
+            finally { if (v.Type == 31) Marshal.FreeCoTaskMem(v.Value); Marshal.ReleaseComObject(o); }
         }
     }
     // Disk space (like WinDirStat): full folder tree with sizes, the large files in each folder and a
@@ -598,20 +722,18 @@ namespace GP {
             }
         }
     }
-    public static class Mem {
-        [DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
-        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr h, int access, out IntPtr token);
-        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool LookupPrivilegeValue(string sys, string name, out long luid);
-        [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct TokPriv { public int Count; public long Luid; public int Attr; }
-        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TokPriv newState, int len, IntPtr prev, IntPtr ret);
-        [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
-        public static int PurgeStandby() {
-            IntPtr tok; if (!OpenProcessToken(GetCurrentProcess(), 0x28, out tok)) return -1;
-            TokPriv tp = new TokPriv(); tp.Count = 1; tp.Attr = 2;
-            if (!LookupPrivilegeValue(null, "SeProfileSingleProcessPrivilege", out tp.Luid)) return -2;
-            AdjustTokenPrivileges(tok, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
-            int cmd = 4; return NtSetSystemInformation(80, ref cmd, 4);
+    public static class SignedIn {
+        [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(IntPtr server, int session, int info, out IntPtr text, out int bytes);
+        [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
+        static string Ask(int info) {
+            IntPtr p; int n; if (!WTSQuerySessionInformationW(IntPtr.Zero, -1, info, out p, out n)) return "";   // -1: the session of this process
+            try { return Marshal.PtrToStringUni(p) ?? ""; } finally { WTSFreeMemory(p); }
         }
+        // PC\\user signed in to this desktop, whoever runs this process; "" if nobody is (a service, a job of a server)
+        public static string User() { string u = Ask(5); return u == "" ? "" : Ask(7) + "\\" + u; }
+    }
+    public static class Mem {
+        [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
     }
 }
 '@
@@ -639,6 +761,20 @@ if (-not ('GP.PowerOverlay' -as [type])) {
     if (-not $loaded -and -not ('GP.PowerOverlay' -as [type])) { Add-Type -TypeDefinition $GpSource }
 }
 
+# Windows can open the panel as administrator with another account: a standard user who types the password of an administrator, or
+# Administrator protection, which uses a hidden account. HKCU, %APPDATA% and %TEMP% are then of that account and not of whoever is at
+# the desktop, so what is only of one account is neither changed nor shown as applied. It is not written to HKEY_USERS\<SID> instead:
+# the undo copies are of the whole PC (one per tweak), and it would be an administrator writing where any program of a standard user can.
+# The name of the account of this desktop when it is not the one of the panel, or ''.
+function Get-OtherAccount([string]$Desktop = [GP.SignedIn]::User(), [string]$Me = [Security.Principal.WindowsIdentity]::GetCurrent().Name) {
+    if (-not $Desktop -or $Desktop -eq $Me) { return '' }
+    # the same account can have two spellings (a company or Microsoft account): its identifier decides
+    try { if (([Security.Principal.NTAccount]$Desktop).Translate([Security.Principal.SecurityIdentifier]).Value -eq ([Security.Principal.NTAccount]$Me).Translate([Security.Principal.SecurityIdentifier]).Value) { return '' } } catch {}
+    $Desktop
+}
+$script:OtherAccount = if ($script:IsAdmin) { Get-OtherAccount } else { '' }
+$OtherAccountWhy = 'Es de tu cuenta de Windows, y OptiEleven está abierto con otra cuenta de administrador: desde aquí no se puede aplicar, deshacer ni comprobar.'
+
 # ============================================================ utilities
 function Update-Ui {
     if (-not $script:LogBox) { return }
@@ -647,6 +783,12 @@ function Update-Ui {
         [System.Windows.Threading.DispatcherPriority]::Background,
         [System.Windows.Threading.DispatcherOperationCallback] { param($f) $f.Continue = $false; $null }, $frame)
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+}
+
+# A preference, as it was written last: by a panel with administrator rights, or by one without them. Whoever asks checks what it says
+function Read-Pref([string]$Name) {
+    $f = @($script:Shared, $script:OwnData | Where-Object { $_ -and $_ -ne $script:RootLink } | ForEach-Object { "$_\$Name" } | Where-Object { [IO.File]::Exists($_) } | Sort-Object { [IO.File]::GetLastWriteTimeUtc($_) } -Descending)[0]
+    try { if ($f) { [IO.File]::ReadAllText($f).Trim() } else { '' } } catch { '' }
 }
 
 # ---------- languages
@@ -658,7 +800,7 @@ $script:LangDir  = Join-Path $PSScriptRoot 'lang'
 $script:LangFile = Join-Path $script:Root 'lang.txt'
 # the one the user chose here; if none, the one Windows is in, and English when there is no file for it
 $script:LangCode = [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName
-try { if (Test-Path $script:LangFile) { $c = (Get-Content -LiteralPath $script:LangFile -Raw).Trim(); if ($c -match '^[a-z]{2}(-[A-Za-z]{2})?$') { $script:LangCode = $c } } } catch {}
+$c = Read-Pref 'lang.txt'; if ($c -match '^[a-z]{2}(-[A-Za-z]{2})?$') { $script:LangCode = $c }
 if (-not (Test-Path -LiteralPath (Join-Path $script:LangDir "$script:LangCode.json"))) { $script:LangCode = 'en' }
 $script:Rtl = $script:LangCode -eq 'ar'
 $script:LangStrings = $null; $script:LangPatterns = @()
@@ -712,11 +854,11 @@ function Set-JobStage([string]$Text, [double]$Fraction) {
 }
 # what the Boost window reads. In the folder only administrators write: no other program can fake it
 function Write-QuickBoost([hashtable]$Data) {
-    $o = @{ Token = $BoostToken; Done = $false; Stage = ''; Fraction = 0.0; Error = ''; Ram = 0; Disk = 0; Apps = 0; Left = $false }
+    $o = @{ Token = $BoostToken; Done = $false; Stage = ''; Fraction = 0.0; Error = ''; Ram = 0; Disk = 0; Apps = 0; Left = $false; Items = @() }
     foreach ($k in $Data.Keys) { $o[$k] = $Data[$k] }
     # another program may be reading it (an antivirus, for example): a message that can't be written never stops the boost
     for ($i = 0; $i -lt 20; $i++) {
-        try { [IO.File]::WriteAllText((Join-Path $script:Secure 'quickboost.json'), ($o | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false)); return }
+        try { [IO.File]::WriteAllText((Join-Path $script:Secure 'quickboost.json'), ($o | ConvertTo-Json -Compress -Depth 4), [Text.UTF8Encoding]::new($false)); return }
         catch { if (-not $o.Done) { return }; Start-Sleep -Milliseconds 100 }
     }
 }
@@ -843,6 +985,7 @@ function Get-ActiveSchemeGuid { if ((powercfg /getactivescheme) -match '([0-9a-f
 # what happened to secure\ at start (Write-Log did not exist yet)
 if (-not $StatusData -and -not $PanelJob) {
     if ($script:SecureNote) { Write-Log $script:SecureNote 'WARN' }
+    if ($script:DataNote) { Write-Log $script:DataNote 'WARN' }
     if ($script:OldSecureNote) { Write-Log $script:OldSecureNote 'WARN' }
     if ($script:IsAdmin -and -not $script:SecureOk) { Write-Log "La carpeta segura no se pudo proteger; no se leen ni se guardan copias de deshacer: $($script:SecureErr)" 'ERROR' }
 }
@@ -864,7 +1007,7 @@ function Read-Store {
         try { $s = $raw | ConvertFrom-Json; if ($null -ne $s) { $script:StoreRead = $true; return $s } }
         catch {}
         # unreadable (cut by a power loss?): keep a copy before anything can write over it; without the copy, nothing is written
-        $copy = "$($script:BackupFile).corrupt-" + (Get-Date -Format 'yyyyMMddHHmmss')
+        $copy = "$($script:BackupFile).corrupt-" + [DateTime]::Now.ToString('yyyyMMddHHmmss', [Globalization.CultureInfo]::InvariantCulture)
         try { Copy-Item -LiteralPath $script:BackupFile -Destination $copy -ErrorAction Stop; Write-Log "La copia de deshacer (backup.json) estaba dañada. Se ha guardado aparte: $copy" 'ERROR' }
         catch { $script:SecureOk = $false; Write-Log "La copia de deshacer (backup.json) está dañada y no se pudo apartar: no se guardará nada en ella. $($_.Exception.Message)" 'ERROR' }
     }
@@ -873,8 +1016,9 @@ function Read-Store {
 $script:Store = Read-Store
 
 # ---------- history: one JSON line per change (what, when, before and after). Shown by the History tool.
-# It goes in the open folder because it is informational only: undo uses backup.json, which is in the secure one.
+# It goes in the data folder because it is informational only: undo uses backup.json, which is in the secure one.
 $script:HistoryFile = Join-Path $script:Root 'history.jsonl'
+$script:HistoryMore = @($script:Shared, $script:OwnData | Where-Object { $_ -ne $script:Root -and $_ -ne $script:RootLink } | ForEach-Object { "$_\history.jsonl" })   # the other one, only to read it
 function Add-History([string]$Source, [string]$Action, [string]$Text = '', [string]$Id = '', [bool]$Ok = $true, $Changes = $null, [string]$Err = '', [string]$Time = '') {
     $e = [ordered]@{ time = $(if ($Time) { $Time } else { (Get-Date).ToString('s') }); source = $Source; action = $Action; id = $Id; text = $Text; ok = $Ok }
     if ($Err) { $e.error = $Err }
@@ -882,8 +1026,9 @@ function Add-History([string]$Source, [string]$Action, [string]$Text = '', [stri
     try { Add-Content -LiteralPath $script:HistoryFile -Value ($e | ConvertTo-Json -Compress -Depth 5) -Encoding UTF8 } catch {}   # without write permission nothing is logged, but nothing stops
 }
 function Get-History {
-    if (-not (Test-Path -LiteralPath $script:HistoryFile)) { return @() }
-    @(Get-Content -LiteralPath $script:HistoryFile -Encoding UTF8 | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} })
+    @(foreach ($f in @($script:HistoryFile) + @($script:HistoryMore)) {
+        if ($f -and (Test-Path -LiteralPath $f)) { Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { try { $_ | ConvertFrom-Json } catch {} } }
+    })
 }
 function Write-Store {
     if ($script:SecureOk -eq $false) {
@@ -909,12 +1054,31 @@ function Sync-Store {
 function Save-Backup([string]$Id, $Bk) { Sync-Store; $script:Store | Add-Member -NotePropertyName $Id -NotePropertyValue $Bk -Force; Write-Store }
 function Remove-Backup([string]$Id) { Sync-Store; $script:Store.PSObject.Properties.Remove($Id); Write-Store }
 
+# Links, pages of Settings, folders, files and programs of the user open through Explorer, which has no administrator rights: opened from here they
+# would get the ones of the panel, and what opens a link or a file is chosen in a part of the registry that any program of the user can change.
+# -In: in that folder. Explorer takes no working folder in its command line, so its desktop is asked to open it.
+function Open-Outside([string]$What, [switch]$Select, [string]$In) {
+    if (-not $What -or $What.Contains('"')) { throw "Refused: $What" }
+    $me = (Get-Process -Id $PID).SessionId
+    # without a desktop, the explorer.exe opened from here would be the desktop, and with administrator rights
+    if (-not @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $me).Count) { Write-Log "El Explorador de Windows está cerrado y no se ha podido abrir: $What" 'WARN'; return }
+    if ($In) {
+        try {
+            $windows = [Activator]::CreateInstance([type]::GetTypeFromCLSID('9BA05972-F6A8-11CF-A442-00A0C90A8F39')); $h = 0
+            $windows.FindWindowSW(0, $null, 8, [ref]$h, 1).Document.Application.ShellExecute($What, '', $In)   # 8, 1: the desktop, as an object
+        }
+        catch { Write-Log "No se pudo abrir ${What}: $($_.Exception.Message)" 'WARN' }
+        return
+    }
+    Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe') -ArgumentList $(if ($Select) { "/select,`"$What`"" } else { "`"$What`"" })
+}
+
 # reopens the panel: with OptiEleven.exe if it is next to it (the release), otherwise with powershell.exe (git checkout)
 function Start-Panel([string]$Page, [switch]$Admin) {
     $exe = Join-Path $PSScriptRoot 'OptiEleven.exe'
     $verb = @{}; if ($Admin) { $verb.Verb = 'RunAs' }
     if ($Admin -and $script:UpdateReady -and (Test-OEInstalled $PSScriptRoot) -and (Get-OETask)) { $verb = @{} }   # OptiEleven.exe opens it as administrator without asking
-    if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ArgumentList @('-Page', $Page) @verb -ErrorAction Stop }
+    if (Test-Path -LiteralPath $exe) { Start-Process -FilePath $exe -ArgumentList (@(if (-not $Admin -and -not $script:IsAdmin) { '-Asked' }) + '-Page' + $Page) @verb -ErrorAction Stop }   # -Asked: the user has already said no
     else { Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"", '-Page', $Page) @verb -ErrorAction Stop }
 }
 function Get-ToolText($Value) {
@@ -935,26 +1099,32 @@ $CDM = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
 $MM  = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
 
 $DebloatApps = @(
-    'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.GetHelp', 'Microsoft.Getstarted',
+    'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.BingSearch', 'Microsoft.Getstarted',
     'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.WindowsFeedbackHub', 'Clipchamp.Clipchamp',
     'Microsoft.PowerAutomateDesktop', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub',
     'Microsoft.WindowsMaps', 'Microsoft.549981C3F5F10', 'Microsoft.People',
-    'Microsoft.ZuneVideo', 'MicrosoftCorporationII.QuickAssist', 'Microsoft.Windows.DevHome',
+    'Microsoft.ZuneVideo', 'Microsoft.Windows.DevHome',
     # more Microsoft apps that come preinstalled or arrive with updates
     'Microsoft.WindowsCommunicationsApps', 'Microsoft.SkypeApp', 'Microsoft.MixedReality.Portal', 'Microsoft.Microsoft3DViewer',
     'Microsoft.Print3D', 'Microsoft.MSPaint', 'Microsoft.Office.OneNote', 'Microsoft.Wallet', 'Microsoft.Messaging', 'Microsoft.OneConnect',
     'Microsoft.BingFinance', 'Microsoft.BingSports', 'Microsoft.BingTranslator', 'Microsoft.BingFoodAndDrink', 'Microsoft.BingHealthAndFitness',
-    'Microsoft.BingTravel', 'Microsoft.News', 'MicrosoftCorporationII.MicrosoftFamily', 'Microsoft.Windows.Ai.Copilot.Provider',
+    'Microsoft.BingTravel', 'Microsoft.News', 'Microsoft.Windows.Ai.Copilot.Provider',
     'MicrosoftWindows.Client.WebExperience', 'Microsoft.StartExperiencesApp', 'Microsoft.Edge.GameAssist'
-    # Not here, on purpose (this tweak is in Recomendado, removes for every account and can't be undone):
+    # Not here, on purpose (this tweak removes for every account and can't be undone):
+    # Get Help (the Windows troubleshooters open in it), Quick Assist (remote help) and Family (parental controls);
     # Teams (MSTeams is also the work/school one), the new Outlook and To Do, which people use daily, and the
     # sponsored third-party apps (Candy Crush, TikTok, Instagram, Disney+, Duolingo...): a wildcard can't tell
     # an app Windows pushed from one a user installed from the Store on purpose. Those are removed by hand.
 )
+function Get-AppNames {
+    # an error is thrown and not an empty list: "no apps" would show as "already removed"
+    if ($script:OtherAccount) { return @(Get-AppxPackage -User $script:OtherAccount -ErrorAction Stop | ForEach-Object Name) }
+    @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+}
 function Get-DebloatPresent([string[]]$List) {
     # names from the list that are still installed (with wildcards). The package list (~200 ms) is read once and kept:
     # the status check sends it to the window, and Invoke-Tweaks / Remove-AppList drop it so decisions read it live.
-    if (-not $script:AppxNames) { $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name) }
+    if (-not $script:AppxNames) { $script:AppxNames = @(Get-AppNames) }
     # same result as "-like" (case-insensitive wildcards), with plain loops instead of a pipeline inside a pipeline
     @(foreach ($pat in $List) { $w = [Management.Automation.WildcardPattern]::new($pat, 'IgnoreCase'); foreach ($n in $script:AppxNames) { if ($w.IsMatch($n)) { $pat; break } } })
 }
@@ -1079,6 +1249,27 @@ function Undo-XboxPopupFix {
     $chg = Get-ChangeList $fix $true; Invoke-RevertTweak $fix; Add-History 'tweak' 'revert' '' $fix.Id $true $chg
 }
 $PhoneApps = @('Microsoft.YourPhone', 'MicrosoftWindows.CrossDevice')
+# Why OneDrive can't be removed now ('' when it can): without it, a file that is only in the cloud can no longer be opened from this PC,
+# and a Desktop or Documents that lives inside its folder stops syncing without notice. What can't be checked counts as a reason.
+function Get-OneDriveBlock([string[]]$Roots, [string[]]$Folders) {
+    foreach ($r in @($Roots | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Select-Object -Unique)) {
+        if (-not [IO.Directory]::Exists($r)) { continue }
+        foreach ($f in $Folders) { if ("$f\" -like "$([Management.Automation.WildcardPattern]::Escape($r))\*") { return (T 'El Escritorio, Documentos o Imágenes están dentro de OneDrive. Antes, en OneDrive > Configuración > Copia de seguridad, deja de guardarlos allí.') } }
+        try {   # Offline, RecallOnOpen, RecallOnDataAccess: reading the attributes downloads nothing
+            foreach ($i in [IO.DirectoryInfo]::new($r).EnumerateFiles('*', 'AllDirectories')) { if ([int]$i.Attributes -band 0x441000) { return (T 'Hay archivos de OneDrive que solo están en la nube. Antes, en su carpeta, elige «Mantener siempre en este dispositivo» y espera a que se descarguen.') } }
+        } catch { return (T 'No se ha podido comprobar si todos los archivos de OneDrive están en este PC, así que no se quita.') }
+    }
+    ''
+}
+# One key of the "Key=Value;" list where Windows keeps its graphics options for all apps (Settings > System > Display > Graphics).
+# The other keys (Auto HDR, variable refresh rate) stay as they are. $null: the key is not there.
+$DxGlobal = @{ Path = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'; Name = 'DirectXUserGlobalSettings' }
+function Get-DxOption([string]$Key) { if ("$((Get-RegState $DxGlobal).Value)" -match "(?:^|;)\s*$Key=([^;]*)") { $Matches[1] } }
+function Set-DxOption([string]$Key, $Value) {
+    $keep = @("$((Get-RegState $DxGlobal).Value)" -split ';' | Where-Object { $_.Trim() -and $_ -notmatch "^\s*$Key=" })
+    if ($null -ne $Value) { $keep += "$Key=$Value" }
+    if ($keep.Count) { Set-RegValue $DxGlobal.Path $DxGlobal.Name (($keep -join ';') + ';') 'String' } else { Remove-RegValue $DxGlobal.Path $DxGlobal.Name }
+}
 # old optional components: capability name and the file that shows whether it is still installed
 $OldCapabilities = @(
     @{ Cap = 'App.StepsRecorder*';             File = "$env:SystemRoot\System32\psr.exe" }
@@ -1091,7 +1282,8 @@ $OldCapabilities = @(
 # They are converted to the shape the engine uses (Reg / Svc / Task / Custom), so apply, test and revert don't change.
 $TweakRisk = @{ safe = 'Seguro'; moderate = 'Moderado'; advanced = 'Avanzado' }
 $TweakPresets = @{ recommended = 'R'; advanced = 'A'; competitive = 'C' }
-function Import-Tweaks([string]$Dir) {
+# -CodeLater leaves out the code of the ones that have it (.Script says which file): Import-TweakCode reads it.
+function Import-Tweaks([string]$Dir, [switch]$CodeLater) {
     $seen = @{}
     $list = foreach ($f in Get-ChildItem -LiteralPath $Dir -Filter '*.tweak.json' -Recurse -ErrorAction SilentlyContinue) {
         try {
@@ -1107,27 +1299,49 @@ function Import-Tweaks([string]$Dir) {
             if ($j.details) { $tw.Detail = (Get-ToolText $j.details) }   # the long text, for "More info"
             if ($j.reboot) { $tw.Reboot = $true }
             if (-not $j.reversible) { $tw.Irreversible = $true }
-            $reg = @(foreach ($a in $j.actions) { if ($a.registry) { RegV $a.registry $a.name $a.value $a.type $a.default } })
-            $svc = @(foreach ($a in $j.actions) { if ($a.service) { SvcV $a.service $a.startup $a.default } })
-            $task = @(foreach ($a in $j.actions) { if ($a.task) { [string]$a.task } })
+            # "retired": it no longer earns its place. Only who has it applied sees it, to undo it, with the reason instead of its text
+            if ($j.retired) { $tw.Retired = $true; $tw.Desc = $tw.Detail = "$(T 'Retirado:') $(if ($j.retiredWhy) { Get-ToolText $j.retiredWhy })" }
+            $reg = @(foreach ($a in $j.actions) { if ($a.registry -and -not $a.undoOnly) { RegV $a.registry $a.name $a.value $a.type $a.default } })
+            $svc = @(foreach ($a in $j.actions) { if ($a.service -and -not $a.undoOnly) { SvcV $a.service $a.startup $a.default } })
+            $task = @(foreach ($a in $j.actions) { if ($a.task -and -not $a.undoOnly) { [string]$a.task } })
+            # "undoOnly": an older version changed it and this one doesn't. A backup from then still puts it back
+            if (@($j.actions | Where-Object { $_.undoOnly }).Count) {
+                $tw.Old = @{ Reg  = @(foreach ($a in $j.actions) { if ($a.registry -and $a.undoOnly) { RegV $a.registry $a.name $a.value $a.type $a.default } })
+                             Svc  = @(foreach ($a in $j.actions) { if ($a.service -and $a.undoOnly) { SvcV $a.service $a.startup $a.default } })
+                             Task = @(foreach ($a in $j.actions) { if ($a.task -and $a.undoOnly) { [string]$a.task } }) }
+            }
             if ($reg.Count) { $tw.Reg = $reg }
             if ($svc.Count) { $tw.Svc = $svc }
             if ($task.Count) { $tw.Task = $task }
             if ($j.script) {
                 if ([string]$j.script -notmatch '\A[\w.-]+\.ps1\z') { throw "script no válido: $($j.script)" }   # only a file next to the .json, no paths
-                $tw.Custom = . (Join-Path $f.DirectoryName $j.script)
+                if ($CodeLater) { $tw.Script = Join-Path $f.DirectoryName $j.script } else { $tw.Custom = . (Join-Path $f.DirectoryName $j.script) }
             }
+            # changes something that is only of one account: see Get-OtherAccount
+            if (($tw.Custom -and $tw.Custom.PerUser) -or @(foreach ($r in $reg) { if ($r.Path -like 'HKCU:*') { 1 } }).Count) { $tw.PerUser = $true }
             [pscustomobject]@{ Order = [int]$j.order; Tweak = $tw }
         } catch { Write-Log "Ajuste no cargado ($($f.Name)): $($_.Exception.Message)" 'WARN' }   # one broken tweak doesn't take down the rest
     }
     @($list | Sort-Object Order | ForEach-Object { $_.Tweak })
 }
-$Tweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks')
+function Import-TweakCode {
+    foreach ($tw in @($AllTweaks | Where-Object { $_.Script })) {
+        try { $tw.Custom = . $tw.Script; $tw.Remove('Script') }
+        catch { Write-Log "Ajuste no cargado ($($tw.Id)): $($_.Exception.Message)" 'WARN'; $script:AllTweaks = @($AllTweaks | Where-Object { $_.Id -ne $tw.Id }); $script:Tweaks = @($Tweaks | Where-Object { $_.Id -ne $tw.Id }) }
+    }
+}
+# The window only needs that code to say what a tweak changes, and it is half of the time that reading them takes: it goes after the first
+# drawing (Add-Later). Everything that checks or changes the PC reads it here, as always, because it runs in a process or a runspace of its own.
+# With another account (Get-OtherAccount), that code also says which tweaks are not of this one, so the window reads it before too.
+$AllTweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks') -CodeLater:(-not ($script:OtherAccount -or $NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config))
+# the catalog of this PC: a retired tweak is in it only while there is something to undo
+function Select-LiveTweaks($List) { @($List | Where-Object { -not $_.Retired -or (Get-Backup $_.Id) }) }
+$Tweaks = Select-LiveTweaks $AllTweaks
 
 # what was applied with v1 is already in backup.json (same file and format), so it can be undone the same way;
 # the first time it is also added to the history, with the date it was applied
-if ($script:Store -and -not $StatusData -and -not $PanelJob -and -not (Test-Path -LiteralPath $script:HistoryFile -ErrorAction SilentlyContinue)) {
-    $known = @($Tweaks | ForEach-Object { $_.Id })
+if ($script:Store -and -not $StatusData -and -not $PanelJob -and -not @(@($script:HistoryFile) + $script:HistoryMore | Where-Object { Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue }).Count) {
+    $known = @($AllTweaks | ForEach-Object { $_.Id })
     foreach ($p in @($script:Store.PSObject.Properties | Where-Object { $known -contains $_.Name } | Sort-Object { [string]$_.Value.Time })) {
         Add-History 'tweak' 'apply' 'Aplicado con una versión anterior' $p.Name $true $null '' ([string]$p.Value.Time)
     }
@@ -1139,8 +1353,8 @@ $TweakIcons = @{
     'svc-telemetry' = 'bug'; 'svc-misc' = 'gear-six'; 'svc-sysmain' = 'hard-drives'; 'svc-search' = 'files'; 'svc-print' = 'printer'; 'svc-geo' = 'map-pin'; 'svc-xbox' = 'headset'
     'perf-powermode' = 'gauge'; 'perf-ultimate' = 'fire'; 'perf-mmcss' = 'speaker-high'; 'perf-netthrottle' = 'arrows-down-up'; 'perf-bgapps' = 'app-window'
     'perf-faststartup' = 'power'; 'perf-visual' = 'magic-wand'; 'perf-vbs' = 'shield-slash'; 'perf-startupdelay' = 'timer'
-    'game-mode' = 'game-controller'; 'game-hags' = 'graphics-card'; 'game-dvr' = 'record'; 'game-mouse' = 'mouse'; 'game-sticky' = 'keyboard'
-    'wu-noreboot' = 'arrows-clockwise'; 'wu-delivery' = 'share-network'; 'wu-drivers' = 'circuitry'; 'wu-feature' = 'calendar-x'
+    'game-mode' = 'game-controller'; 'game-hags' = 'graphics-card'; 'game-dvr' = 'record'; 'game-mouse' = 'mouse'; 'game-sticky' = 'keyboard'; 'game-windowed' = 'app-window'
+    'wu-noreboot' = 'arrows-clockwise'; 'wu-activehours' = 'arrows-clockwise'; 'wu-delivery' = 'share-network'; 'wu-drivers' = 'circuitry'; 'wu-feature' = 'calendar-x'
     'ui-ext' = 'file-text'; 'ui-context' = 'list-dashes'; 'ui-endtask' = 'x-square'
     'app-debloat' = 'trash'; 'app-onedrive' = 'cloud-slash'
     'priv-input' = 'microphone-slash'; 'priv-feedback' = 'chat-circle-dots'; 'priv-edge' = 'browser'; 'priv-office' = 'microsoft-word-logo'
@@ -1159,12 +1373,15 @@ function Import-Profile([string]$Path) {
     $j = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
     if (-not $j.ajustes) { throw 'El archivo no es un perfil de OptiEleven.' }
     $known = @($Tweaks | ForEach-Object { $_.Id })
+    foreach ($t in $AllTweaks) { if ($t.Retired -and $known -notcontains $t.Id -and $j.ajustes -contains $t.Id) { Write-Log "Retirado, no se aplica: $($t.Name)" 'WARN' } }
     @($j.ajustes | Where-Object { $known -contains $_ })
 }
 
 # ============================================================ engine
 function Test-Tweak($t) {
+    if ($script:OtherAccount -and $t.PerUser) { return $null }   # it would read the settings of another account
     $bk = Get-Backup $t.Id
+    if ($t.Retired) { return [bool]$bk }   # applied while there is something to undo, even if Windows changed part of it back
     $checks = New-Object System.Collections.Generic.List[bool]
     foreach ($r in @($t.Reg))  { if ($r) { $checks.Add([bool](Test-Reg $r)) } }
     foreach ($s in @($t.Svc))  { if ($s) { $st = Get-SvcState $s.Name; if ($st) { $checks.Add([bool]($st.Start -eq (Get-StartCode $s.Start))) } } }
@@ -1175,6 +1392,7 @@ function Test-Tweak($t) {
 }
 
 function Invoke-ApplyTweak($t) {
+    if ($script:OtherAccount -and $t.PerUser) { throw (T $OtherAccountWhy) }
     $bk = Get-Backup $t.Id
     if (-not $bk) {
         $regs = @(); $svcs = @(); $tasks = @()
@@ -1199,9 +1417,9 @@ function Invoke-ApplyTweak($t) {
 # Revert writes only what this tweak's apply step can write (its own values, services and tasks); anything else
 # in backup.json (edited by hand, or by someone else) is skipped with a warning.
 function Get-AllowedBackup($t, $bk) {
-    $reg = @{}; foreach ($r in @($t.Reg)) { if ($r) { $reg["$($r.Path)|$($r.Name)"] = $true } }
-    $svc = @{}; foreach ($s in @($t.Svc)) { if ($s) { $svc[[string]$s.Name] = $true } }
-    $task = @{}; foreach ($x in @($t.Task)) { if ($x) { $task[[string]$x] = $true } }
+    $reg = @{}; foreach ($r in @($t.Reg) + @($t.Old.Reg)) { if ($r) { $reg["$($r.Path)|$($r.Name)"] = $true } }
+    $svc = @{}; foreach ($s in @($t.Svc) + @($t.Old.Svc)) { if ($s) { $svc[[string]$s.Name] = $true } }
+    $task = @{}; foreach ($x in @($t.Task) + @($t.Old.Task)) { if ($x) { $task[[string]$x] = $true } }
     $ok = [pscustomobject]@{ Reg = @(); Svc = @(); Task = @() }
     foreach ($s in @($bk.Reg)) {
         if (-not $s) { continue }
@@ -1220,6 +1438,7 @@ function Get-AllowedBackup($t, $bk) {
 }
 
 function Invoke-RevertTweak($t) {
+    if ($script:OtherAccount -and $t.PerUser) { throw (T $OtherAccountWhy) }   # before anything: its undo copy has to stay for the right account
     # without the backups, "revert" would write the Windows defaults over what the user had
     if ($script:SecureOk -eq $false) { throw (T 'La carpeta segura de OptiEleven no es de fiar: esta acción no se puede hacer ahora. Mira Actividad (activa «Mostrar detalles técnicos»).') }
     $bk = Get-Backup $t.Id
@@ -1276,6 +1495,7 @@ function Invoke-Tweaks($List, [string]$Mode) {
         try {
             if ($Mode -eq 'Apply') {
                 if ((Test-Tweak $t) -eq $true) { Write-Log "Ya aplicado: $($t.Name)"; continue }
+                if ($t.Retired) { Write-Log "Retirado, no se aplica: $($t.Name)" 'WARN'; continue }
                 Write-Log "Aplicando: $($t.Name)"
                 $chg = Get-ChangeList $t $false
                 Invoke-ApplyTweak $t
@@ -1317,7 +1537,8 @@ function Restart-Explorer {
     Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
     # Windows restarts it on its own; starting it from here (elevated) would give a desktop with administrator rights
     for ($i = 0; $i -lt 40 -and -not (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
-    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { runas /trustlevel:0x20000 explorer.exe }
+    # (nor with another account, which would give the desktop of that account)
+    if (-not $script:OtherAccount -and -not (Get-Process explorer -ErrorAction SilentlyContinue)) { runas /trustlevel:0x20000 explorer.exe }
 }
 
 # ============================================================ diff: exactly what each tweak touches
@@ -1331,16 +1552,25 @@ function Get-ShortKey([string]$p) {
 }
 # what will actually change, for the history (only the lines that change)
 function Get-ChangeList($t, [bool]$Revert) {
-    try { @(Get-TweakDiff $t $Revert | Where-Object { -not $_.Same } | ForEach-Object { [ordered]@{ what = $_.Target; before = $_.Before; after = $_.After } }) } catch { $null }
+    # through a variable: Get-TweakDiff gives its list as one object, and a pipeline would look at all its lines as if they were one
+    try { $d = Get-TweakDiff $t $Revert; @($d | Where-Object { -not $_.Same } | ForEach-Object { [ordered]@{ what = $_.Target; before = $_.Before; after = $_.After } }) } catch { $null }
 }
 function New-DiffLine([string]$Kind, [string]$Target, [string]$Before, [string]$After) {
     [pscustomobject]@{ Kind = $Kind; Target = $Target; Before = $Before; After = $After; Same = ($Before -eq $After) }
 }
 # $Revert: $true = show what will happen on revert (from the backup or the Windows defaults)
 function Get-TweakDiff($t, [bool]$Revert) {
+    if ($script:OtherAccount -and $t.PerUser) { return }
     $bk = Get-Backup $t.Id
     $out = New-Object System.Collections.Generic.List[object]
-    foreach ($r in @($t.Reg)) {
+    # what only an older version changed counts if this backup has it
+    $old = @{ Reg = @(); Svc = @(); Task = @() }
+    if ($Revert -and $bk -and $t.Old) {
+        $old.Reg  = @(foreach ($r in $t.Old.Reg)  { if (@($bk.Reg)  | Where-Object { $_.Path -eq $r.Path -and $_.Name -eq $r.Name }) { $r } })
+        $old.Svc  = @(foreach ($s in $t.Old.Svc)  { if (@($bk.Svc)  | Where-Object { $_.Name -eq $s.Name }) { $s } })
+        $old.Task = @(foreach ($x in $t.Old.Task) { if (@($bk.Task) | Where-Object { $_.Task -eq $x }) { $x } })
+    }
+    foreach ($r in @($t.Reg) + $old.Reg) {
         if (-not $r) { continue }
         $now = Format-RegState (Get-RegState $r)
         if ($Revert) {
@@ -1350,7 +1580,7 @@ function Get-TweakDiff($t, [bool]$Revert) {
         else { $then = "$($r.Value) ($($r.Kind))" }
         $out.Add((New-DiffLine 'reg' "$(Get-ShortKey $r.Path)\$($r.Name)" $now $then))
     }
-    foreach ($s in @($t.Svc)) {
+    foreach ($s in @($t.Svc) + $old.Svc) {
         if (-not $s) { continue }
         $cur = Get-SvcState $s.Name
         if (-not $cur) { continue }   # the service doesn't exist in this Windows version
@@ -1362,7 +1592,7 @@ function Get-TweakDiff($t, [bool]$Revert) {
         else { $then = $StartNames[(Get-StartCode $s.Start)] }
         $out.Add((New-DiffLine 'svc' "servicio $($s.Name)" $now $then))
     }
-    foreach ($x in @($t.Task)) {
+    foreach ($x in @($t.Task) + $old.Task) {
         if (-not $x) { continue }
         $cur = Get-TaskState $x
         if (-not $cur) { continue }
@@ -1414,7 +1644,7 @@ $CustomDiff = @{
 # ============================================================ no-UI modes
 if ($StatusData) {
     # one object per tweak: { Id, Applied } (true / false / null when it can't be checked); read by Update-Status
-    $script:AppxNames = @(Get-AppxPackage -ErrorAction SilentlyContinue | ForEach-Object Name)
+    $script:AppxNames = try { @(Get-AppNames) } catch { @() }   # empty: Get-DebloatPresent asks again, and its error means "not known"
     # the package list goes to the window too (reserved id, no tweak can use it): its app cards then don't read it again on every click
     [pscustomobject]@{ Id = '__appx'; Names = $script:AppxNames }
     foreach ($t in $Tweaks) { [pscustomobject]@{ Id = $t.Id; Applied = $(try { Test-Tweak $t } catch { $null }) } }
@@ -1432,10 +1662,8 @@ if ($QuickBoost) {
     try {
         # counts as an open panel, so an update waits until it ends
         . $script:UpdateLib; $lock = New-OEMutex $PSScriptRoot 'panel'
-        foreach ($e in 'booster', 'cleanup') { . (Join-Path $PSScriptRoot "tools\$e\engine.ps1") }
-        $r = if ($QuickBoost -eq 'undo') { Set-JobStage 'Devolviendo todo a como estaba' 0.3; Stop-BoostSession; @{ Left = [bool](Get-BoostState) } }
-             elseif ($QuickBoost -eq 'memory') { $m = Invoke-FreeMemory; Write-Log "Memoria casi llena: $(Format-Size $m.Ram) más de RAM libre." 'OK'; @{ Ram = $m.Ram } }   # the icon by itself, if the user turned it on
-             else { Invoke-QuickBoost @("$CloseApps" -split ',') }
+        . (Join-Path $PSScriptRoot 'Quick.ps1'); foreach ($e in $QuickEngines[$QuickBoost]) { . (Join-Path $QuickTools "$e.ps1") }
+        $r = Invoke-Quick $QuickBoost @("$CloseApps" -split ',') @("$CleanIds" -split ',')
         $r.Done = $true; Write-QuickBoost $r
     }
     catch { Write-Log "Boost rápido: $($_.Exception.Message)" 'ERROR'; try { Write-QuickBoost @{ Done = $true; Error = $_.Exception.Message } } catch {} }
@@ -1464,7 +1692,7 @@ if ($NoGui) {
         $list = @($Tweaks | Where-Object { $_.Presets -contains $code })
     }
     else { Write-Log 'Indica -Preset Recomendado|Avanzado o -Config perfil.json.' 'ERROR'; exit 1 }
-    # without the restore point there is no safety net (the presets include changes that can't be undone): stop
+    # without the restore point there is no safety net (a profile can include changes that can't be undone): stop
     if (-not (New-RestorePoint)) { Write-Log 'Sin punto de restauración no se aplica nada. Activa la Protección del sistema en C: y vuelve a probar.' 'ERROR'; exit 2 }
     $r = Invoke-Tweaks $list 'Apply'
     if ($r) { Write-Log 'Reinicia el equipo para completar los cambios.' 'WARN' }
@@ -1746,6 +1974,7 @@ $BrandColors = @{
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,0,0,2"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding RelativeSource={RelativeSource Self}, Path=Content.(AutomationProperties.Name)}"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -1840,7 +2069,7 @@ $BrandColors = @{
           </Border>
           <TextBlock Text="OptiEleven" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
-        <Button x:Name="BtnLang" Grid.Column="1" Style="{StaticResource Btn}" Padding="8,0" MinHeight="28" ToolTip="Idioma" AutomationProperties.Name="Idioma">
+        <Button x:Name="BtnLang" TabIndex="1" Grid.Column="1" Style="{StaticResource Btn}" Padding="8,0" MinHeight="28" ToolTip="Idioma" AutomationProperties.Name="Idioma">
           <StackPanel Orientation="Horizontal">
             <ContentControl x:Name="LangIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBlock x:Name="LangCode" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -1848,7 +2077,7 @@ $BrandColors = @{
         </Button>
       </Grid>
       <Grid DockPanel.Dock="Top" Margin="4,0,4,10">
-        <TextBox x:Name="SearchBox" Style="{StaticResource Field}" Height="34" AutomationProperties.Name="Buscar"/>
+        <TextBox x:Name="SearchBox" TabIndex="2" Style="{StaticResource Field}" Height="34" AutomationProperties.Name="Buscar"/>
         <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{DynamicResource Ink2}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
         <TextBlock x:Name="SearchHint" Text="Buscar" Foreground="{DynamicResource Muted}" Margin="33,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
         <Border HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" CornerRadius="3" Padding="5,1" BorderThickness="1" BorderBrush="{DynamicResource ControlEdge}" IsHitTestVisible="False">
@@ -1862,17 +2091,17 @@ $BrandColors = @{
       </Grid>
       <Grid DockPanel.Dock="Bottom" Margin="4,8,4,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Button x:Name="BtnAdmin" Style="{StaticResource Bare}" Margin="0,0,6,0"><Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Background="{DynamicResource Subtle}" MinHeight="32">
+        <Button x:Name="BtnAdmin" TabIndex="5" Style="{StaticResource Bare}" Margin="0,0,6,0"><Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Background="{DynamicResource Subtle}" MinHeight="32">
           <Grid VerticalAlignment="Center">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <ContentControl x:Name="AdminIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <TextBlock x:Name="AdminTitle" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </Grid>
         </Border></Button>
-        <Button x:Name="BtnTheme" Grid.Column="1" Style="{StaticResource Btn}" Padding="9,0" AutomationProperties.Name="Cambiar tema">
+        <Button x:Name="BtnTheme" TabIndex="6" Grid.Column="1" Style="{StaticResource Btn}" Padding="9,0" AutomationProperties.Name="Cambiar tema">
           <ContentControl x:Name="ThemeIcon" Focusable="False"/>
         </Button>
-        <Button x:Name="BtnSettings" Grid.Column="2" Style="{StaticResource Btn}" Padding="9,0" Margin="6,0,0,0" ToolTip="Ajustes" AutomationProperties.Name="Ajustes">
+        <Button x:Name="BtnSettings" TabIndex="7" Grid.Column="2" Style="{StaticResource Btn}" Padding="9,0" Margin="6,0,0,0" ToolTip="Ajustes" AutomationProperties.Name="Ajustes">
           <ContentControl x:Name="SettingsIcon" Focusable="False"/>
         </Button>
       </Grid>
@@ -1882,10 +2111,10 @@ $BrandColors = @{
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentControl x:Name="ProIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,12,0"/>
           <TextBlock Grid.Column="1" Text="Mostrar detalles técnicos" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap"/>
-          <ToggleButton x:Name="ProSwitch" Grid.Column="2" Style="{StaticResource Switch}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="Mostrar detalles técnicos"/>
+          <ToggleButton x:Name="ProSwitch" TabIndex="4" Grid.Column="2" Style="{StaticResource Switch}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="Mostrar detalles técnicos"/>
         </Grid>
       </Border>
-      <ListBox x:Name="Nav" Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <ListBox x:Name="Nav" TabIndex="3" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     </DockPanel>
 
     <!-- content: a slightly lighter layer over Mica, with the top corner rounded -->
@@ -1983,16 +2212,16 @@ $BrandColors = @{
 # ---------- tools: each folder in tools\ brings its tool.json and tool.ps1; the core knows none of them by name
 $script:AppDir = $PSScriptRoot
 function Get-Tools([string]$Dir) {
-    $seen = @{}
+    $seen = @{}; $taken = @(foreach ($t in $Tweaks) { $t.Cat }) + @('all', 'tools', 'log')
     foreach ($f in Get-ChildItem -LiteralPath $Dir -Filter 'tool.json' -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName) {
         try {
             $m = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) | ConvertFrom-Json
-            $miss = @('id', 'kind', 'category', 'name', 'icon', 'view', 'risk', 'requiresAdmin', 'reversible', 'undo' | Where-Object { $null -eq $m.$_ })
+            $miss = @(foreach ($k in 'id', 'kind', 'category', 'name', 'icon', 'view', 'risk', 'requiresAdmin', 'reversible', 'undo') { if ($null -eq $m.$k) { $k } })
             if ($miss.Count) { throw "faltan $($miss -join ', ')" }
             if ($m.risk -notin 'safe', 'moderate', 'advanced') { throw "riesgo desconocido: $($m.risk)" }
             if ($seen.ContainsKey($m.id)) { throw "id repetido: $($m.id)" }
             # page keys are case-insensitive: "apps" would overwrite the "Apps" tweaks tab
-            if ($m.id -in (@('all', 'tools', 'log') + @($Tweaks | ForEach-Object { $_.Cat })) -or $m.id -like 'h-*' -or $m.id -like 'c-*') { throw "id reservado: $($m.id)" }
+            if ($m.id -in $taken -or $m.id -like 'h-*' -or $m.id -like 'c-*') { throw "id reservado: $($m.id)" }
             $seen[$m.id] = $true
             $m | Add-Member -NotePropertyName Dir -NotePropertyValue $f.DirectoryName
             $m
@@ -2057,24 +2286,32 @@ $ToolDefs = @(
     @{ Icon = 'folder-open'; Name = 'Explorador de Windows'; Desc = 'Reinicia la barra de tareas y el escritorio para ver los cambios de interfaz.'; Button = 'Reiniciar'; Admin = $true
        Action = { if (Confirm-Admin) { Start-PanelJob 'Restart-Explorer' -Title 'Reiniciando el Explorador' } } }
     @{ Icon = 'archive'; Name = 'Copias de seguridad'; Desc = 'La carpeta con el estado original de cada ajuste y el registro del panel.'; Button = 'Abrir carpeta'; Admin = $false
-       Action = { Start-Process explorer.exe $script:Root } }
+       Action = { Open-Outside $script:Root } }
 )
 
 try {
     # the window shows in the taskbar as OptiEleven, with its logo, not as just another PowerShell window
     try { [void][GP.Shell]::SetCurrentProcessExplicitAppUserModelID('OptiEleven.Panel') } catch {}
     # fixed window texts: translated in the XAML before loading it (x:Name values are left alone)
+    $script:Motion = [GP.Look]::Animations()   # Settings > Accessibility > Visual effects > Animation effects
     foreach ($node in $xaml.SelectNodes('//*')) {
         foreach ($a in @($node.Attributes)) {
+            if ($a.LocalName -eq 'Duration' -and -not $script:Motion) { $a.Value = '0:0:0' }
             if ($a.LocalName -in 'Text', 'Content', 'ToolTip', 'Title', 'Header', 'AutomationProperties.Name' -and $a.NamespaceURI -eq '' -and $a.Value -and -not $a.Value.StartsWith('{')) { $a.Value = T $a.Value }
         }
     }
     $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+    # Windows keeps the window out of sight (cloaked) until its first page is drawn, and the notice of OptiEleven.exe goes just before it shows:
+    # never the two at the same time, nor an empty window. This is the first ContentRendered: no other one can fail before it.
+    function Set-Cloak([bool]$On) { $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; $v = [int]$On; if ($h -ne [IntPtr]::Zero) { [void][GP.Dwm]::DwmSetWindowAttribute($h, 13, [ref]$v, 4) } }
+    $window.Add_SourceInitialized({ Set-Cloak $true })
+    $window.Add_ContentRendered({ if ($script:Splash) { $script:Splash::Close() }; Set-Cloak $false })
     # An error inside a button must not close the whole panel: it is logged, the user is told and the window stays open.
     $window.Dispatcher.Add_UnhandledException({
         param($src, $e)
         $e.Handled = $true
         $ex = $e.Exception; while ($ex.InnerException) { $ex = $ex.InnerException }
+        if ($script:Splash) { $script:Splash::Close() }; Set-Cloak $false   # if it was still opening
         try { Write-Log "Error inesperado: $($ex.Message)" 'ERROR' } catch {}
         try { if ($script:Busy) { Set-Busy $false } } catch {}
         try { [void][Windows.MessageBox]::Show($window, (T 'Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).') + "`n`n$($ex.Message)", 'OptiEleven', 'OK', 'Warning') } catch {}
@@ -2093,17 +2330,29 @@ try {
     $script:LogBox = $ui.Log
     # small screens and 150-200 % scaling: the minimum never exceeds the work area, the navigation column narrows
     # below 1100 DIP, and so does the side rail; the preset buttons go under the title (next to it they left it no room)
-    $window.MinWidth = [math]::Min($window.MinWidth, $wa.Width - 24); $window.MinHeight = [math]::Min($window.MinHeight, $wa.Height - 24)
+    function Set-MinSize([double]$Width, [double]$Height) { $window.MinWidth = [math]::Min([double]900, $Width - 24); $window.MinHeight = [math]::Min([double]500, $Height - 24) }
+    Set-MinSize $wa.Width $wa.Height
+    $window.Add_DpiChanged({ param($src, $e) $a = [GP.Place]::WorkArea((New-Object Windows.Interop.WindowInteropHelper $window).Handle); Set-MinSize ($a[0] / $e.NewDpi.DpiScaleX) ($a[1] / $e.NewDpi.DpiScaleY) })   # another screen
+    # Settings > Accessibility > Text size. Everything grows with the text, and only as far as the window still has room for the smallest layout
+    $script:TextSize = 1.0; $script:Zoom = 1.0
+    function Get-Zoom([double]$TextSize, [double]$Width, [double]$Height) { [math]::Round([math]::Max([double]1, [math]::Min($TextSize, [math]::Min($Width / 900, $Height / 500))), 2) }
+    function Set-Zoom {
+        $z = Get-Zoom $script:TextSize $window.ActualWidth $window.ActualHeight; if ($z -eq $script:Zoom) { return }
+        $script:Zoom = $z; $ui.Root.LayoutTransform = [Windows.Media.ScaleTransform]::new($z, $z)
+        if ($ui.TitleRow.Height.Value) { $ui.TitleRow.Height = [Windows.GridLength]::new(32 / $z) }   # as tall as the buttons that Windows draws in it
+    }
     $script:NavCol = $window.FindName('NavCol')
-    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1100) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
-        $narrow = $window.ActualWidth -lt 1100
-        $ui.Rail.Width = if ($window.ActualWidth -lt 900) { 220 } elseif ($narrow) { 270 } else { 340 }
+    $script:FitLayout = { Set-Zoom; $room = $window.ActualWidth / $script:Zoom
+        $w = if ($room -lt 1100) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
+        $narrow = $room -lt 1100
+        $ui.Rail.Width = if ($room -lt 900) { 220 } elseif ($narrow) { 270 } else { 340 }
         [Windows.Controls.Grid]::SetRow($ui.PresetBar, [int]$narrow); [Windows.Controls.Grid]::SetColumn($ui.PresetBar, [int](-not $narrow))
         [Windows.Controls.Grid]::SetColumnSpan($ui.PresetBar, 1 + [int]$narrow); $ui.PresetBar.Margin = if ($narrow) { '0,12,0,0' } else { '20,0,0,0' }
-    })
+    }
+    $window.Add_SizeChanged($script:FitLayout)
     # Pro view: keys, services, tasks and paths. Without it, the panel shows only what you need to decide.
     $script:ProFile = Join-Path $script:Root 'pro.txt'
-    $script:Pro = Test-Path -LiteralPath $script:ProFile -ErrorAction SilentlyContinue
+    $script:Pro = (Read-Pref 'pro.txt') -notin '', 'off'
     $script:ProOnly = @()
     $FgProp = [Windows.Controls.TextBlock]::ForegroundProperty
     $BgProp = [Windows.Controls.Border]::BackgroundProperty
@@ -2313,6 +2562,7 @@ try {
     # entrance micro-animation: fades in and rises a few pixels, with an optional delay to stagger lists
     $script:EaseOut = [Windows.Media.Animation.CubicEase]::new(); $script:EaseOut.EasingMode = 'EaseOut'; $script:EaseOut.Freeze()
     function Start-FadeIn($El, [double]$DelayMs = 0, [double]$Rise = 10) {
+        if (-not $script:Motion -or -not $window.IsVisible) { return }   # opening: the first drawing already has everything in its place
         $dur = [Windows.Duration][TimeSpan]::FromMilliseconds(260); $begin = [TimeSpan]::FromMilliseconds($DelayMs)
         $o = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, $dur); $o.BeginTime = $begin; $o.EasingFunction = $script:EaseOut
         $El.Opacity = 0
@@ -2397,7 +2647,7 @@ try {
         if ($own) { $Work = Show-Working (T $Title) (T 'Trabajando...') }
         $script:PanelJobNow = @{ Done = $Done; Work = $Work; Own = $own; P = $P }
         $a = @{ Script = $PSCommandPath; Job = @{ Do = $Do; Params = $Params; Engines = @($Engines | ForEach-Object { Join-Path $PSScriptRoot "tools\$_\engine.ps1" }); Progress = $P
-                Secure = $script:Secure; BackupFile = $script:BackupFile; SecureOk = $script:SecureOk; OldSecureNote = $script:OldSecureNote } }
+                Root = $script:Root; Secure = $script:Secure; BackupFile = $script:BackupFile; SecureOk = $script:SecureOk; OldSecureNote = $script:OldSecureNote } }
         Start-Bg -Work { param($A) & $A.Script -PanelJob $A.Job } -ArgList @($a) -OnTick { Update-PanelJob } -Done {
             param($r)
             Update-PanelJob
@@ -2416,15 +2666,95 @@ try {
         if ($j.P.Fraction) { Set-WorkingProgress $j.Work $j.P.Fraction }
     }
     function Start-Stagger($Items, [int]$Max = 14) {
+        if (-not $window.IsVisible) { return }
         $i = 0
         foreach ($it in $Items) { if ($i -ge $Max) { break }; if ($it.Visibility -eq 'Visible') { Start-FadeIn $it ($i * 28) 8; $i++ } }
     }
-    foreach ($tool in $script:Tools) { $p = Join-Path $tool.Dir 'tool.ps1'; if (Test-Path -LiteralPath $p) { . $p } }
+    # The code of a tool is read when a page needs it and, the rest, right after the window is on the screen: the 18 files are the slowest part of opening.
+    $script:ToolsRead = @{}
+    function Import-Tool($OETool) {
+        if (-not $OETool -or $script:ToolsRead[$OETool.id]) { return }
+        $script:ToolsRead[$OETool.id] = $true
+        $OEFile = Join-Path $OETool.Dir 'tool.ps1'
+        if (-not (Test-Path -LiteralPath $OEFile)) { return }
+        # Read from in here, the functions and tables of the file would end with this function: they are handed to the script, where they have always been
+        $OEHad = @{}; foreach ($OEItem in Get-ChildItem function:) { $OEHad[$OEItem.Name] = $OEItem.ScriptBlock.Ast }
+        $OEVars = @{ OEVars = 1; OEItem = 1 }; foreach ($OEItem in Get-Variable -Scope 0) { $OEVars[$OEItem.Name] = 1 }
+        . $OEFile
+        foreach ($OEItem in Get-ChildItem function:) { if (-not [object]::ReferenceEquals($OEHad[$OEItem.Name], $OEItem.ScriptBlock.Ast)) { Set-Item -LiteralPath "function:script:$($OEItem.Name)" -Value $OEItem.ScriptBlock } }
+        foreach ($OEItem in Get-Variable -Scope 0) { if (-not $OEVars[$OEItem.Name]) { Set-Variable -Scope Script -Name $OEItem.Name -Value $OEItem.Value } }
+    }
+    # the ones of the first page, right here in the script, which is quicker than Import-Tool
+    $firstTool = $Pages[$(if ($Pages.Contains($Page)) { $Page } else { 'home' })].Tool
+    foreach ($tool in $script:Tools) {
+        if ($null -eq $firstTool.uses -or ($tool.id -ne $firstTool.id -and $firstTool.uses -notcontains $tool.id)) { continue }
+        $p = Join-Path $tool.Dir 'tool.ps1'; $script:ToolsRead[$tool.id] = $true; if (Test-Path -LiteralPath $p) { . $p }
+    }
+    function Import-Tools { foreach ($t in $script:Tools) { Import-Tool $t } }
+    # a page whose tool.json says what it uses only waits for that; the others may use anything
+    function Import-PageTools($Tool) { if ($Tool -and $null -ne $Tool.uses) { foreach ($t in $script:Tools) { if ($t.id -eq $Tool.id -or $Tool.uses -contains $t.id) { Import-Tool $t } } } else { Import-Tools } }
+
+    # ---------- what the window does not need to be drawn: one step at a time once it is on the screen, with the lowest priority, so it answers
+    # meanwhile. The first click or key finishes what is left before anything else happens (Complete-Later). A screen reader can press a button
+    # without either: a page still reads what it needs (Import-PageTools), and the rest takes a couple of seconds.
+    $script:Later = [Collections.Generic.Queue[scriptblock]]::new(); $script:LaterOn = $false; $script:LaterWait = $false
+    function Add-Later([scriptblock]$Do) { $script:Later.Enqueue($Do); if ($script:LaterOn) { Start-Later } }
+    function Invoke-Later { $do = $script:Later.Dequeue(); try { & $do } catch { Write-Log "Segundo plano: $($_.Exception.Message)" 'ERROR' } }
+    function Complete-Later { while ($script:Later.Count) { Invoke-Later } }
+    function Start-Later {
+        $script:LaterOn = $true
+        if ($script:LaterWait -or -not $script:Later.Count) { return }
+        $script:LaterWait = $true
+        [void]$window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action] { $script:LaterWait = $false; if ($script:Later.Count) { Invoke-Later }; Start-Later })
+    }
+    $window.Add_PreviewMouseDown({ Complete-Later }); $window.Add_PreviewKeyDown({ Complete-Later })
+    $window.Add_ContentRendered({ Start-Later })
 
     # ---------- theme
     function Get-Luma([string]$Hex) { $c = [Windows.Media.ColorConverter]::ConvertFromString($Hex); (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255 }
-    function Set-Theme([string]$Name) {
-        $th = $Themes[$Name]; $script:ThemeName = $Name
+    # what the user chose: 'Light', 'Dark' or 'System' (the one of Windows). Until 2.8 theme.txt always had the theme on screen, chosen or not:
+    # if it is the same as the one of Windows, it counts as not chosen
+    function Get-ThemeChoice([string]$Saved, [bool]$WindowsDark) {
+        if ($Saved -match '\A(Light|Dark) chosen\z') { return $Matches[1] }
+        $old = @{ Furrow = 'Light'; FurrowNoche = 'Dark'; Light = 'Light'; Dark = 'Dark' }[$Saved]   # the first two, from 1.x
+        if ($old -and ($old -eq 'Dark') -ne $WindowsDark) { $old } else { 'System' }
+    }
+    # Contrast themes of Windows: only its colors, as they are, so what the user picked to be able to read is what they get
+    function Get-ContrastTheme([hashtable]$C) {
+        $t = @{ Dark = (Get-Luma $C.Window) -lt 0.5; Mica = @{} }
+        foreach ($k in $Themes.Light.Keys) {
+            if ($k -in 'Dark', 'Mica') { continue }
+            $t[$k] = switch -Regex ($k) {
+                '^(Ink2?|Muted|Green|Amber|Red|Rule|RuleStrong|LayerEdge|CardEdge|ControlEdge|GlassEdge|Cat-.+)$' { $C.Text; break }
+                '^Accent2?$' { $C.Mark; break }
+                '^AccentInk$' { $C.MarkText; break }
+                '^AccentEdge$' { $C.Link; break }
+                '^(Disabled|Track)$' { $C.Gray; break }
+                '^(AccentHover|Glow2?|KeyLight)$' { '#00000000'; break }
+                default { $C.Window }
+            }
+        }
+        $t
+    }
+    function Read-Look([string]$Key = 'HKEY_CURRENT_USER\Software\Microsoft') {
+        $l = @{ Dark = [Microsoft.Win32.Registry]::GetValue("$Key\Windows\CurrentVersion\Themes\Personalize", 'AppsUseLightTheme', 1) -eq 0; Motion = [GP.Look]::Animations(); Contrast = $null }
+        $size = [Microsoft.Win32.Registry]::GetValue("$Key\Accessibility", 'TextScaleFactor', 100)   # 100 to 225
+        $l.Text = if ($size -is [int]) { [math]::Max(100, [math]::Min(225, $size)) / 100 } else { 1.0 }
+        if ([GP.Look]::HighContrast()) { $l.Contrast = @{ Window = [GP.Look]::Color(5); Text = [GP.Look]::Color(8); Mark = [GP.Look]::Color(13); MarkText = [GP.Look]::Color(14); Gray = [GP.Look]::Color(17); Link = [GP.Look]::Color(26) } }
+        $l
+    }
+    # what changed in Windows while the panel is open: with its timer, and when the user comes back to the window
+    function Sync-Look {
+        $l = Read-Look; $was = $script:Look; $script:Look = $l; $script:Motion = $l.Motion
+        if ($l.Text -ne $script:TextSize) { $script:TextSize = $l.Text; & $script:FitLayout }
+        $a, $b = foreach ($x in $was, $l) { "$($x.Dark) $(if ($x.Contrast) { ($x.Contrast.Keys | Sort-Object | ForEach-Object { $x.Contrast[$_] }) -join ' ' })" }
+        if ($a -ne $b) { Set-Theme $script:ThemeChoice }
+    }
+    function Set-Theme([string]$Choice) {
+        $script:ThemeChoice = $Choice
+        $script:ThemeName = if ($Choice -ne 'System') { $Choice } elseif ($script:Look.Dark) { 'Dark' } else { 'Light' }
+        $contrast = $script:Look.Contrast; $th = if ($contrast) { Get-ContrastTheme $contrast } else { $Themes[$script:ThemeName] }
+        $script:Theme = $th; Set-Backdrop (-not $contrast)
         # All colors go into a new dictionary that replaces the old one in one go: changing the resources
         # one by one makes WPF walk the whole window for each color (with ~100 colors, several seconds).
         $cols = @{}; foreach ($k in $th.Keys) { if ($k -notin 'Dark', 'Mica') { $cols[$k] = $th[$k] } }
@@ -2438,7 +2768,7 @@ try {
             }
         }
         foreach ($bk in $BrandColors.Keys) {
-            $hex = $BrandColors[$bk]; if ($th.Dark -and (Get-Luma $hex) -lt 0.3) { $hex = $th.Ink }
+            $hex = $BrandColors[$bk]; if ($contrast -or $th.Dark -and (Get-Luma $hex) -lt 0.3) { $hex = $th.Ink }
             $b = [Windows.Media.SolidColorBrush]::new([Windows.Media.Color][Windows.Media.ColorConverter]::ConvertFromString($hex)); $b.Freeze(); $rd["Brand-$bk"] = $b
         }
         # old names some sections still use: the "gradient" is now the flat accent, and the glows are nothing
@@ -2449,23 +2779,34 @@ try {
         if ($oldRd) { [void]$window.Resources.MergedDictionaries.Remove($oldRd) }
         $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
         if ($h -ne [IntPtr]::Zero) { $v = [int]$th.Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) }
+        $ui.BtnTheme.IsEnabled = -not $contrast
         $ui.ThemeIcon.Content = if ($th.Dark) { New-Icon 'sun' 16 'Ink' } else { New-Icon 'moon' 16 'Ink' }
         $ui.BtnTheme.ToolTip = T $(if ($th.Dark) { 'Tema claro' } else { 'Tema oscuro' })
-        try { Set-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -Value $Name } catch {}
+        try { Set-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -Value $(if ($Choice -eq 'System') { $Choice } else { "$Choice chosen" }) } catch {}   # launcher\Words.cs reads it too
     }
     # Mica (Windows 11 22H2 or later): Windows paints the background with the blurred desktop color. WPF has to make
     # its background transparent and extend the frame over the whole window (WindowChrome); Windows draws the title bar buttons.
-    $script:Mica = [Environment]::OSVersion.Version.Build -ge 22621 -and -not $env:OPTIELEVEN_NO_MICA
-    if ($script:Mica) {
-        $chrome = [Windows.Shell.WindowChrome]::new()
-        $chrome.GlassFrameThickness = [Windows.Thickness]::new(-1); $chrome.CaptionHeight = 32; $chrome.ResizeBorderThickness = [Windows.Thickness]::new(6)
-        $chrome.UseAeroCaptionButtons = $true; $chrome.CornerRadius = [Windows.CornerRadius]::new(0)
-        [Windows.Shell.WindowChrome]::SetWindowChrome($window, $chrome)
-        $ui.TitleRow.Height = [Windows.GridLength]::new(32)
-        # when maximized, Windows puts the resize border off screen: compensate so the content isn't cut off
-        $fit = { $ui.Root.Margin = if ($window.WindowState -eq 'Maximized') { '7' } else { '0' } }
-        $window.Add_StateChanged($fit); $window.Add_ContentRendered($fit)
+    # Not with a contrast theme: there the title bar is the one of Windows, in the colors of the user.
+    $script:MicaOk = [Environment]::OSVersion.Version.Build -ge 22621 -and -not $env:OPTIELEVEN_NO_MICA; $script:Mica = $false
+    # when maximized, Windows puts the resize border off screen: compensate so the content isn't cut off
+    $script:FitFrame = { $ui.Root.Margin = if ($script:Mica -and $window.WindowState -eq 'Maximized') { '7' } else { '0' } }
+    function Set-Backdrop([bool]$On) {
+        if (-not $script:MicaOk) { return }
+        if ($On -ne $script:Mica) {
+            $script:Mica = $On; $chrome = $null
+            if ($On) {
+                $chrome = [Windows.Shell.WindowChrome]::new()
+                $chrome.GlassFrameThickness = [Windows.Thickness]::new(-1); $chrome.CaptionHeight = 32; $chrome.ResizeBorderThickness = [Windows.Thickness]::new(6)
+                $chrome.UseAeroCaptionButtons = $true; $chrome.CornerRadius = [Windows.CornerRadius]::new(0)
+            }
+            [Windows.Shell.WindowChrome]::SetWindowChrome($window, $chrome)
+            $ui.TitleRow.Height = [Windows.GridLength]::new($(if ($On) { 32 / $script:Zoom } else { 0 })); & $script:FitFrame
+        }
+        $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; if ($h -eq [IntPtr]::Zero) { return }
+        $m = if ($On) { 2 } else { 1 }; [void][GP.Dwm]::DwmSetWindowAttribute($h, 38, [ref]$m, 4)   # DWMWA_SYSTEMBACKDROP_TYPE: Mica, or none
+        [Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = if ($On) { [Windows.Media.Colors]::Transparent } else { [Windows.Media.ColorConverter]::ConvertFromString($script:Theme.Paper) }
     }
+    if ($script:MicaOk) { $window.Add_StateChanged($script:FitFrame); $window.Add_ContentRendered($script:FitFrame) }
     # ---------- the window opens as the user left it: maximized the first time
     function Get-WindowPlace([string]$Text, [Windows.Rect]$Screen, [Windows.Size]$Min) {
         $p = @{ State = 'Maximized'; Bounds = $null }
@@ -2478,32 +2819,36 @@ try {
     }
     $script:WindowFile = Join-Path $script:Root 'window.txt'
     $sp = [Windows.SystemParameters]
-    $place = Get-WindowPlace $(try { [IO.File]::ReadAllText($script:WindowFile).Trim() } catch { '' }) ([Windows.Rect]::new($sp::VirtualScreenLeft, $sp::VirtualScreenTop, $sp::VirtualScreenWidth, $sp::VirtualScreenHeight)) ([Windows.Size]::new($window.MinWidth, $window.MinHeight))
+    $place = Get-WindowPlace (Read-Pref 'window.txt') ([Windows.Rect]::new($sp::VirtualScreenLeft, $sp::VirtualScreenTop, $sp::VirtualScreenWidth, $sp::VirtualScreenHeight)) ([Windows.Size]::new($window.MinWidth, $window.MinHeight))
     # (centered by hand: opened maximized, Windows would not center the size it goes back to)
     if (-not $place.Bounds) { $place.Bounds = [Windows.Rect]::new($wa.X + [Math]::Max(0, ($wa.Width - $window.Width) / 2), $wa.Y + [Math]::Max(0, ($wa.Height - $window.Height) / 2), $window.Width, $window.Height) }
     $window.WindowStartupLocation = 'Manual'; $window.Left = $place.Bounds.X; $window.Top = $place.Bounds.Y; $window.Width = $place.Bounds.Width; $window.Height = $place.Bounds.Height
     $window.WindowState = $place.State; $script:LastState = $place.State
     $window.Add_StateChanged({ if ($window.WindowState -ne 'Minimized') { $script:LastState = "$($window.WindowState)" } })
+    # pixels divided by the scale of the main screen, wherever the window is
+    $script:Px = [GP.Place]::GetDpiForSystem() / 96
     function Save-WindowPlace {
-        $b = $window.RestoreBounds; if ($b.IsEmpty) { return }
-        try { [IO.File]::WriteAllText($script:WindowFile, ('{0} {1:0} {2:0} {3:0} {4:0}' -f $script:LastState, $b.X, $b.Y, $b.Width, $b.Height)) } catch {}   # read-only: it opens as before
+        $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; if ($h -eq [IntPtr]::Zero) { return }
+        $b = [GP.Place]::Get($h) | ForEach-Object { $_ / $script:Px }
+        try { [IO.File]::WriteAllText($script:WindowFile, ('{0} {1:0} {2:0} {3:0} {4:0}' -f $script:LastState, $b[0], $b[1], $b[2], $b[3])) } catch {}   # read-only: it opens as before
     }
     function Show-Front { if ($window.WindowState -eq 'Minimized') { $window.WindowState = $script:LastState }; $window.Topmost = $true; $window.Topmost = $false; [void]$window.Activate() }
     $window.Add_SourceInitialized({
         $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
-        $v = [int]$Themes[$script:ThemeName].Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4)
-        if ($script:Mica) {
-            $m = 2; [void][GP.Dwm]::DwmSetWindowAttribute($h, 38, [ref]$m, 4)   # DWMWA_SYSTEMBACKDROP_TYPE = Mica
-            [Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [Windows.Media.Colors]::Transparent
-        }
+        $b = $place.Bounds; [GP.Place]::Set($h, $b.X * $script:Px, $b.Y * $script:Px, $b.Width * $script:Px, $b.Height * $script:Px)
+        $v = [int]$script:Theme.Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4); Set-Backdrop $script:Mica
+        [void][GP.Session]::Watch($h, [Func[bool]] { [bool]$script:PanelJobNow }, [Action] {
+            # a change halfway goes on for as long as Windows lets it. The booster is still on: the panel says so when it opens again
+            Save-WindowPlace; Save-Pending
+            if (-not $script:PanelJobNow) { $script:CloseNow = $true; $window.Close() }
+        })
     })
-    $startTheme = 'Dark'
-    try {
-        $saved = (Get-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -ErrorAction Stop | Select-Object -First 1).Trim()
-        $saved = @{ Furrow = 'Light'; FurrowNoche = 'Dark' }[$saved], $saved | Where-Object { $_ } | Select-Object -First 1   # names from 1.x
-        if ($Themes.ContainsKey($saved)) { $startTheme = $saved }
-    } catch {}
-    Set-Theme $startTheme    # ---------- logo: open ring (the "O" of Opti, like a power button) with the 11 inside
+    $script:Look = Read-Look; $script:TextSize = $script:Look.Text
+    $saved = Read-Pref 'theme.txt'
+    Set-Theme (Get-ThemeChoice $saved $script:Look.Dark)
+    $window.Add_Activated({ Sync-Look })
+
+    # ---------- logo: open ring (the "O" of Opti, like a power button) with the 11 inside
     function New-Logo([double]$Size) {
         $logo = [Windows.Controls.Canvas]::new(); $logo.Width = 64; $logo.Height = 64
         foreach ($p in @('M 47.56 18.44 A 22 22 0 1 1 16.44 18.44', 'M 23.5 12.5 L 27.5 8.5 L 27.5 31 M 36.5 12.5 L 40.5 8.5 L 40.5 31')) {
@@ -2523,7 +2868,7 @@ try {
     $ui.LangCode.Text = $script:LangCode.ToUpper()
     $langMenu = [Windows.Controls.ContextMenu]::new()
     $langMenu.PlacementTarget = $ui.BtnLang; $langMenu.Placement = 'Bottom'
-    foreach ($l in @(Get-Languages)) {
+    Add-Later { foreach ($l in @(Get-Languages)) {
         $mi = [Windows.Controls.MenuItem]::new()
         $mi.Header = "$($l.Name)"; $mi.Tag = $l.Code; $mi.IsCheckable = $false
         if ($l.Code -eq $script:LangCode) { $mi.Icon = (New-Icon 'check' 14 'Accent'); $mi.FontWeight = 'SemiBold' }
@@ -2537,12 +2882,12 @@ try {
             $window.Close()
         })
         [void]$langMenu.Items.Add($mi)
-    }
+    } }
     $ui.BtnLang.ContextMenu = $langMenu
     $ui.BtnLang.Add_Click({ $ui.BtnLang.ContextMenu.IsOpen = $true })
 
     [Windows.Automation.AutomationProperties]::SetName($ui.Log, (T 'Actividad'))
-    # ---------- preset buttons: large, with an icon, like the Boost FPS one
+    # ---------- preset buttons: large, with an icon
     foreach ($pb in @(@($ui.BtnRec, 'shield-check', 'Recomendado'), @($ui.BtnComp, 'lightning', 'Avanzado'))) {
         $c = [Windows.Controls.StackPanel]::new(); $c.Orientation = 'Horizontal'
         $i = New-BtnIcon $pb[1] 19; $i.Margin = '0,0,9,0'
@@ -2563,16 +2908,18 @@ try {
         if ($Button) { $b = New-Btn $Button; $b.Margin = '12,0,4,0'; $b.Tag = $OnButton; $b.Add_Click({ param($s) & $s.Tag }); [void](Add-At $g $b 2) }
         $x = [Windows.Controls.Button]::new(); $x.Style = $window.FindResource('Btn'); $x.Background = [Windows.Media.Brushes]::Transparent; $x.BorderBrush = [Windows.Media.Brushes]::Transparent
         $x.Padding = '8,0'; $x.Content = New-Icon 'x-square' 12 'Ink2'; $x.ToolTip = T 'Cerrar'; $x.Tag = @{ Bar = $bar; Close = $OnClose }
+        [Windows.Automation.AutomationProperties]::SetName($x, (T 'Cerrar'))
         $x.Add_Click({ param($s) if ($s.Tag.Close) { & $s.Tag.Close }; $p = $s.Tag.Bar.Parent; if ($p) { [void]$p.Children.Remove($s.Tag.Bar) } })
         [void](Add-At $g $x 3)
         $bar.Child = $g
         $bar
     }
     # the first time, a single line instead of the old wall of text
-    if (-not (Test-Path -LiteralPath $script:WarnFile -ErrorAction SilentlyContinue)) {
+    if (-not (Read-Pref 'warning.ok')) {
         $script:WarnBar = New-InfoBar 'info' 'Casi todo se puede deshacer desde Historial. Crea un punto de restauración antes del primer cambio.' 'info' $(if ($script:IsAdmin) { 'Crear punto' } else { $null }) { if (Confirm-Admin) { Start-PanelJob 'New-RestorePoint' -Title 'Creando el punto de restauración' } } { try { Set-Content -LiteralPath $script:WarnFile -Value (Get-Date -Format s) } catch {} }
         [void]$ui.InfoHost.Children.Add($script:WarnBar)
     }
+    if ($script:OtherAccount) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' ((T 'OptiEleven está abierto con otra cuenta de administrador y esta sesión es de {0}. Lo que es solo de tu cuenta (algunos ajustes, arranque, temporales, descargas y juegos) no se cambia desde aquí. Lo de todo el PC funciona como siempre.') -f $script:OtherAccount) 'warn')) }
     # what happened to secure\: without its backups nothing can be undone, so it is said in the window and not only in the log
     if ($script:SecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:SecureNote 'warn')) }
     if ($script:OldSecureNote) { [void]$ui.InfoHost.Children.Add((New-InfoBar 'warning-octagon' $script:OldSecureNote 'warn')) }
@@ -2589,7 +2936,7 @@ try {
     }
     function Show-ReleaseNotes {
         $v = "$(Get-OEVersionAt $PSScriptRoot)".TrimStart('v')
-        if ($v -match '^\d+(\.\d+){1,3}$') { Start-Process "https://github.com/bila4l4/OptiEleven/releases/tag/v$v" }
+        if ($v -match '^\d+(\.\d+){1,3}$') { Open-Outside "https://github.com/bila4l4/OptiEleven/releases/tag/v$v" }
     }
     function Restart-ForUpdate {
         if ($script:Busy) { return }
@@ -2614,9 +2961,9 @@ try {
                 Show-UpdateBar 'download-simple' ($txt -f $r.Tag) 'ok' 'Reiniciar' { Restart-ForUpdate }
             }
             { $_ -eq 'manual' -and $r.Reason -eq 'protected' -and -not $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) } { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Ábrelo como administrador para instalarla.') -f $r.Tag) 'info' 'Reiniciar como admin' { Restart-AsAdmin }; break }
-            'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } }
+            'manual' { Show-UpdateBar 'info' ((T 'Hay una versión nueva de OptiEleven ({0}). Esta carpeta no se puede actualizar sola: descárgala desde GitHub.') -f $r.Tag) 'info' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Open-Outside $script:UpdateInfo.Page } } }
             'uptodate' { if ($Manual) { Show-UpdateBar 'check' ((T 'Tienes la última versión de OptiEleven ({0}).') -f $r.Current) 'ok' } }
-            'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Start-Process $script:UpdateInfo.Page } } } }
+            'skipped' { if ($Manual) { Show-UpdateBar 'info' ((T 'OptiEleven {0} no arrancó en este PC y se volvió a la versión anterior. Puedes descargarla desde GitHub.') -f $r.Tag) 'warn' 'Descargar' { if ($script:UpdateInfo.Page -like 'https://github.com/*') { Open-Outside $script:UpdateInfo.Page } } } }
             'noversion' { if ($Manual) { Show-UpdateBar 'info' 'Esta copia no tiene número de versión, así que no se actualiza sola.' 'info' } }
             'error' {
                 Write-Log ((T 'No se pudo comprobar si hay actualizaciones: {0}') -f $r.Error) 'WARN'
@@ -2655,17 +3002,20 @@ try {
     $miNow.Add_Click({ Start-UpdateCheck -Manual })
     $miVer = [Windows.Controls.MenuItem]::new(); $miVer.IsEnabled = $false
     # closing the window leaves the icon next to the clock (OptiEleven-Tray.exe); this closes both
+    $miTheme = [Windows.Controls.MenuItem]::new(); $miTheme.Header = T 'Usar el tema de Windows'
+    $miTheme.Add_Click({ Set-Theme $(if ($script:ThemeChoice -eq 'System') { $script:ThemeName } else { 'System' }) })
     $miExit = [Windows.Controls.MenuItem]::new(); $miExit.Header = T 'Salir de OptiEleven'
     $miExit.Add_Click({ $script:ExitAll = $true; $window.Close() })
     # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
     $miAsk = [Windows.Controls.MenuItem]::new(); $miAsk.Header = T 'Abrir sin pedir permiso cada vez'
     $miAsk.ToolTip = T 'Una tarea de Windows abre OptiEleven como administrador. Sin ella, Windows te pregunta siempre.'
+    if ($script:OtherAccount) { $miAsk.Visibility = 'Collapsed' }   # the task would be of the other account
     $miAsk.Add_Click({
         try { Set-OEAsk ([bool](Get-OETask)); Write-Log $(if (Get-OETask) { 'OptiEleven se abre sin pedir permiso cada vez.' } else { 'Windows pide permiso cada vez que se abre OptiEleven.' }) }
         catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
     })
     if (-not ($script:UpdateReady -and $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
-    foreach ($mi in @($miAuto, $miNow, $miAsk, [Windows.Controls.Separator]::new(), $miVer, [Windows.Controls.Separator]::new(), $miExit)) { [void]$setMenu.Items.Add($mi) }
+    foreach ($mi in @($miAuto, $miNow, $miAsk, $miTheme, [Windows.Controls.Separator]::new(), $miVer, [Windows.Controls.Separator]::new(), $miExit)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
         $on = $false; $ver = $null
@@ -2673,6 +3023,7 @@ try {
         $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
         $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
         $miAsk.Icon = $(if ($miAsk.Visibility -eq 'Visible' -and (Get-OETask)) { New-Icon 'check' 14 'Accent' } else { $null })
+        $miTheme.Icon = $(if ($script:ThemeChoice -eq 'System') { New-Icon 'check' 14 'Accent' } else { $null })
         $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
         $ui.BtnSettings.ContextMenu.IsOpen = $true
     })
@@ -2731,7 +3082,7 @@ try {
         $g = New-Cols @('Auto', '*', 'Auto'); $g.Tag = $key
         $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink2' }); $ic.Margin = '2,0,14,0'
         [void](Add-At $g $ic 0)
-        $lb = New-Text $pg.Label 14 'Ink'; $lb.VerticalAlignment = 'Center'; $lb.TextWrapping = 'NoWrap'
+        $lb = New-Text $pg.Label 14 'Ink'; $lb.VerticalAlignment = 'Center'; $lb.TextWrapping = 'NoWrap'; [Windows.Automation.AutomationProperties]::SetName($g, $lb.Text)
         [void](Add-At $g $lb 1)
         $ch = New-Icon 'chevron-down' 11 'Muted'; $ch.VerticalAlignment = 'Center'; $ch.RenderTransformOrigin = '0.5,0.5'; $ch.RenderTransform = [Windows.Media.RotateTransform]::new(); [void](Add-At $g $ch 2)
         [void]$ui.Nav.Items.Add($g)
@@ -2750,7 +3101,7 @@ try {
             $at = 0; foreach ($it in $ui.Nav.Items) { $at++; if ($it.Tag -eq $Key) { break } }
             foreach ($k in $kids) {
                 $g = [Windows.Controls.Grid]::new(); $g.Tag = $k; $g.Margin = '32,-2,0,-2'
-                $lb = New-Text $Pages[$k].Label 13 'Ink2'; $lb.TextWrapping = 'NoWrap'; $lb.TextTrimming = 'CharacterEllipsis'; [void]$g.Children.Add($lb)
+                $lb = New-Text $Pages[$k].Label 13 'Ink2'; $lb.TextWrapping = 'NoWrap'; $lb.TextTrimming = 'CharacterEllipsis'; [void]$g.Children.Add($lb); [Windows.Automation.AutomationProperties]::SetName($g, $lb.Text)
                 $ui.Nav.Items.Insert($at, $g); $at++; $script:NavParts[$k] = @{ Label = $lb }
             }
             Start-Stagger @($ui.Nav.Items | Where-Object { $kids -contains $_.Tag })
@@ -2841,11 +3192,11 @@ try {
             $state = New-Chip '...' 'Subtle' 'Ink2'; [void]$chips.Children.Add($state)
             [void](Add-At $grid $chips 2)
             $sw = New-Switch; $sw.Margin = '8,0,8,0'; $sw.IsEnabled = $false; $sw.Tag = $t.Id
-            [Windows.Automation.AutomationProperties]::SetName($sw, $t.Name)
+            [Windows.Automation.AutomationProperties]::SetName($sw, $nm.Text)
             $sw.Add_Click({ param($src, $e) Update-Pending; Select-Row $script:Rows[$src.Tag] })
             [void](Add-At $grid $sw 3)
             $mb = [Windows.Controls.Button]::new(); $mb.Style = $window.FindResource('Btn'); $mb.Background = [Windows.Media.Brushes]::Transparent; $mb.BorderBrush = [Windows.Media.Brushes]::Transparent
-            $mb.Padding = '8,0'; $mb.Tag = $t.Id; $mb.ToolTip = T 'Más info'; [Windows.Automation.AutomationProperties]::SetName($mb, (T 'Más info'))
+            $mb.Padding = '8,0'; $mb.Tag = $t.Id; $mb.ToolTip = T 'Más info'; [Windows.Automation.AutomationProperties]::SetName($mb, ('{0}: {1}' -f (T 'Más info'), $nm.Text))
             $chev = New-Icon 'chevron-down' 12 'Ink2'; $mb.Content = $chev
             $mb.Add_Click({ param($src) Switch-TweakMore $script:Rows[$src.Tag] })
             [void](Add-At $grid $mb 4)
@@ -2875,10 +3226,11 @@ try {
         $t = $row.Tweak; $sp = [Windows.Controls.StackPanel]::new()
         $d = New-Text $(if ($t.Detail) { $t.Detail } else { $t.Desc }) 13 'Ink2'; $d.Margin = '0,0,0,8'; [void]$sp.Children.Add($d)
         $chips = [Windows.Controls.WrapPanel]::new(); $chips.Margin = '0,0,0,8'
-        [void]$chips.Children.Add((New-Chip $(if ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Subtle' 'Ink2'))
+        [void]$chips.Children.Add((New-Chip $(if ($t.Retired) { 'Retirado' } elseif ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Subtle' 'Ink2'))
         if ($t.Reboot) { [void]$chips.Children.Add((New-Chip 'Pide reinicio' 'Subtle' 'Ink2')) }
         [void]$chips.Children.Add((New-Chip $(if ($t.Irreversible) { 'Sin vuelta atrás' } else { 'Se puede deshacer' }) 'Subtle' 'Ink2'))
         [void]$sp.Children.Add($chips)
+        if ($script:OtherAccount -and $t.PerUser) { [void]$sp.Children.Add((New-Text $OtherAccountWhy 12 'Ink2')); $m.Child = $sp; $m.Visibility = 'Visible'; $row.Chev.Text = [string][char]0xE70E; return }
         $revert = [bool]$row.Applied
         $diff = try { @(Get-TweakDiff $t $revert) } catch { @() }
         $ht = New-Text $(if ($revert) { 'Qué vuelve al revertir' } else { 'Qué cambia al aplicar' }) 12 'Ink' 'SemiBold'; $ht.Margin = '0,4,0,4'; [void]$sp.Children.Add($ht)
@@ -2896,15 +3248,15 @@ try {
         Start-FadeIn $sp 0 4
     }
     # Before showing the window, only the first two categories and only when a tweak page opens (Home shows none); the
-    # rest right after the first render, so the window appears sooner. This event is registered before the state
-    # check, so all rows exist by the time that starts.
+    # rest once it is on the screen, so it appears sooner. Update-Status finishes these steps before it paints its answer.
     $script:FirstCats = if ($Pages.Contains($Page) -and $Pages[$Page].Tab) { 2 } else { 0 }
     foreach ($cat in @($cats | Select-Object -First $script:FirstCats)) { Add-CategoryRows $cat }
-    $window.Add_ContentRendered({
-        foreach ($cat in @($cats | Select-Object -Skip $script:FirstCats)) { Add-CategoryRows $cat }
-        # a category page counts the rows of its groups, so it is painted again too
-        if ($script:CurrentPage -and ($Pages[$script:CurrentPage].Tab -or $Pages[$script:CurrentPage].Hub)) { Show-Page $script:CurrentPage }
-    })
+    Add-Later { Import-TweakCode }
+    $script:CatsLeft = [Collections.Generic.Queue[string]]::new([string[]]@($cats | Select-Object -Skip $script:FirstCats))
+    foreach ($cat in $script:CatsLeft) { Add-Later { Add-CategoryRows $script:CatsLeft.Dequeue() } }
+    # a category page counts the rows of its groups, so it is painted again too
+    Add-Later { if ($script:CurrentPage -and ($Pages[$script:CurrentPage].Tab -or $Pages[$script:CurrentPage].Hub)) { Show-Page $script:CurrentPage } }
+    foreach ($tool in $script:Tools) { Add-Later { Import-Tool ($script:Tools | Where-Object { -not $script:ToolsRead[$_.id] } | Select-Object -First 1) } }
 
     # ---------- details: exactly what changes
     function Select-Row($row) {
@@ -2934,10 +3286,11 @@ try {
 
         $chips = [Windows.Controls.WrapPanel]::new()
         $rc = $riskChip[$t.Risk]; [void]$chips.Children.Add((New-Chip $rc[0] $rc[1] $rc[2]))
-        [void]$chips.Children.Add((New-Chip $(if ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Paper3' 'Ink2'))
+        [void]$chips.Children.Add((New-Chip $(if ($t.Retired) { 'Retirado' } elseif ($t.Presets -contains 'R') { 'En Recomendado' } elseif ($t.Presets -contains 'A') { 'En Avanzado' } else { 'Solo a mano' }) 'Paper3' 'Ink2'))
         if ($t.Reboot) { [void]$chips.Children.Add((New-Chip 'Reinicio' 'Paper3' 'Ink2')) }
         if ($t.Irreversible) { [void]$chips.Children.Add((New-Chip 'Sin vuelta atrás' 'Paper3' 'Ink2')) }
         [void]$d.Children.Add($chips)
+        if ($script:OtherAccount -and $t.PerUser) { $ot = New-Text $OtherAccountWhy 13.5 'Ink'; $ot.Margin = '0,16,0,0'; [void]$d.Children.Add($ot); return }
         $revert = [bool]$row.Applied
         $diff = try { @(Get-TweakDiff $t $revert) } catch { @() }
         $changes = @($diff | Where-Object { -not $_.Same }).Count
@@ -3048,7 +3401,7 @@ try {
         $hits = @(Find-SearchHits $script:SearchIndex $q)
         $ui.SearchList.Items.Clear()
         foreach ($h in $hits) {
-            $g = New-Cols @('32', '*', 'Auto'); $g.Tag = $h
+            $g = New-Cols @('32', '*', 'Auto'); $g.Tag = $h; [Windows.Automation.AutomationProperties]::SetName($g, (@($h.Name, $h.Cat | Where-Object { $_ }) -join ', '))
             [void](Add-At $g (New-Icon $h.Icon 16 'Ink2') 0)
             $tx = [Windows.Controls.StackPanel]::new()
             $n = New-Text $h.Name 13.5 'Ink'; $n.TextTrimming = 'CharacterEllipsis'; $n.TextWrapping = 'NoWrap'; $n.Text = $h.Name; [void]$tx.Children.Add($n)
@@ -3126,7 +3479,7 @@ try {
     })
     # ---------- System
     [void]$ui.ToolGrid.Children.Add((New-Ruled))
-    for ($k = 0; $k -lt $ToolDefs.Count; $k++) {
+    $fill = { for ($k = 0; $k -lt $ToolDefs.Count; $k++) {
         $td = $ToolDefs[$k]
         $btn = New-Btn $td.Button; $btn.Tag = $k
         if ($td.Admin -and -not $script:IsAdmin) { $btn.IsEnabled = $false; $btn.ToolTip = T 'Necesita permisos de administrador' }
@@ -3138,7 +3491,8 @@ try {
             try { & $def.Action } catch { Write-Log "$($def.Name): $($_.Exception.Message)" 'ERROR' } finally { if (-not $script:PanelJobNow) { Set-Busy $false } }   # an action in the background ends it itself
         })
         [void]$ui.ToolGrid.Children.Add((New-ActionRow $td.Icon $td.Name $td.Desc $btn))
-    }
+    } }
+    if ($Page -eq 'tools') { & $fill } else { Add-Later $fill }
 
     # ---------- live monitor (in the background so the window doesn't freeze)
     $script:Telemetry = [hashtable]::Synchronized(@{ Stop = $false })
@@ -3185,16 +3539,16 @@ try {
         if ($cpu) { $cpu.Dispose() }
     })
     # it starts once the window is on screen: its runspace and WMI queries would only delay it
-    $window.Add_ContentRendered({
+    Add-Later {
         $rs = [runspacefactory]::CreateRunspace(); $rs.Open(); $rs.SessionStateProxy.SetVariable('T', $script:Telemetry)
         $script:TelePs.Runspace = $rs
         [void]$script:TelePs.BeginInvoke()
-    })
+    }
     $window.Add_Closed({ $script:Telemetry.Stop = $true })
     # don't close with the booster on without warning: paused services would stay paused
     $window.Add_Closing({
         param($src, $e)
-        Save-WindowPlace
+        Save-WindowPlace; Import-Tools   # the Booster's, below
         if ($script:CloseNow) { return }
         if ($script:PanelJobNow) {
             # closing would cut the change halfway
@@ -3234,13 +3588,21 @@ try {
         $script:Stats.Proc.Text = "$($T.Proc)"
         $script:Stats.Svc.Text = "$($T.Svc)"
     }
-    $timer = New-Timer 1.5 $updateStats
+    $timer = New-Timer 1.5 $updateStats; $timer.Add_Tick({ Sync-Look })
     # minimized: the stats timer stops, the monitor thread pauses and the panel gives its memory back to the game; restoring paints at once
     $window.Add_StateChanged({ $min = $window.WindowState -eq 'Minimized'; $script:Telemetry.Paused = $min; if ($min) { $timer.Stop(); [GC]::Collect(); [void][GP.Ws]::EmptyWorkingSet([GP.Mem]::GetCurrentProcess()) } else { $timer.Start(); & $updateStats } })
 
     # ---------- state and change sheet
     $script:Busy = $false
     function Get-Pending { @(foreach ($r in $script:Rows.Values) { if ($null -ne $r.Applied -and ([bool]$r.Switch.IsChecked -ne $r.Applied)) { $r } }) }
+    # closed by Windows or by an installer, with nobody to ask: the switches that were moved and not applied are kept for the next time
+    $script:PendingFile = Join-Path $script:Root 'pending.txt'
+    function Save-Pending { try { $ids = @(Get-Pending | ForEach-Object { $_.Tweak.Id }); if ($ids) { [IO.File]::WriteAllLines($script:PendingFile, [string[]]$ids) } } catch {} }
+    function Restore-Pending {
+        if (-not (Test-Path -LiteralPath $script:PendingFile)) { return }
+        $ids = try { [IO.File]::ReadAllLines($script:PendingFile); [IO.File]::Delete($script:PendingFile) } catch { return }
+        foreach ($id in $ids) { $row = $script:Rows[$id]; if ($row -and $null -ne $row.Applied) { $row.Switch.IsChecked = -not $row.Applied } }
+    }
     function Update-Pending {
         $applied = 0
         foreach ($row in $script:Rows.Values) {
@@ -3251,7 +3613,7 @@ try {
             if ($row.ChipKey -eq $key) { continue }
             $row.ChipKey = $key
             switch ($key) {
-                'na' { Set-Chip $row.State 'No disponible' 'Subtle' 'Ink2' }
+                'na' { Set-Chip $row.State 'No disponible' 'Subtle' 'Ink2'; if ($script:OtherAccount -and $row.Tweak.PerUser) { $row.State.ToolTip = T $OtherAccountWhy } }
                 'pending-True' { Set-Chip $row.State 'Se aplicará' 'Accent' 'AccentInk' }
                 'pending-False' { Set-Chip $row.State 'Se revertirá' 'Accent' 'AccentInk' }
                 'applied' { Set-Chip $row.State 'Aplicado' 'GreenSoft' 'Green' }
@@ -3261,7 +3623,7 @@ try {
             $row.Mark.Visibility = if ($key -like 'pending-*') { 'Visible' } else { 'Hidden' }
         }
         $script:Stats.Tweaks.Text = T "$applied de $($script:Rows.Count)"; $script:AppliedCount = $applied
-        Update-HomeStats
+        if ($script:CurrentPage -eq 'home') { Update-HomeStats }
         $pend = Get-Pending
         $na = @($pend | Where-Object { $_.Switch.IsChecked }).Count; $nr = $pend.Count - $na
         $ui.LedgerCount.Text = "$($pend.Count)"; $ui.LedgerApply.Text = "$na"; $ui.LedgerRevert.Text = "$nr"
@@ -3290,7 +3652,21 @@ try {
         $ui.BtnApply.IsEnabled = $script:IsAdmin -and $pend.Count -gt 0 -and -not $script:Busy
         $ui.BtnDiscard.IsEnabled = $pend.Count -gt 0 -and -not $script:Busy
     }
-    # Checking the 61 tweaks takes seconds (registry, services, tasks, installed apps), so it runs in the background:
+    # a retired tweak that was undone leaves the lists, the counters and the search
+    function Remove-UndoneRetired {
+        $gone = @($script:Rows.Values | Where-Object { $_.Tweak.Retired -and $_.Applied -eq $false })
+        if (-not $gone.Count) { return }
+        foreach ($row in $gone) {
+            $ui.TweakList.Children.Remove($row.Card); $script:Rows.Remove($row.Tweak.Id)
+            if ($script:Selected -eq $row) { $script:Selected = $null }
+        }
+        $ids = @($gone | ForEach-Object { $_.Tweak.Id }); $script:Tweaks = @($script:Tweaks | Where-Object { $ids -notcontains $_.Id }); $script:SearchIndex = $null
+        foreach ($key in $script:TabParts.Keys) {
+            $n = @($script:Tweaks | Where-Object { $key -eq 'all' -or $_.Cat -eq $key }).Count; $tb = $script:TabParts[$key]
+            $tb.Content.Children[1].Text = "$n"; $tb.ToolTip = (T "$n ajustes")
+        }
+    }
+    # Checking every tweak takes seconds (registry, services, tasks, installed apps), so it runs in the background:
     # the script runs itself with -StatusData in a runspace and the window only paints the result.
     function Update-Status {
         $ui.LedgerSub.Text = T 'Comprobando el estado...'
@@ -3299,6 +3675,7 @@ try {
         Start-Bg -Work { param($A) & $A.Script -StatusData } -ArgList @(@{ Script = $PSCommandPath }) -Done {
             param($r)
             $script:StatusRunning = $false
+            Complete-Later   # every row has to be there
             $map = @{}
             foreach ($x in @($r)) {
                 if (-not $x -or -not $x.Id) { continue }
@@ -3306,10 +3683,12 @@ try {
             }
             if ($map.Count) {
                 foreach ($row in @($script:Rows.Values)) {
-                    $row.Applied = $map[[string]$row.Tweak.Id]
+                    $row.Applied = if ($row.Tweak.Retired -and -not $map.ContainsKey([string]$row.Tweak.Id)) { $false } else { $map[[string]$row.Tweak.Id] }   # a retired one with nothing to undo is not in the check; $null is of another account
                     if ($null -eq $row.Applied) { $row.Switch.IsEnabled = $false }
                     else { $row.Switch.IsEnabled = -not $script:Busy; $row.Switch.IsChecked = [bool]$row.Applied }
                 }
+                Remove-UndoneRetired
+                if (-not $script:StatusReady) { Restore-Pending }
             } else { Write-Log 'No se pudo comprobar el estado de los ajustes.' 'WARN' }
             Update-Pending
             Show-Detail $script:Selected
@@ -3347,11 +3726,32 @@ try {
         try { if ($item -and $ui.Nav.SelectedItem -ne $item) { $ui.Nav.SelectedItem = $item } else { Show-Page $Key } } finally { $script:NavTarget = $null }
         if ($item) { $ui.Nav.ScrollIntoView($item) }
     }
+    # a page that something outside the window asks for. 'memory' is the button of Home: it is left ready to press
+    function Open-Asked([string]$Key) {
+        if ($Key -ne 'memory') { Select-NavKey $Key; return }
+        Select-NavKey 'home'
+        [void]$window.Dispatcher.BeginInvoke([Action] { if ($script:HomeFree) { [void]$script:HomeFree.Focus() } }, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+    }
+    # right click on the taskbar button. Its tasks open OptiEleven.exe, which gives the page to this window or opens it (launcher\One.cs)
+    function Get-JumpTasks([string]$Exe) {
+        foreach ($t in @(@('memory', 'Liberar memoria', 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'), 'check', 'cleanup', 'fps')) {
+            $id, $name, $desc = $t; if (-not $name) { if (-not $Pages.Contains($id)) { continue }; $name = $Pages[$id].Title; $desc = $Pages[$id].Desc }
+            $j = [Windows.Shell.JumpTask]::new(); $j.Title = T $name; $j.Description = T $desc
+            $j.ApplicationPath = $Exe; $j.Arguments = "-Page $id"; $j.IconResourcePath = $Exe; $j.WorkingDirectory = [Environment]::SystemDirectory
+            $j
+        }
+    }
+    function Set-JumpList([string]$Exe) {
+        if (-not (Test-Path -LiteralPath $Exe)) { return }
+        try { [Windows.Shell.JumpList]::new([Windows.Shell.JumpItem[]]@(Get-JumpTasks $Exe), $false, $false).Apply() } catch { Write-Log "Menú de la barra de tareas: $($_.Exception.Message)" 'WARN' }
+    }
     function Show-Page([string]$Key) {
         $pg = $Pages[$Key]
         # a category with only one item opens that item directly
         if ($pg.Hub) { $vis = @($pg.Hub | Where-Object { $Pages[$_] -and -not ($Pages[$_].ProOnly -and -not $script:Pro) }); if ($vis.Count -eq 1) { Show-Page $vis[0]; return } }
         $script:CurrentPage = $Key
+        # an installer that closes the panel (Restart Manager) opens it again here. Not after a crash, nor when Windows starts: 1, 2 and 8
+        if ($script:One) { [void][GP.Shell]::RegisterApplicationRestart("-Page $Key", 11) }
         $script:PageSearch = $null   # Ctrl+F: a page with a search box sets it when it builds (kept below for its next visits)
         $ui.PageTitle.Text = (T $pg.Title); $ui.PageDesc.Text = (T $pg.Desc)
         $parent = if ($pg.Parent) { $Pages[$pg.Parent] }
@@ -3386,8 +3786,9 @@ try {
         }
         elseif ($isModule) {
             if (-not $script:ModuleCache.ContainsKey($Key)) {
-                $ui.ModuleHost.Content = (New-Loader (T "Cargando $(T $pg.Title)...")); Update-Ui
-                try { $script:ModuleCache[$Key] = & $pg.Module }
+                if ($window.IsVisible) { $ui.ModuleHost.Content = (New-Loader (T "Cargando $(T $pg.Title)...")); Update-Ui }
+                # these two pages are only of one account
+                try { Import-PageTools $pg.Tool; $script:ModuleCache[$Key] = if ($script:OtherAccount -and $Key -in 'games', 'bigfiles') { New-Text $OtherAccountWhy 14 'Ink2' } else { & $pg.Module } }
                 catch {
                     Write-Log "$($pg.Title): $($_.Exception.Message) (línea $($_.InvocationInfo.ScriptLineNumber))" 'ERROR'
                     $script:ModuleCache[$Key] = New-Text "No se pudo cargar este apartado: $($_.Exception.Message)" 14 'Red'
@@ -3396,7 +3797,7 @@ try {
             $ui.ModuleHost.Content = $script:ModuleCache[$Key]
             $ui.ModulePage.ScrollToTop()
             if ($ui.ModuleHost.Content -is [Windows.Controls.Panel]) { Start-Stagger @($ui.ModuleHost.Content.Children) 10 } else { Start-FadeIn $ui.ModuleHost }
-            if ($pg.OnShow) { try { & $pg.OnShow } catch { Write-Log "$($pg.Title): $($_.Exception.Message)" 'ERROR' } }   # "onShow" from tool.json
+            if ($pg.OnShow -and -not ($script:OtherAccount -and $Key -eq 'bigfiles')) { try { & $pg.OnShow } catch { Write-Log "$($pg.Title): $($_.Exception.Message)" 'ERROR' } }   # "onShow" from tool.json
             # pages are built once and cached: remember the box they registered, and give it back on later visits
             if ($script:PageSearch) { $script:PageSearches[$Key] = $script:PageSearch } elseif ($script:PageSearches.ContainsKey($Key)) { $script:PageSearch = $script:PageSearches[$Key] }
         }
@@ -3475,7 +3876,7 @@ try {
     }
     function Set-ProView([bool]$On) {
         $script:Pro = $On; $script:SearchIndex = $null
-        try { if ($On) { Set-Content -LiteralPath $script:ProFile -Value 'on' } else { Remove-Item -LiteralPath $script:ProFile -ErrorAction SilentlyContinue } } catch {}
+        try { Set-Content -LiteralPath $script:ProFile -Value $(if ($On) { 'on' } else { 'off' }) } catch {}
         $vis = if ($On) { 'Visible' } else { 'Collapsed' }
         foreach ($el in $script:ProOnly) { $el.Visibility = $vis }
         $ui.LedgerStats.Visibility = $vis
@@ -3500,11 +3901,10 @@ try {
     # ---------- startup
     $ui.BtnApply.IsEnabled = $false; $ui.BtnDiscard.IsEnabled = $false
     Update-Pending
-    Select-NavKey $Page
+    Open-Asked $Page
     if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
-        if ($script:Splash) { $script:Splash::Close() }
         Show-Front   # a task opens it, not the click, so Windows may leave it behind the window that was in front
         $timer.Start(); & $updateStats
         # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
@@ -3521,6 +3921,7 @@ try {
                 param($r) $r = @($r)[-1]
                 if ($r.Error) { Write-Log ((T 'Windows seguirá pidiendo permiso cada vez que abras OptiEleven: {0}') -f $r.Error) 'WARN' }
                 elseif ($r.App -ne $PSScriptRoot) { Write-Log 'Listo: la próxima vez OptiEleven se abre sin pedir permiso de administrador.' }
+                Set-JumpList (Join-Path $r.App 'OptiEleven.exe')
                 if ("$($r.Menu)" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$($r.Menu)".Substring(6))" 'WARN' }
             }
         }
@@ -3529,12 +3930,13 @@ try {
             $script:PageTimer = [Windows.Threading.DispatcherTimer]::new(); $script:PageTimer.Interval = [TimeSpan]::FromMilliseconds(250)
             $script:PageTimer.Add_Tick({
                 $pg = $script:One::Asked(); if ($null -eq $pg) { return }
+                Complete-Later
                 if ($pg -eq 'exit') {
                     if ($script:PanelJobNow -or ($script:BoostFile -and (Test-Path $script:BoostFile))) { Show-Front }   # it has something to say before closing
                     $window.Close(); return
                 }
                 Show-Front
-                if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Select-NavKey $pg }
+                if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Open-Asked $pg }
             })
             $script:PageTimer.Start()
         }

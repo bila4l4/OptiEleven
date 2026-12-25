@@ -30,7 +30,7 @@ También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 ## Por qué OptiEleven
 
 - **Ves antes de aplicar.** Cada ajuste enseña los valores del registro, servicios y tareas que cambia, con el valor de ahora y el de después: pulsa *Más info* en un ajuste con el interruptor **Mostrar detalles técnicos** activado (abajo del menú; algunos mensajes lo llaman *Modo experto*).
-- **Los ajustes se pueden deshacer.** La primera vez que aplicas un ajuste se guarda cómo estaba, y **Historial** puede deshacerlo aunque hayan pasado meses. 6 de los 61 ajustes quitan apps o componentes de Windows y no se pueden deshacer desde el panel; están marcados como *Sin vuelta atrás*. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
+- **Los ajustes se pueden deshacer.** La primera vez que aplicas un ajuste se guarda cómo estaba, y **Historial** puede deshacerlo aunque hayan pasado meses. 4 de los 42 ajustes quitan apps y no se pueden deshacer desde el panel; están marcados como *Sin vuelta atrás*. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
 - **Las tareas del PC en un solo sitio.** Liberar memoria, limpiar el disco, instalar apps, arreglar la red y reparar Windows sin buscar por Configuración.
 - **Sin telemetría propia.** Es PowerShell + WPF. Los scripts están en texto plano junto al exe, así que puedes leer lo que ejecutas.
 
@@ -41,7 +41,7 @@ También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 | **Inicio** | Una nota de 0 a 100 para tu PC, repartida en privacidad, rendimiento, espacio y arranque. Pasa el ratón para ver el detalle y pulsa para arreglarlo. Debajo, **¿Qué quieres hacer?** enseña en palabras normales lo que sabe hacer el panel: jugar mejor, un Windows más ligero, hacer sitio y arreglar problemas. **Liberar memoria** libera RAM y temporales con un clic, sin cambiar ningún ajuste. |
 | **Revisar mi PC** | Un botón busca virus (con Windows Defender), archivos basura, programas que frenan el arranque, fallos recientes y archivos raros, y enseña un plan. Nada cambia hasta que pulsas **Arreglar lo marcado**. Con tu propia clave de Claude, una IA opcional explica el resultado y responde preguntas. |
 | **Optimizar** | Ajustes de rendimiento, latencia y juegos, **Sesión de juego** (cierra lo que sobra mientras juegas y lo devuelve al terminar), ajustes por juego (**Mis juegos**), **Medir FPS** (los FPS de un juego antes y después de un cambio, y qué lo frena), **¿Lo mueve mi PC?** (los requisitos de un juego junto a tu equipo) y apps de inicio. |
-| **Privacidad** | Telemetría, anuncios y sugerencias, Copilot y Recall, historial de actividad, Bing en Inicio y servicios de diagnóstico. |
+| **Privacidad** | Telemetría, anuncios y sugerencias, Recall y Click to Do, historial de actividad, Bing en Inicio y servicios de diagnóstico. |
 | **Limpiar** | Temporales, restos de actualizaciones, cachés y volcados, con lo que ocupa cada cosa; **archivos grandes y repetidos**, con las descargas que olvidaste, que van a la papelera; un árbol de **espacio en disco** como WinDirStat; quitar apps preinstaladas; y un **desinstalador** que ejecuta el de cada programa y luego busca lo que ha dejado (carpetas, registro, servicios, tareas, accesos directos, reglas del firewall), con una copia para restaurarlo. |
 | **Instalar** | Más de 100 apps con winget, con sus logos y actualizar todo, o un instalador de un solo archivo para otro PC. |
 | **Red** | DNS con un clic (Cloudflare, Google, Quad9), latencia, test de velocidad y una prueba de lag que dice si los cortes están en tu casa o fuera. |
@@ -49,9 +49,9 @@ También hay un [zip](https://github.com/bila4l4/OptiEleven/releases/latest/down
 | **Sistema** | El hardware de tu PC, con una **Revisión para jugar** (Hz y cable de la pantalla, módulos y velocidad de la memoria, fecha del driver de la gráfica, estado de los discos), ajustes de Windows Update, interfaz y servicios, **Comprobar archivo** (SHA-256, VirusTotal y análisis con Defender), copias y perfiles. |
 | **Historial** | Cada cambio con su fecha, qué cambió antes y después, y deshacer para los ajustes. |
 | **Búsqueda** | **Ctrl+K** encuentra cualquier herramienta, ajuste, reparación o app para instalar, por su nombre o por lo que te pasa («pantalla azul», «disco lleno»). |
-| **El icono junto al reloj** | Una ventana pequeña con la memoria en uso dentro de nuestro logo. Lo pulsas y despega: **Boost** cierra las apps que elijas, libera memoria y borra temporales, y vuelve a abrir las apps cuando quieras. También enseña lo que está abierto para cerrarlo, puede liberar memoria solo cuando está casi llena y tiene accesos a lo demás. Arranca con Windows si instalaste OptiEleven; clic derecho > **Salir de OptiEleven** lo cierra todo. |
+| **El icono junto al reloj** | Una ventana pequeña con la memoria en uso dentro de nuestro logo. Lo pulsas y despega: **Boost** cierra las apps que elijas, libera memoria y borra temporales, y vuelve a abrir las apps cuando quieras. También limpia, revisa tu PC, empieza y termina una sesión de juego, mide FPS, apaga lo que se abre con Windows y enseña lo que está abierto para cerrarlo, todo sin abrir el panel. **Ctrl + Alt + B** la abre desde cualquier sitio si lo activas. Arranca con Windows si instalaste OptiEleven; clic derecho > **Salir de OptiEleven** lo cierra todo. |
 
-61 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
+42 ajustes con su nivel de riesgo y dos presets: *Recomendado* (seguro para casi cualquier PC) y *Avanzado*. En español e inglés, claro y oscuro.
 
 <table>
 <tr>
@@ -90,7 +90,9 @@ OptiEleven se centra en otra cosa: ver el cambio exacto antes de hacerlo, un his
 2. Empieza por **Inicio**: pulsa **Revisar mi PC** o elige lo que quieres hacer.
 3. Para aplicar ajustes, actívalos, revisa la hoja de cambios y pulsa **Aplicar cambios**. El panel te ofrece antes un punto de restauración. Reinicia si te lo pide.
 
-Requisitos: Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows. Sin permisos de administrador el panel se abre en solo lectura, así que puedes mirar sin riesgo: ejecuta el comando y rechaza el aviso de administrador. `OptiEleven.exe` y `OptiEleven.cmd` necesitan administrador y no se abren si lo rechazas.
+Requisitos: Windows 11 22H2 o posterior. PowerShell 5.1 y .NET ya vienen con Windows. Sin permisos de administrador el panel se abre en solo lectura, así que puedes mirar sin riesgo: rechaza el aviso de administrador. `OptiEleven.exe` también se abre en solo lectura si lo rechazas; `OptiEleven.cmd` no se abre.
+
+Si Windows pide la contraseña de otro administrador, OptiEleven se ejecuta con esa cuenta. Lo dice al abrirse, y no cambia ni da por aplicado lo que es solo de tu cuenta, como algunos ajustes, tus programas de arranque y tus temporales. Lo de todo el PC funciona como siempre.
 
 ### Un solo aviso de administrador
 
@@ -108,7 +110,7 @@ Category    Tweak                             Risk     Presets Applied
 --------    -----                             ----     ------- -------
 Privacy     Minimal telemetry                 Safe     R,A     no
 Privacy     No ads or suggestions             Safe     R,A     no
-Privacy     No Copilot or Recall              Safe     R,A     no
+Privacy     No Recall or Click to Do          Safe     R,A     no
 ...
 ```
 
@@ -146,15 +148,15 @@ OptiEleven cambia ajustes del sistema, así que lee qué hace cada uno antes de 
 
 - Las copias del estado original están en `%ProgramData%\OptiEleven.secure`, una carpeta en la que solo pueden escribir los administradores. El panel anota esa carpeta en la clave del registro `HKLM\SOFTWARE\OptiEleven` y solo usa una carpeta creada por él.
 - El panel ofrece crear un punto de restauración antes de aplicar.
-- Los ajustes que no se pueden deshacer desde el panel (por ejemplo desinstalar Edge u OneDrive) están marcados y se repiten en la confirmación.
+- Los ajustes que no se pueden deshacer desde el panel (por ejemplo desinstalar OneDrive) están marcados y se repiten en la confirmación.
 - Los ajustes con riesgo están marcados como *Moderado* o *Avanzado* y dicen a qué afectan.
 
 Si algo sale mal, mira [Problemas frecuentes](#problemas-frecuentes) y [cómo avisar de un problema](#cómo-avisar-de-un-problema).
 
 ### Qué no se puede deshacer
 
-- **6 ajustes**, marcados como *Sin vuelta atrás*: Quitar apps preinstaladas, Quitar componentes antiguos, Desinstalar OneDrive, Quitar Enlace móvil, Desinstalar Edge y Quitar apps de Xbox. *Recomendado* incluye el primero, y *Avanzado* los cuatro primeros: desactívalos antes en la lista si no los quieres. La confirmación los vuelve a nombrar. **`-Preset … -NoGui` no enseña ninguna lista ni pregunta nada**: los quita directamente.
-- **Los archivos que borras** con Limpiar, **Boost rápido** (temporales, sin la papelera), **Liberar memoria** (temporales), **Boost FPS** en Sesión de juego (limpieza completa, y vacía la papelera) o *Eliminar para siempre* en Espacio en disco, y las copias del Desinstalador cuando las borras.
+- **4 ajustes**, marcados como *Sin vuelta atrás*: Quitar apps preinstaladas, Desinstalar OneDrive, Quitar Enlace móvil y Quitar apps de Xbox. Ningún preset los incluye: los activas uno a uno, y la confirmación los vuelve a nombrar. **`-Config … -NoGui` no enseña ninguna lista ni pregunta nada**: si tu perfil los tiene, los quita directamente.
+- **Los archivos que borras** con Limpiar, **Boost rápido** (temporales, sin la papelera), **Liberar memoria** (temporales) o *Eliminar para siempre* en Espacio en disco, y las copias del Desinstalador cuando las borras.
 - **Las apps que instalas o actualizas** con Instalar apps (**Actualizar todo** también actualiza apps que no están en su lista).
 - **Las reparaciones**: ejecutan las herramientas de Windows (DISM, SFC, restablecer la red...).
 - **Un programa que desinstalas**: sus restos quedan en una copia que puedes restaurar (Historial → **Ver copias**), pero el programa hay que volver a instalarlo.
@@ -181,7 +183,7 @@ OptiEleven no tiene telemetría y, aparte de la comprobación de actualizaciones
 
 **Los botones salen en gris ("Necesita permisos de administrador").** El panel se abrió en solo lectura porque se rechazó el aviso de administrador. Ciérralo, vuelve a abrirlo y acepta el aviso.
 
-**¿Dónde está el registro?** En `%ProgramData%\OptiEleven\panel.log`. Pega `%ProgramData%\OptiEleven` en la barra de direcciones del Explorador de archivos para abrir la carpeta.
+**¿Dónde está el registro?** En `%ProgramData%\OptiEleven\panel.log` (en `%LOCALAPPDATA%\OptiEleven\data` si lo abriste sin permisos de administrador). Pega `%ProgramData%\OptiEleven` en la barra de direcciones del Explorador de archivos para abrir la carpeta.
 
 ### Cómo avisar de un problema
 

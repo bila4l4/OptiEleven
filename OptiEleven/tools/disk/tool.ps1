@@ -55,14 +55,22 @@ function New-DiskTreeRow($Node, [int]$Depth, [double]$ParentSize) {
     $row.Add_MouseEnter({ param($s) if (@($script:DiskSel) -notcontains $s) { $s.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'GlassHi') } })
     $row.Add_MouseLeave({ param($s) if (@($script:DiskSel) -notcontains $s) { $s.Background = [Windows.Media.Brushes]::Transparent } })
     $row.Add_MouseLeftButtonUp({ param($s, $e) if (-not (Select-DiskRow $s)) { Switch-DiskRow $s } })   # with Ctrl/Shift it only selects, it doesn't expand
+    # with the keyboard: arrows between rows, Enter opens or closes a folder, Space selects, and the menu key opens its menu
+    if (-not $Node.IsRest) {
+        $row.Focusable = $true; $row.FocusVisualStyle = $window.FindResource('FocusRing')
+        $row.Add_KeyDown({ param($s, $e)
+            if ($e.Key -eq 'Return') { Set-DiskSelection @($s); Switch-DiskRow $s; $e.Handled = $true }
+            elseif ($e.Key -eq 'Space') { [void](Select-DiskRow $s); $e.Handled = $true }
+        })
+    }
     # right click: the WinDirStat menu (filled when opened, so 150 menus aren't created at once)
     if (-not $Node.IsRest) { $row.ContextMenu = [Windows.Controls.ContextMenu]::new(); $row.Add_ContextMenuOpening({ param($s, $e) Fill-DiskMenu $s }) }
     $row.Add_MouseLeftButtonDown({   # double click: open in Explorer
         param($s, $e)
         if ($e.ClickCount -eq 2) {
             $n = $s.Tag.Node
-            if ($n.IsFile -and -not $n.IsRest) { Start-Process explorer.exe -ArgumentList "/select,`"$($n.Parent.Path.TrimEnd('\'))\$($n.Name)`"" }
-            elseif (-not $n.IsFile) { Start-Process explorer.exe -ArgumentList "`"$($n.Path)`"" }
+            if ($n.IsFile -and -not $n.IsRest) { Open-Outside "$($n.Parent.Path.TrimEnd('\'))\$($n.Name)" -Select }
+            elseif (-not $n.IsFile) { Open-Outside $n.Path }
             $e.Handled = $true
         }
     })
@@ -149,10 +157,10 @@ function Invoke-DiskAction($Nodes, [string]$Act) {
     $n = $Nodes[0]; $p = Get-DiskPath $n
     $dir = if ($n.IsFile) { $n.Parent.Path } else { $p }
     switch ($Act) {
-        'open' { Start-Process -FilePath $p }
-        'show' { if ($n.IsFile) { Start-Process explorer.exe -ArgumentList "/select,`"$p`"" } else { Start-Process explorer.exe -ArgumentList "`"$p`"" } }
+        'open' { Open-Outside $p }
+        'show' { Open-Outside $p -Select:$n.IsFile }
         'copy' { [Windows.Clipboard]::SetText((@($Nodes | ForEach-Object { Get-DiskPath $_ }) -join "`r`n")) }
-        'term' { Start-Process powershell.exe -WorkingDirectory $dir }
+        'term' { Open-Outside "$PSHOME\powershell.exe" -In $dir }
         'props' {
             $sh = New-Object -ComObject Shell.Application
             if ($n.IsFile) { $sh.Namespace($dir).ParseName($n.Name).InvokeVerb('properties') } else { $sh.Namespace($p).Self.InvokeVerb('properties') }
@@ -326,7 +334,7 @@ function Show-DiskResult([string]$Root) {
     $heads = 'Nombre', 'Proporción', 'Porcentaje', 'Tamaño', 'Archivos', 'Modificado'
     for ($i = 0; $i -lt 6; $i++) { $h = New-Text $heads[$i] 12 'Muted' 'SemiBold'; if ($i -ge 2) { $h.TextAlignment = 'Right' }; [void](Add-At $hdr $h $i) }
     [void]$cs.Children.Add($hdr); [void]$cs.Children.Add((New-Ruled))
-    $script:DiskRows = [Windows.Controls.StackPanel]::new()
+    $script:DiskRows = [Windows.Controls.StackPanel]::new(); [Windows.Input.KeyboardNavigation]::SetTabNavigation($script:DiskRows, 'Once')   # one stop, not one for each folder
     [void]$cs.Children.Add($script:DiskRows)
     $card.Child = $cs
     [void](Add-At $grid $card 0)

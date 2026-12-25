@@ -1,12 +1,14 @@
 ﻿# One administrator permission instead of one for every click. Only functions; it needs Update.ps1 and Desktop.ps1 loaded before.
 #
-# The first time an elevated panel opens from the user's folder (%LOCALAPPDATA%\OptiEleven\app), it puts a copy in
-# Program Files\OptiEleven\app and makes a task in Task Scheduler for this user. From then on OptiEleven.exe and the icon next to
-# the clock start that task, and Windows opens the panel as administrator without asking again.
+# OptiEleven-Setup.exe puts the app in Program Files\OptiEleven\app and makes a task in Task Scheduler for this user (Setup.ps1). From then
+# on OptiEleven.exe and the icon next to the clock start that task, and Windows opens the panel as administrator without asking again.
+# A copy in the user's folder (%LOCALAPPDATA%\OptiEleven\app: the PowerShell line, or who said no to the installer) does the same the first
+# time it opens elevated, but it only says which version: the files are downloaded again and checked, never taken from that folder.
 #
 # Why Program Files: what a task like this opens must be out of reach of the other programs of the user, or any of them could change it
-# and become administrator without a question. That is also why the task only opens OptiEleven.exe of that folder with the few
-# arguments that Launcher.cs lets through, and why there is no task for someone who told Windows to always ask.
+# and become administrator without a question. That is also why the task only starts OptiEleven-Admin.exe of that folder (launcher\admin.c),
+# which opens OptiEleven.exe with none of the environment variables of the user, why Launcher.cs lets few arguments through, and why there is
+# no task for someone who told Windows to always ask.
 
 function Get-OEUserCopy { Join-Path $script:OEDataDir 'app' }
 
@@ -20,7 +22,32 @@ function Get-OETaskName { "Panel $([Security.Principal.WindowsIdentity]::GetCurr
 function Get-OETask {
     try { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $s.GetFolder('\OptiEleven').GetTask((Get-OETaskName)) } catch { $null }
 }
+$script:OETaskArgs = '-FromTask $(Arg0)'
+# Does this task start what it should, and nothing else? Those of 2.7 and 2.8 don't: they start OptiEleven.exe itself
+function Test-OETaskAction($Task, [string]$AppDir = (Get-OEInstalledApp)) {
+    $exe = Join-Path $AppDir 'OptiEleven-Admin.exe'
+    try {
+        $a = $Task.Definition.Actions
+        if (-not (Test-Path -LiteralPath $exe) -or $a.Count -ne 1) { return $false }
+        $x = $a.Item(1); [bool]($x.Type -eq 0 -and $x.Path -eq $exe -and $x.Arguments -eq $script:OETaskArgs)
+    }
+    catch { $false }
+}
+# The tasks of all the users that start something else go. Each user gets the right one the next time they open it as administrator
+function Remove-OEWrongTasks([string]$AppDir = (Get-OEInstalledApp)) {
+    try { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $f = $s.GetFolder('\OptiEleven') } catch { return }
+    foreach ($t in @($f.GetTasks(1))) { if (-not (Test-OETaskAction $t $AppDir)) { Write-OELog "task removed, it did not start OptiEleven-Admin.exe: $($t.Name)"; $f.DeleteTask($t.Name, 0) } }
+}
+# Leaves the task of this user as it has to be. Each start checks it, so turning the question off in Windows or in the settings of the panel is
+# enough. A copy without OptiEleven-Admin.exe (a build without MSVC, or the antivirus took it) has no task, and Windows asks
+function Sync-OETask([string]$AppDir = (Get-OEInstalledApp)) {
+    Remove-OEWrongTasks $AppDir
+    if (Test-OEAlwaysAsk) { Unregister-OETask }
+    elseif (-not (Test-OEAsk) -and -not (Get-OETask) -and (Test-Path -LiteralPath (Join-Path $AppDir 'OptiEleven-Admin.exe'))) { Register-OETask $AppDir }
+}
 function Register-OETask([string]$AppDir = (Get-OEInstalledApp)) {
+    $exe = Join-Path $AppDir 'OptiEleven-Admin.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { throw "$exe is missing" }
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $acl = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;$sid)"   # the user reads it and starts it, and can't change it
     $s = New-Object -ComObject Schedule.Service; $s.Connect()
@@ -32,7 +59,7 @@ function Register-OETask([string]$AppDir = (Get-OEInstalledApp)) {
     $c.ExecutionTimeLimit = 'PT0S'; $c.MultipleInstances = 0   # a Boost while the panel is open
     $c.Priority = 5   # the usual one of a program; tasks get a lower one
     $a = $d.Actions.Create(0)
-    $a.Path = Join-Path $AppDir 'OptiEleven.exe'; $a.Arguments = '-FromTask $(Arg0)'; $a.WorkingDirectory = [Environment]::SystemDirectory
+    $a.Path = $exe; $a.Arguments = $script:OETaskArgs; $a.WorkingDirectory = [Environment]::SystemDirectory
     try { $f = $s.GetFolder('\OptiEleven') } catch { $f = $s.GetFolder('\').CreateFolder('OptiEleven', 'O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;AU)') }
     [void]$f.RegisterTaskDefinition((Get-OETaskName), $d, 6, $null, $null, 3, $acl)
 }
@@ -67,34 +94,67 @@ function Protect-OEInstallDir([string]$Dir) {
     [IO.Directory]::SetAccessControl($Dir, $acl)
 }
 
-# Puts this version ($From) in $To: a new folder, or in place of an older one as an automatic update does. File by file and never
-# moving the folder, because what is moved keeps the permissions it had.
+# Puts the unpacked release $From in $To: a new folder, or in place of an older one as an automatic update does. $From has to be beside it, where
+# only administrators write: what is in a folder of the user may have been changed by any of their programs, and would stay here as administrator.
 # Returns 'installed', 'newer' (the copy there is newer: it stays) or 'open' (it is being used: another day). Throws if it can't.
 function Install-OEProtected([string]$From, [string]$To = (Get-OEInstalledApp)) {
     $p = Get-OEPaths $To
-    $v = Get-OEVersionAt $From
-    if (-not $v) { throw 'this copy has no version' }
+    $From = [IO.Path]::GetFullPath($From).TrimEnd('\')
+    if (-not $From.StartsWith("$($p.Parent)\", [StringComparison]::OrdinalIgnoreCase)) { throw "$From is not in $($p.Parent)" }
+    $v = Get-OEVersionAt $From; $there = Get-OEVersionAt $p.App
+    if ($there -and (-not $v -or (Test-OENewer $there $v))) { return 'newer' }   # nor a test build, with no version, over a release
     if ((Test-OEMutex $p.App 'panel') -or (Test-OEMutex $p.App 'helper')) { return 'open' }
-    if (Test-OENewer (Get-OEVersionAt $p.App) $v) { return 'newer' }
-    $extra = Get-OEExtras $From
-    if ($null -eq $extra) { throw 'this folder has links or many other files in it' }
     Protect-OEInstallDir $p.Parent
-    if (-not (Remove-OEOwnDir $p.Next)) { throw "can't replace $($p.Next)" }
-    foreach ($rel in @([IO.File]::ReadAllLines((Join-Path $From 'files.txt'), [Text.Encoding]::UTF8)) + 'version.txt' + @($extra) | Select-Object -Unique) {
-        if (-not $rel -or $rel -match '(^|[\\/])\.\.([\\/]|$)|:|^[\\/]') { continue }   # only inside the folder
-        $src = Join-Path $From $rel; $dst = Join-Path $p.Next $rel
-        if (-not [IO.File]::Exists($src)) { continue }
-        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst))
-        [IO.File]::Copy($src, $dst, $true)
+    if ($From -ne $p.Next) {
+        if (-not (Remove-OEOwnDir $p.Next)) { throw "can't replace $($p.Next)" }
+        if (-not (Rename-OEDir $From $p.Next 8)) { throw "can't write in $($p.Parent)" }
     }
-    if (-not (Test-Path -LiteralPath $p.App)) {
-        if (-not (Rename-OEDir $p.Next $p.App 8)) { throw "can't write in $($p.Parent)" }
+    $list = Test-Path -LiteralPath (Join-Path $p.App 'files.txt')
+    if ($v -and $there -and $list) {
+        $r = Invoke-OESwap $p.App 8 -Any
+        if ($r -eq 'swapped') { return 'installed' }
+        if ($r -in 'locked', 'busy') { return 'open' }
+        throw "the new version could not go in ($r)"
+    }
+    if (Test-Path -LiteralPath $p.App) {
+        # damaged, or what an uninstall left there because it is the user's: the whole folder is replaced
+        if ($list) { Copy-OEExtras $p.App $p.Next }
+        [void](Stop-OETray $p.App)
+        $old = "$($p.App).old-$([guid]::NewGuid().ToString('N'))"
+        if (-not (Rename-OEDir $p.App $old 8)) { return 'open' }
+        if (-not (Rename-OEDir $p.Next $p.App 8)) { [void](Rename-OEDir $old $p.App 8); throw "can't write in $($p.Parent)" }
+        [void](Remove-OEOwnDir $old)   # it stays if there are only files of the user in it
         return 'installed'
     }
-    $r = Invoke-OESwap $p.App 8 -Any
-    if ($r -eq 'swapped') { return 'installed' }
-    if ($r -in 'locked', 'busy') { return 'open' }
-    throw "the new version could not go in ($r)"
+    if (-not (Rename-OEDir $p.Next $p.App 8)) { throw "can't write in $($p.Parent)" }
+    'installed'
+}
+
+# The release $Version, from GitHub and checked like an update (Save-OEUpdate), in $To
+function Install-OERelease([string]$Version, [string]$To = (Get-OEInstalledApp)) {
+    if (-not $Version) { throw 'this copy has no version' }
+    $p = Get-OEPaths $To; $there = Get-OEVersionAt $To
+    if ($there -and -not (Test-OENewer $Version $there)) { return 'newer' }
+    if ((Test-OEMutex $p.App 'panel') -or (Test-OEMutex $p.App 'helper')) { return 'open' }   # before the download, which would be for nothing
+    Protect-OEInstallDir $p.Parent
+    [void](Save-OEUpdate (Get-OEReleaseInfo $Version) $To)
+    Install-OEProtected $p.Next $To
+}
+
+# Takes away the copy in the user's folder. It is only deleted: nothing in it is ever used from here. If there are files of the user in it, or that
+# can't be known, it stays as it is: as administrator they could be a tool or a tweak put there by another program, so they don't go to Program Files.
+# Nor does a newer version go. The settings, beside it, stay.
+function Remove-OEUserCopy([string]$App = (Get-OEInstalledApp)) {
+    $old = Get-OEUserCopy; $o = Get-OEPaths $old
+    if ((Test-OEMutex $old 'panel') -or (Test-OEMutex $old 'helper') -or -not (Stop-OETray $old)) { return }
+    $dirs = @($o.Next, $o.Prev, $o.Failed, (Join-Path $o.Parent 'next'), (Join-Path $o.Parent 'app.old'))
+    if (Test-Path -LiteralPath $o.App) {
+        $x = Get-OEExtras $o.App
+        if ($null -eq $x -or $x.Count -or (Test-OENewer (Get-OEVersionAt $o.App) (Get-OEVersionAt $App))) { Write-OELog "$($o.App) stays: it has files of the user, or a newer version" }
+        else { $dirs += $o.App }
+    }
+    foreach ($d in $dirs) { [void](Remove-OEOwnDir $d) }
+    if (-not (Test-Path -LiteralPath $o.App)) { foreach ($f in 'version.txt', 'Uninstall.exe') { try { [IO.File]::Delete((Join-Path $o.Parent $f)) } catch {} } }
 }
 
 # The shortcuts that opened the old copy open the new one: the Start menu, the desktop, the taskbar and the start with Windows
@@ -113,14 +173,20 @@ function Move-OELinks([string]$From, [string]$To, [string[]]$Folders = @(@('Prog
     }
 }
 
-# The entry in Settings > Apps. $Exe is what takes OptiEleven out
+# Where Windows looks for what is typed in Win+R ("optieleven"): next to the entry of Settings > Apps, or inside it when that one is of a test
+function Get-OEAppPathKey([string]$Key) { "$($Key -replace '\\Uninstall\\OptiEleven$', '')\App Paths\OptiEleven.exe" }
+
+# The entry in Settings > Apps, and Win+R. $Exe is what takes OptiEleven out
 function Register-OEInstalled([string]$AppDir, [string]$Exe = (Join-Path $AppDir 'OptiEleven.exe'), [string]$Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven') {
+    # the day it was installed stays: without it Windows shows the last time this was written, which is every start
+    $day = "$((Get-ItemProperty -LiteralPath $Key -Name InstallDate -ErrorAction SilentlyContinue).InstallDate)"; if ($day -notmatch '^\d{8}$') { $day = [DateTime]::Now.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture) }
     New-Item -Path $Key -Force | Out-Null
     $kb = [int]((Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1KB)
-    $text = @{ DisplayName = 'OptiEleven'; DisplayVersion = "$(Get-OEVersionAt $AppDir)".TrimStart('v'); Publisher = 'OptiEleven'; URLInfoAbout = 'https://optieleven.app'
+    $text = @{ DisplayName = 'OptiEleven'; DisplayVersion = "$(Get-OEVersionAt $AppDir)".TrimStart('v'); Publisher = 'OptiEleven'; URLInfoAbout = 'https://optieleven.app'; HelpLink = 'https://github.com/bila4l4/OptiEleven/issues'; InstallDate = $day
         DisplayIcon = (Join-Path $AppDir 'OptiEleven.exe'); InstallLocation = $AppDir; UninstallString = "`"$exe`" -Uninstall"; QuietUninstallString = "`"$exe`" -Uninstall -Quiet" }
     foreach ($n in $text.Keys) { Set-ItemProperty -LiteralPath $Key -Name $n -Value $text[$n] }
     foreach ($n in @(@('NoModify', 1), @('NoRepair', 1), @('EstimatedSize', $kb))) { Set-ItemProperty -LiteralPath $Key -Name $n[0] -Value $n[1] -Type DWord }
+    $run = Get-OEAppPathKey $Key; New-Item -Path $run -Force -Value (Join-Path $AppDir 'OptiEleven.exe') | Out-Null; Set-ItemProperty -LiteralPath $run -Name Path -Value $AppDir
 }
 
 # What the panel calls once its window is open. Returns the folder to use from now on: Program Files if this version is there.
@@ -128,25 +194,16 @@ function Register-OEInstalled([string]$AppDir, [string]$Exe = (Join-Path $AppDir
 function Invoke-OEOnePermission([string]$AppDir) {
     $to = Get-OEInstalledApp; $here = (Get-OEPaths $AppDir).App
     if (-not (Test-OEAdmin) -or -not (Test-OEOwnDesktop)) { return $here }   # with the password of another account, Windows has to ask
-    if ($here -eq $to) {
-        # the copy it came from is no longer needed. It is only deleted: nothing in it is ever used from here
-        $old = Get-OEUserCopy; $o = Get-OEPaths $old
-        if (-not (Test-OEMutex $old 'panel') -and -not (Test-OEMutex $old 'helper') -and (Stop-OETray $old)) {
-            foreach ($d in $o.App, $o.Next, $o.Prev, $o.Failed, (Join-Path $o.Parent 'next'), (Join-Path $o.Parent 'app.old')) { [void](Remove-OEOwnDir $d) }
-            if (-not (Test-Path -LiteralPath $o.App)) { foreach ($f in 'version.txt', 'Uninstall.exe') { try { [IO.File]::Delete((Join-Path $o.Parent $f)) } catch {} } }
-        }
-    }
+    if ($here -eq $to) { Remove-OEUserCopy $to }   # the copy it came from is no longer needed
     elseif ($here -ne (Get-OEUserCopy)) { return $here }
     else {
-        $r = Install-OEProtected $here $to
+        $r = Install-OERelease (Get-OEVersionAt $here) $to
         if ($r -eq 'open') { return $here }
         Move-OELinks $here $to
         [void](Stop-OETray $here)
         Write-OELog "$here -> $to ($r)"
     }
-    # each start checks it, so turning the question off in Windows or in the settings of the panel is enough
-    if (Test-OEAlwaysAsk) { Unregister-OETask }
-    elseif (-not (Test-OEAsk) -and -not (Get-OETask)) { Register-OETask $to }
+    Sync-OETask $to
     Register-OEInstalled $to
     $to
 }
