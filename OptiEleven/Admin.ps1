@@ -113,14 +113,20 @@ function Move-OELinks([string]$From, [string]$To, [string[]]$Folders = @(@('Prog
     }
 }
 
-# The entry in Settings > Apps. $Exe is what takes OptiEleven out
+# Where Windows looks for what is typed in Win+R ("optieleven"): next to the entry of Settings > Apps, or inside it when that one is of a test
+function Get-OEAppPathKey([string]$Key) { "$($Key -replace '\\Uninstall\\OptiEleven$', '')\App Paths\OptiEleven.exe" }
+
+# The entry in Settings > Apps, and Win+R. $Exe is what takes OptiEleven out
 function Register-OEInstalled([string]$AppDir, [string]$Exe = (Join-Path $AppDir 'OptiEleven.exe'), [string]$Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven') {
+    # the day it was installed stays: without it Windows shows the last time this was written, which is every start
+    $day = "$((Get-ItemProperty -LiteralPath $Key -Name InstallDate -ErrorAction SilentlyContinue).InstallDate)"; if ($day -notmatch '^\d{8}$') { $day = [DateTime]::Now.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture) }
     New-Item -Path $Key -Force | Out-Null
     $kb = [int]((Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1KB)
-    $text = @{ DisplayName = 'OptiEleven'; DisplayVersion = "$(Get-OEVersionAt $AppDir)".TrimStart('v'); Publisher = 'OptiEleven'; URLInfoAbout = 'https://optieleven.app'
+    $text = @{ DisplayName = 'OptiEleven'; DisplayVersion = "$(Get-OEVersionAt $AppDir)".TrimStart('v'); Publisher = 'OptiEleven'; URLInfoAbout = 'https://optieleven.app'; HelpLink = 'https://github.com/bila4l4/OptiEleven/issues'; InstallDate = $day
         DisplayIcon = (Join-Path $AppDir 'OptiEleven.exe'); InstallLocation = $AppDir; UninstallString = "`"$exe`" -Uninstall"; QuietUninstallString = "`"$exe`" -Uninstall -Quiet" }
     foreach ($n in $text.Keys) { Set-ItemProperty -LiteralPath $Key -Name $n -Value $text[$n] }
     foreach ($n in @(@('NoModify', 1), @('NoRepair', 1), @('EstimatedSize', $kb))) { Set-ItemProperty -LiteralPath $Key -Name $n[0] -Value $n[1] -Type DWord }
+    $run = Get-OEAppPathKey $Key; New-Item -Path $run -Force -Value (Join-Path $AppDir 'OptiEleven.exe') | Out-Null; Set-ItemProperty -LiteralPath $run -Name Path -Value $AppDir
 }
 
 # What the panel calls once its window is open. Returns the folder to use from now on: Program Files if this version is there.

@@ -282,6 +282,56 @@ namespace GP {
     public static class Shell {
         // own taskbar identity: without it, Windows groups the window with PowerShell and shows its icon
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int RegisterApplicationRestart(string args, int flags);
+    }
+    // What Windows says right now about contrast, animations and colors. WPF keeps a copy of all this and refreshes it with a message,
+    // and Windows does not let every message of a program without administrator rights reach one that has them.
+    public static class Look {
+        [StructLayout(LayoutKind.Sequential)] struct Contrast { public int Size, Flags; public IntPtr Scheme; }
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Ask(int what, int size, ref Contrast c, int ini);
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Ask(int what, int size, ref int v, int ini);
+        [DllImport("user32.dll")] static extern int GetSysColor(int i);
+        public static bool HighContrast() { var c = new Contrast(); c.Size = Marshal.SizeOf(typeof(Contrast)); return Ask(0x42, c.Size, ref c, 0) && (c.Flags & 1) != 0; }
+        public static bool Animations() { int v = 1; Ask(0x1042, 0, ref v, 0); return v != 0; }
+        public static string Color(int i) { int c = GetSysColor(i); return string.Format("#{0:x2}{1:x2}{2:x2}", c & 255, c >> 8 & 255, c >> 16 & 255); }
+    }
+    // The place of the window in pixels of the screen. In WPF units it would come back somewhere else when the screens have different scales.
+    public static class Place {
+        [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct Placement { public int Size, Flags, Show, MinX, MinY, MaxX, MaxY; public Box Normal; }
+        [StructLayout(LayoutKind.Sequential)] struct Monitor { public int Size; public Box All, Work; public int Flags; }
+        [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Placement p);
+        [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref Placement p);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] static extern bool GetMonitorInfo(IntPtr m, ref Monitor i);
+        [DllImport("user32.dll")] public static extern int GetDpiForSystem();
+        static Placement Now(IntPtr h) { var p = new Placement(); p.Size = Marshal.SizeOf(typeof(Placement)); GetWindowPlacement(h, ref p); return p; }
+        // left, top, width and height of the window when it is not maximized
+        public static int[] Get(IntPtr h) { var b = Now(h).Normal; return new[] { b.L, b.T, b.R - b.L, b.B - b.T }; }
+        // for a window that is not on screen yet, and leaves it so
+        public static void Set(IntPtr h, int x, int y, int width, int height) {
+            for (int i = 0; i < 2; i++) {   // twice: going to a screen with another scale, Windows changes the size the first time
+                var p = Now(h); p.Show = 0; p.Normal = new Box { L = x, T = y, R = x + width, B = y + height }; SetWindowPlacement(h, ref p);
+            }
+        }
+        // width and height without the taskbar, of the screen the window is on
+        public static int[] WorkArea(IntPtr h) { var i = new Monitor(); i.Size = Marshal.SizeOf(typeof(Monitor)); GetMonitorInfo(MonitorFromWindow(h, 2), ref i); return new[] { i.Work.R - i.Work.L, i.Work.B - i.Work.T }; }
+    }
+    // Windows turns off or signs out, or an installer asks the program to close (Restart Manager). $busy: can it not close now? It only counts for
+    // the installer: Windows is never kept waiting. $end: the last moment to keep something.
+    public static class Session {
+        delegate IntPtr Proc(IntPtr h, int msg, IntPtr w, IntPtr l, IntPtr id, IntPtr data);
+        [DllImport("comctl32.dll")] static extern bool SetWindowSubclass(IntPtr h, Proc p, IntPtr id, IntPtr data);
+        [DllImport("comctl32.dll")] static extern IntPtr DefSubclassProc(IntPtr h, int msg, IntPtr w, IntPtr l);
+        static Proc proc;   // Windows keeps only its address
+        public static bool Watch(IntPtr h, Func<bool> busy, Action end) {
+            proc = delegate(IntPtr hw, int msg, IntPtr w, IntPtr l, IntPtr id, IntPtr data) {
+                if (msg == 0x11) return new IntPtr((l.ToInt64() & 1) != 0 && busy() ? 0 : 1);   // WM_QUERYENDSESSION, ENDSESSION_CLOSEAPP
+                if (msg == 0x16) { if (w != IntPtr.Zero) end(); return IntPtr.Zero; }           // WM_ENDSESSION
+                return DefSubclassProc(hw, msg, w, l);
+            };
+            return SetWindowSubclass(h, proc, new IntPtr(1), IntPtr.Zero);
+        }
     }
     // Shortcuts (.lnk) with the taskbar identity of the panel. Not WScript.Shell: it breaks paths with characters outside the
     // language of Windows (a user folder in another alphabet), and it can't write the identity.
@@ -328,6 +378,16 @@ namespace GP {
                 var s = new System.Text.StringBuilder(1024); ((IShellLinkW)o).GetPath(s, s.Capacity, IntPtr.Zero, 0); return s.ToString();
             }
             finally { Marshal.ReleaseComObject(o); }
+        }
+        // the taskbar identity in it, or ""
+        public static string AppId(string lnk) {
+            object o = new CShellLink(); var v = new PropVar();
+            try {
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)o).Load(lnk, 0);
+                var k = new PropKey { Id = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Pid = 5 };
+                ((IPropertyStore)o).GetValue(ref k, out v); return v.Type == 31 ? Marshal.PtrToStringUni(v.Value) : "";
+            }
+            finally { if (v.Type == 31) Marshal.FreeCoTaskMem(v.Value); Marshal.ReleaseComObject(o); }
         }
     }
     // Disk space (like WinDirStat): full folder tree with sizes, the large files in each folder and a
@@ -1745,6 +1805,7 @@ $BrandColors = @{
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Margin" Value="0,0,0,2"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding RelativeSource={RelativeSource Self}, Path=Content.(AutomationProperties.Name)}"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -1839,7 +1900,7 @@ $BrandColors = @{
           </Border>
           <TextBlock Text="OptiEleven" FontFamily="{StaticResource Display}" FontSize="16" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
-        <Button x:Name="BtnLang" Grid.Column="1" Style="{StaticResource Btn}" Padding="8,0" MinHeight="28" ToolTip="Idioma" AutomationProperties.Name="Idioma">
+        <Button x:Name="BtnLang" TabIndex="1" Grid.Column="1" Style="{StaticResource Btn}" Padding="8,0" MinHeight="28" ToolTip="Idioma" AutomationProperties.Name="Idioma">
           <StackPanel Orientation="Horizontal">
             <ContentControl x:Name="LangIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBlock x:Name="LangCode" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -1847,7 +1908,7 @@ $BrandColors = @{
         </Button>
       </Grid>
       <Grid DockPanel.Dock="Top" Margin="4,0,4,10">
-        <TextBox x:Name="SearchBox" Style="{StaticResource Field}" Height="34" AutomationProperties.Name="Buscar"/>
+        <TextBox x:Name="SearchBox" TabIndex="2" Style="{StaticResource Field}" Height="34" AutomationProperties.Name="Buscar"/>
         <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{DynamicResource Ink2}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
         <TextBlock x:Name="SearchHint" Text="Buscar" Foreground="{DynamicResource Muted}" Margin="33,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
         <Border HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" CornerRadius="3" Padding="5,1" BorderThickness="1" BorderBrush="{DynamicResource ControlEdge}" IsHitTestVisible="False">
@@ -1861,17 +1922,17 @@ $BrandColors = @{
       </Grid>
       <Grid DockPanel.Dock="Bottom" Margin="4,8,4,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Button x:Name="BtnAdmin" Style="{StaticResource Bare}" Margin="0,0,6,0"><Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Background="{DynamicResource Subtle}" MinHeight="32">
+        <Button x:Name="BtnAdmin" TabIndex="5" Style="{StaticResource Bare}" Margin="0,0,6,0"><Border x:Name="AdminChip" CornerRadius="4" Padding="10,6" Background="{DynamicResource Subtle}" MinHeight="32">
           <Grid VerticalAlignment="Center">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <ContentControl x:Name="AdminIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,10,0"/>
             <TextBlock x:Name="AdminTitle" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </Grid>
         </Border></Button>
-        <Button x:Name="BtnTheme" Grid.Column="1" Style="{StaticResource Btn}" Padding="9,0" AutomationProperties.Name="Cambiar tema">
+        <Button x:Name="BtnTheme" TabIndex="6" Grid.Column="1" Style="{StaticResource Btn}" Padding="9,0" AutomationProperties.Name="Cambiar tema">
           <ContentControl x:Name="ThemeIcon" Focusable="False"/>
         </Button>
-        <Button x:Name="BtnSettings" Grid.Column="2" Style="{StaticResource Btn}" Padding="9,0" Margin="6,0,0,0" ToolTip="Ajustes" AutomationProperties.Name="Ajustes">
+        <Button x:Name="BtnSettings" TabIndex="7" Grid.Column="2" Style="{StaticResource Btn}" Padding="9,0" Margin="6,0,0,0" ToolTip="Ajustes" AutomationProperties.Name="Ajustes">
           <ContentControl x:Name="SettingsIcon" Focusable="False"/>
         </Button>
       </Grid>
@@ -1881,10 +1942,10 @@ $BrandColors = @{
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentControl x:Name="ProIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,12,0"/>
           <TextBlock Grid.Column="1" Text="Mostrar detalles técnicos" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap"/>
-          <ToggleButton x:Name="ProSwitch" Grid.Column="2" Style="{StaticResource Switch}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="Mostrar detalles técnicos"/>
+          <ToggleButton x:Name="ProSwitch" TabIndex="4" Grid.Column="2" Style="{StaticResource Switch}" VerticalAlignment="Center" Margin="8,0,0,0" AutomationProperties.Name="Mostrar detalles técnicos"/>
         </Grid>
       </Border>
-      <ListBox x:Name="Nav" Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <ListBox x:Name="Nav" TabIndex="3" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" Template="{StaticResource PlainList}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     </DockPanel>
 
     <!-- content: a slightly lighter layer over Mica, with the top corner rounded -->
@@ -2063,17 +2124,25 @@ try {
     # the window shows in the taskbar as OptiEleven, with its logo, not as just another PowerShell window
     try { [void][GP.Shell]::SetCurrentProcessExplicitAppUserModelID('OptiEleven.Panel') } catch {}
     # fixed window texts: translated in the XAML before loading it (x:Name values are left alone)
+    $script:Motion = [GP.Look]::Animations()   # Settings > Accessibility > Visual effects > Animation effects
     foreach ($node in $xaml.SelectNodes('//*')) {
         foreach ($a in @($node.Attributes)) {
+            if ($a.LocalName -eq 'Duration' -and -not $script:Motion) { $a.Value = '0:0:0' }
             if ($a.LocalName -in 'Text', 'Content', 'ToolTip', 'Title', 'Header', 'AutomationProperties.Name' -and $a.NamespaceURI -eq '' -and $a.Value -and -not $a.Value.StartsWith('{')) { $a.Value = T $a.Value }
         }
     }
     $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+    # Windows keeps the window out of sight (cloaked) until its first page is drawn, and the notice of OptiEleven.exe goes just before it shows:
+    # never the two at the same time, nor an empty window. This is the first ContentRendered: no other one can fail before it.
+    function Set-Cloak([bool]$On) { $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; $v = [int]$On; if ($h -ne [IntPtr]::Zero) { [void][GP.Dwm]::DwmSetWindowAttribute($h, 13, [ref]$v, 4) } }
+    $window.Add_SourceInitialized({ Set-Cloak $true })
+    $window.Add_ContentRendered({ if ($script:Splash) { $script:Splash::Close() }; Set-Cloak $false })
     # An error inside a button must not close the whole panel: it is logged, the user is told and the window stays open.
     $window.Dispatcher.Add_UnhandledException({
         param($src, $e)
         $e.Handled = $true
         $ex = $e.Exception; while ($ex.InnerException) { $ex = $ex.InnerException }
+        if ($script:Splash) { $script:Splash::Close() }; Set-Cloak $false   # if it was still opening
         try { Write-Log "Error inesperado: $($ex.Message)" 'ERROR' } catch {}
         try { if ($script:Busy) { Set-Busy $false } } catch {}
         try { [void][Windows.MessageBox]::Show($window, (T 'Algo ha fallado, pero el panel sigue abierto. Los detalles están en Actividad (activa «Mostrar detalles técnicos»).') + "`n`n$($ex.Message)", 'OptiEleven', 'OK', 'Warning') } catch {}
@@ -2092,14 +2161,26 @@ try {
     $script:LogBox = $ui.Log
     # small screens and 150-200 % scaling: the minimum never exceeds the work area, the navigation column narrows
     # below 1100 DIP, and so does the side rail; the preset buttons go under the title (next to it they left it no room)
-    $window.MinWidth = [math]::Min($window.MinWidth, $wa.Width - 24); $window.MinHeight = [math]::Min($window.MinHeight, $wa.Height - 24)
+    function Set-MinSize([double]$Width, [double]$Height) { $window.MinWidth = [math]::Min([double]900, $Width - 24); $window.MinHeight = [math]::Min([double]500, $Height - 24) }
+    Set-MinSize $wa.Width $wa.Height
+    $window.Add_DpiChanged({ param($src, $e) $a = [GP.Place]::WorkArea((New-Object Windows.Interop.WindowInteropHelper $window).Handle); Set-MinSize ($a[0] / $e.NewDpi.DpiScaleX) ($a[1] / $e.NewDpi.DpiScaleY) })   # another screen
+    # Settings > Accessibility > Text size. Everything grows with the text, and only as far as the window still has room for the smallest layout
+    $script:TextSize = 1.0; $script:Zoom = 1.0
+    function Get-Zoom([double]$TextSize, [double]$Width, [double]$Height) { [math]::Round([math]::Max([double]1, [math]::Min($TextSize, [math]::Min($Width / 900, $Height / 500))), 2) }
+    function Set-Zoom {
+        $z = Get-Zoom $script:TextSize $window.ActualWidth $window.ActualHeight; if ($z -eq $script:Zoom) { return }
+        $script:Zoom = $z; $ui.Root.LayoutTransform = [Windows.Media.ScaleTransform]::new($z, $z)
+        if ($ui.TitleRow.Height.Value) { $ui.TitleRow.Height = [Windows.GridLength]::new(32 / $z) }   # as tall as the buttons that Windows draws in it
+    }
     $script:NavCol = $window.FindName('NavCol')
-    $window.Add_SizeChanged({ $w = if ($window.ActualWidth -lt 1100) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
-        $narrow = $window.ActualWidth -lt 1100
-        $ui.Rail.Width = if ($window.ActualWidth -lt 900) { 220 } elseif ($narrow) { 270 } else { 340 }
+    $script:FitLayout = { Set-Zoom; $room = $window.ActualWidth / $script:Zoom
+        $w = if ($room -lt 1100) { 200 } else { 260 }; if ($script:NavCol -and $script:NavCol.Width.Value -ne $w) { $script:NavCol.Width = [Windows.GridLength]::new($w) }
+        $narrow = $room -lt 1100
+        $ui.Rail.Width = if ($room -lt 900) { 220 } elseif ($narrow) { 270 } else { 340 }
         [Windows.Controls.Grid]::SetRow($ui.PresetBar, [int]$narrow); [Windows.Controls.Grid]::SetColumn($ui.PresetBar, [int](-not $narrow))
         [Windows.Controls.Grid]::SetColumnSpan($ui.PresetBar, 1 + [int]$narrow); $ui.PresetBar.Margin = if ($narrow) { '0,12,0,0' } else { '20,0,0,0' }
-    })
+    }
+    $window.Add_SizeChanged($script:FitLayout)
     # Pro view: keys, services, tasks and paths. Without it, the panel shows only what you need to decide.
     $script:ProFile = Join-Path $script:Root 'pro.txt'
     $script:Pro = Test-Path -LiteralPath $script:ProFile -ErrorAction SilentlyContinue
@@ -2312,6 +2393,7 @@ try {
     # entrance micro-animation: fades in and rises a few pixels, with an optional delay to stagger lists
     $script:EaseOut = [Windows.Media.Animation.CubicEase]::new(); $script:EaseOut.EasingMode = 'EaseOut'; $script:EaseOut.Freeze()
     function Start-FadeIn($El, [double]$DelayMs = 0, [double]$Rise = 10) {
+        if (-not $script:Motion) { return }
         $dur = [Windows.Duration][TimeSpan]::FromMilliseconds(260); $begin = [TimeSpan]::FromMilliseconds($DelayMs)
         $o = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, $dur); $o.BeginTime = $begin; $o.EasingFunction = $script:EaseOut
         $El.Opacity = 0
@@ -2422,8 +2504,49 @@ try {
 
     # ---------- theme
     function Get-Luma([string]$Hex) { $c = [Windows.Media.ColorConverter]::ConvertFromString($Hex); (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255 }
-    function Set-Theme([string]$Name) {
-        $th = $Themes[$Name]; $script:ThemeName = $Name
+    # what the user chose: 'Light', 'Dark' or 'System' (the one of Windows). Until 2.8 theme.txt always had the theme on screen, chosen or not:
+    # if it is the same as the one of Windows, it counts as not chosen
+    function Get-ThemeChoice([string]$Saved, [bool]$WindowsDark) {
+        if ($Saved -match '\A(Light|Dark) chosen\z') { return $Matches[1] }
+        $old = @{ Furrow = 'Light'; FurrowNoche = 'Dark'; Light = 'Light'; Dark = 'Dark' }[$Saved]   # the first two, from 1.x
+        if ($old -and ($old -eq 'Dark') -ne $WindowsDark) { $old } else { 'System' }
+    }
+    # Contrast themes of Windows: only its colors, as they are, so what the user picked to be able to read is what they get
+    function Get-ContrastTheme([hashtable]$C) {
+        $t = @{ Dark = (Get-Luma $C.Window) -lt 0.5; Mica = @{} }
+        foreach ($k in $Themes.Light.Keys) {
+            if ($k -in 'Dark', 'Mica') { continue }
+            $t[$k] = switch -Regex ($k) {
+                '^(Ink2?|Muted|Green|Amber|Red|Rule|RuleStrong|LayerEdge|CardEdge|ControlEdge|GlassEdge|Cat-.+)$' { $C.Text; break }
+                '^Accent2?$' { $C.Mark; break }
+                '^AccentInk$' { $C.MarkText; break }
+                '^AccentEdge$' { $C.Link; break }
+                '^(Disabled|Track)$' { $C.Gray; break }
+                '^(AccentHover|Glow2?|KeyLight)$' { '#00000000'; break }
+                default { $C.Window }
+            }
+        }
+        $t
+    }
+    function Read-Look([string]$Key = 'HKEY_CURRENT_USER\Software\Microsoft') {
+        $l = @{ Dark = [Microsoft.Win32.Registry]::GetValue("$Key\Windows\CurrentVersion\Themes\Personalize", 'AppsUseLightTheme', 1) -eq 0; Motion = [GP.Look]::Animations(); Contrast = $null }
+        $size = [Microsoft.Win32.Registry]::GetValue("$Key\Accessibility", 'TextScaleFactor', 100)   # 100 to 225
+        $l.Text = if ($size -is [int]) { [math]::Max(100, [math]::Min(225, $size)) / 100 } else { 1.0 }
+        if ([GP.Look]::HighContrast()) { $l.Contrast = @{ Window = [GP.Look]::Color(5); Text = [GP.Look]::Color(8); Mark = [GP.Look]::Color(13); MarkText = [GP.Look]::Color(14); Gray = [GP.Look]::Color(17); Link = [GP.Look]::Color(26) } }
+        $l
+    }
+    # what changed in Windows while the panel is open: with its timer, and when the user comes back to the window
+    function Sync-Look {
+        $l = Read-Look; $was = $script:Look; $script:Look = $l; $script:Motion = $l.Motion
+        if ($l.Text -ne $script:TextSize) { $script:TextSize = $l.Text; & $script:FitLayout }
+        $a, $b = foreach ($x in $was, $l) { "$($x.Dark) $(if ($x.Contrast) { ($x.Contrast.Keys | Sort-Object | ForEach-Object { $x.Contrast[$_] }) -join ' ' })" }
+        if ($a -ne $b) { Set-Theme $script:ThemeChoice }
+    }
+    function Set-Theme([string]$Choice) {
+        $script:ThemeChoice = $Choice
+        $script:ThemeName = if ($Choice -ne 'System') { $Choice } elseif ($script:Look.Dark) { 'Dark' } else { 'Light' }
+        $contrast = $script:Look.Contrast; $th = if ($contrast) { Get-ContrastTheme $contrast } else { $Themes[$script:ThemeName] }
+        $script:Theme = $th; Set-Backdrop (-not $contrast)
         # All colors go into a new dictionary that replaces the old one in one go: changing the resources
         # one by one makes WPF walk the whole window for each color (with ~100 colors, several seconds).
         $cols = @{}; foreach ($k in $th.Keys) { if ($k -notin 'Dark', 'Mica') { $cols[$k] = $th[$k] } }
@@ -2437,7 +2560,7 @@ try {
             }
         }
         foreach ($bk in $BrandColors.Keys) {
-            $hex = $BrandColors[$bk]; if ($th.Dark -and (Get-Luma $hex) -lt 0.3) { $hex = $th.Ink }
+            $hex = $BrandColors[$bk]; if ($contrast -or $th.Dark -and (Get-Luma $hex) -lt 0.3) { $hex = $th.Ink }
             $b = [Windows.Media.SolidColorBrush]::new([Windows.Media.Color][Windows.Media.ColorConverter]::ConvertFromString($hex)); $b.Freeze(); $rd["Brand-$bk"] = $b
         }
         # old names some sections still use: the "gradient" is now the flat accent, and the glows are nothing
@@ -2448,23 +2571,34 @@ try {
         if ($oldRd) { [void]$window.Resources.MergedDictionaries.Remove($oldRd) }
         $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
         if ($h -ne [IntPtr]::Zero) { $v = [int]$th.Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4) }
+        $ui.BtnTheme.IsEnabled = -not $contrast
         $ui.ThemeIcon.Content = if ($th.Dark) { New-Icon 'sun' 16 'Ink' } else { New-Icon 'moon' 16 'Ink' }
         $ui.BtnTheme.ToolTip = T $(if ($th.Dark) { 'Tema claro' } else { 'Tema oscuro' })
-        try { Set-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -Value $Name } catch {}
+        try { Set-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -Value $(if ($Choice -eq 'System') { $Choice } else { "$Choice chosen" }) } catch {}   # launcher\Words.cs reads it too
     }
     # Mica (Windows 11 22H2 or later): Windows paints the background with the blurred desktop color. WPF has to make
     # its background transparent and extend the frame over the whole window (WindowChrome); Windows draws the title bar buttons.
-    $script:Mica = [Environment]::OSVersion.Version.Build -ge 22621 -and -not $env:OPTIELEVEN_NO_MICA
-    if ($script:Mica) {
-        $chrome = [Windows.Shell.WindowChrome]::new()
-        $chrome.GlassFrameThickness = [Windows.Thickness]::new(-1); $chrome.CaptionHeight = 32; $chrome.ResizeBorderThickness = [Windows.Thickness]::new(6)
-        $chrome.UseAeroCaptionButtons = $true; $chrome.CornerRadius = [Windows.CornerRadius]::new(0)
-        [Windows.Shell.WindowChrome]::SetWindowChrome($window, $chrome)
-        $ui.TitleRow.Height = [Windows.GridLength]::new(32)
-        # when maximized, Windows puts the resize border off screen: compensate so the content isn't cut off
-        $fit = { $ui.Root.Margin = if ($window.WindowState -eq 'Maximized') { '7' } else { '0' } }
-        $window.Add_StateChanged($fit); $window.Add_ContentRendered($fit)
+    # Not with a contrast theme: there the title bar is the one of Windows, in the colors of the user.
+    $script:MicaOk = [Environment]::OSVersion.Version.Build -ge 22621 -and -not $env:OPTIELEVEN_NO_MICA; $script:Mica = $false
+    # when maximized, Windows puts the resize border off screen: compensate so the content isn't cut off
+    $script:FitFrame = { $ui.Root.Margin = if ($script:Mica -and $window.WindowState -eq 'Maximized') { '7' } else { '0' } }
+    function Set-Backdrop([bool]$On) {
+        if (-not $script:MicaOk) { return }
+        if ($On -ne $script:Mica) {
+            $script:Mica = $On; $chrome = $null
+            if ($On) {
+                $chrome = [Windows.Shell.WindowChrome]::new()
+                $chrome.GlassFrameThickness = [Windows.Thickness]::new(-1); $chrome.CaptionHeight = 32; $chrome.ResizeBorderThickness = [Windows.Thickness]::new(6)
+                $chrome.UseAeroCaptionButtons = $true; $chrome.CornerRadius = [Windows.CornerRadius]::new(0)
+            }
+            [Windows.Shell.WindowChrome]::SetWindowChrome($window, $chrome)
+            $ui.TitleRow.Height = [Windows.GridLength]::new($(if ($On) { 32 / $script:Zoom } else { 0 })); & $script:FitFrame
+        }
+        $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; if ($h -eq [IntPtr]::Zero) { return }
+        $m = if ($On) { 2 } else { 1 }; [void][GP.Dwm]::DwmSetWindowAttribute($h, 38, [ref]$m, 4)   # DWMWA_SYSTEMBACKDROP_TYPE: Mica, or none
+        [Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = if ($On) { [Windows.Media.Colors]::Transparent } else { [Windows.Media.ColorConverter]::ConvertFromString($script:Theme.Paper) }
     }
+    if ($script:MicaOk) { $window.Add_StateChanged($script:FitFrame); $window.Add_ContentRendered($script:FitFrame) }
     # ---------- the window opens as the user left it: maximized the first time
     function Get-WindowPlace([string]$Text, [Windows.Rect]$Screen, [Windows.Size]$Min) {
         $p = @{ State = 'Maximized'; Bounds = $null }
@@ -2483,26 +2617,30 @@ try {
     $window.WindowStartupLocation = 'Manual'; $window.Left = $place.Bounds.X; $window.Top = $place.Bounds.Y; $window.Width = $place.Bounds.Width; $window.Height = $place.Bounds.Height
     $window.WindowState = $place.State; $script:LastState = $place.State
     $window.Add_StateChanged({ if ($window.WindowState -ne 'Minimized') { $script:LastState = "$($window.WindowState)" } })
+    # pixels divided by the scale of the main screen, wherever the window is
+    $script:Px = [GP.Place]::GetDpiForSystem() / 96
     function Save-WindowPlace {
-        $b = $window.RestoreBounds; if ($b.IsEmpty) { return }
-        try { [IO.File]::WriteAllText($script:WindowFile, ('{0} {1:0} {2:0} {3:0} {4:0}' -f $script:LastState, $b.X, $b.Y, $b.Width, $b.Height)) } catch {}   # read-only: it opens as before
+        $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle; if ($h -eq [IntPtr]::Zero) { return }
+        $b = [GP.Place]::Get($h) | ForEach-Object { $_ / $script:Px }
+        try { [IO.File]::WriteAllText($script:WindowFile, ('{0} {1:0} {2:0} {3:0} {4:0}' -f $script:LastState, $b[0], $b[1], $b[2], $b[3])) } catch {}   # read-only: it opens as before
     }
     function Show-Front { if ($window.WindowState -eq 'Minimized') { $window.WindowState = $script:LastState }; $window.Topmost = $true; $window.Topmost = $false; [void]$window.Activate() }
     $window.Add_SourceInitialized({
         $h = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
-        $v = [int]$Themes[$script:ThemeName].Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4)
-        if ($script:Mica) {
-            $m = 2; [void][GP.Dwm]::DwmSetWindowAttribute($h, 38, [ref]$m, 4)   # DWMWA_SYSTEMBACKDROP_TYPE = Mica
-            [Windows.Interop.HwndSource]::FromHwnd($h).CompositionTarget.BackgroundColor = [Windows.Media.Colors]::Transparent
-        }
+        $b = $place.Bounds; [GP.Place]::Set($h, $b.X * $script:Px, $b.Y * $script:Px, $b.Width * $script:Px, $b.Height * $script:Px)
+        $v = [int]$script:Theme.Dark; [void][GP.Dwm]::DwmSetWindowAttribute($h, 20, [ref]$v, 4); Set-Backdrop $script:Mica
+        [void][GP.Session]::Watch($h, [Func[bool]] { [bool]$script:PanelJobNow }, [Action] {
+            # a change halfway goes on for as long as Windows lets it. The booster is still on: the panel says so when it opens again
+            Save-WindowPlace; Save-Pending
+            if (-not $script:PanelJobNow) { $script:CloseNow = $true; $window.Close() }
+        })
     })
-    $startTheme = 'Dark'
-    try {
-        $saved = (Get-Content -LiteralPath (Join-Path $script:Root 'theme.txt') -ErrorAction Stop | Select-Object -First 1).Trim()
-        $saved = @{ Furrow = 'Light'; FurrowNoche = 'Dark' }[$saved], $saved | Where-Object { $_ } | Select-Object -First 1   # names from 1.x
-        if ($Themes.ContainsKey($saved)) { $startTheme = $saved }
-    } catch {}
-    Set-Theme $startTheme    # ---------- logo: open ring (the "O" of Opti, like a power button) with the 11 inside
+    $script:Look = Read-Look; $script:TextSize = $script:Look.Text
+    $saved = try { [IO.File]::ReadAllText((Join-Path $script:Root 'theme.txt')).Trim() } catch { '' }
+    Set-Theme (Get-ThemeChoice $saved $script:Look.Dark)
+    $window.Add_Activated({ Sync-Look })
+
+    # ---------- logo: open ring (the "O" of Opti, like a power button) with the 11 inside
     function New-Logo([double]$Size) {
         $logo = [Windows.Controls.Canvas]::new(); $logo.Width = 64; $logo.Height = 64
         foreach ($p in @('M 47.56 18.44 A 22 22 0 1 1 16.44 18.44', 'M 23.5 12.5 L 27.5 8.5 L 27.5 31 M 36.5 12.5 L 40.5 8.5 L 40.5 31')) {
@@ -2562,6 +2700,7 @@ try {
         if ($Button) { $b = New-Btn $Button; $b.Margin = '12,0,4,0'; $b.Tag = $OnButton; $b.Add_Click({ param($s) & $s.Tag }); [void](Add-At $g $b 2) }
         $x = [Windows.Controls.Button]::new(); $x.Style = $window.FindResource('Btn'); $x.Background = [Windows.Media.Brushes]::Transparent; $x.BorderBrush = [Windows.Media.Brushes]::Transparent
         $x.Padding = '8,0'; $x.Content = New-Icon 'x-square' 12 'Ink2'; $x.ToolTip = T 'Cerrar'; $x.Tag = @{ Bar = $bar; Close = $OnClose }
+        [Windows.Automation.AutomationProperties]::SetName($x, (T 'Cerrar'))
         $x.Add_Click({ param($s) if ($s.Tag.Close) { & $s.Tag.Close }; $p = $s.Tag.Bar.Parent; if ($p) { [void]$p.Children.Remove($s.Tag.Bar) } })
         [void](Add-At $g $x 3)
         $bar.Child = $g
@@ -2654,6 +2793,8 @@ try {
     $miNow.Add_Click({ Start-UpdateCheck -Manual })
     $miVer = [Windows.Controls.MenuItem]::new(); $miVer.IsEnabled = $false
     # closing the window leaves the icon next to the clock (OptiEleven-Tray.exe); this closes both
+    $miTheme = [Windows.Controls.MenuItem]::new(); $miTheme.Header = T 'Usar el tema de Windows'
+    $miTheme.Add_Click({ Set-Theme $(if ($script:ThemeChoice -eq 'System') { $script:ThemeName } else { 'System' }) })
     $miExit = [Windows.Controls.MenuItem]::new(); $miExit.Header = T 'Salir de OptiEleven'
     $miExit.Add_Click({ $script:ExitAll = $true; $window.Close() })
     # one permission instead of one every time (Admin.ps1): only the copy of Program Files has it
@@ -2664,7 +2805,7 @@ try {
         catch { Write-Log ((T 'No se pudo guardar el ajuste: {0}') -f $_.Exception.Message) 'ERROR' }
     })
     if (-not ($script:UpdateReady -and $script:IsAdmin -and (Test-OEInstalled $PSScriptRoot) -and -not (Test-OEAlwaysAsk))) { $miAsk.Visibility = 'Collapsed' }
-    foreach ($mi in @($miAuto, $miNow, $miAsk, [Windows.Controls.Separator]::new(), $miVer, [Windows.Controls.Separator]::new(), $miExit)) { [void]$setMenu.Items.Add($mi) }
+    foreach ($mi in @($miAuto, $miNow, $miAsk, $miTheme, [Windows.Controls.Separator]::new(), $miVer, [Windows.Controls.Separator]::new(), $miExit)) { [void]$setMenu.Items.Add($mi) }
     $ui.BtnSettings.ContextMenu = $setMenu
     $ui.BtnSettings.Add_Click({
         $on = $false; $ver = $null
@@ -2672,6 +2813,7 @@ try {
         $miAuto.IsEnabled = $script:UpdateReady; $miNow.IsEnabled = $script:UpdateReady
         $miAuto.Icon = $(if ($on) { New-Icon 'check' 14 'Accent' } else { $null })
         $miAsk.Icon = $(if ($miAsk.Visibility -eq 'Visible' -and (Get-OETask)) { New-Icon 'check' 14 'Accent' } else { $null })
+        $miTheme.Icon = $(if ($script:ThemeChoice -eq 'System') { New-Icon 'check' 14 'Accent' } else { $null })
         $miVer.Header = if ($ver) { (T 'Versión {0}') -f $ver } else { T 'Versión de desarrollo (sin version.txt)' }
         $ui.BtnSettings.ContextMenu.IsOpen = $true
     })
@@ -2730,7 +2872,7 @@ try {
         $g = New-Cols @('Auto', '*', 'Auto'); $g.Tag = $key
         $ic = New-Icon $pg.Icon 16 $(if ($pg.Color) { $pg.Color } else { 'Ink2' }); $ic.Margin = '2,0,14,0'
         [void](Add-At $g $ic 0)
-        $lb = New-Text $pg.Label 14 'Ink'; $lb.VerticalAlignment = 'Center'; $lb.TextWrapping = 'NoWrap'
+        $lb = New-Text $pg.Label 14 'Ink'; $lb.VerticalAlignment = 'Center'; $lb.TextWrapping = 'NoWrap'; [Windows.Automation.AutomationProperties]::SetName($g, $lb.Text)
         [void](Add-At $g $lb 1)
         $ch = New-Icon 'chevron-down' 11 'Muted'; $ch.VerticalAlignment = 'Center'; $ch.RenderTransformOrigin = '0.5,0.5'; $ch.RenderTransform = [Windows.Media.RotateTransform]::new(); [void](Add-At $g $ch 2)
         [void]$ui.Nav.Items.Add($g)
@@ -2749,7 +2891,7 @@ try {
             $at = 0; foreach ($it in $ui.Nav.Items) { $at++; if ($it.Tag -eq $Key) { break } }
             foreach ($k in $kids) {
                 $g = [Windows.Controls.Grid]::new(); $g.Tag = $k; $g.Margin = '32,-2,0,-2'
-                $lb = New-Text $Pages[$k].Label 13 'Ink2'; $lb.TextWrapping = 'NoWrap'; $lb.TextTrimming = 'CharacterEllipsis'; [void]$g.Children.Add($lb)
+                $lb = New-Text $Pages[$k].Label 13 'Ink2'; $lb.TextWrapping = 'NoWrap'; $lb.TextTrimming = 'CharacterEllipsis'; [void]$g.Children.Add($lb); [Windows.Automation.AutomationProperties]::SetName($g, $lb.Text)
                 $ui.Nav.Items.Insert($at, $g); $at++; $script:NavParts[$k] = @{ Label = $lb }
             }
             Start-Stagger @($ui.Nav.Items | Where-Object { $kids -contains $_.Tag })
@@ -2840,11 +2982,11 @@ try {
             $state = New-Chip '...' 'Subtle' 'Ink2'; [void]$chips.Children.Add($state)
             [void](Add-At $grid $chips 2)
             $sw = New-Switch; $sw.Margin = '8,0,8,0'; $sw.IsEnabled = $false; $sw.Tag = $t.Id
-            [Windows.Automation.AutomationProperties]::SetName($sw, $t.Name)
+            [Windows.Automation.AutomationProperties]::SetName($sw, $nm.Text)
             $sw.Add_Click({ param($src, $e) Update-Pending; Select-Row $script:Rows[$src.Tag] })
             [void](Add-At $grid $sw 3)
             $mb = [Windows.Controls.Button]::new(); $mb.Style = $window.FindResource('Btn'); $mb.Background = [Windows.Media.Brushes]::Transparent; $mb.BorderBrush = [Windows.Media.Brushes]::Transparent
-            $mb.Padding = '8,0'; $mb.Tag = $t.Id; $mb.ToolTip = T 'Más info'; [Windows.Automation.AutomationProperties]::SetName($mb, (T 'Más info'))
+            $mb.Padding = '8,0'; $mb.Tag = $t.Id; $mb.ToolTip = T 'Más info'; [Windows.Automation.AutomationProperties]::SetName($mb, ('{0}: {1}' -f (T 'Más info'), $nm.Text))
             $chev = New-Icon 'chevron-down' 12 'Ink2'; $mb.Content = $chev
             $mb.Add_Click({ param($src) Switch-TweakMore $script:Rows[$src.Tag] })
             [void](Add-At $grid $mb 4)
@@ -3047,7 +3189,7 @@ try {
         $hits = @(Find-SearchHits $script:SearchIndex $q)
         $ui.SearchList.Items.Clear()
         foreach ($h in $hits) {
-            $g = New-Cols @('32', '*', 'Auto'); $g.Tag = $h
+            $g = New-Cols @('32', '*', 'Auto'); $g.Tag = $h; [Windows.Automation.AutomationProperties]::SetName($g, (@($h.Name, $h.Cat | Where-Object { $_ }) -join ', '))
             [void](Add-At $g (New-Icon $h.Icon 16 'Ink2') 0)
             $tx = [Windows.Controls.StackPanel]::new()
             $n = New-Text $h.Name 13.5 'Ink'; $n.TextTrimming = 'CharacterEllipsis'; $n.TextWrapping = 'NoWrap'; $n.Text = $h.Name; [void]$tx.Children.Add($n)
@@ -3233,13 +3375,21 @@ try {
         $script:Stats.Proc.Text = "$($T.Proc)"
         $script:Stats.Svc.Text = "$($T.Svc)"
     }
-    $timer = New-Timer 1.5 $updateStats
+    $timer = New-Timer 1.5 $updateStats; $timer.Add_Tick({ Sync-Look })
     # minimized: the stats timer stops, the monitor thread pauses and the panel gives its memory back to the game; restoring paints at once
     $window.Add_StateChanged({ $min = $window.WindowState -eq 'Minimized'; $script:Telemetry.Paused = $min; if ($min) { $timer.Stop(); [GC]::Collect(); [void][GP.Ws]::EmptyWorkingSet([GP.Mem]::GetCurrentProcess()) } else { $timer.Start(); & $updateStats } })
 
     # ---------- state and change sheet
     $script:Busy = $false
     function Get-Pending { @(foreach ($r in $script:Rows.Values) { if ($null -ne $r.Applied -and ([bool]$r.Switch.IsChecked -ne $r.Applied)) { $r } }) }
+    # closed by Windows or by an installer, with nobody to ask: the switches that were moved and not applied are kept for the next time
+    $script:PendingFile = Join-Path $script:Root 'pending.txt'
+    function Save-Pending { try { $ids = @(Get-Pending | ForEach-Object { $_.Tweak.Id }); if ($ids) { [IO.File]::WriteAllLines($script:PendingFile, [string[]]$ids) } } catch {} }
+    function Restore-Pending {
+        if (-not (Test-Path -LiteralPath $script:PendingFile)) { return }
+        $ids = try { [IO.File]::ReadAllLines($script:PendingFile); [IO.File]::Delete($script:PendingFile) } catch { return }
+        foreach ($id in $ids) { $row = $script:Rows[$id]; if ($row -and $null -ne $row.Applied) { $row.Switch.IsChecked = -not $row.Applied } }
+    }
     function Update-Pending {
         $applied = 0
         foreach ($row in $script:Rows.Values) {
@@ -3309,6 +3459,7 @@ try {
                     if ($null -eq $row.Applied) { $row.Switch.IsEnabled = $false }
                     else { $row.Switch.IsEnabled = -not $script:Busy; $row.Switch.IsChecked = [bool]$row.Applied }
                 }
+                if (-not $script:StatusReady) { Restore-Pending }
             } else { Write-Log 'No se pudo comprobar el estado de los ajustes.' 'WARN' }
             Update-Pending
             Show-Detail $script:Selected
@@ -3346,11 +3497,32 @@ try {
         try { if ($item -and $ui.Nav.SelectedItem -ne $item) { $ui.Nav.SelectedItem = $item } else { Show-Page $Key } } finally { $script:NavTarget = $null }
         if ($item) { $ui.Nav.ScrollIntoView($item) }
     }
+    # a page that something outside the window asks for. 'memory' is the button of Home: it is left ready to press
+    function Open-Asked([string]$Key) {
+        if ($Key -ne 'memory') { Select-NavKey $Key; return }
+        Select-NavKey 'home'
+        [void]$window.Dispatcher.BeginInvoke([Action] { if ($script:HomeFree) { [void]$script:HomeFree.Focus() } }, [Windows.Threading.DispatcherPriority]::ApplicationIdle)
+    }
+    # right click on the taskbar button. Its tasks open OptiEleven.exe, which gives the page to this window or opens it (launcher\One.cs)
+    function Get-JumpTasks([string]$Exe) {
+        foreach ($t in @(@('memory', 'Liberar memoria', 'Libera RAM, borra archivos temporales y vacía la caché DNS. No cambia ningún ajuste.'), 'check', 'cleanup', 'fps')) {
+            $id, $name, $desc = $t; if (-not $name) { if (-not $Pages.Contains($id)) { continue }; $name = $Pages[$id].Title; $desc = $Pages[$id].Desc }
+            $j = [Windows.Shell.JumpTask]::new(); $j.Title = T $name; $j.Description = T $desc
+            $j.ApplicationPath = $Exe; $j.Arguments = "-Page $id"; $j.IconResourcePath = $Exe; $j.WorkingDirectory = [Environment]::SystemDirectory
+            $j
+        }
+    }
+    function Set-JumpList([string]$Exe) {
+        if (-not (Test-Path -LiteralPath $Exe)) { return }
+        try { [Windows.Shell.JumpList]::new([Windows.Shell.JumpItem[]]@(Get-JumpTasks $Exe), $false, $false).Apply() } catch { Write-Log "Menú de la barra de tareas: $($_.Exception.Message)" 'WARN' }
+    }
     function Show-Page([string]$Key) {
         $pg = $Pages[$Key]
         # a category with only one item opens that item directly
         if ($pg.Hub) { $vis = @($pg.Hub | Where-Object { $Pages[$_] -and -not ($Pages[$_].ProOnly -and -not $script:Pro) }); if ($vis.Count -eq 1) { Show-Page $vis[0]; return } }
         $script:CurrentPage = $Key
+        # an installer that closes the panel (Restart Manager) opens it again here. Not after a crash, nor when Windows starts: 1, 2 and 8
+        if ($script:One) { [void][GP.Shell]::RegisterApplicationRestart("-Page $Key", 11) }
         $script:PageSearch = $null   # Ctrl+F: a page with a search box sets it when it builds (kept below for its next visits)
         $ui.PageTitle.Text = (T $pg.Title); $ui.PageDesc.Text = (T $pg.Desc)
         $parent = if ($pg.Parent) { $Pages[$pg.Parent] }
@@ -3499,11 +3671,10 @@ try {
     # ---------- startup
     $ui.BtnApply.IsEnabled = $false; $ui.BtnDiscard.IsEnabled = $false
     Update-Pending
-    Select-NavKey $Page
+    Open-Asked $Page
     if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
-        if ($script:Splash) { $script:Splash::Close() }
         Show-Front   # a task opens it, not the click, so Windows may leave it behind the window that was in front
         $timer.Start(); & $updateStats
         # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
@@ -3520,6 +3691,7 @@ try {
                 param($r) $r = @($r)[-1]
                 if ($r.Error) { Write-Log ((T 'Windows seguirá pidiendo permiso cada vez que abras OptiEleven: {0}') -f $r.Error) 'WARN' }
                 elseif ($r.App -ne $PSScriptRoot) { Write-Log 'Listo: la próxima vez OptiEleven se abre sin pedir permiso de administrador.' }
+                Set-JumpList (Join-Path $r.App 'OptiEleven.exe')
                 if ("$($r.Menu)" -like 'error:*') { Write-Log "No se pudo crear el acceso directo del menú Inicio:$("$($r.Menu)".Substring(6))" 'WARN' }
             }
         }
@@ -3533,7 +3705,7 @@ try {
                     $window.Close(); return
                 }
                 Show-Front
-                if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Select-NavKey $pg }
+                if ($pg -and $pg -ne 'home' -and -not $script:Busy) { Open-Asked $pg }
             })
             $script:PageTimer.Start()
         }

@@ -55,6 +55,14 @@ function New-DiskTreeRow($Node, [int]$Depth, [double]$ParentSize) {
     $row.Add_MouseEnter({ param($s) if (@($script:DiskSel) -notcontains $s) { $s.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'GlassHi') } })
     $row.Add_MouseLeave({ param($s) if (@($script:DiskSel) -notcontains $s) { $s.Background = [Windows.Media.Brushes]::Transparent } })
     $row.Add_MouseLeftButtonUp({ param($s, $e) if (-not (Select-DiskRow $s)) { Switch-DiskRow $s } })   # with Ctrl/Shift it only selects, it doesn't expand
+    # with the keyboard: arrows between rows, Enter opens or closes a folder, Space selects, and the menu key opens its menu
+    if (-not $Node.IsRest) {
+        $row.Focusable = $true; $row.FocusVisualStyle = $window.FindResource('FocusRing')
+        $row.Add_KeyDown({ param($s, $e)
+            if ($e.Key -eq 'Return') { Set-DiskSelection @($s); Switch-DiskRow $s; $e.Handled = $true }
+            elseif ($e.Key -eq 'Space') { [void](Select-DiskRow $s); $e.Handled = $true }
+        })
+    }
     # right click: the WinDirStat menu (filled when opened, so 150 menus aren't created at once)
     if (-not $Node.IsRest) { $row.ContextMenu = [Windows.Controls.ContextMenu]::new(); $row.Add_ContextMenuOpening({ param($s, $e) Fill-DiskMenu $s }) }
     $row.Add_MouseLeftButtonDown({   # double click: open in Explorer
@@ -326,7 +334,7 @@ function Show-DiskResult([string]$Root) {
     $heads = 'Nombre', 'Proporción', 'Porcentaje', 'Tamaño', 'Archivos', 'Modificado'
     for ($i = 0; $i -lt 6; $i++) { $h = New-Text $heads[$i] 12 'Muted' 'SemiBold'; if ($i -ge 2) { $h.TextAlignment = 'Right' }; [void](Add-At $hdr $h $i) }
     [void]$cs.Children.Add($hdr); [void]$cs.Children.Add((New-Ruled))
-    $script:DiskRows = [Windows.Controls.StackPanel]::new()
+    $script:DiskRows = [Windows.Controls.StackPanel]::new(); [Windows.Input.KeyboardNavigation]::SetTabNavigation($script:DiskRows, 'Once')   # one stop, not one for each folder
     [void]$cs.Children.Add($script:DiskRows)
     $card.Child = $cs
     [void](Add-At $grid $card 0)

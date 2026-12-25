@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using OptiEleven;
@@ -19,6 +20,7 @@ using OptiEleven;
 [assembly: System.Reflection.AssemblyDescription("Opens the OptiEleven panel (OptiEleven.ps1 in this folder)")]
 
 static class Launcher {
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
     [STAThread]   // the panel is WPF, which needs a single-threaded apartment
     static int Main(string[] args) {
         string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OptiEleven.ps1");
@@ -47,6 +49,11 @@ static class Launcher {
         if (args.Length > 0 && args[0].Equals("-Uninstall", StringComparison.OrdinalIgnoreCase)) return Admin.Is() && Admin.Installed ? Remove(args.Length > 1) : 1;
         if (panel) {
             if (!OptiEleven.Panel.Enter(page, Admin.Is())) return 0;
+            SetCurrentProcessExplicitAppUserModelID("OptiEleven.Panel");   // before the first window: the same button in the taskbar for all, and for the shortcut
+            // WPF works as in .NET 4.0 for a program that doesn't say its version: blurry on a second screen with another scale, and without
+            // what came later for screen readers and the keyboard (the name of a button shows when it gets the focus)
+            foreach (var s in new[] { "System.Windows.DoNotScaleForDpiChanges", "System.Windows.DoNotUsePresentationDpiCapabilityTier2OrGreater", "UseLegacyAccessibilityFeatures", "UseLegacyAccessibilityFeatures.2", "UseLegacyAccessibilityFeatures.3", "UseLegacyAccessibilityFeatures.4", "UseLegacyToolTipDisplay" })
+                AppContext.SetSwitch("Switch." + s, false);
             Splash.Open(Words.T("Abriendo..."), Words.Dark(), Words.Rtl);
         }
         try {
