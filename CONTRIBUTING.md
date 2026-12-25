@@ -30,7 +30,7 @@ Please include in the PR:
 
 A tool is a folder in `OptiEleven/tools/` with two files. The panel finds it on start; you don't touch `OptiEleven.ps1`.
 
-- `tool.json`: `id`, `kind` (`"tool"`), `category` (an `id` from `tools/categories.json`), `order`, `name`, `title`, `summary` (each `{ "es": "...", "en": "..." }`), `icon` (a name from `assets/icons.json`), `color`, `view` (the function that builds the page), `risk` (`safe`, `moderate` or `advanced`), `requiresAdmin`, `reversible` and `undo` (`{ "type": "...", "note": { ... } }`). Optional: `onShow`, a function that runs each time the page opens.
+- `tool.json`: `id`, `kind` (`"tool"`), `category` (an `id` from `tools/categories.json`), `order`, `name`, `title`, `summary` (each `{ "es": "...", "en": "..." }`), `icon` (a name from `assets/icons.json`), `color`, `view` (the function that builds the page), `risk` (`safe`, `moderate` or `advanced`), `requiresAdmin`, `reversible` and `undo` (`{ "type": "...", "note": { ... } }`). Optional: `onShow`, a function that runs each time the page opens, and `uses`, the ids of the other tools whose functions the page needs to be drawn (without it, the page waits until every tool is read).
 - `tool.ps1`: defines the `view` function, which returns the page's WPF content.
 - If the tool changes the system, record each change with `Add-History '<id>' '<action>' '<text>'` (optionally with a list of `@{ what; before; after }`) so it shows in History. Tweaks are recorded by the engine.
 

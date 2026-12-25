@@ -116,3 +116,40 @@ Describe 'Registry reads through .NET keep the provider for every other case' {
         Get-SpeedFunction 'Open-RegKey' | Should -Not -Match 'OpenSubKey\([^)]*,'
     }
 }
+
+Describe 'What is left for after the window is on the screen' {
+    BeforeAll {
+        # in a script of its own, like the panel: the scope is what matters here
+        $script:LaterRun = {
+            param([string]$Body)
+            $file = Join-Path $TestDrive "later-$([guid]::NewGuid().ToString('N')).ps1"
+            $fns = 'Import-Tool', 'Import-Tools', 'Import-PageTools', 'Add-Later', 'Invoke-Later', 'Complete-Later' | ForEach-Object { Get-SpeedFunction $_ }
+            $dir = Join-Path $TestDrive 'tools'
+            foreach ($t in 'a', 'b') { [void](New-Item -ItemType Directory -Force (Join-Path $dir $t)) }
+            [IO.File]::WriteAllText((Join-Path $dir 'a\engine.ps1'), 'function Get-Engine { "engine of $Table1" }')
+            [IO.File]::WriteAllText((Join-Path $dir 'a\tool.ps1'), '. (Join-Path $PSScriptRoot "engine.ps1"); $Table1 = "a"; $script:Reads = 1 + $script:Reads; function Get-A { Get-Engine }')
+            [IO.File]::WriteAllText((Join-Path $dir 'b\tool.ps1'), 'function Get-B { "b with $(Get-A)" }')
+            $head = "function Write-Log(`$m) { `$script:Said += @(`$m) }; `$script:Said = @(); `$script:Reads = 0; `$script:ToolsRead = @{}; `$script:LaterOn = `$false`n" +
+                "`$script:Later = [Collections.Generic.Queue[scriptblock]]::new()`n" +
+                "`$script:Tools = @(@{ id = 'a'; Dir = '$dir\a' }, @{ id = 'b'; Dir = '$dir\b' }, @{ id = 'none'; Dir = '$dir\none' })`n"
+            [IO.File]::WriteAllText($file, "$head$($fns -join "`n")`n$Body", [Text.UTF8Encoding]::new($true))
+            & $file
+        }
+    }
+    It 'a tool read from inside a function leaves its functions and tables in the script, once' {
+        & $script:LaterRun 'function Open-It { & { Import-Tools; Import-Tools } }; Open-It; Get-B; $Table1; $script:Reads' | Should -Be @('b with engine of a', 'a', 1)
+    }
+    It 'a page that says what it uses waits only for that, and any other for all' {
+        & $script:LaterRun 'Import-PageTools @{ id = "b"; uses = @("none") }; $script:ToolsRead["a"] -eq $true; $script:ToolsRead["b"]' | Should -Be @($false, $true)
+        & $script:LaterRun 'Import-PageTools @{ id = "b" }; $script:ToolsRead["a"]' | Should -BeTrue
+    }
+    It 'runs what is left in order, and one that fails does not stop the rest' {
+        & $script:LaterRun '$script:Did = @(); Add-Later { $script:Did += 1 }; Add-Later { throw "x" }; Add-Later { $script:Did += 2; Add-Later { $script:Did += 3 } }; Complete-Later; $script:Did; "$($script:Said)"' |
+            Should -Be @(1, 2, 3, 'Segundo plano: x')
+    }
+    It 'only the window leaves the code of the tweaks for later: what checks or changes the PC reads it at once' {
+        $script:SpeedText | Should -Match ([regex]::Escape("-CodeLater:(-not (`$NoGui -or `$Status -or `$StatusData -or `$PanelJob -or `$QuickBoost -or `$Preset -or `$Config))"))
+        $script:SpeedText | Should -Match 'Add-Later \{ Import-TweakCode \}'
+        [regex]::Matches($script:SpeedText, '-CodeLater').Count | Should -Be 2   # that call and the comment of the function
+    }
+}

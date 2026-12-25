@@ -163,6 +163,11 @@ Describe 'Tool manifests' {
         @($bad) | Should -BeNullOrEmpty
     }
 
+    It 'uses, for a page that opens without waiting for every tool, names tools that exist' {
+        $ids = @($script:Tools | Where-Object Json | ForEach-Object { [string]$_.Json.id })
+        @($script:Tools | Where-Object Json | ForEach-Object { $_.Json.uses } | Where-Object { $_ -and $ids -notcontains $_ }) | Should -BeNullOrEmpty
+    }
+
     It 'tool ids are unique and not reserved' {
         $ids = @($script:Tools | Where-Object Json | ForEach-Object { [string]$_.Json.id })
         @($ids | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name) | Should -BeNullOrEmpty   # Group-Object ignores case

@@ -1091,7 +1091,8 @@ $OldCapabilities = @(
 # They are converted to the shape the engine uses (Reg / Svc / Task / Custom), so apply, test and revert don't change.
 $TweakRisk = @{ safe = 'Seguro'; moderate = 'Moderado'; advanced = 'Avanzado' }
 $TweakPresets = @{ recommended = 'R'; advanced = 'A'; competitive = 'C' }
-function Import-Tweaks([string]$Dir) {
+# -CodeLater leaves out the code of the ones that have it (.Script says which file): Import-TweakCode reads it.
+function Import-Tweaks([string]$Dir, [switch]$CodeLater) {
     $seen = @{}
     $list = foreach ($f in Get-ChildItem -LiteralPath $Dir -Filter '*.tweak.json' -Recurse -ErrorAction SilentlyContinue) {
         try {
@@ -1115,14 +1116,22 @@ function Import-Tweaks([string]$Dir) {
             if ($task.Count) { $tw.Task = $task }
             if ($j.script) {
                 if ([string]$j.script -notmatch '\A[\w.-]+\.ps1\z') { throw "script no válido: $($j.script)" }   # only a file next to the .json, no paths
-                $tw.Custom = . (Join-Path $f.DirectoryName $j.script)
+                if ($CodeLater) { $tw.Script = Join-Path $f.DirectoryName $j.script } else { $tw.Custom = . (Join-Path $f.DirectoryName $j.script) }
             }
             [pscustomobject]@{ Order = [int]$j.order; Tweak = $tw }
         } catch { Write-Log "Ajuste no cargado ($($f.Name)): $($_.Exception.Message)" 'WARN' }   # one broken tweak doesn't take down the rest
     }
     @($list | Sort-Object Order | ForEach-Object { $_.Tweak })
 }
-$Tweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks')
+function Import-TweakCode {
+    foreach ($tw in @($Tweaks | Where-Object { $_.Script })) {
+        try { $tw.Custom = . $tw.Script; $tw.Remove('Script') }
+        catch { Write-Log "Ajuste no cargado ($($tw.Id)): $($_.Exception.Message)" 'WARN'; $script:Tweaks = @($Tweaks | Where-Object { $_.Id -ne $tw.Id }) }
+    }
+}
+# The window only needs that code to say what a tweak changes, and it is half of the time that reading them takes: it goes after the first
+# drawing (Add-Later). Everything that checks or changes the PC reads it here, as always, because it runs in a process or a runspace of its own.
+$Tweaks = Import-Tweaks (Join-Path $PSScriptRoot 'tools\tweaks') -CodeLater:(-not ($NoGui -or $Status -or $StatusData -or $PanelJob -or $QuickBoost -or $Preset -or $Config))
 
 # what was applied with v1 is already in backup.json (same file and format), so it can be undone the same way;
 # the first time it is also added to the history, with the date it was applied
@@ -1983,16 +1992,16 @@ $BrandColors = @{
 # ---------- tools: each folder in tools\ brings its tool.json and tool.ps1; the core knows none of them by name
 $script:AppDir = $PSScriptRoot
 function Get-Tools([string]$Dir) {
-    $seen = @{}
+    $seen = @{}; $taken = @(foreach ($t in $Tweaks) { $t.Cat }) + @('all', 'tools', 'log')
     foreach ($f in Get-ChildItem -LiteralPath $Dir -Filter 'tool.json' -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName) {
         try {
             $m = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) | ConvertFrom-Json
-            $miss = @('id', 'kind', 'category', 'name', 'icon', 'view', 'risk', 'requiresAdmin', 'reversible', 'undo' | Where-Object { $null -eq $m.$_ })
+            $miss = @(foreach ($k in 'id', 'kind', 'category', 'name', 'icon', 'view', 'risk', 'requiresAdmin', 'reversible', 'undo') { if ($null -eq $m.$k) { $k } })
             if ($miss.Count) { throw "faltan $($miss -join ', ')" }
             if ($m.risk -notin 'safe', 'moderate', 'advanced') { throw "riesgo desconocido: $($m.risk)" }
             if ($seen.ContainsKey($m.id)) { throw "id repetido: $($m.id)" }
             # page keys are case-insensitive: "apps" would overwrite the "Apps" tweaks tab
-            if ($m.id -in (@('all', 'tools', 'log') + @($Tweaks | ForEach-Object { $_.Cat })) -or $m.id -like 'h-*' -or $m.id -like 'c-*') { throw "id reservado: $($m.id)" }
+            if ($m.id -in $taken -or $m.id -like 'h-*' -or $m.id -like 'c-*') { throw "id reservado: $($m.id)" }
             $seen[$m.id] = $true
             $m | Add-Member -NotePropertyName Dir -NotePropertyValue $f.DirectoryName
             $m
@@ -2313,6 +2322,7 @@ try {
     # entrance micro-animation: fades in and rises a few pixels, with an optional delay to stagger lists
     $script:EaseOut = [Windows.Media.Animation.CubicEase]::new(); $script:EaseOut.EasingMode = 'EaseOut'; $script:EaseOut.Freeze()
     function Start-FadeIn($El, [double]$DelayMs = 0, [double]$Rise = 10) {
+        if (-not $window.IsVisible) { return }   # opening: the first drawing already has everything in its place
         $dur = [Windows.Duration][TimeSpan]::FromMilliseconds(260); $begin = [TimeSpan]::FromMilliseconds($DelayMs)
         $o = [Windows.Media.Animation.DoubleAnimation]::new(0, 1, $dur); $o.BeginTime = $begin; $o.EasingFunction = $script:EaseOut
         $El.Opacity = 0
@@ -2416,10 +2426,53 @@ try {
         if ($j.P.Fraction) { Set-WorkingProgress $j.Work $j.P.Fraction }
     }
     function Start-Stagger($Items, [int]$Max = 14) {
+        if (-not $window.IsVisible) { return }
         $i = 0
         foreach ($it in $Items) { if ($i -ge $Max) { break }; if ($it.Visibility -eq 'Visible') { Start-FadeIn $it ($i * 28) 8; $i++ } }
     }
-    foreach ($tool in $script:Tools) { $p = Join-Path $tool.Dir 'tool.ps1'; if (Test-Path -LiteralPath $p) { . $p } }
+    # The code of a tool is read when a page needs it and, the rest, right after the window is on the screen: the 18 files are the slowest part of opening.
+    $script:ToolsRead = @{}
+    function Import-Tool($OETool) {
+        if (-not $OETool -or $script:ToolsRead[$OETool.id]) { return }
+        $script:ToolsRead[$OETool.id] = $true
+        $OEFile = Join-Path $OETool.Dir 'tool.ps1'
+        if (-not (Test-Path -LiteralPath $OEFile)) { return }
+        # Read from in here, the functions and tables of the file would end with this function: they are handed to the script, where they have always been
+        $OEHad = @{}; foreach ($OEItem in Get-ChildItem function:) { $OEHad[$OEItem.Name] = $OEItem.ScriptBlock.Ast }
+        $OEVars = @{ OEVars = 1; OEItem = 1 }; foreach ($OEItem in Get-Variable -Scope 0) { $OEVars[$OEItem.Name] = 1 }
+        . $OEFile
+        foreach ($OEItem in Get-ChildItem function:) { if (-not [object]::ReferenceEquals($OEHad[$OEItem.Name], $OEItem.ScriptBlock.Ast)) { Set-Item -LiteralPath "function:script:$($OEItem.Name)" -Value $OEItem.ScriptBlock } }
+        foreach ($OEItem in Get-Variable -Scope 0) { if (-not $OEVars[$OEItem.Name]) { Set-Variable -Scope Script -Name $OEItem.Name -Value $OEItem.Value } }
+    }
+    # the ones of the first page, right here in the script, which is quicker than Import-Tool
+    $firstTool = $Pages[$(if ($Pages.Contains($Page)) { $Page } else { 'home' })].Tool
+    foreach ($tool in $script:Tools) {
+        if (-not $firstTool.uses -or ($tool.id -ne $firstTool.id -and $firstTool.uses -notcontains $tool.id)) { continue }
+        $p = Join-Path $tool.Dir 'tool.ps1'; $script:ToolsRead[$tool.id] = $true; if (Test-Path -LiteralPath $p) { . $p }
+    }
+    function Import-Tools { foreach ($t in $script:Tools) { Import-Tool $t } }
+    # a page whose tool.json says what it uses only waits for that; the others may use anything
+    function Import-PageTools($Tool) { if ($Tool.uses) { foreach ($t in $script:Tools) { if ($t.id -eq $Tool.id -or $Tool.uses -contains $t.id) { Import-Tool $t } } } else { Import-Tools } }
+
+    # ---------- what the window does not need to be drawn: one step at a time once it is on the screen, with the lowest priority, so it answers
+    # meanwhile. The first click or key finishes what is left before anything else happens (Complete-Later), so nothing is ever half ready.
+    $script:Later = [Collections.Generic.Queue[scriptblock]]::new(); $script:LaterOn = $false; $script:LaterWait = $false
+    function Add-Later([scriptblock]$Do) { $script:Later.Enqueue($Do); if ($script:LaterOn) { Start-Later } }
+    function Invoke-Later { $do = $script:Later.Dequeue(); try { & $do } catch { Write-Log "Segundo plano: $($_.Exception.Message)" 'ERROR' } }
+    function Complete-Later { while ($script:Later.Count) { Invoke-Later } }
+    function Start-Later {
+        $script:LaterOn = $true
+        if ($script:LaterWait -or -not $script:Later.Count) { return }
+        $script:LaterWait = $true
+        [void]$window.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Background, [Action] { $script:LaterWait = $false; if ($script:Later.Count) { Invoke-Later }; Start-Later })
+    }
+    $window.Add_PreviewMouseDown({ Complete-Later }); $window.Add_PreviewKeyDown({ Complete-Later })
+    # first: the window is there, so the notice goes away and the rest starts
+    $window.Add_ContentRendered({
+        if ($script:Splash) { $script:Splash::Close() }
+        Show-Front   # a task opens it, not the click, so Windows may leave it behind the window that was in front
+        Start-Later
+    })
 
     # ---------- theme
     function Get-Luma([string]$Hex) { $c = [Windows.Media.ColorConverter]::ConvertFromString($Hex); (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255 }
@@ -2523,7 +2576,7 @@ try {
     $ui.LangCode.Text = $script:LangCode.ToUpper()
     $langMenu = [Windows.Controls.ContextMenu]::new()
     $langMenu.PlacementTarget = $ui.BtnLang; $langMenu.Placement = 'Bottom'
-    foreach ($l in @(Get-Languages)) {
+    Add-Later { foreach ($l in @(Get-Languages)) {
         $mi = [Windows.Controls.MenuItem]::new()
         $mi.Header = "$($l.Name)"; $mi.Tag = $l.Code; $mi.IsCheckable = $false
         if ($l.Code -eq $script:LangCode) { $mi.Icon = (New-Icon 'check' 14 'Accent'); $mi.FontWeight = 'SemiBold' }
@@ -2537,7 +2590,7 @@ try {
             $window.Close()
         })
         [void]$langMenu.Items.Add($mi)
-    }
+    } }
     $ui.BtnLang.ContextMenu = $langMenu
     $ui.BtnLang.Add_Click({ $ui.BtnLang.ContextMenu.IsOpen = $true })
 
@@ -2896,15 +2949,15 @@ try {
         Start-FadeIn $sp 0 4
     }
     # Before showing the window, only the first two categories and only when a tweak page opens (Home shows none); the
-    # rest right after the first render, so the window appears sooner. This event is registered before the state
-    # check, so all rows exist by the time that starts.
+    # rest once it is on the screen, so it appears sooner. Update-Status finishes these steps before it paints its answer.
     $script:FirstCats = if ($Pages.Contains($Page) -and $Pages[$Page].Tab) { 2 } else { 0 }
     foreach ($cat in @($cats | Select-Object -First $script:FirstCats)) { Add-CategoryRows $cat }
-    $window.Add_ContentRendered({
-        foreach ($cat in @($cats | Select-Object -Skip $script:FirstCats)) { Add-CategoryRows $cat }
-        # a category page counts the rows of its groups, so it is painted again too
-        if ($script:CurrentPage -and ($Pages[$script:CurrentPage].Tab -or $Pages[$script:CurrentPage].Hub)) { Show-Page $script:CurrentPage }
-    })
+    Add-Later { Import-TweakCode }
+    $script:CatsLeft = [Collections.Generic.Queue[string]]::new([string[]]@($cats | Select-Object -Skip $script:FirstCats))
+    foreach ($cat in $script:CatsLeft) { Add-Later { Add-CategoryRows $script:CatsLeft.Dequeue() } }
+    # a category page counts the rows of its groups, so it is painted again too
+    Add-Later { if ($script:CurrentPage -and ($Pages[$script:CurrentPage].Tab -or $Pages[$script:CurrentPage].Hub)) { Show-Page $script:CurrentPage } }
+    foreach ($tool in $script:Tools) { Add-Later { Import-Tool ($script:Tools | Where-Object { -not $script:ToolsRead[$_.id] } | Select-Object -First 1) } }
 
     # ---------- details: exactly what changes
     function Select-Row($row) {
@@ -3126,7 +3179,7 @@ try {
     })
     # ---------- System
     [void]$ui.ToolGrid.Children.Add((New-Ruled))
-    for ($k = 0; $k -lt $ToolDefs.Count; $k++) {
+    $fill = { for ($k = 0; $k -lt $ToolDefs.Count; $k++) {
         $td = $ToolDefs[$k]
         $btn = New-Btn $td.Button; $btn.Tag = $k
         if ($td.Admin -and -not $script:IsAdmin) { $btn.IsEnabled = $false; $btn.ToolTip = T 'Necesita permisos de administrador' }
@@ -3138,7 +3191,8 @@ try {
             try { & $def.Action } catch { Write-Log "$($def.Name): $($_.Exception.Message)" 'ERROR' } finally { if (-not $script:PanelJobNow) { Set-Busy $false } }   # an action in the background ends it itself
         })
         [void]$ui.ToolGrid.Children.Add((New-ActionRow $td.Icon $td.Name $td.Desc $btn))
-    }
+    } }
+    if ($Page -eq 'tools') { & $fill } else { Add-Later $fill }
 
     # ---------- live monitor (in the background so the window doesn't freeze)
     $script:Telemetry = [hashtable]::Synchronized(@{ Stop = $false })
@@ -3185,16 +3239,16 @@ try {
         if ($cpu) { $cpu.Dispose() }
     })
     # it starts once the window is on screen: its runspace and WMI queries would only delay it
-    $window.Add_ContentRendered({
+    Add-Later {
         $rs = [runspacefactory]::CreateRunspace(); $rs.Open(); $rs.SessionStateProxy.SetVariable('T', $script:Telemetry)
         $script:TelePs.Runspace = $rs
         [void]$script:TelePs.BeginInvoke()
-    })
+    }
     $window.Add_Closed({ $script:Telemetry.Stop = $true })
     # don't close with the booster on without warning: paused services would stay paused
     $window.Add_Closing({
         param($src, $e)
-        Save-WindowPlace
+        Save-WindowPlace; Import-Tools   # the Booster's, below
         if ($script:CloseNow) { return }
         if ($script:PanelJobNow) {
             # closing would cut the change halfway
@@ -3261,7 +3315,7 @@ try {
             $row.Mark.Visibility = if ($key -like 'pending-*') { 'Visible' } else { 'Hidden' }
         }
         $script:Stats.Tweaks.Text = T "$applied de $($script:Rows.Count)"; $script:AppliedCount = $applied
-        Update-HomeStats
+        if ($script:CurrentPage -eq 'home') { Update-HomeStats }
         $pend = Get-Pending
         $na = @($pend | Where-Object { $_.Switch.IsChecked }).Count; $nr = $pend.Count - $na
         $ui.LedgerCount.Text = "$($pend.Count)"; $ui.LedgerApply.Text = "$na"; $ui.LedgerRevert.Text = "$nr"
@@ -3299,6 +3353,7 @@ try {
         Start-Bg -Work { param($A) & $A.Script -StatusData } -ArgList @(@{ Script = $PSCommandPath }) -Done {
             param($r)
             $script:StatusRunning = $false
+            Complete-Later   # every row has to be there
             $map = @{}
             foreach ($x in @($r)) {
                 if (-not $x -or -not $x.Id) { continue }
@@ -3386,8 +3441,8 @@ try {
         }
         elseif ($isModule) {
             if (-not $script:ModuleCache.ContainsKey($Key)) {
-                $ui.ModuleHost.Content = (New-Loader (T "Cargando $(T $pg.Title)...")); Update-Ui
-                try { $script:ModuleCache[$Key] = & $pg.Module }
+                if ($window.IsVisible) { $ui.ModuleHost.Content = (New-Loader (T "Cargando $(T $pg.Title)...")); Update-Ui }
+                try { Import-PageTools $pg.Tool; $script:ModuleCache[$Key] = & $pg.Module }
                 catch {
                     Write-Log "$($pg.Title): $($_.Exception.Message) (línea $($_.InvocationInfo.ScriptLineNumber))" 'ERROR'
                     $script:ModuleCache[$Key] = New-Text "No se pudo cargar este apartado: $($_.Exception.Message)" 14 'Red'
@@ -3504,8 +3559,6 @@ try {
     if (-not $script:CurrentPage) { Select-NavKey 'home' }   # an unknown page; 'all' is a page without a place in the menu
 
     $window.Add_ContentRendered({
-        if ($script:Splash) { $script:Splash::Close() }
-        Show-Front   # a task opens it, not the click, so Windows may leave it behind the window that was in front
         $timer.Start(); & $updateStats
         # in the background: the copy that opens without asking (Admin.ps1), the shortcut of the Start menu, once per user, and then the icon (Desktop.ps1)
         if ($script:UpdateReady) {
@@ -3529,6 +3582,7 @@ try {
             $script:PageTimer = [Windows.Threading.DispatcherTimer]::new(); $script:PageTimer.Interval = [TimeSpan]::FromMilliseconds(250)
             $script:PageTimer.Add_Tick({
                 $pg = $script:One::Asked(); if ($null -eq $pg) { return }
+                Complete-Later
                 if ($pg -eq 'exit') {
                     if ($script:PanelJobNow -or ($script:BoostFile -and (Test-Path $script:BoostFile))) { Show-Front }   # it has something to say before closing
                     $window.Close(); return

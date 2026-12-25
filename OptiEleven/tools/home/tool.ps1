@@ -330,7 +330,7 @@ function Update-HomeView {
     $os = if ($cv) { ([string]$cv.ProductName -replace 'Windows 10', $(if ([int]$cv.CurrentBuild -ge 22000) { 'Windows 11' } else { 'Windows 10' })) + " $($cv.DisplayVersion)" } else { 'Windows 11' }
     $ui.PageDesc.Text = "$env:COMPUTERNAME  ·  $os  ·  " + (T $(if ($script:IsAdmin) { 'Administrador' } else { 'Sin permisos de administrador' }))
     $ui.PageDesc.Visibility = 'Visible'
-    $script:HomeStartup = @(try { Get-StartupEntries | Where-Object Enabled } catch { })
+    $script:HomeStartup = @(try { Get-StartupEntries -Quick | Where-Object Enabled } catch { })
     foreach ($s in $script:RingSeg) { $s.Now = 0.0 }; $script:RingShown = 0; $script:RingHoverAt = -1
     Update-HomeStats
 
@@ -349,15 +349,16 @@ function Update-HomeView {
     # the gaming check of My PC and the serious entries of Crashes and restarts, read once in the background
     Update-HomeSugHead
     if ($null -ne $script:HomeCheck) { Add-HomeCheck }
-    elseif (-not $script:HomeChecking) {
-        $script:HomeChecking = $true
-        $fns = 'Get-GameCheckData', 'Read-CrashEvents' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
-        Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
-            $d = @($r)[-1]; if (-not $d) { return }
-            $bad = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad')
-            $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed', 'cable', 'space') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
-            $script:HomeCheck = $bad + $game
-            Add-HomeCheck
-        }
+    elseif (-not $script:HomeChecking) { $script:HomeChecking = $true; Add-Later { Start-HomeCheck } }
+}
+function Start-HomeCheck {
+    Import-Tools   # Hardware and Crashes have the functions
+    $fns = 'Get-GameCheckData', 'Read-CrashEvents' | ForEach-Object { "function $_ {`n$((Get-Item "function:$_").Definition)`n}" }
+    Start-Bg ([scriptblock]::Create("$($fns -join "`n")`n@{ Game = Get-GameCheckData; Crash = Read-CrashEvents $CrashDays }")) @() { param($r)
+        $d = @($r)[-1]; if (-not $d) { return }
+        $bad = @(Get-CrashReport $d.Crash.Events | Where-Object Level -eq 'bad')
+        $game = @(Get-GameCheck $d.Game (Get-Date) | Where-Object { ($_.State -eq 'warn' -and $_.Kind -in 'screen', 'speed', 'cable', 'space') -or ($_.State -eq 'bad' -and $bad.Kind -notcontains $_.Kind) })
+        $script:HomeCheck = $bad + $game
+        Add-HomeCheck
     }
 }
