@@ -410,3 +410,28 @@ fn the_covers_fill_the_room_there_is() {
     // the page at its widest, the smallest window, and one that has no size yet
     assert_eq!([968.0, 652.0, 651.0, 316.0, 315.0, 0.0].map(in_a_row), [5, 4, 3, 2, 1, 1]);
 }
+
+#[test]
+fn a_cover_that_failed_is_tried_again_on_coming_back() {
+    let mut s = state(Some(true), vec![game("steam:1", "Ten", Some(1))]);
+    let covers = |orders: Vec<Order>, s: &mut State| {
+        run(s, orders).iter().filter(|ask| matches!(ask, Ask::Cover { .. })).count()
+    };
+    let orders = s.update(Message::Go(Page::Games));
+    assert!(covers(orders, &mut s) > 0);
+    assert!(s.games().cover("steam:1").is_none());
+    s.update(Message::Go(Page::Optimize));
+    let orders = s.update(Message::Go(Page::Games));
+    assert!(covers(orders, &mut s) > 0);
+}
+
+#[test]
+fn an_answer_that_came_before_the_parts_of_the_pc_is_made_again() {
+    let settings = Settings { steam: Some(true), ..Settings::default() };
+    let mut s = State::new(built_in().tweaks, settings, "es-ES");
+    say(&mut s, about("steam:1", Ok(Some(details()))));
+    let games = vec![game("steam:1", "Ten", Some(1))];
+    let found = Finding { pc: pc(), free: None, games };
+    say(&mut s, GameMessage::Found(Box::new(found)));
+    assert_eq!(s.games().quality("steam:1"), Some(Quality::Medium));
+}

@@ -50,9 +50,12 @@ pub fn gpu_value(now: &str, on: bool, before: Option<&str>) -> Option<String> {
     Some(format!("{first}{rest}")).filter(|value| !value.is_empty())
 }
 
-/// What the person had chosen, if it is not already the powerful one.
+/// What the person had chosen, and an empty text for nothing: an older choice must not come back later.
+/// `None`: it is already the powerful one, so this says nothing of the person.
 pub fn gpu_before(now: &str) -> Option<String> {
-    let part = now.split(';').find(|part| is_preference(part))?;
+    let Some(part) = now.split(';').find(|part| is_preference(part)) else {
+        return Some(String::new());
+    };
     (part != "GpuPreference=2").then(|| format!("{part};"))
 }
 

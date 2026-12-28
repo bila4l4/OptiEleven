@@ -11,6 +11,7 @@ use optieleven_app::shelf::{Asker, Shelf};
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::games::answer::Pc;
 use optieleven_core::games::library::Places;
+use optieleven_core::games::settings::Setting;
 use optieleven_core::history::History;
 use optieleven_core::system::Kind;
 
@@ -217,7 +218,6 @@ fn the_list_of_2_9_counts_until_there_is_a_new_one() {
 
 #[test]
 fn a_setting_goes_and_comes_back_as_it_was() {
-    use optieleven_core::games::settings::Setting;
     let mut pc = pc();
     let key = r"HKCU:\Software\Microsoft\DirectX\UserGpuPreferences";
     let exe = pc.exe.to_string_lossy().to_string();
@@ -240,7 +240,6 @@ fn a_setting_goes_and_comes_back_as_it_was() {
 
 #[test]
 fn what_2_9_kept_of_the_card_comes_back() {
-    use optieleven_core::games::settings::Setting;
     let mut pc = pc();
     let secure = pc.folder.path().join("secure");
     std::fs::create_dir_all(&secure).unwrap();
@@ -250,4 +249,26 @@ fn what_2_9_kept_of_the_card_comes_back() {
     std::fs::write(secure.join("backup.json"), copy.to_string()).unwrap();
     pc.ask(GameOrder::Set { exe: exe.into(), setting: Setting::Gpu, on: false });
     assert_eq!(pc.gpu(), "GpuPreference=1;");
+}
+
+#[test]
+fn an_old_choice_does_not_come_back() {
+    let mut pc = pc();
+    let key = r"HKCU:\Software\Microsoft\DirectX\UserGpuPreferences";
+    let name = pc.exe.to_string_lossy().to_string();
+    let turn = |pc: &mut Pcs, on: bool| {
+        let exe = pc.exe.clone();
+        pc.ask(GameOrder::Set { exe, setting: Setting::Gpu, on });
+    };
+    pc.shelf.sys.set_reg(key, &name, &"GpuPreference=1;".into(), Kind::String).unwrap();
+    turn(&mut pc, true);
+    turn(&mut pc, false);
+    assert_eq!(pc.gpu(), "GpuPreference=1;");
+    // the person takes it off in Windows, and later uses the switch again
+    pc.shelf.sys.delete_reg(key, &name).unwrap();
+    turn(&mut pc, true);
+    // twice: the second one must not take its own value for the one of the person
+    turn(&mut pc, true);
+    turn(&mut pc, false);
+    assert_eq!(pc.gpu(), "nothing");
 }

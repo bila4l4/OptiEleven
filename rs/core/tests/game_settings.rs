@@ -24,7 +24,9 @@ fn the_rest_of_the_graphics_value_stays() {
     );
     assert_eq!(gpu_value("GpuPreference=2;", false, Some("anything")), None);
     assert_eq!(gpu_before("A=1;GpuPreference=1;").as_deref(), Some("GpuPreference=1;"));
-    assert_eq!((gpu_before("GpuPreference=2;"), gpu_before("")), (None, None));
+    assert_eq!(gpu_before("GpuPreference=2;"), None);
+    // nothing is kept too: an older choice must not come back in its place
+    assert_eq!(gpu_before("A=1;").as_deref(), Some(""));
 }
 
 #[test]

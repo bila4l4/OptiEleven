@@ -337,6 +337,8 @@ impl Games {
     /// The person comes to the page. The list is read again: a game may have been installed.
     pub fn enter(&mut self) -> Vec<GameOrder> {
         self.entered = true;
+        // the ones that were not there: perhaps it was the network
+        self.covers.retain(|_, cover| cover.is_some());
         self.open = None;
         self.wide = None;
         self.queue_all();
@@ -348,6 +350,11 @@ impl Games {
         match message {
             GameMessage::Found(found) => {
                 (self.pc, self.free) = (found.pc, found.free);
+                for about in self.about.values_mut() {
+                    if let About::Answer { details, answer: old } = about {
+                        *old = answer(&self.pc, &details.asks());
+                    }
+                }
                 let known = known();
                 let mut cards: Vec<Card> =
                     found.games.into_iter().map(|game| card_of(game, &known)).collect();
