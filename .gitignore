@@ -15,3 +15,5 @@ OptiEleven/native/
 
 # design-skill checker output (screenshots, reports)
 docs/.taste-skill/
+
+rs/target/

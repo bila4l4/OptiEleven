@@ -1,0 +1,19 @@
+[workspace]
+members = ["core"]
+resolver = "3"
+
+[workspace.package]
+version = "3.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "thin"
+strip = true
+panic = "abort"
