@@ -1,0 +1,38 @@
+[
+  {
+    "id": "fortnite",
+    "name": "Fortnite",
+    "link": "https://www.epicgames.com/help/c-34254770/c-38015632/what-are-the-system-requirements-for-fortnite-on-pc-a16548002",
+    "min": "OS: Windows 10\nProcessor: Intel Core i3-3225 3.3 GHz\nMemory: 8 GB RAM\nGraphics: Intel HD 4000 or AMD Radeon Vega 8",
+    "rec": "OS: Windows 10/11\nProcessor: Intel Core i5-7300U 3.5 GHz, AMD Ryzen 3 3300U\nMemory: 16 GB RAM\nGraphics: NVIDIA GTX 960, AMD R9 280"
+  },
+  {
+    "id": "valorant",
+    "name": "Valorant",
+    "link": "https://playvalorant.com/en-us/specs/",
+    "min": "OS: Windows 10\nProcessor: Intel i3-540, AMD Athlon 200GE\nMemory: 4 GB RAM\nGraphics: Intel HD 4000, AMD Radeon R5 220",
+    "rec": "OS: Windows 10/11\nProcessor: Intel i3-4150, AMD Ryzen 3 1200\nMemory: 4 GB RAM\nGraphics: NVIDIA GeForce GT 730, AMD Radeon R7 240"
+  },
+  {
+    "id": "lol",
+    "name": "League of Legends",
+    "also": "lol",
+    "link": "https://support.riotgames.com/en-us/league-of-legends/performance/minimum-and-recommended-system-requirements-league-of-legends",
+    "min": "OS: Windows 10\nProcessor: Intel Core i3-530, AMD FX-4100\nMemory: 2 GB RAM\nGraphics: NVIDIA GeForce 400 Series, AMD HD 6570, Intel HD 4600\nStorage: 16 GB",
+    "rec": "OS: Windows 11\nProcessor: Intel Core i5-8250U, AMD Ryzen 3 1200\nMemory: 4 GB RAM\nGraphics: NVIDIA GeForce 560, AMD Radeon HD 6950, Intel UHD 630\nStorage: 16 GB SSD"
+  },
+  {
+    "id": "minecraft",
+    "name": "Minecraft: Java Edition",
+    "link": "https://www.minecraft.net/en-us/article/minecraft-java-edition-system-requirements",
+    "min": "OS: Windows 10\nProcessor: Intel Core i3-10100, AMD Ryzen 3 3100\nMemory: 8 GB RAM (12 GB with integrated graphics)\nGraphics: NVIDIA GTX 950, AMD Radeon RX 460, Intel Arc A310, Intel HD 530",
+    "rec": "OS: Windows 11\nProcessor: Intel Core i5-12400, AMD Ryzen 5 5600\nMemory: 16 GB RAM\nGraphics: NVIDIA GeForce RTX 2060, AMD Radeon RX 5600 XT, Intel Arc A580"
+  },
+  {
+    "id": "roblox",
+    "name": "Roblox",
+    "link": "https://en.help.roblox.com/hc/en-us/articles/203312800-Computer-Hardware-Operating-System-Requirements",
+    "min": "OS: Windows 10\nProcessor: 1.6 GHz\nMemory: 1 GB RAM",
+    "rec": "OS: Windows 10/11\nGraphics: Intel Iris Xe, AMD Radeon Vega 8"
+  }
+]

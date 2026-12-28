@@ -145,6 +145,8 @@ fn card_level(needs: &Needs, mine: Option<Gpu>) -> Option<f64> {
     };
     let same = |card: &&Gpu| Some(card.brand) == brand;
     lowest(&|card| same(card) && card.integrated && inside)
+        // if one inside a processor is enough, whoever makes it, the others are measured against that one
+        .or_else(|| lowest(&|card| card.integrated && inside))
         .or_else(|| lowest(&|card| same(card) && !card.integrated))
         .or_else(|| lowest(&|card| !card.integrated))
         .or_else(|| lowest(&|_| true))

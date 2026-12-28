@@ -126,3 +126,20 @@ fn reads_the_names_of_the_parts() {
     );
     assert_eq!(read(&format!("Processor: {}", "é".repeat(500))).cpu.unwrap().chars().count(), 200);
 }
+
+#[test]
+fn does_not_mix_two_lines() {
+    assert_eq!(read("RAM 4 GB\nVRAM 6 GB").vram, Some(6 * GB));
+    assert_eq!(read("Needs 4 GB\nVRAM").vram, None);
+    assert_eq!(read("8 GB+ RAM").ram, Some(8 * GB));
+    assert_eq!(read("You need 8 GB of RAM.").ram, Some(8 * GB));
+}
+
+#[test]
+fn an_endless_text_takes_no_time() {
+    let start = std::time::Instant::now();
+    for text in ["<", "<script>", "<style>a", "&", "&amp", "< br", "1 ", "Windows 7/"] {
+        read(&clean(&text.repeat(250_000)));
+    }
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}

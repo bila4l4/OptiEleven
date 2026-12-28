@@ -65,7 +65,7 @@ fn letters(text: &str) -> String {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
-        let mark = rest[1..].split_once(';').map(|(name, _)| name).filter(|name| name.len() < 10);
+        let mark = rest.bytes().take(12).position(|c| c == b';').map(|end| &rest[1..end]);
         match mark.and_then(letter) {
             Some(c) => {
                 out.push(c);
@@ -144,8 +144,8 @@ pub fn split(text: &str) -> (String, String) {
     (min.join("\n"), rec.join("\n"))
 }
 
-/// A size: "60 GB", "2,048 MB", and "60 SSD GB", which some stores write.
-const SIZE: &str = r"(\d+(?:[.,]\d+)?)\s*(?:SSD\s*|HDD\s*)?(GB|MB|TB)\b";
+/// The spaces are only spaces: a size does not go on in the next line. "60 GB", "2,048 MB", and "60 SSD GB", which some stores write.
+const SIZE: &str = r"(\d+(?:[.,]\d+)?)\x20*(?:SSD\x20*|HDD\x20*)?(GB|MB|TB)\b";
 
 pub fn read(text: &str) -> Needs {
     struct Names {
@@ -174,14 +174,14 @@ pub fn read(text: &str) -> Needs {
         size: regex(&format!("(?i){SIZE}")),
         only_size: regex(&format!(r"(?i)^{SIZE}\+?$")),
         vram: regex(&format!(
-            r"(?i){SIZE}\+?\s*(?:of\s+|de\s+)?(?:vram|(?:dedicated\s+)?video\s+(?:memory|ram)|memoria\s+de\s+v[ií]deo)"
+            r"(?i){SIZE}\+?\x20*(?:of\x20+|de\x20+)?(?:vram|(?:dedicated\x20+)?video\x20+(?:memory|ram)|memoria\x20+de\x20+v[ií]deo)"
         )),
-        vram_first: regex(&format!(r"(?i)\bvram[\s:]+{SIZE}")),
+        vram_first: regex(&format!(r"(?i)\bvram[ :]+{SIZE}")),
         ram: regex(&format!(
-            r"(?i){SIZE}\s*(?:de\s+|of\s+)?(?:ram\b|memory\b|memoria\b(\s+(?:de\s+v[ií]deo|gr[aá]fica))?)"
+            r"(?i){SIZE}\+?\x20*(?:de\x20+|of\x20+)?(?:ram\b|memory\b|memoria\b(\x20+(?:de\x20+v[ií]deo|gr[aá]fica))?)"
         )),
         disk: regex(&format!(
-            r"(?i){SIZE}\s*(?:of\s+|de\s+)?(?:available\s+(?:disk\s+|hard\s+drive\s+)?space|espacio\s+(?:libre|disponible))"
+            r"(?i){SIZE}\x20*(?:of\x20+|de\x20+)?(?:available\x20+(?:disk\x20+|hard\x20+drive\x20+)?space|espacio\x20+(?:libre|disponible))"
         )),
         windows: regex(
             r"(?i)windows[\s®™]*((?:xp|vista|8\.1|7|8|10|11)(?:\s*(?:/|,|or|o)\s*(?:xp|vista|8\.1|7|8|10|11)\b)*)",
