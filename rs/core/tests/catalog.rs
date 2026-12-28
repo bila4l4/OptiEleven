@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use optieleven_core::catalog::{Actions, Catalog, load};
+use optieleven_core::catalog::{Actions, Catalog, built_in, load};
 
 fn real() -> Catalog {
     load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../OptiEleven/tools/tweaks"))
@@ -66,4 +66,12 @@ fn per_user() {
     }
     assert!(!is("priv-telemetry"));
     assert!(!is("app-debloat"));
+}
+
+#[test]
+fn the_program_has_all_of_them_inside() {
+    let (inside, files) = (built_in(), real());
+    assert_eq!(inside.problems, files.problems);
+    let ids = |c: &Catalog| c.tweaks.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&inside), ids(&files));
 }

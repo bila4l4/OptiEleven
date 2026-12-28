@@ -28,6 +28,7 @@ fn every_message_goes_and_comes_back() {
     }
     for event in [
         Event::Ready { version: "3.0.0".into(), note: Some("Ojo".into()) },
+        Event::CannotStart { why: "No".into() },
         Event::Point,
         Event::NoPoint { why: "Apagada".into() },
         Event::Step { id: "ui-ext".into() },

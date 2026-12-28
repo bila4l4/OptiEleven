@@ -33,6 +33,10 @@ pub enum Event {
         /// What the person should know about the folder of the undo copies.
         note: Option<String>,
     },
+    /// It cannot keep undo copies, so it will not change anything. It ends after this.
+    CannotStart {
+        why: String,
+    },
     /// The restore point is being made.
     Point,
     /// There is no restore point, and nothing has changed. The administrator program waits for `GoOnWithoutPoint`.

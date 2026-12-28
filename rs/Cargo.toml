@@ -1,5 +1,5 @@
 [workspace]
-members = ["core"]
+members = ["core", "admin"]
 resolver = "3"
 
 [workspace.package]
@@ -9,6 +9,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+optieleven-core = { path = "core" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tempfile = "3.27.0"

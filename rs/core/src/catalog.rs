@@ -150,20 +150,34 @@ enum RawAction {
 /// Reads every `.tweak.json` below `dir`. A bad file is left out and does not stop the rest.
 pub fn load(dir: &Path) -> Catalog {
     let mut files = Vec::new();
-    let mut catalog = Catalog::default();
-    find_files(dir, &mut files, &mut catalog.problems);
+    let mut problems = Vec::new();
+    find_files(dir, &mut files, &mut problems);
     files.sort();
+    let texts = files.iter().map(|file| {
+        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        (name, std::fs::read_to_string(file).map_err(|e| e.to_string()))
+    });
+    let mut catalog = from_texts(texts);
+    problems.append(&mut catalog.problems);
+    Catalog { problems, ..catalog }
+}
+
+/// The tweaks that are inside this program.
+pub fn built_in() -> Catalog {
+    let files: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/tweaks.rs"));
+    from_texts(files.iter().map(|(name, text)| (name.to_string(), Ok(text.to_string()))))
+}
+
+fn from_texts(files: impl Iterator<Item = (String, Result<String, String>)>) -> Catalog {
+    let mut catalog = Catalog::default();
     let mut seen = HashSet::new();
-    for file in files {
-        let tweak = read(&file).and_then(|t| {
+    for (name, text) in files {
+        let tweak = text.and_then(|text| read(&text)).and_then(|t| {
             if seen.insert(t.id.clone()) { Ok(t) } else { Err(format!("id repetido: {}", t.id)) }
         });
         match tweak {
             Ok(t) => catalog.tweaks.push(t),
-            Err(why) => {
-                let name = file.file_name().unwrap_or_default().to_string_lossy();
-                catalog.problems.push(format!("{name}: {why}"));
-            }
+            Err(why) => catalog.problems.push(format!("{name}: {why}")),
         }
     }
     catalog.tweaks.sort_by_key(|t| t.order);
@@ -185,8 +199,7 @@ fn find_files(dir: &Path, files: &mut Vec<PathBuf>, problems: &mut Vec<String>) 
     }
 }
 
-fn read(file: &Path) -> Result<Tweak, String> {
-    let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+fn read(text: &str) -> Result<Tweak, String> {
     let raw: RawTweak =
         serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
     if let Some(script) = raw.script.as_deref().filter(|s| !is_plain_script(s)) {

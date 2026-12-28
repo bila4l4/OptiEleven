@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use optieleven_core::catalog::{self, Tweak};
-use optieleven_core::engine::{Done, Engine, Mode, run};
+use optieleven_core::engine::{Done, Engine, Mode, all_changes, run};
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::history::History;
 use optieleven_core::special::special;
@@ -355,4 +355,30 @@ fn only_the_undo_of_edge_lets_edge_come_back() {
     assert!(pc.sys.reg(edge.0, edge.1).unwrap().exists);
     pc.run(&["app-edge"], Mode::Undo);
     assert!(!pc.sys.reg(edge.0, edge.1).unwrap().exists);
+}
+
+#[test]
+fn what_it_will_change_with_xbox_has_its_notice_too() {
+    let mut pc = with_xbox(Some(1));
+    let lines = |pc: &mut Pc, mode| {
+        let engine = Engine {
+            sys: &mut pc.sys,
+            store: &mut pc.store,
+            other_account: false,
+            specials: special,
+        };
+        let changes = |id: &str| {
+            let t = pc.all.iter().find(|t| t.id == id).unwrap();
+            all_changes(&engine, &pc.all, t, mode).unwrap().len()
+        };
+        (changes("app-xbox"), changes("app-xbox-popup"), changes("ui-ext"))
+    };
+    let (xbox, notice, other) = lines(&mut pc, Mode::Apply);
+    assert!(notice > 0 && xbox > notice, "{xbox} {notice}");
+    assert_eq!(other, 1);
+    // undoing it brings the notice back only if it went with this
+    let (before, _, _) = lines(&mut pc, Mode::Undo);
+    pc.apply("app-xbox");
+    let (after, notice, _) = lines(&mut pc, Mode::Undo);
+    assert_eq!(after, before + notice);
 }

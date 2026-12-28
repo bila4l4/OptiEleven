@@ -1,0 +1,146 @@
+//! What the administrator program does with each request, on a made-up Windows.
+
+use optieleven_admin::work::Work;
+use optieleven_core::catalog;
+use optieleven_core::fake::FakeSystem;
+use optieleven_core::history::History;
+use optieleven_core::link::{Event, Request};
+use optieleven_core::special::special;
+use optieleven_core::store::Store;
+
+const SEEN: (&str, &str) =
+    (r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt");
+
+struct Pc {
+    work: Work<FakeSystem>,
+    folder: tempfile::TempDir,
+}
+
+impl Pc {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let work = Work {
+            sys: FakeSystem::default(),
+            store: Store::open(&folder.path().join("backup.json")).unwrap(),
+            history: History::open(&folder.path().join("history.jsonl"), &[]),
+            catalog: catalog::built_in().tweaks,
+            other_account: false,
+            specials: special,
+            today: || "2026-12-28".into(),
+            waiting: None,
+            without_point: false,
+        };
+        Self { work, folder }
+    }
+    fn ask(&mut self, request: Request) -> Vec<Event> {
+        let mut said = Vec::new();
+        self.work.answer(request, &mut |event| said.push(event));
+        said
+    }
+    fn apply(&mut self, ids: &[&str]) -> Vec<Event> {
+        self.ask(Request::Apply { ids: list(ids) })
+    }
+    fn undo(&mut self, ids: &[&str]) -> Vec<Event> {
+        self.ask(Request::Undo { ids: list(ids) })
+    }
+    fn untouched(&self) -> bool {
+        self.work.sys.reg.is_empty() && !self.folder.path().join("history.jsonl").exists()
+    }
+}
+
+fn list(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| id.to_string()).collect()
+}
+
+fn step(id: &str) -> Event {
+    Event::Step { id: id.into() }
+}
+
+fn done(id: &str, state: bool) -> Event {
+    Event::Done { id: id.into(), state: Some(state), error: None, reboot: false }
+}
+
+fn error_of(event: &Event) -> &str {
+    let Event::Done { error: Some(error), .. } = event else { panic!("no error: {event:?}") };
+    error
+}
+
+#[test]
+fn applies_and_undoes() {
+    let mut pc = Pc::new();
+    assert_eq!(
+        pc.apply(&["ui-ext"]),
+        [Event::Point, step("ui-ext"), done("ui-ext", true), Event::End]
+    );
+    // the point is only for the first one of the day, and undoing does not need it
+    assert_eq!(pc.undo(&["ui-ext"]), [step("ui-ext"), done("ui-ext", false), Event::End]);
+    assert_eq!(pc.work.sys.restore_points, 1);
+}
+
+#[test]
+fn one_that_fails_does_not_stop_the_rest() {
+    let mut pc = Pc::new();
+    pc.work.sys.fail_on.insert(format!(r"{}\{}", SEEN.0, SEEN.1));
+    let said = pc.apply(&["ui-ext", "ui-endtask"]);
+    assert!(error_of(&said[2]).contains("acceso denegado"), "{said:?}");
+    assert_eq!(said[3..], [step("ui-endtask"), done("ui-endtask", true), Event::End]);
+}
+
+#[test]
+fn only_what_is_in_the_catalogue() {
+    let mut pc = Pc::new();
+    let retired = pc.work.catalog.iter().find(|t| t.retired).unwrap().id.clone();
+    for id in ["none", r"..\x", "", &retired] {
+        let said = pc.apply(&[id]);
+        assert!(!error_of(&said[0]).is_empty());
+        assert_eq!(said.len(), 2, "{said:?}");
+    }
+    assert!(pc.untouched());
+    assert_eq!(pc.work.sys.restore_points, 0, "nothing to protect");
+}
+
+#[test]
+fn one_that_was_retired_can_be_undone() {
+    let mut pc = Pc::new();
+    let retired = pc.work.catalog.iter().find(|t| t.retired && t.reversible).unwrap().id.clone();
+    let said = pc.undo(&[&retired]);
+    assert!(matches!(&said[1], Event::Done { error: None, .. }), "{said:?}");
+}
+
+#[test]
+fn without_a_restore_point_it_asks_first() {
+    let mut pc = Pc::new();
+    pc.work.sys.fail_on.insert("restore point".into());
+    let said = pc.apply(&["ui-ext"]);
+    assert!(matches!(&said[..], [Event::Point, Event::NoPoint { why }] if !why.is_empty()));
+    assert!(pc.untouched());
+    assert_eq!(
+        pc.ask(Request::GoOnWithoutPoint),
+        [step("ui-ext"), done("ui-ext", true), Event::End]
+    );
+    // the answer is for this time that the window is open, and what waited is done only once
+    assert_eq!(pc.ask(Request::GoOnWithoutPoint), [Event::End]);
+    assert_eq!(
+        pc.apply(&["ui-endtask"]),
+        [step("ui-endtask"), done("ui-endtask", true), Event::End]
+    );
+}
+
+#[test]
+fn a_new_request_replaces_the_one_that_waited() {
+    let mut pc = Pc::new();
+    pc.work.sys.fail_on.insert("restore point".into());
+    pc.apply(&["ui-ext"]);
+    pc.undo(&["ui-endtask"]);
+    assert_eq!(pc.ask(Request::GoOnWithoutPoint), [Event::End]);
+    assert!(!pc.work.sys.reg.keys().any(|(_, name)| name == "hidefileext"));
+}
+
+#[test]
+fn another_account_cannot_change_what_is_of_the_person() {
+    let mut pc = Pc::new();
+    pc.work.other_account = true;
+    let said = pc.apply(&["ui-ext"]);
+    assert!(!error_of(&said[2]).is_empty());
+    assert!(pc.work.sys.reg.keys().all(|(path, _)| path.starts_with("hklm")));
+}

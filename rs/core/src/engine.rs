@@ -431,6 +431,22 @@ pub fn run(
     outcomes
 }
 
+/// All that `run` would change with this tweak, for the person to see before.
+pub fn all_changes(
+    engine: &Engine,
+    catalog: &[Tweak],
+    t: &Tweak,
+    mode: Mode,
+) -> Result<Vec<Change>> {
+    let mut changes = engine.changes(t, mode == Mode::Undo)?;
+    if let Some(notice) = catalog.iter().find(|n| t.id == "app-xbox" && n.id == "app-xbox-popup")
+        && (mode == Mode::Apply || engine.store.has(&notice.id))
+    {
+        changes.extend(engine.changes(notice, mode == Mode::Undo)?);
+    }
+    Ok(changes)
+}
+
 /// Without Game Bar, Windows asks for an app to open `ms-gamingoverlay` when a game starts, unless capture is off. That is a
 /// tweak of its own, because the removed apps have no undo copy, and it comes and goes with them.
 fn with_notice(
