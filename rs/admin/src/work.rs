@@ -58,7 +58,7 @@ impl<S: System> Work<S> {
         match self.catalog.iter().find(|t| t.id == id) {
             None => Err("Esta versión de OptiEleven no conoce ese ajuste."),
             Some(t) if t.retired && mode == Mode::Apply => {
-                Err("Este ajuste ya no se aplica: solo se puede deshacer.")
+                Err("Este ajuste está retirado: solo se puede deshacer.")
             }
             Some(t) => Ok(t),
         }

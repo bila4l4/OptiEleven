@@ -1,0 +1,780 @@
+//! The state of the window, and what each thing that happens changes in it. No window code: the window draws this, and
+//! `worker` does the orders.
+
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use optieleven_core::catalog::Tweak;
+use optieleven_core::history::Entry;
+use optieleven_core::link::{Event, Request};
+use optieleven_core::words::{Words, language};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Optimize,
+    History,
+    Settings,
+}
+
+impl Page {
+    pub const ALL: [Self; 3] = [Self::Optimize, Self::History, Self::Settings];
+
+    /// In Spanish, like all the texts in the code.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Optimize => "Optimizar",
+            Self::History => "Historial",
+            Self::Settings => "Configuración",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Recommended,
+    Performance,
+    Games,
+    Privacy,
+}
+
+impl Tab {
+    pub const ALL: [Self; 4] = [Self::Recommended, Self::Performance, Self::Games, Self::Privacy];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Recommended => "Recomendado",
+            Self::Performance => "Rendimiento",
+            Self::Games => "Juegos y latencia",
+            Self::Privacy => "Privacidad y apps",
+        }
+    }
+
+    fn has(self, t: &Tweak) -> bool {
+        match self {
+            Self::Recommended => is_recommended(t),
+            Self::Games => matches!(t.category.as_str(), "Juegos" | "Latencia"),
+            Self::Privacy => matches!(t.category.as_str(), "Privacidad" | "Apps"),
+            // the rest, so that a new category is never lost
+            Self::Performance => !Self::Games.has(t) && !Self::Privacy.has(t),
+        }
+    }
+}
+
+fn is_recommended(t: &Tweak) -> bool {
+    !t.retired && t.presets.iter().any(|preset| preset == "recommended")
+}
+
+#[derive(Clone, Debug)]
+pub enum Message {
+    /// How some tweaks are now. `None`: it could not be read.
+    Read(Vec<(String, Option<bool>)>),
+    HistoryRead(Vec<Entry>),
+    Admin(Event),
+    AdminGone(Gone),
+    Go(Page),
+    Pick(Tab),
+    Search(String),
+    /// One of the suggestions, by its text.
+    Chosen(String),
+    Switch(String, bool),
+    ApplyAll,
+    /// The answers to the dialog.
+    Yes,
+    No,
+    UndoNotice,
+    CloseNotice,
+    UndoEntry(String),
+    Theme(Theme),
+    Accent(Accent),
+    Language(String),
+}
+
+/// Why the administrator program is not there any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gone {
+    /// The person said no when Windows asked.
+    Refused,
+    /// It could not be opened.
+    NotFound,
+    Lost,
+}
+
+/// What the window asks to the thread that speaks with Windows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Order {
+    Send(Request),
+    Read(Vec<String>),
+    ReadHistory,
+    Save(Settings),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Apply,
+    Undo,
+}
+
+#[derive(Clone, Debug)]
+struct Job {
+    ids: Vec<String>,
+    mode: Mode,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Row {
+    /// `None`: not known.
+    pub on: Option<bool>,
+    pub busy: bool,
+    /// While it is busy, how it will be.
+    pub wanted: Option<bool>,
+    /// Why the last try failed.
+    pub problem: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Waiting,
+    Doing,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Debug)]
+pub struct Step {
+    pub id: String,
+    pub name: String,
+    pub progress: Progress,
+}
+
+/// The panel of the corner, while several changes are made or Windows makes a restore point.
+#[derive(Clone, Debug)]
+pub struct Steps {
+    pub point: Option<Progress>,
+    pub items: Vec<Step>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dialog {
+    NoWayBack { name: String },
+    Restart { name: String },
+    Several { names: Vec<String>, restart: bool },
+    NoPoint { why: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    pub text: String,
+    /// The tweaks that its Undo changes back, and how they will be.
+    pub undo: Option<(Vec<String>, bool)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Page(Page),
+    Tweak(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct Suggestion {
+    pub text: String,
+    pub target: Target,
+}
+
+#[derive(Clone, Debug)]
+pub struct Day {
+    /// `2026-12-28`.
+    pub date: String,
+    pub entries: Vec<Line>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Line {
+    pub id: String,
+    /// `10:05`.
+    pub time: String,
+    pub name: String,
+    pub action: &'static str,
+    pub ok: bool,
+    pub error: Option<String>,
+    pub can_undo: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Accent {
+    #[default]
+    Ours,
+    Windows,
+}
+
+/// The preferences: `settings.json` in the folder of the person.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub language: Option<String>,
+    pub theme: Theme,
+    pub accent: Accent,
+}
+
+const SETTINGS: &str = "settings.json";
+
+impl Settings {
+    /// The ones of 3.0, or what 2.9 left in its two folders. The newest file of 2.9 counts.
+    pub fn load(folder: &Path, others: &[PathBuf]) -> Self {
+        if let Ok(text) = std::fs::read_to_string(folder.join(SETTINGS))
+            && let Ok(settings) = serde_json::from_str(&text)
+        {
+            return settings;
+        }
+        let old = |name: &str| {
+            let files = std::iter::once(folder).chain(others.iter().map(PathBuf::as_path));
+            let newest = files
+                .map(|folder| folder.join(name))
+                .filter_map(|file| Some((std::fs::metadata(&file).ok()?.modified().ok()?, file)))
+                .max()?;
+            let text = std::fs::read_to_string(newest.1).ok()?;
+            Some(text.trim_start_matches('\u{feff}').trim().to_string())
+        };
+        // without "chosen", it is the one that was on the screen, not what the person wanted
+        let theme = match old("theme.txt").as_deref() {
+            Some("Light chosen") => Theme::Light,
+            Some("Dark chosen") => Theme::Dark,
+            _ => Theme::System,
+        };
+        Self { language: old("lang.txt"), theme, accent: Accent::Ours }
+    }
+
+    pub fn save(&self, folder: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(folder)?;
+        // whole or nothing: a power cut must not leave half a file
+        let new = folder.join("settings.json.new");
+        std::fs::write(&new, serde_json::to_string_pretty(self)?)?;
+        std::fs::rename(new, folder.join(SETTINGS))
+    }
+}
+
+pub struct State {
+    tweaks: Rc<Vec<Tweak>>,
+    rows: BTreeMap<String, Row>,
+    words: Rc<Words>,
+    settings: Settings,
+    page: Page,
+    tab: Tab,
+    /// The one that the search found: the page shows only this.
+    only: Option<String>,
+    search: String,
+    running: Option<Job>,
+    waiting: VecDeque<Job>,
+    /// The changes of the running job that went well.
+    done: Vec<String>,
+    failed: usize,
+    steps: Option<Steps>,
+    dialog: Option<Dialog>,
+    /// What the dialog asks about.
+    asked: Option<Job>,
+    notice: Option<Notice>,
+    entries: Vec<Entry>,
+    restart: bool,
+}
+
+impl State {
+    /// `windows` is the language of Windows, like `es-ES`.
+    pub fn new(tweaks: Vec<Tweak>, settings: Settings, windows: &str) -> Self {
+        let words = Words::new(language(settings.language.as_deref(), windows));
+        Self {
+            rows: tweaks.iter().map(|t| (t.id.clone(), Row::default())).collect(),
+            tweaks: Rc::new(tweaks),
+            words: Rc::new(words),
+            settings,
+            page: Page::Optimize,
+            tab: Tab::Recommended,
+            only: None,
+            search: String::new(),
+            running: None,
+            waiting: VecDeque::new(),
+            done: Vec::new(),
+            failed: 0,
+            steps: None,
+            dialog: None,
+            asked: None,
+            notice: None,
+            entries: Vec::new(),
+            restart: false,
+        }
+    }
+
+    // ---------- what the window draws
+
+    pub fn t(&self, text: &str) -> String {
+        self.words.t(text)
+    }
+
+    pub fn with(&self, text: &str, parts: &[&str]) -> String {
+        self.words.with(text, parts)
+    }
+
+    pub fn words(&self) -> &Words {
+        &self.words
+    }
+
+    pub fn tweaks(&self) -> &[Tweak] {
+        &self.tweaks
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn page(&self) -> Page {
+        self.page
+    }
+
+    pub fn tab(&self) -> Tab {
+        self.tab
+    }
+
+    pub fn is_one_result(&self) -> bool {
+        self.only.is_some()
+    }
+
+    pub fn search(&self) -> &str {
+        &self.search
+    }
+
+    pub fn steps(&self) -> Option<&Steps> {
+        self.steps.as_ref()
+    }
+
+    pub fn dialog(&self) -> Option<&Dialog> {
+        self.dialog.as_ref()
+    }
+
+    pub fn notice(&self) -> Option<&Notice> {
+        self.notice.as_ref()
+    }
+
+    pub fn restart_pending(&self) -> bool {
+        self.restart
+    }
+
+    /// `id` is one of the catalogue.
+    pub fn row(&self, id: &str) -> &Row {
+        &self.rows[id]
+    }
+
+    /// The tweaks of the page.
+    pub fn rows(&self) -> Vec<&Tweak> {
+        match &self.only {
+            Some(id) => self.tweaks.iter().filter(|t| t.id == *id).collect(),
+            None => self.shown(self.tab),
+        }
+    }
+
+    pub fn shown(&self, tab: Tab) -> Vec<&Tweak> {
+        self.tweaks.iter().filter(|t| tab.has(t) && self.is_seen(t)).collect()
+    }
+
+    /// A retired one is only for who has it, to undo it.
+    fn is_seen(&self, t: &Tweak) -> bool {
+        let row = self.row(&t.id);
+        !t.retired || (t.reversible && (row.on == Some(true) || row.busy))
+    }
+
+    pub fn recommended_left(&self) -> usize {
+        self.left().count()
+    }
+
+    fn left(&self) -> impl Iterator<Item = &Tweak> {
+        self.tweaks.iter().filter(|t| {
+            let row = self.row(&t.id);
+            is_recommended(t) && row.on == Some(false) && !row.busy
+        })
+    }
+
+    pub fn suggestions(&self) -> Vec<Suggestion> {
+        const MOST: usize = 8;
+        let wanted = plain(self.search.trim());
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        let has = |text: &str| plain(text).contains(&wanted);
+        let pages = Page::ALL
+            .into_iter()
+            .map(|page| Suggestion { text: self.t(page.name()), target: Target::Page(page) });
+        let pages = pages.filter(|found| has(&found.text));
+        let seen = || self.tweaks.iter().filter(|t| self.is_seen(t));
+        let in_name = |t: &Tweak| has(&self.words.of(&t.name)) || t.name.0.values().any(|n| has(n));
+        let in_rest = |t: &Tweak| {
+            has(&self.words.of(&t.summary)) || t.keywords.iter().any(|keyword| has(keyword))
+        };
+        let names = seen().filter(|t| in_name(t));
+        let rest = seen().filter(|t| !in_name(t) && in_rest(t));
+        let tweaks = names.chain(rest).map(|t| Suggestion {
+            text: self.words.of(&t.name),
+            target: Target::Tweak(t.id.clone()),
+        });
+        pages.chain(tweaks).take(MOST).collect()
+    }
+
+    /// The newest first.
+    pub fn history(&self) -> Vec<Day> {
+        let mut days: Vec<Day> = Vec::new();
+        let mut entries: Vec<&Entry> = self.entries.iter().rev().collect();
+        entries.sort_by(|a, b| b.time.cmp(&a.time));
+        let mut undone = HashSet::new();
+        for entry in entries {
+            let (date, time) = entry.time.split_once('T').unwrap_or((&entry.time, ""));
+            let tweak = self.tweaks.iter().find(|t| t.id == entry.id);
+            let applied = entry.action == "apply" && entry.ok;
+            let can_undo = applied
+                && tweak.is_some_and(|t| t.reversible && self.row(&t.id).on == Some(true))
+                && undone.insert(&entry.id);
+            let line = Line {
+                id: entry.id.clone(),
+                time: time.get(..5).unwrap_or(time).into(),
+                name: match tweak {
+                    Some(t) => self.words.of(&t.name),
+                    None if entry.text.is_empty() => entry.id.clone(),
+                    None => self.t(&entry.text),
+                },
+                action: if entry.action == "revert" { "Deshecho" } else { "Aplicado" },
+                ok: entry.ok,
+                error: entry.error.as_deref().map(|error| self.t(error)),
+                can_undo,
+            };
+            match days.last_mut() {
+                Some(day) if day.date == date => day.entries.push(line),
+                _ => days.push(Day { date: date.into(), entries: vec![line] }),
+            }
+        }
+        days
+    }
+
+    fn name(&self, id: &str) -> String {
+        self.find(id).map_or_else(|| id.into(), |t| self.words.of(&t.name))
+    }
+
+    fn find(&self, id: &str) -> Option<&Tweak> {
+        self.tweaks.iter().find(|t| t.id == id)
+    }
+
+    // ---------- what happens
+
+    pub fn update(&mut self, message: Message) -> Vec<Order> {
+        match message {
+            Message::Read(states) => {
+                for (id, on) in states {
+                    // one that is being changed says how it is when it ends
+                    if let Some(row) = self.rows.get_mut(&id).filter(|row| !row.busy) {
+                        row.on = on;
+                    }
+                }
+            }
+            Message::HistoryRead(entries) => self.entries = entries,
+            Message::Admin(event) => return self.heard(event),
+            Message::AdminGone(gone) => return self.gone(gone),
+            Message::Go(page) => {
+                self.page = page;
+                self.only = None;
+            }
+            Message::Pick(tab) => {
+                self.tab = tab;
+                self.only = None;
+            }
+            Message::Search(text) => self.search = text,
+            Message::Chosen(text) => self.choose(&text),
+            Message::Switch(id, on) => return self.switch(id, on),
+            Message::ApplyAll => {
+                let ids: Vec<String> = self.left().map(|t| t.id.clone()).collect();
+                if !ids.is_empty() {
+                    let restart = self.left().any(|t| t.reboot);
+                    let names = ids.iter().map(|id| self.name(id)).collect();
+                    self.dialog = Some(Dialog::Several { names, restart });
+                    self.asked = Some(Job { ids, mode: Mode::Apply });
+                }
+            }
+            Message::Yes => return self.yes(),
+            Message::No => {
+                if matches!(self.dialog.take(), Some(Dialog::NoPoint { .. })) {
+                    self.stop(None);
+                }
+                self.asked = None;
+            }
+            Message::UndoNotice => {
+                let undo = self.notice.take().and_then(|notice| notice.undo);
+                if let Some((ids, on)) = undo {
+                    return self
+                        .start(Job { ids, mode: if on { Mode::Apply } else { Mode::Undo } });
+                }
+            }
+            Message::CloseNotice => self.notice = None,
+            Message::UndoEntry(id) => return self.switch(id, false),
+            Message::Theme(theme) => {
+                self.settings.theme = theme;
+                return self.save();
+            }
+            Message::Accent(accent) => {
+                self.settings.accent = accent;
+                return self.save();
+            }
+            Message::Language(code) => {
+                self.words = Rc::new(Words::new(&code));
+                self.settings.language = Some(code);
+                // it was written in the other language
+                self.notice = None;
+                return self.save();
+            }
+        }
+        Vec::new()
+    }
+
+    fn save(&self) -> Vec<Order> {
+        vec![Order::Save(self.settings.clone())]
+    }
+
+    fn choose(&mut self, text: &str) {
+        let found = self.suggestions().into_iter().find(|found| found.text == text);
+        let Some(found) = found else { return };
+        self.search.clear();
+        match found.target {
+            Target::Page(page) => {
+                self.page = page;
+                self.only = None;
+            }
+            Target::Tweak(id) => {
+                self.page = Page::Optimize;
+                self.only = Some(id);
+            }
+        }
+    }
+
+    fn switch(&mut self, id: String, on: bool) -> Vec<Order> {
+        let Some(t) = self.find(&id) else { return Vec::new() };
+        let row = self.row(&id);
+        if row.busy || row.on == Some(on) {
+            return Vec::new();
+        }
+        let name = self.name(&id);
+        let dialog = if on && !t.reversible {
+            Some(Dialog::NoWayBack { name })
+        } else if on && t.reboot {
+            Some(Dialog::Restart { name })
+        } else {
+            None
+        };
+        let job = Job { ids: vec![id], mode: if on { Mode::Apply } else { Mode::Undo } };
+        if dialog.is_some() {
+            self.dialog = dialog;
+            self.asked = Some(job);
+            return Vec::new();
+        }
+        self.start(job)
+    }
+
+    fn yes(&mut self) -> Vec<Order> {
+        match self.dialog.take() {
+            Some(Dialog::NoPoint { .. }) => vec![Order::Send(Request::GoOnWithoutPoint)],
+            Some(_) => self.asked.take().map_or_else(Vec::new, |job| self.start(job)),
+            None => Vec::new(),
+        }
+    }
+
+    /// One after another: the second waits for the first.
+    fn start(&mut self, mut job: Job) -> Vec<Order> {
+        let on = job.mode == Mode::Apply;
+        // since the question was asked, some may have changed
+        job.ids.retain(|id| self.rows.get(id).is_some_and(|r| !r.busy && r.on != Some(on)));
+        if job.ids.is_empty() {
+            return Vec::new();
+        }
+        for id in &job.ids {
+            let row = self.rows.get_mut(id).expect("checked above");
+            *row = Row { on: row.on, busy: true, wanted: Some(on), problem: None };
+        }
+        self.notice = None;
+        if self.running.is_some() {
+            self.waiting.push_back(job);
+            return Vec::new();
+        }
+        self.run(job)
+    }
+
+    fn run(&mut self, job: Job) -> Vec<Order> {
+        self.done.clear();
+        self.failed = 0;
+        self.steps = (job.ids.len() > 1).then(|| self.steps_of(&job));
+        let ids = job.ids.clone();
+        let request = match job.mode {
+            Mode::Apply => Request::Apply { ids },
+            Mode::Undo => Request::Undo { ids },
+        };
+        self.running = Some(job);
+        vec![Order::Send(request)]
+    }
+
+    fn steps_of(&self, job: &Job) -> Steps {
+        let step =
+            |id: &String| Step { id: id.clone(), name: self.name(id), progress: Progress::Waiting };
+        Steps { point: None, items: job.ids.iter().map(step).collect() }
+    }
+
+    fn heard(&mut self, event: Event) -> Vec<Order> {
+        match event {
+            Event::Ready { note, .. } => {
+                if let Some(note) = note {
+                    self.notice = Some(Notice { text: self.t(&note), undo: None });
+                }
+            }
+            Event::CannotStart { why } => {
+                self.stop(Some(self.t(&why)));
+            }
+            Event::Point => {
+                if let Some(job) = &self.running {
+                    let mut steps = self.steps.take().unwrap_or_else(|| self.steps_of(job));
+                    steps.point = Some(Progress::Doing);
+                    self.steps = Some(steps);
+                }
+            }
+            Event::NoPoint { why } => {
+                if let Some(steps) = &mut self.steps {
+                    steps.point = Some(Progress::Failed);
+                }
+                self.dialog = Some(Dialog::NoPoint { why: self.t(&why) });
+            }
+            Event::Step { id } => self.progress(&id, Progress::Doing),
+            Event::Done { id, state, error, reboot } => {
+                let error = error.map(|error| self.t(&error));
+                let ended = if error.is_some() { Progress::Failed } else { Progress::Done };
+                self.progress(&id, ended);
+                if error.is_some() {
+                    self.failed += 1;
+                } else {
+                    self.done.push(id.clone());
+                }
+                self.restart |= reboot;
+                if let Some(row) = self.rows.get_mut(&id) {
+                    // when it fails and cannot be read, it stays as it was
+                    let on = if error.is_some() { state.or(row.on) } else { state };
+                    *row = Row { on, problem: error, ..Row::default() };
+                }
+            }
+            Event::End => return self.end(),
+        }
+        Vec::new()
+    }
+
+    fn progress(&mut self, id: &str, progress: Progress) {
+        let Some(steps) = &mut self.steps else { return };
+        if steps.point == Some(Progress::Doing) {
+            steps.point = Some(Progress::Done);
+        }
+        if let Some(step) = steps.items.iter_mut().find(|step| step.id == id) {
+            step.progress = progress;
+        }
+    }
+
+    fn end(&mut self) -> Vec<Order> {
+        let Some(job) = self.running.take() else { return Vec::new() };
+        self.steps = None;
+        self.free(&job.ids);
+        self.notice = self.result(&job);
+        let mut orders = Vec::new();
+        if job.ids.iter().any(|id| id == "app-xbox") {
+            // it comes and goes with the apps of Xbox
+            orders.push(Order::Read(vec!["app-xbox-popup".into()]));
+        }
+        orders.push(Order::ReadHistory);
+        if let Some(next) = self.waiting.pop_front() {
+            orders.extend(self.run(next));
+        }
+        orders
+    }
+
+    fn result(&self, job: &Job) -> Option<Notice> {
+        let on = job.mode == Mode::Apply;
+        let text = match (&self.done[..], self.failed, on) {
+            ([], ..) => return None, // the row says why
+            ([id], 0, true) => self.with("Aplicado: {0}", &[&self.name(id)]),
+            ([id], 0, false) => self.with("Deshecho: {0}", &[&self.name(id)]),
+            (ids, 0, true) => self.with("{0} ajustes aplicados", &[&ids.len().to_string()]),
+            (ids, 0, false) => self.with("{0} ajustes deshechos", &[&ids.len().to_string()]),
+            (ids, failed, _) => self.with(
+                "{0} hechos y {1} no: cada uno dice por qué",
+                &[&ids.len().to_string(), &failed.to_string()],
+            ),
+        };
+        let back =
+            |id: &&String| self.find(id).is_some_and(|t| t.reversible && !(t.retired && !on));
+        let ids: Vec<String> = self.done.iter().filter(back).cloned().collect();
+        Some(Notice { text, undo: (!ids.is_empty()).then_some((ids, !on)) })
+    }
+
+    fn gone(&mut self, gone: Gone) -> Vec<Order> {
+        if self.running.is_none() {
+            return Vec::new();
+        }
+        let why = match gone {
+            Gone::Refused => "Windows no dio permiso, así que no se ha cambiado nada.",
+            Gone::NotFound => {
+                "No se pudo abrir la parte de OptiEleven que hace los cambios. Vuelve a instalarlo."
+            }
+            Gone::Lost => {
+                "La parte de OptiEleven que hace los cambios se cerró antes de terminar. Prueba otra vez."
+            }
+        };
+        let ids = self.stop(Some(self.t(why)));
+        match gone {
+            // it may have changed something before
+            Gone::Lost => vec![Order::Read(ids), Order::ReadHistory],
+            Gone::Refused | Gone::NotFound => Vec::new(),
+        }
+    }
+
+    /// Nothing more of what was asked will be done. Returns what had not ended.
+    fn stop(&mut self, why: Option<String>) -> Vec<String> {
+        let jobs = self.running.take().into_iter().chain(self.waiting.drain(..));
+        let ids: Vec<String> = jobs.flat_map(|job| job.ids).collect();
+        let ids: Vec<String> = ids.into_iter().filter(|id| self.rows[id].busy).collect();
+        for id in &ids {
+            let row = self.rows.get_mut(id).expect("it was found above");
+            *row = Row { on: row.on, problem: why.clone(), ..Row::default() };
+        }
+        self.steps = None;
+        self.dialog = None;
+        ids
+    }
+
+    /// What the administrator program did not answer about does not stay busy.
+    fn free(&mut self, ids: &[String]) {
+        for id in ids {
+            if let Some(row) = self.rows.get_mut(id).filter(|row| row.busy) {
+                *row = Row { on: row.on, ..Row::default() };
+            }
+        }
+    }
+}
+
+/// In lower case and without accents, to compare.
+fn plain(text: &str) -> String {
+    let without = |c: char| match c {
+        'á' | 'à' | 'â' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        'أ' | 'إ' | 'آ' => 'ا',
+        other => other,
+    };
+    text.to_lowercase().chars().map(without).collect()
+}
