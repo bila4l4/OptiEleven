@@ -92,6 +92,15 @@ impl Store {
         })
     }
 
+    /// Saves it only if there is none, and returns the one that counts.
+    pub fn save_first(&mut self, id: &str, backup: Backup) -> Result<Backup> {
+        let entry = serde_json::to_value(&backup).map_err(|e| Error::new(e.to_string()))?;
+        self.change(|entries| {
+            entries.entry(id).or_insert(entry);
+        })?;
+        Ok(self.get(id)?.unwrap_or(backup))
+    }
+
     pub fn remove(&mut self, id: &str) -> Result<()> {
         self.change(|entries| {
             entries.shift_remove(id);

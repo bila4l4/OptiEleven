@@ -156,3 +156,16 @@ fn two_programs() {
     });
     assert_eq!(folder.json().as_object().unwrap().len(), 100);
 }
+
+#[test]
+fn the_first_copy_is_the_one_that_stays() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("backup.json");
+    let copy = |time: &str| Backup { time: time.into(), ..Backup::default() };
+    let mut one = Store::open(&file).unwrap();
+    let mut other = Store::open(&file).unwrap();
+    assert_eq!(other.save_first("a", copy("first")).unwrap().time, "first");
+    // `one` has not read the file since: it must not write over it, and gets the good one
+    assert_eq!(one.save_first("a", copy("second")).unwrap().time, "first");
+    assert_eq!(Store::open(&file).unwrap().get("a").unwrap().unwrap().time, "first");
+}

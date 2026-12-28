@@ -38,3 +38,14 @@ Microsoft has announced the [retirement of Windows PowerShell 5.1](https://suppo
 3. **The `.tweak.ps1` files and the tools** move to C# one by one.
 4. **A panel without administrator rights** plus a small elevated process for each action. This also solves the case of another account: what belongs to one account is changed by the process of that account.
 5. **The pages of the window** move to C#. Only then is it worth deciding between WPF and WinUI 3.
+
+## The engine of 3.0 (`rs/`, not in any release yet)
+
+`rs/core` is the tweak engine in Rust. It reads the same `*.tweak.json` files and the same undo copies as 2.9, so each can undo what the other applied. `tests/Parity.Tests.ps1` proves it on a GitHub runner.
+
+- `engine.rs` checks, applies and undoes. It reaches Windows only through the trait `System`: `real.rs` is Windows, `fake.rs` a PC in memory for the tests.
+- `store.rs` keeps the undo copies and `secure.rs` the folder where they are.
+- `special/` has the tweaks that need code. The rest are only data.
+- It starts two programs of Windows, by their full path: `powercfg.exe` for hibernation, and `powershell.exe` to turn memory compression back on, which only undoes a retired tweak. Windows documents no other way.
+
+Tests that change Windows are marked `#[ignore]` and stop unless they run on GitHub.

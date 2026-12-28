@@ -287,21 +287,24 @@ fn system_folder() -> Result<PathBuf> {
     }
 }
 
-/// Runs a program of Windows, without a window, and waits for it.
+/// Runs a program of Windows, without a window, and waits for it, but not for what it leaves running: that is why its
+/// output is not read.
 fn run_program(program: &Path, args: &[&str]) -> Result<()> {
     const NO_WINDOW: u32 = 0x0800_0000;
     let name = program.file_name().unwrap_or_default().to_string_lossy();
-    let output = Command::new(program)
+    let status = Command::new(program)
         .args(args)
         .env("PSModulePath", program.with_file_name("Modules"))
         .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .creation_flags(NO_WINDOW)
-        .output()
+        .status()
         .map_err(|e| windows_error(&format!("No se pudo abrir {name}"), &e.into()))?;
-    if output.status.success() {
+    if status.success() {
         return Ok(());
     }
-    let code = output.status.code();
+    let code = status.code();
     let number = code.map_or("?".into(), |code| code.to_string());
     Err(Error { message: format!("{name} devolvió {number}"), code })
 }
@@ -561,5 +564,19 @@ fn dependents(name: &str) -> Vec<String> {
             return Vec::new();
         }
         list.iter().take(count as usize).filter_map(|s| s.lpServiceName.to_string().ok()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn does_not_wait_for_what_the_program_leaves_running() {
+        let cmd = system_folder().unwrap().join("cmd.exe");
+        let start = std::time::Instant::now();
+        run_program(&cmd, &["/c", "start /b ping -n 5 127.0.0.1"]).unwrap();
+        assert!(start.elapsed().as_secs() < 3);
+        assert_eq!(run_program(&cmd, &["/c", "exit 7"]).unwrap_err().code, Some(7));
     }
 }

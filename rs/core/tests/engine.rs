@@ -364,3 +364,22 @@ fn a_task_only_administrators_can_read() {
     pc.sys.hidden.clear();
     assert_eq!(pc.engine().check(&t).unwrap(), Some(false));
 }
+
+#[test]
+fn a_tweak_that_grew_in_a_new_version_is_undone_whole() {
+    let new = sample();
+    let mut old = new.clone();
+    old.actions.reg.truncate(1);
+    old.actions.services.clear();
+    old.actions.tasks.clear();
+    let mut pc = Pc::new();
+    pc.sys.set_reg(r"HKLM:\SOFTWARE\S", "B", &json!("mine"), Kind::String).unwrap();
+    pc.sys.add_service("Svc", 2, true);
+    pc.sys.add_task(r"\T\One", true);
+    let before = pc.state();
+    pc.engine().apply(&old).unwrap();
+    pc.engine().apply(&new).unwrap();
+    pc.engine().apply(&new).unwrap(); // and what it notes is still the first
+    pc.engine().undo(&new).unwrap();
+    assert_eq!(pc.state(), before);
+}

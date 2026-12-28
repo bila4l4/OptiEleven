@@ -165,11 +165,10 @@ impl Engine<'_> {
         // another program may have applied it since: its copy is the good one
         self.store.refresh()?;
         let mut copy = match self.store.get(&t.id)? {
-            Some(copy) => copy,
+            Some(copy) => self.complete(t, copy)?,
             None => {
                 let copy = self.now(t, special.as_deref())?;
-                self.keep(t, &copy)?;
-                copy
+                if t.reversible { self.store.save_first(&t.id, copy)? } else { copy }
             }
         };
         for r in &t.actions.reg {
@@ -224,6 +223,32 @@ impl Engine<'_> {
 
     fn keep(&mut self, t: &Tweak, copy: &Backup) -> Result<()> {
         if t.reversible { self.store.save(&t.id, copy) } else { Ok(()) }
+    }
+
+    /// A new version can change more than the one that made the copy: what is missing in it has not been changed yet.
+    fn complete(&mut self, t: &Tweak, mut copy: Backup) -> Result<Backup> {
+        let now = self.now(t, None)?;
+        let count = |b: &Backup| b.reg.len() + b.services.len() + b.tasks.len();
+        let before = count(&copy);
+        for state in now.reg {
+            if !copy.reg.iter().any(|s| same(&s.path, &state.path) && same(&s.name, &state.name)) {
+                copy.reg.push(state);
+            }
+        }
+        for state in now.services {
+            if find_service(&copy, &state.name).is_none() {
+                copy.services.push(state);
+            }
+        }
+        for state in now.tasks {
+            if find_task(&copy, &state.task).is_none() {
+                copy.tasks.push(state);
+            }
+        }
+        if count(&copy) > before {
+            self.keep(t, &copy)?;
+        }
+        Ok(copy)
     }
 
     fn now(&self, t: &Tweak, special: Option<&dyn Special>) -> Result<Backup> {
