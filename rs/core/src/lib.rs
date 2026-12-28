@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod engine;
 pub mod fake;
 pub mod history;
+pub mod link;
 pub mod real;
 pub mod secure;
 pub mod special;
