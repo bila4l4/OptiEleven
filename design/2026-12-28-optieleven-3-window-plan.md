@@ -57,8 +57,8 @@
 - `fn send(to: &mut impl Write, message: &impl Serialize) -> io::Result<()>`, one JSON line; `fn receive<T: DeserializeOwned>(from: &mut impl BufRead) -> io::Result<Option<T>>`, `None` at the end
 - `fn new_pipe_name() -> String` and `fn is_pipe_name(&str) -> bool`: `OptiEleven-` and 32 hexadecimal digits
 
-- [ ] Tests: each message goes and comes back; a line over 64 KB, an unknown action and an unknown field are errors; `is_pipe_name` refuses `..\x`, `\\server\pipe\x`, capitals and one digit less.
-- [ ] Run them: they fail. Write it. Run them: they pass. Commit.
+- [x] Tests: each message goes and comes back; a line over 64 KB, an unknown action and an unknown field are errors; `is_pipe_name` refuses `..\x`, `\\server\pipe\x`, capitals and one digit less.
+- [x] Run them: they fail. Write it. Run them: they pass. Commit.
 
 ### Task 2: the pipe, and who is on the other side
 
@@ -70,8 +70,8 @@
 - `connect(name: &str) -> Result<Connection>`: opened with identification only, so that the other side cannot act as us
 - `Connection::other(&self) -> Result<Other>`, `struct Other { pub program: PathBuf, pub person: String }` (the SID), `Connection::split(self) -> (impl BufRead + Send, impl Write + Send)`
 
-- [ ] Tests, in one process: a message crosses each way; `other()` is this program and this account; a second listener with the same name fails; `wait` ends with an error when nobody comes; reading ends when the other side closes.
-- [ ] Fail, write, pass, commit.
+- [x] Tests, in one process: a message crosses each way; `other()` is this program and this account; a second listener with the same name fails; `wait` ends with an error when nobody comes; reading ends when the other side closes.
+- [x] Fail, write, pass, commit.
 
 ### Task 3: the folders and what comes from older versions
 
@@ -82,8 +82,8 @@
 - `move_old_secure(old: &Path, new: &Path) -> Result<Option<String>>`: the rules of `Move-OldSecure` of 2.9, with its texts
 - `open_data(path: &Path) -> Result<Option<String>>`: the rules of `Protect-Data` of 2.9 for `lang.txt`, `theme.txt`, `window.txt`, `pro.txt`, `warning.ok`, `history.jsonl` and `games.json`
 
-- [ ] Tests on a temporary folder, runner only when they change owners: an old folder with copies is moved whole; both with something, not mixed and a note; a folder of another account, set aside and the history written again without the lines that are not ours; a link is not followed.
-- [ ] Fail, write, pass, commit.
+- [x] Tests on a temporary folder, runner only when they change owners: an old folder with copies is moved whole; both with something, not mixed and a note; a folder of another account, set aside and the history written again without the lines that are not ours; a link is not followed.
+- [x] Fail, write, pass, commit.
 
 ### Task 4: the restore point
 
@@ -91,8 +91,8 @@
 
 **Interfaces, produces:** `System::restore_point(&mut self) -> Result<()>`; `restore::once_a_day(sys, today: &str) -> Result<bool>`, which keeps the date in `HKLM:\SOFTWARE\OptiEleven`, value `RestorePoint`, only when it worked.
 
-- [ ] Tests with `FakeSystem`: the first of the day makes one, the second does not, one that fails is tried again. Runner: a real one, or an error with a reason.
-- [ ] Fail, write, pass, commit.
+- [x] Tests with `FakeSystem`: the first of the day makes one, the second does not, one that fails is tried again. Runner: a real one, or an error with a reason.
+- [x] Fail, write, pass, commit.
 
 ### Task 5: the administrator program
 
@@ -102,9 +102,9 @@
 - Consumes Tasks 1 to 4 and `engine::run`.
 - Produces `Work { sys, store, history, catalog, today, specials }` and `fn answer(&mut self, request: Request, say: &mut dyn FnMut(Event))`.
 
-- [ ] Tests with `FakeSystem`: apply gives `Point`, `Step`, `Done` with the new state, `End`; one that fails does not stop the rest; an id that is not in the catalogue, or retired and applied, gives an error and changes nothing; without a point it says `NoPoint` and changes nothing until `GoOnWithoutPoint`, which only repeats the request that waited; `changes` of `app-xbox` has the line of `app-xbox-popup`.
-- [ ] `main`: only one argument, the name of the pipe. It connects, and goes on only if the other side is `OptiEleven.exe` of its own folder. `person` is the account of the window. It drops the environment and looks for DLLs only in System32 before anything else. It ends when the pipe closes.
-- [ ] Fail, write, pass, commit.
+- [x] Tests with `FakeSystem`: apply gives `Point`, `Step`, `Done` with the new state, `End`; one that fails does not stop the rest; an id that is not in the catalogue, or retired and applied, gives an error and changes nothing; without a point it says `NoPoint` and changes nothing until `GoOnWithoutPoint`, which only repeats the request that waited; `changes` of `app-xbox` has the line of `app-xbox-popup`.
+- [x] `main`: only one argument, the name of the pipe. It connects, and goes on only if the other side is `OptiEleven.exe` of its own folder. `person` is the account of the window. It drops the environment and looks for DLLs only in System32 before anything else. It ends when the pipe closes.
+- [x] Fail, write, pass, commit.
 
 ### Task 6: the texts
 
@@ -112,8 +112,8 @@
 
 **Interfaces, produces:** `Words::load(folder: &Path, language: &str) -> Words`; `Words::t(&self, spanish: &str) -> String`; `Words::of(&self, text: &Text) -> String` for the names of the tweaks; `fn language(saved: Option<&str>, windows: &str) -> &'static str` (`es`, `en`, `fr`, `ar`; any other is `en`).
 
-- [ ] Tests: a text in each language, one that is missing stays in Spanish, patterns with `{0}`; every `t("...")` of `rs/app/src` is in the three files.
-- [ ] Fail, write, pass, commit.
+- [x] Tests: a text in each language, one that is missing stays in Spanish, patterns with `{0}`; every `t("...")` of `rs/app/src` is in the three files.
+- [x] Fail, write, pass, commit.
 
 ### Task 7: the state of the window
 
@@ -124,25 +124,25 @@
 - `Row { id, name, summary, on: Option<bool>, busy: bool, problem: Option<String>, drawing: Drawing }`
 - Tabs: Recommended (the ones with `recommended`), Performance (Rendimiento, Servicios, Interfaz, Actualizaciones), Games and latency (Juegos, Latencia), Privacy and apps (Privacidad, Apps)
 
-- [ ] Tests: the five points of Review Focus that belong here; "Apply all" asks and lists; one without undo asks; Undo of the notice sends the reverse; the search finds without accents and in any language of the catalogue.
-- [ ] Fail, write, pass, commit.
+- [x] Tests: the five points of Review Focus that belong here; "Apply all" asks and lists; one without undo asks; Undo of the notice sends the reverse; the search finds without accents and in any language of the catalogue.
+- [x] Fail, write, pass, commit.
 
 ### Task 8: the window
 
 **Files:** create `rs/reactor/`, `rs/app/Cargo.toml`, `rs/app/build.rs`, `rs/app/src/main.rs`, `rs/app/src/view/*.rs`.
 
-- [ ] Title bar with the search, menu, page, corner notice with the steps, our dialogs. Teal or the accent of Windows. Light, dark or as Windows.
-- [ ] Optimize: tabs, "N recommended", rows with drawing, switch, ring while busy, the reason under the row when it fails.
-- [ ] History: by day, with Undo while there is a copy. Settings: theme, colour, language.
-- [ ] `--demo` opens it with `FakeSystem`. See it on the owner's PC, light, dark, narrow and Arabic. Commit.
+- [x] Title bar with the search, menu, page, corner notice with the steps, our dialogs. Teal or the accent of Windows. Light, dark or as Windows.
+- [x] Optimize: tabs, "N recommended", rows with drawing, switch, ring while busy, the reason under the row when it fails.
+- [x] History: by day, with Undo while there is a copy. Settings: theme, colour, language.
+- [x] `--demo` opens it with `FakeSystem`. See it on the owner's PC, light, dark, narrow and Arabic. Commit.
 
 ### Task 9: all together, on GitHub
 
 **Files:** modify `.github/workflows/rust.yml`, `docs/architecture.md`; create `tests/Window3.Tests.ps1`.
 
-- [ ] Job `window`: build with the runtime inside, open the real window without `--demo`, press a switch with UI Automation, check the registry, press Undo, check it again. Also: `OptiEleven-Admin.exe` with a pipe of another program ends without an answer.
-- [ ] Measure memory and time to open, and the same for 2.9 on the same machine. Write both in the design.
-- [ ] Architecture and security notes. Commit.
+- [x] Job `window`: build with the runtime inside, open the real window without `--demo`, press a switch with UI Automation, check the registry, press Undo, check it again. Also: `OptiEleven-Admin.exe` with a pipe of another program ends without an answer.
+- [x] Measure memory and time to open, and the same for 2.9 on the same machine. Write both in the design.
+- [x] Architecture and security notes. Commit.
 
 ## After this plan
 

@@ -94,10 +94,23 @@ The table joins the WinUI program with and without the runtime inside: their mem
 
 By the rule above, `windows-reactor` wins: Arabic and Narrator work. Two notes:
 
-- 2.9.0 was not measured. It cannot run on this PC, so its numbers need a GitHub runner. The changelog of 2.5.0 speaks of about 330 MB. If 2.9.0 turns out better than the WinUI column, the choice changes.
+- 2.9.0 could not be measured on this PC. It was measured later on GitHub, in the next section, and the choice stands.
 - Slint uses about a fifth of the memory and opens about three times faster. The owner saw this table on 2026-12-28 and chose WinUI.
 
 The first patch for right-to-left is in `optieleven-3-trial/right-to-left.patch`. The one in use is `rs/reactor`, and its `OPTIELEVEN.md` says what it adds. The place for the way to measure the trial is `optieleven-3-trial/measure.ps1`. The patch should be offered to Microsoft, so that we do not carry it for long.
+
+### The window of step 3 against 2.9.0
+
+Both on the same GitHub runner on 2026-12-28 (run 52385223969), five times each, with `rs/measure.ps1`. The number is the one in the middle.
+
+| | 3.0, step 3 | 2.9.0 |
+|---|---|---|
+| Time until there is a window | 0.21 s | 3.25 s |
+| Private memory at rest, all its processes | 43 MB | 172 MB |
+
+- 3.0 only has Optimize, History and Settings so far. The numbers have to be taken again when it does everything that 2.9 does.
+- The administrator program is not in the 43 MB: it starts with the first change. The icon next to the clock of 2.9 (5 MB) is in the 172.
+- On the owner's PC, with the made-up system, the same window uses 62 MB, or 67 MB after opening every tab, and 77 to 92 MB of graphics memory. It opens in 0.2 s, and the first time in 0.57 s.
 
 ## How changes are applied
 
