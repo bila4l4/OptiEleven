@@ -351,6 +351,11 @@ fn is_missing(e: &windows::core::Error) -> bool {
 
 // ---------- registry
 
+/// The names of the keys right below. None is also what comes out when the key is not there or cannot be read.
+pub fn subkeys(path: &str) -> Vec<String> {
+    Key::open(path, false).ok().flatten().map_or_else(Vec::new, |key| key.names())
+}
+
 struct Key(HKEY);
 
 impl Drop for Key {

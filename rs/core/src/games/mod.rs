@@ -2,6 +2,9 @@
 
 pub mod answer;
 pub mod known;
+pub mod library;
 pub mod parts;
+pub mod pc;
 pub mod requirements;
+pub mod settings;
 pub mod steam;

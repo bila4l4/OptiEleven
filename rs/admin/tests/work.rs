@@ -7,6 +7,7 @@ use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
+use optieleven_core::system::System;
 
 const SEEN: (&str, &str) =
     (r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt");
@@ -143,4 +144,37 @@ fn another_account_cannot_change_what_is_of_the_person() {
     let said = pc.apply(&["ui-ext"]);
     assert!(!error_of(&said[2]).is_empty());
     assert!(pc.work.sys.reg.keys().all(|(path, _)| path.starts_with("hklm")));
+}
+
+fn priority(program: &str, on: bool) -> Request {
+    Request::Priority { program: program.into(), on }
+}
+
+#[test]
+fn gives_a_game_high_priority_and_takes_it_back() {
+    let mut pc = Pc::new();
+    let id = "game-priority|witcher3.exe";
+    let key = r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\witcher3.exe\PerfOptions";
+    // no restore point: it is one value, and it has its own undo copy
+    assert_eq!(pc.ask(priority("witcher3.exe", true)), [step(id), done(id, true), Event::End]);
+    assert_eq!(pc.work.sys.reg(key, "CpuPriorityClass").unwrap().value, 3);
+    assert_eq!(pc.work.sys.restore_points, 0);
+    assert_eq!(pc.ask(priority("Witcher3.exe", false)), [step(id), done(id, false), Event::End]);
+    assert!(!pc.work.sys.reg(key, "CpuPriorityClass").unwrap().exists);
+    let entries = pc.work.history.all();
+    assert_eq!(entries.iter().map(|e| e.action.as_str()).collect::<Vec<_>>(), ["apply", "revert"]);
+}
+
+#[test]
+fn does_not_give_priority_to_anything_else() {
+    let mut pc = Pc::new();
+    for wrong in [r"..\a.exe", "*.exe", "game", "", "lsass.exe", "SVCHOST.exe", "explorer.exe"] {
+        let said = pc.ask(priority(wrong, true));
+        assert_eq!(said.len(), 2, "{wrong}");
+        assert!(!error_of(&said[0]).is_empty());
+    }
+    // and the id of the other requests does not reach it
+    let said = pc.apply(&["game-priority|witcher3.exe"]);
+    assert!(!error_of(&said[0]).is_empty());
+    assert!(pc.untouched());
 }

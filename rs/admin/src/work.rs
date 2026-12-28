@@ -3,6 +3,8 @@
 
 use optieleven_core::catalog::Tweak;
 use optieleven_core::engine::{self, Engine, Mode, Special};
+use optieleven_core::games::library::windows_folder;
+use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::restore;
@@ -42,6 +44,15 @@ impl<S: System> Work<S> {
                     self.change(&ids, Mode::Apply, say);
                 }
             }
+            Request::Priority { program, on } => {
+                match priority(&program).filter(|_| !is_of_windows(&program, &windows_folder())) {
+                    Some(t) => self.make(&t, if on { Mode::Apply } else { Mode::Undo }, say),
+                    None => say(refused(
+                        format!("{PRIORITY}{program}"),
+                        "Ese programa no es de un juego.",
+                    )),
+                }
+            }
         }
         say(Event::End);
     }
@@ -66,29 +77,40 @@ impl<S: System> Work<S> {
 
     fn change(&mut self, ids: &[String], mode: Mode, say: &mut dyn FnMut(Event)) {
         for id in ids {
-            if let Err(why) = self.find(id, mode) {
-                let error = Some(why.into());
-                say(Event::Done { id: id.clone(), state: None, error, reboot: false });
-                continue;
-            }
-            say(Event::Step { id: id.clone() });
-            let mut engine = Engine {
-                sys: &mut self.sys,
-                store: &mut self.store,
-                other_account: self.other_account,
-                specials: self.specials,
-            };
-            let outcomes =
-                engine::run(&mut engine, &self.history, &self.catalog, &[id], mode, &mut |_, _| {});
-            for outcome in outcomes {
-                let tweak = self.catalog.iter().find(|t| t.id == outcome.id);
-                say(Event::Done {
-                    state: tweak.and_then(|t| engine.check(t).ok().flatten()),
-                    id: outcome.id,
-                    error: outcome.result.err().map(|e| e.message),
-                    reboot: outcome.reboot,
-                });
+            match self.find(id, mode).cloned() {
+                Ok(t) => self.make(&t, mode, say),
+                Err(why) => say(refused(id.clone(), why)),
             }
         }
     }
+
+    fn make(&mut self, t: &Tweak, mode: Mode, say: &mut dyn FnMut(Event)) {
+        say(Event::Step { id: t.id.clone() });
+        let mut engine = Engine {
+            sys: &mut self.sys,
+            store: &mut self.store,
+            other_account: self.other_account,
+            specials: self.specials,
+        };
+        // the rest of the catalogue goes too: one tweak looks for its notice there
+        let mut catalog = std::borrow::Cow::Borrowed(&self.catalog);
+        if !catalog.iter().any(|other| other.id == t.id) {
+            catalog.to_mut().push(t.clone());
+        }
+        let outcomes =
+            engine::run(&mut engine, &self.history, &catalog, &[&t.id], mode, &mut |_, _| {});
+        for outcome in outcomes {
+            let tweak = catalog.iter().find(|t| t.id == outcome.id);
+            say(Event::Done {
+                state: tweak.and_then(|t| engine.check(t).ok().flatten()),
+                id: outcome.id,
+                error: outcome.result.err().map(|e| e.message),
+                reboot: outcome.reboot,
+            });
+        }
+    }
+}
+
+fn refused(id: String, why: &str) -> Event {
+    Event::Done { id, state: None, error: Some(why.into()), reboot: false }
 }

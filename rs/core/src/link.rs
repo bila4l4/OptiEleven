@@ -1,7 +1,8 @@
 //! What the window and the administrator program say to each other: one JSON object in each line.
 //!
 //! The window has no administrator rights, so what it says is not trusted: only these actions, with ids that are looked up
-//! in the catalogue. There is no way to name a file, a command or a value.
+//! in the catalogue, and the bare name of a program to give it priority. There is no way to name a file, a command or a
+//! value.
 
 use std::io::{BufRead, Error, ErrorKind, Read, Result, Write};
 
@@ -23,6 +24,11 @@ pub enum Request {
     },
     /// The person has read why there is no restore point, and wants the changes that are waiting.
     GoOnWithoutPoint,
+    /// The high priority of a game, by the name of its program: `game.exe`.
+    Priority {
+        program: String,
+        on: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
