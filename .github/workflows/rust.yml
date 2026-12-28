@@ -1,0 +1,45 @@
+# Checks the engine of 3.0 (rs/): format, lint, tests, and that it does the same as 2.9. Its tests change Windows (services,
+# tasks, registry), which is why they run here and never on a normal PC. No secrets, nothing is published.
+name: Rust
+
+on:
+  push:
+    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'OptiEleven/tools/tweaks/**', '.github/workflows/rust.yml']
+  pull_request:
+    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'OptiEleven/tools/tweaks/**', '.github/workflows/rust.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # two jobs, so that both start at once and neither finds what the other changed
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --manifest-path rs/Cargo.toml --all --check
+      - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path rs/Cargo.toml --locked --no-fail-fast -- --include-ignored
+
+  parity:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --manifest-path rs/Cargo.toml --locked --example engine
+      - name: Compare with 2.9
+        shell: powershell
+        run: |
+          $env:OE_PARITY = Join-Path $PWD 'rs\target\debug\examples\engine.exe'
+          if (-not (Test-Path $env:OE_PARITY)) { throw 'the program was not built' }
+          Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -MinimumVersion 5.0.0
+          $r = Invoke-Pester -Path tests\Parity.Tests.ps1 -Output Detailed -PassThru
+          # everything skipped would look like a success
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 20) { exit 1 }
