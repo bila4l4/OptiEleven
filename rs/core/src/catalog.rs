@@ -23,6 +23,17 @@ pub enum StartType {
     Disabled,
 }
 
+impl StartType {
+    /// The number that Windows keeps. "Delayed" is automatic with something more.
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Auto | Self::Delayed => 2,
+            Self::Manual => 3,
+            Self::Disabled => 4,
+        }
+    }
+}
+
 /// A text in every language: "es" -> "Telemetría mínima".
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Text(pub BTreeMap<String, String>);
