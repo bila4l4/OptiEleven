@@ -2,3 +2,5 @@
 *.ps1 -text
 *.cmd -text
 *.json -text
+# rustfmt checks that these end in LF, also where git writes CRLF by default (the runners of GitHub)
+*.rs text eol=lf

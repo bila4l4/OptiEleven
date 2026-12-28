@@ -39,7 +39,9 @@ Describe 'The new engine and the one of 2.9' -Skip:(-not $script:Run) {
         function Get-State($t) {
             $s = [ordered]@{
                 Reg  = @($t.Reg | Where-Object { $_ } | ForEach-Object { Get-RegState $_ })
-                Svc  = @($t.Svc | Where-Object { $_ } | ForEach-Object { Get-SvcState $_.Name })
+                # Windows drops the mark of delayed start when a service stops being automatic, and without that it means nothing
+                Svc  = @($t.Svc | Where-Object { $_ } | ForEach-Object { Get-SvcState $_.Name } | Where-Object { $_ } |
+                        ForEach-Object { if ($_.Start -ne 2) { $_.Delayed = $false }; $_ })
                 Task = @($t.Task | Where-Object { $_ } | ForEach-Object { Get-TaskState $_ })
                 More = $(if ($t.Custom -and $t.Custom.Backup) { & $t.Custom.Backup })
                 On   = $(if ($t.Custom) { & $t.Custom.Test $null })
@@ -79,7 +81,17 @@ Describe 'The new engine and the one of 2.9' -Skip:(-not $script:Run) {
         }
         $applied = Get-State $t
         (New-Engine 'check' $Id).$Id | Should -Be (Test-Tweak $t)
-        (New-Engine 'undo' $Id).$Id | Should -BeNullOrEmpty
+        $undone = (New-Engine 'undo' $Id).$Id
+        if ($undone) {
+            # hibernation again: a virtual machine turns it off but not on. Then 2.9 must fail with the same copy
+            $script:Store = Read-Store
+            { Invoke-RevertTweak $t } | Should -Throw -Because "the new one said: $($undone.error)"
+            Clear-Copies
+            (New-Engine 'apply' $Id).$Id | Should -BeNullOrEmpty
+            Get-State $t | Should -Be $applied
+            Set-ItResult -Skipped -Because "neither can undo it here: $($undone.error)"
+            return
+        }
         Get-State $t | Should -Be $before
 
         Clear-Copies
