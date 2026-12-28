@@ -207,7 +207,8 @@ pub struct Asker {
 }
 
 const COVER: (u32, u32) = (240, 360);
-const WIDE: (u32, u32) = (960, 310);
+/// The whole width of the page at the scale of most laptops.
+const WIDE: (u32, u32) = (1452, 330);
 const MOST_TEXT: usize = 2 << 20;
 const MOST_PICTURE: usize = 8 << 20;
 

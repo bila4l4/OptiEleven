@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use optieleven_app::games::{
-    About, Card, GameMessage, SETTINGS, Search, Who, holds_back, setting_id, setting_words, verdict,
+    About, Card, GameMessage, SETTINGS, Search, Who, holds_back, setting_id, setting_words, tidy,
+    verdict,
 };
 use optieleven_app::net::NetError;
 use optieleven_app::picture::Picture;
@@ -198,6 +199,11 @@ fn tile(look: &Look, card: &Card) -> View {
         .tooltip(card.name.clone())
 }
 
+/// One of the drawings of Windows.
+fn glyph(which: &str, size: f64) -> TextBlock {
+    TextBlock::new().text(which).font_family("Segoe Fluent Icons").font_size(size)
+}
+
 fn small(text: String) -> View {
     TextBlock::new().text(text).font_size(12.0).opacity(0.78).into()
 }
@@ -254,7 +260,12 @@ fn cover(picture: Option<&Picture>, name: &str, (width, height): (f64, f64)) -> 
                 .text_trimming(TextTrimming::CharacterEllipsis)
                 .margin(12.0)
                 .vertical_alignment(VerticalAlignment::Bottom);
-            place.background(Color::rgb(r, g, b)).content(name).into()
+            let mark = glyph("\u{E7FC}", width / 2.2)
+                .foreground(Color::argb(70, 255, 255, 255))
+                .margin(12.0)
+                .horizontal_alignment(HorizontalAlignment::Right);
+            let both = Grid::new().children((mark, name));
+            place.background(Color::rgb(r, g, b)).content(both).into()
         }
     }
 }
@@ -269,7 +280,7 @@ fn one(look: &Look, game: &Card) -> View {
         .automation_id("games-back")
         .automation_name(look.t("Volver a Juegos"))
         .content(StackPanel::new().orientation(Orientation::Horizontal).spacing(8.0).children((
-            SymbolIcon::new().symbol(Symbol::Back),
+            glyph("\u{E72B}", 13.0).vertical_alignment(VerticalAlignment::Center),
             TextBlock::new().text(look.t("Volver a Juegos")),
         )))
         .horizontal_alignment(HorizontalAlignment::Left)
@@ -407,13 +418,9 @@ fn lines(look: &Look, details: &Details, answer: &Answer) -> View {
         .iter()
         // the Windows of the person is only worth a line when it is not enough
         .filter(|line| line.part != Part::Windows || line.cap == Some(Quality::NotEnough))
-        .map(|line| {
-            KeyedView::new(
-                format!("{:?}", line.part),
-                compare(look, line, wanted, asks.rec.is_some()),
-            )
-        });
-    let mut parts: Vec<KeyedView> = rows.collect();
+        .map(|line| (format!("{:?}", line.part), compare(look, line, wanted, asks.rec.is_some())));
+    let rows: Vec<(String, View)> = rows.collect();
+    let mut parts = vec![KeyedView::new("parts", beside(look, rows))];
     if let Some(disk) = answer.disk {
         let free = look.state.games().free();
         let text = match free {
@@ -431,11 +438,28 @@ fn lines(look: &Look, details: &Details, answer: &Answer) -> View {
     card(StackPanel::new().spacing(16.0).keyed_children(parts)).into()
 }
 
+/// Side by side when there is room, so that all of it is seen at once.
+fn beside(look: &Look, parts: Vec<(String, View)>) -> View {
+    if look.narrow {
+        let parts = parts.into_iter().map(|(key, part)| KeyedView::new(key, part));
+        return StackPanel::new().spacing(16.0).keyed_children(parts).into();
+    }
+    let columns = vec![GridLength::STAR; parts.len()];
+    let place = |((key, part), column)| {
+        KeyedView::new(key, Border::new().grid_column(column).content(part))
+    };
+    let parts = parts.into_iter().zip(0..).map(place);
+    Grid::new().columns(columns).column_spacing(28.0).keyed_children(parts).into()
+}
+
 fn compare(look: &Look, line: &Line, wanted: &Needs, recommended: bool) -> View {
     let pc = look.state.games().pc();
     let (mine, asked) = match line.part {
-        Part::Gpu => (pc.gpu.clone(), wanted.gpu.clone().or_else(|| wanted.vram.map(gigabytes))),
-        Part::Cpu => (pc.cpu.clone(), wanted.cpu.clone()),
+        Part::Gpu => {
+            let asked = wanted.gpu.as_deref().map(tidy);
+            (tidy(&pc.gpu), asked.or_else(|| wanted.vram.map(gigabytes)))
+        }
+        Part::Cpu => (tidy(&pc.cpu), wanted.cpu.as_deref().map(tidy)),
         Part::Ram => (gigabytes(pc.ram), wanted.ram.map(gigabytes)),
         Part::Windows => {
             (pc.windows.to_string(), wanted.windows.map(|windows| windows.to_string()))

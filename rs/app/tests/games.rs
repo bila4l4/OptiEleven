@@ -43,9 +43,8 @@ fn pc() -> Pc {
 fn details() -> Details {
     let min =
         "Processor: Intel Core i5-8400\nMemory: 8 GB RAM\nGraphics: NVIDIA GeForce GTX 1060".into();
-    let rec =
-        "Processor: Intel Core i7-9700\nMemory: 16 GB RAM\nGraphics: NVIDIA GeForce RTX 3070"
-            .into();
+    let rec = "Processor: Intel Core i7-9700\nMemory: 16 GB RAM\nGraphics: NVIDIA GeForce RTX 3070"
+        .into();
     Details { name: "Ten".into(), picture: None, min, rec }
 }
 
@@ -372,4 +371,35 @@ fn a_game_added_by_hand_opens_and_a_wrong_one_says_why() {
     assert!(s.games().opened().is_none());
     say(&mut s, GameMessage::Added(Err("Ese no".into())));
     assert_eq!(s.notice().unwrap().text, "Ese no");
+}
+
+#[test]
+fn a_part_is_said_as_people_say_it() {
+    use optieleven_app::games::tidy;
+    for (long, short) in [
+        ("12th Gen Intel(R) Core(TM) i5-12400F", "Intel Core i5-12400F"),
+        ("Intel(R) Core(TM) i7-8700K CPU @ 3.70GHz", "Intel Core i7-8700K"),
+        ("AMD Ryzen 5 PRO 6650U with Radeon Graphics", "AMD Ryzen 5 PRO 6650U"),
+        ("AMD Radeon(TM) Graphics", "AMD Radeon Graphics"),
+        (
+            "NVIDIA GeForce RTX 2070 or AMD Radeon RX 5700 XT",
+            "NVIDIA GeForce RTX 2070 · AMD Radeon RX 5700 XT",
+        ),
+    ] {
+        assert_eq!(tidy(long), short);
+    }
+}
+
+#[test]
+fn an_accent_does_not_send_a_game_to_the_end() {
+    let s = state(
+        None,
+        vec![
+            game("steam:1", "Zeta", Some(1)),
+            game("steam:2", "Último", Some(2)),
+            game("steam:3", "Alfa", Some(3)),
+        ],
+    );
+    let names: Vec<_> = s.games().cards().unwrap().iter().map(|card| card.name.as_str()).collect();
+    assert_eq!(names, ["Alfa", "Último", "Zeta"]);
 }

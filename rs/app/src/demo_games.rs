@@ -122,7 +122,7 @@ pub fn shelf(folder: &Arc<TempDir>) -> Shelf {
         write(&steam.join(format!("steamapps/common/{name}/{name}.exe")), b"made up");
         let pictures = steam.join(format!("appcache/librarycache/{id}"));
         write(&pictures.join("library_600x900.jpg"), &paint(game, 240, 360));
-        write(&pictures.join("library_hero.jpg"), &paint(game, 960, 310));
+        write(&pictures.join("library_hero.jpg"), &paint(game, 1452, 330));
     }
     // one of another store, that has no cover
     let epic = folder.path().join("Epic");
@@ -176,7 +176,7 @@ pub fn asker(pace: Duration) -> Asker {
             return Ok(answer.to_string().into_bytes());
         }
         let wide = url.contains("hero");
-        Ok(if wide { paint(game, 960, 310) } else { paint(game, 240, 360) })
+        Ok(if wide { paint(game, 1452, 330) } else { paint(game, 240, 360) })
     };
     Asker::new(Box::new(get), None, Duration::ZERO)
 }

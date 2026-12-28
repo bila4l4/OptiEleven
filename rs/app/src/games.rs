@@ -349,8 +349,10 @@ impl Games {
             GameMessage::Found(found) => {
                 (self.pc, self.free) = (found.pc, found.free);
                 let known = known();
-                self.cards =
-                    Some(found.games.into_iter().map(|game| card_of(game, &known)).collect());
+                let mut cards: Vec<Card> =
+                    found.games.into_iter().map(|game| card_of(game, &known)).collect();
+                cards.sort_by_cached_key(|card| plain(&card.name));
+                self.cards = Some(cards);
                 if self.entered {
                     self.queue_all();
                 }
@@ -662,4 +664,20 @@ pub fn plain(text: &str) -> String {
     };
     let kept = text.chars().filter(|c| !"®™©".contains(*c)).collect::<String>().to_lowercase();
     kept.chars().map(without).collect()
+}
+
+/// The name of a part as people say it: without the signs of a registered name, the generation and the speed. The two
+/// brands that a studio accepts are parted by a dot, which is the same in every language.
+pub fn tidy(name: &str) -> String {
+    let mut text = name.replace(" or ", " · ").replace(" / ", " · ");
+    for sign in ["(R)", "(TM)", "(C)", "®", "™", "©", " with Radeon Graphics", " CPU"] {
+        text = text.replace(sign, "");
+    }
+    let text = text.split(" @ ").next().unwrap_or_default();
+    let words = text.split_whitespace().collect::<Vec<_>>();
+    let words = match &words[..] {
+        [number, "Gen", rest @ ..] if number.ends_with("th") => rest,
+        all => all,
+    };
+    words.join(" ")
 }
