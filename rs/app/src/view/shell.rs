@@ -1,0 +1,410 @@
+//! The frame: title bar with the search, menu, page, the notice of the corner and the dialogs.
+
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+use optieleven_app::state::{
+    Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
+};
+use optieleven_app::{this_pc, worker};
+use optieleven_core::catalog::built_in;
+use windows_reactor::*;
+
+use super::{Look, history, optimize, quiet, settings, strong};
+
+/// What the command line said.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Options {
+    pub demo: bool,
+    /// `--demo ar`: in that language, because the made-up Windows keeps no preferences.
+    pub language: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Event {
+    State(Message),
+    Scheme(ColorScheme),
+    Size(WindowSize),
+    /// The button of the menu.
+    Menu,
+    /// The menu opened or closed by itself, like when the person presses outside it.
+    MenuIs(bool),
+    /// The time of this notice is over.
+    NoticeOver(u64),
+    Nothing,
+}
+
+pub struct Shell {
+    state: State,
+    orders: Sender<Order>,
+    dark: bool,
+    width: f64,
+    /// The menu beside the page is open, or only its icons are there.
+    menu: bool,
+    /// When there is no room beside the page, the menu is over it for a moment.
+    menu_over: bool,
+    notices: u64,
+    timer: Option<ComponentTimer>,
+}
+
+impl Shell {
+    /// There is room for the menu beside the page.
+    fn wide(&self) -> bool {
+        self.width >= 1000.0
+    }
+
+    fn act(&mut self, message: Message) {
+        for order in self.state.update(message) {
+            // the thread lives as long as the window
+            let _ = self.orders.send(order);
+        }
+    }
+}
+
+impl Component for Shell {
+    type Input = Options;
+    type Message = Event;
+
+    fn create(options: &Options, context: &ComponentContext<Self>) -> Self {
+        let to = context.completion();
+        let say = move |message| {
+            // when the window is closed nobody hears it
+            let _ = to.clone().complete(Event::State(message));
+        };
+        #[cfg(feature = "demo")]
+        let demo = options.demo.then(|| {
+            use optieleven_app::demo::Demo;
+            worker::start(|| Demo::new(Duration::from_millis(700)), say.clone())
+        });
+        #[cfg(not(feature = "demo"))]
+        let demo = { options.demo.then(|| unreachable!("main looks at it")) };
+        let made_up = demo.is_some();
+        let orders = demo.unwrap_or_else(|| worker::start(this_pc::ThisPc::open, say));
+        let settings = if made_up {
+            Settings { language: options.language.clone(), ..Settings::default() }
+        } else {
+            this_pc::settings()
+        };
+        let state = State::new(built_in().tweaks, settings, &this_pc::windows_language());
+        let ids = state.tweaks().iter().map(|t| t.id.clone()).collect();
+        let _ = orders.send(Order::Read(ids));
+        let _ = orders.send(Order::ReadHistory);
+        Self {
+            state,
+            orders,
+            dark: false,
+            width: 1180.0,
+            menu: true,
+            menu_over: false,
+            notices: 0,
+            timer: None,
+        }
+    }
+
+    fn update(&mut self, event: Event, context: &ComponentContext<Self>) {
+        /// Long enough to read it and to reach the button with the keyboard.
+        const NOTICE: Duration = Duration::from_secs(10);
+        match event {
+            Event::State(message) => {
+                let before = self.state.notice().cloned();
+                self.act(message);
+                let now = self.state.notice();
+                if now.is_some_and(|n| n.undo.is_some()) && now != before.as_ref() {
+                    self.notices += 1;
+                    let over = Event::NoticeOver(self.notices);
+                    self.timer = Some(context.set_timeout(NOTICE, over));
+                }
+            }
+            Event::Scheme(scheme) => self.dark = scheme == ColorScheme::Dark,
+            Event::Size(size) => self.width = size.width,
+            Event::Menu if self.wide() => self.menu = !self.menu,
+            Event::Menu => self.menu_over = !self.menu_over,
+            // beside the page only the button closes it: the changes of size close it too, and say so late
+            Event::MenuIs(open) => self.menu_over = open && !self.wide(),
+            Event::NoticeOver(which) if which == self.notices => self.act(Message::CloseNotice),
+            Event::NoticeOver(_) | Event::Nothing => {}
+        }
+    }
+
+    fn view(&self, _: &Options, context: &mut ViewContext<Self>) -> View {
+        let state = &self.state;
+        context.window_title("OptiEleven");
+        context.on_color_scheme(context.callback(Event::Scheme));
+        context.on_window_size(context.callback(Event::Size));
+        context.window_visuals(
+            WindowVisuals::new()
+                .client_size(1180.0, 760.0)
+                .constraints(WindowConstraints {
+                    min_width: Some(500.0),
+                    min_height: Some(400.0),
+                    ..WindowConstraints::default()
+                })
+                .backdrop(SystemBackdrop::Mica)
+                .right_to_left(state.words().right_to_left())
+                .theme(match state.settings().theme {
+                    Theme::System => WindowTheme::System,
+                    Theme::Light => WindowTheme::Light,
+                    Theme::Dark => WindowTheme::Dark,
+                }),
+        );
+        let look = Look { state, dark: self.dark, narrow: self.width < 720.0, context };
+        let page = match state.page() {
+            Page::Optimize => optimize::page(&look),
+            Page::History => history::page(&look),
+            Page::Settings => settings::page(&look),
+        };
+        let edge = if look.narrow { 16.0 } else { 36.0 };
+        // at the end there is room for the notice of the corner
+        let page = Border::new()
+            .padding(Thickness::new(edge, 20.0, edge, 96.0))
+            .max_width(1040.0)
+            .content(page);
+        // The grid keeps the page in the middle: straight inside the ScrollViewer, a page that
+        // reaches its largest width is put 150 points too far to the right.
+        let page = Grid::new().children((page,));
+        // a new page starts at its top
+        let place = format!("{:?}{:?}{}", state.page(), state.tab(), state.is_one_result());
+        let page = Grid::new().keyed_children([
+            KeyedView::new(place, ScrollViewer::new().content(page)),
+            KeyedView::new("corner", corner(&look)),
+        ]);
+        let menu_open = if self.wide() { self.menu } else { self.menu_over };
+        let menu = NavigationView::new()
+            .grid_row(1)
+            .is_settings_visible(false)
+            // its button is in the title bar, where it does not cover the page when there is little room
+            .is_pane_toggle_button_visible(false)
+            .is_pane_open(menu_open)
+            .pane_display_mode(match self.width {
+                _ if self.wide() => NavigationViewPaneDisplayMode::Left,
+                width if width >= 640.0 => NavigationViewPaneDisplayMode::LeftCompact,
+                _ => NavigationViewPaneDisplayMode::LeftMinimal,
+            })
+            .on_is_pane_open_changed(context.callback(Event::MenuIs))
+            .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
+            .always_show_header(false)
+            .open_pane_length(220.0)
+            .keyed_menu_items([
+                item(&look, Page::Optimize, Symbol::Repair),
+                item(&look, Page::History, Symbol::Clock),
+            ])
+            .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
+            .on_selected_tag_changed(context.callback(|tag: Option<Rc<str>>| {
+                let page = Page::ALL.into_iter().find(|p| tag.as_deref() == Some(p.name()));
+                page.map_or(Event::Nothing, |page| Event::State(Message::Go(page)))
+            }))
+            .content(page);
+        Grid::new()
+            .rows([GridLength::Auto, GridLength::STAR])
+            .children((bar(&look), menu))
+            .content_dialog(dialog(&look))
+    }
+}
+
+fn bar(look: &Look) -> View {
+    let found = look.state.suggestions().into_iter().map(|found| found.text);
+    let search = AutoSuggestBox::new()
+        .placeholder_text(look.t("Buscar un ajuste"))
+        .automation_name(look.t("Buscar un ajuste"))
+        .query_icon(Symbol::Find)
+        .items_source(found)
+        .text(look.state.search())
+        .on_text_changed(
+            look.context.callback(|text: Rc<str>| Event::State(Message::Search(text.to_string()))),
+        )
+        .on_suggestion_chosen(
+            look.context.callback(|text: Rc<str>| Event::State(Message::Chosen(text.to_string()))),
+        )
+        .min_width(if look.narrow { 180.0 } else { 380.0 })
+        .vertical_alignment(VerticalAlignment::Center);
+    TitleBar::new()
+        .title("OptiEleven")
+        .preferred_height(WindowTitleBarHeight::Tall)
+        .is_pane_toggle_button_visible(true)
+        .on_pane_toggle_requested(look.context.message(Event::Menu))
+        .icon(Icon::image_svg(EncodedImage::from_static(if look.dark {
+            include_bytes!("logo-dark.svg")
+        } else {
+            include_bytes!("../../../../OptiEleven/assets/logo.svg")
+        })))
+        .content(search)
+        .into()
+}
+
+fn item(look: &Look, page: Page, icon: Symbol) -> KeyedView {
+    let item = NavigationViewItem::new()
+        .tag(page.name())
+        .icon(icon)
+        .is_selected(look.state.page() == page)
+        .content(look.t(page.name()));
+    KeyedView::new(page.name(), item)
+}
+
+/// Over the page: what is being done, or what was done.
+fn corner(look: &Look) -> View {
+    let mut parts = Vec::new();
+    if look.state.restart_pending() {
+        parts.push(KeyedView::new("restart", restart(look)));
+    }
+    if let Some(steps) = look.state.steps() {
+        parts.push(KeyedView::new("steps", steps_panel(look, steps)));
+    } else if let Some(notice) = look.state.notice() {
+        parts.push(KeyedView::new("notice", notice_panel(look, notice)));
+    }
+    StackPanel::new()
+        .spacing(8.0)
+        .children_transitions([ThemeTransition::Entrance])
+        .margin(20.0)
+        .horizontal_alignment(HorizontalAlignment::Right)
+        .vertical_alignment(VerticalAlignment::Bottom)
+        .keyed_children(parts)
+        .into()
+}
+
+fn panel(content: impl Into<View>) -> Border {
+    Border::new()
+        .background(ThemeBrush::SolidBackground)
+        .border_brush(ThemeBrush::CardStroke)
+        .border_thickness(1.0)
+        .corner_radius(8.0)
+        .padding(16.0)
+        .content(content)
+}
+
+fn restart(look: &Look) -> View {
+    let text = look.t("Reinicia el PC cuando quieras para terminar un cambio.");
+    let icon = SymbolIcon::new().symbol(Symbol::Refresh);
+    panel(StackPanel::new().orientation(Orientation::Horizontal).spacing(12.0).children((
+        icon,
+        strong(text).max_width(300.0).automation_live_setting(AutomationLiveSetting::Polite),
+    )))
+    .into()
+}
+
+fn notice_panel(look: &Look, notice: &Notice) -> View {
+    let text = strong(notice.text.clone())
+        .max_width(340.0)
+        .vertical_alignment(VerticalAlignment::Center)
+        .automation_live_setting(AutomationLiveSetting::Polite);
+    let mut parts = vec![KeyedView::new("text", text)];
+    if notice.undo.is_some() {
+        let undo = Button::new().on_click(look.does(Message::UndoNotice));
+        parts.push(KeyedView::new("undo", undo.content(look.t("Deshacer"))));
+    }
+    let close = Button::new()
+        .style(ButtonStyle::Subtle)
+        .on_click(look.does(Message::CloseNotice))
+        .automation_name(look.t("Cerrar"))
+        .content(SymbolIcon::new().symbol(Symbol::Cancel));
+    parts.push(KeyedView::new("close", close));
+    panel(
+        StackPanel::new().orientation(Orientation::Horizontal).spacing(12.0).keyed_children(parts),
+    )
+    .into()
+}
+
+fn steps_panel(look: &Look, steps: &Steps) -> View {
+    /// The ones that fit without covering the page.
+    const SHOWN: usize = 5;
+    let ended = |p: Progress| matches!(p, Progress::Done | Progress::Failed);
+    let done = steps.items.iter().filter(|step| ended(step.progress)).count();
+    let all = steps.items.len();
+    let mut lines = Vec::new();
+    if let Some(point) = steps.point {
+        let name = look.t("Punto de restauración de Windows");
+        lines.push(KeyedView::new("point", step(look, &name, point)));
+    }
+    let first = done.saturating_sub(1).min(all.saturating_sub(SHOWN));
+    for item in steps.items.iter().skip(first).take(SHOWN) {
+        lines.push(KeyedView::new(item.id.clone(), step(look, &item.name, item.progress)));
+    }
+    let heading = look.state.with("{0} de {1} hechos", &[&done.to_string(), &all.to_string()]);
+    let making_point = steps.point == Some(Progress::Doing);
+    panel(
+        StackPanel::new().width(320.0).spacing(10.0).children((
+            strong(if making_point { look.t("Preparando el camino de vuelta") } else { heading }),
+            ProgressBar::new()
+                .maximum(all as f64)
+                .value(done as f64)
+                .is_indeterminate(making_point)
+                .automation_name(look.t("Aplicando los cambios")),
+            StackPanel::new().spacing(6.0).keyed_children(lines),
+        )),
+    )
+    .into()
+}
+
+fn step(look: &Look, name: &str, progress: Progress) -> View {
+    let sign: View = match progress {
+        Progress::Doing => ProgressRing::new().is_active(true).width(16.0).height(16.0).into(),
+        Progress::Done => SymbolIcon::new().symbol(Symbol::Accept).into(),
+        Progress::Failed => SymbolIcon::new().symbol(Symbol::Important).into(),
+        Progress::Waiting => Border::new().into(),
+    };
+    let word = match progress {
+        Progress::Waiting | Progress::Doing => name.to_string(),
+        Progress::Done => name.to_string(),
+        Progress::Failed => look.state.with("{0}: no se pudo", &[name]),
+    };
+    let text = TextBlock::new()
+        .text(word)
+        .font_size(13.0)
+        .opacity(if progress == Progress::Waiting { 0.6 } else { 1.0 })
+        .text_wrapping(TextWrapping::Wrap)
+        .grid_column(1);
+    Grid::new()
+        .columns([GridLength::Pixel(20.0), GridLength::STAR])
+        .column_spacing(10.0)
+        .children((sign, text))
+        .into()
+}
+
+fn dialog(look: &Look) -> ContentDialog {
+    let state = look.state;
+    let closed = look.context.callback(|result| {
+        let yes = result == ContentDialogResult::Primary;
+        Event::State(if yes { Message::Yes } else { Message::No })
+    });
+    let base = ContentDialog::new().on_closed(closed).close_button_text(look.t("Cancelar"));
+    let Some(dialog) = state.dialog() else {
+        return base.is_open(false);
+    };
+    let base = base.is_open(true).default_button(ContentDialogButton::Close);
+    match dialog {
+        Dialog::NoWayBack { name } => base
+            .title(name)
+            .primary_button_text(look.t("Quitar"))
+            .content(quiet(look.t("Esto no se puede deshacer desde OptiEleven."))),
+        Dialog::Restart { name } => base
+            .title(name)
+            .primary_button_text(look.t("Aplicar"))
+            .default_button(ContentDialogButton::Primary)
+            .content(quiet(
+                look.t("Se nota después de reiniciar el PC. Puedes reiniciar cuando quieras."),
+            )),
+        Dialog::NoPoint { why } => base
+            .title(look.t("Windows no pudo crear un punto de restauración"))
+            .primary_button_text(look.t("Seguir sin él"))
+            .content(quiet(format!(
+                "{why}\n\n{}",
+                look.t("Cada ajuste guarda su propia copia para deshacer, así que puedes seguir.")
+            ))),
+        Dialog::Several { names, restart } => {
+            let count = names.len().to_string();
+            let more = if *restart {
+                look.t("Se pueden deshacer uno a uno. Alguno se nota después de reiniciar.")
+            } else {
+                look.t("Se pueden deshacer uno a uno.")
+            };
+            let names = names.iter().map(|name| KeyedView::new(name.clone(), quiet(name.clone())));
+            let names = ScrollViewer::new()
+                .max_height(260.0)
+                .content(StackPanel::new().spacing(4.0).keyed_children(names));
+            base.title(state.with("¿Aplicar {0} ajustes?", &[&count]))
+                .primary_button_text(look.t("Aplicar"))
+                .default_button(ContentDialogButton::Primary)
+                .content(StackPanel::new().spacing(12.0).children((strong(more), names)))
+        }
+    }
+}

@@ -107,16 +107,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "windows",
+ "winresource",
 ]
 
 [[package]]
 name = "optieleven-app"
 version = "3.0.0"
 dependencies = [
+ "optieleven-admin",
  "optieleven-core",
  "serde",
  "serde_json",
  "tempfile",
+ "windows",
+ "windows-core",
+ "windows-reactor",
+ "windows-reactor-setup",
+ "winresource",
 ]
 
 [[package]]
@@ -260,6 +267,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "version_check"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
 name = "windows"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -350,6 +363,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-reactor"
+version = "0.101.0"
+dependencies = [
+ "windows-collections",
+ "windows-core",
+ "windows-future",
+ "windows-reference",
+ "windows-threading",
+ "windows-time",
+ "windows-window",
+]
+
+[[package]]
+name = "windows-reactor-setup"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a96af2a2082794aa1eef06a169f9a8f5e1a6a808f05da17441287203a314cc58"
+
+[[package]]
 name = "windows-reference"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -411,6 +443,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "186ef23b1710095987bf5281bd19e3669934d4353946f24cbdcfd0ed4f2deff6"
 dependencies = [
  "windows-core",
+]
+
+[[package]]
+name = "windows-window"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63801e9bea16603bf855cac3ec3c9e3574dda12eabb442a99d7c771b5fbf5a8f"
+dependencies = [
+ "windows-core",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
 ]
 
 [[package]]

@@ -1,5 +1,6 @@
 [workspace]
 members = ["core", "admin", "app"]
+exclude = ["reactor"]
 resolver = "3"
 
 [workspace.package]
@@ -15,6 +16,14 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tempfile = "3.27.0"
 windows = "0.101.0"
+windows-core = "0.101.0"
+windows-reactor = "0.101.0"
+windows-reactor-setup = "0.101.0"
+winresource = { version = "0.1", default-features = false }
+
+# the published library with our additions: reactor/OPTIELEVEN.md says which
+[patch.crates-io]
+windows-reactor = { path = "reactor" }
 
 [profile.release]
 lto = "thin"

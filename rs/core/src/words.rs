@@ -10,6 +10,9 @@ use crate::catalog::Text;
 
 pub const LANGUAGES: [&str; 4] = ["es", "en", "fr", "ar"];
 
+/// Each one in its own language, in the same order, so that anybody finds theirs.
+pub const LANGUAGE_NAMES: [&str; 4] = ["Español", "English", "Français", "العربية"];
+
 #[derive(Default, Deserialize)]
 struct File {
     #[serde(default)]

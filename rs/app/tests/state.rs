@@ -375,3 +375,35 @@ fn the_settings_of_older_versions_are_kept() {
     new.save(folder.path()).unwrap();
     assert_eq!(Settings::load(folder.path(), &[]), new);
 }
+
+#[test]
+fn the_texts_that_the_other_test_cannot_find_are_translated() {
+    let names = Page::ALL.map(Page::name).into_iter().chain(Tab::ALL.map(Tab::name));
+    let gone = [Gone::Refused, Gone::NotFound, Gone::Lost].map(Gone::why);
+    let actions = ["Aplicado", "Deshecho", "No se pudo"];
+    let states = [
+        "Deshaciendo…",
+        "Aplicando…",
+        "Quitado",
+        "Activado",
+        "Desactivado",
+        "No se sabe",
+        "Tema",
+        "Claro u oscuro.",
+        "Color",
+        "Se ve la próxima vez que abras OptiEleven.",
+        "Idioma",
+        "Cambia al momento.",
+        "Como Windows",
+        "Claro",
+        "Oscuro",
+        "Verde de OptiEleven",
+        "El de Windows",
+    ];
+    let texts: Vec<_> = names.chain(gone).chain(actions).chain(states).collect();
+    for language in ["en", "fr", "ar"] {
+        let words = optieleven_core::words::Words::new(language);
+        let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();
+        assert!(missing.is_empty(), "{language}: {missing:#?}");
+    }
+}

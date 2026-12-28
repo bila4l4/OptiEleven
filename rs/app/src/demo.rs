@@ -1,0 +1,85 @@
+//! A made-up Windows, to see the window without changing anything of the PC.
+
+use std::time::Duration;
+
+use optieleven_admin::work::Work;
+use optieleven_core::catalog::built_in;
+use optieleven_core::engine::Engine;
+use optieleven_core::fake::FakeSystem;
+use optieleven_core::history::{Entry, History};
+use optieleven_core::link::{Event, Request};
+use optieleven_core::special::special;
+use optieleven_core::store::Store;
+use tempfile::TempDir;
+
+use crate::state::{Message, Settings};
+use crate::worker::{Place, Say};
+
+/// Already applied when it opens.
+const APPLIED: [&str; 5] =
+    ["game-mouse", "priv-widgets", "priv-feedback", "perf-bgapps", "wu-delivery"];
+
+/// It fails, to see how that looks.
+const FAILS: &str = r"HKCU:\Control Panel\Accessibility\StickyKeys\Flags";
+
+pub struct Demo {
+    work: Work<FakeSystem>,
+    /// How long each change takes.
+    pace: Duration,
+    _folder: TempDir,
+}
+
+impl Demo {
+    pub fn new(pace: Duration) -> Self {
+        let folder = tempfile::tempdir().expect("the temporary folder can be written");
+        let mut sys = FakeSystem::default();
+        sys.fail_on.insert(FAILS.into());
+        let mut work = Work {
+            sys,
+            store: Store::open(&folder.path().join("backup.json")).expect("the folder is new"),
+            history: History::open(&folder.path().join("history.jsonl"), &[]),
+            catalog: built_in().tweaks,
+            other_account: false,
+            specials: special,
+            today: || "2026-12-28".into(),
+            waiting: None,
+            without_point: true,
+        };
+        let ids = APPLIED.iter().map(|id| id.to_string()).collect();
+        work.answer(Request::Apply { ids }, &mut |_| {});
+        work.without_point = false;
+        Self { work, pace, _folder: folder }
+    }
+}
+
+impl Place for Demo {
+    fn read(&mut self, ids: &[String], say: &Say) {
+        let work = &mut self.work;
+        let engine = Engine {
+            sys: &mut work.sys,
+            store: &mut work.store,
+            other_account: false,
+            specials: work.specials,
+        };
+        let asked = work.catalog.iter().filter(|t| ids.contains(&t.id));
+        let state = |t| engine.check(t).ok().flatten().or(Some(false));
+        say(Message::Read(asked.map(|t| (t.id.clone(), state(t))).collect()));
+    }
+
+    fn history(&mut self) -> Vec<Entry> {
+        self.work.history.all()
+    }
+
+    fn save(&mut self, _: &Settings) {}
+
+    fn send(&mut self, request: Request, say: &Say) {
+        let pace = self.pace;
+        self.work.answer(request, &mut |event| {
+            let waits = matches!(event, Event::Step { .. } | Event::Point);
+            say(Message::Admin(event));
+            if waits {
+                std::thread::sleep(pace);
+            }
+        });
+    }
+}

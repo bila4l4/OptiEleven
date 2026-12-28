@@ -5,10 +5,39 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "OptiEleven"
+path = "src/main.rs"
+
+[features]
+# `--demo`: the window on a made-up Windows
+demo = ["dep:optieleven-admin", "dep:tempfile"]
+# the libraries of Windows for the window beside the program, instead of the ones installed in the PC
+runtime = []
+
 [dependencies]
+optieleven-admin = { path = "../admin", optional = true }
 optieleven-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+windows-core.workspace = true
+windows-reactor.workspace = true
+
+[build-dependencies]
+windows-reactor-setup.workspace = true
+winresource.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+]
 
 [dev-dependencies]
 tempfile.workspace = true

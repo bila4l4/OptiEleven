@@ -1,0 +1,194 @@
+//! The real PC: the window reads it by itself, and the administrator program makes the changes.
+
+use std::io::BufReader;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use optieleven_core::catalog::{Tweak, built_in};
+use optieleven_core::engine::Engine;
+use optieleven_core::folders::Folders;
+use optieleven_core::history::{Entry, History};
+use optieleven_core::link::{Request, new_pipe_name, receive, send};
+use optieleven_core::pipe::{Connection, Listener, Writer};
+use optieleven_core::real::RealSystem;
+use optieleven_core::special::special;
+use optieleven_core::store::Store;
+use windows::Win32::Foundation::SYSTEMTIME;
+use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
+use windows::Win32::Globalization::{DATE_LONGDATE, LOCALE_ALLOW_NEUTRAL_NAMES};
+use windows::Win32::Globalization::{GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::UI::Shell::{
+    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
+use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::state::{Gone, Message, Settings};
+use crate::worker::{Place, Say};
+
+pub struct ThisPc {
+    /// `None`: Windows does not say where they are, so there is nothing to read or write.
+    folders: Option<Folders>,
+    sys: RealSystem,
+    catalog: Vec<Tweak>,
+    admin: Option<Writer>,
+}
+
+impl ThisPc {
+    /// In the thread that will use it.
+    pub fn open() -> Self {
+        // SAFETY: no pointers. The question of Windows for administrator needs it.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        Self {
+            folders: Folders::of_this_pc().ok(),
+            sys: RealSystem::new(Box::new(|_, _| {})),
+            catalog: built_in().tweaks,
+            admin: None,
+        }
+    }
+}
+
+/// The preferences, also the ones of older versions.
+pub fn settings() -> Settings {
+    match Folders::of_this_pc() {
+        Ok(folders) => Settings::load(&folders.user, &[folders.data]),
+        Err(_) => Settings::default(),
+    }
+}
+
+impl Place for ThisPc {
+    fn read(&mut self, ids: &[String], say: &Say) {
+        // the first ones are on the screen while a slow one is read
+        const PAUSE: Duration = Duration::from_millis(120);
+        let copies = self.folders.as_ref().map(|folders| folders.secure.join("backup.json"));
+        let copies = copies.unwrap_or_else(|| PathBuf::from(r"\\.\NUL\none"));
+        let Ok(mut store) = Store::open(&copies) else { return };
+        let engine = Engine {
+            sys: &mut self.sys,
+            store: &mut store,
+            other_account: false,
+            specials: special,
+        };
+        let mut states = Vec::new();
+        let mut said = Instant::now();
+        for t in self.catalog.iter().filter(|t| ids.contains(&t.id)) {
+            states.push((t.id.clone(), engine.check(t).ok().flatten()));
+            if said.elapsed() > PAUSE {
+                say(Message::Read(std::mem::take(&mut states)));
+                said = Instant::now();
+            }
+        }
+        say(Message::Read(states));
+    }
+
+    fn history(&mut self) -> Vec<Entry> {
+        let Some(folders) = &self.folders else { return Vec::new() };
+        let file = |folder: &PathBuf| folder.join("history.jsonl");
+        History::open(&file(&folders.data), &[file(&folders.user)]).all()
+    }
+
+    fn save(&mut self, settings: &Settings) {
+        // a preference that cannot be kept is not worth a message: it counts until the window closes
+        if let Some(folders) = &self.folders {
+            let _ = settings.save(&folders.user);
+        }
+    }
+
+    fn send(&mut self, request: Request, say: &Say) {
+        if let Some(admin) = &mut self.admin
+            && send(admin, &request).is_ok()
+        {
+            return;
+        }
+        self.admin = None;
+        let (from, mut to) = match launch() {
+            Ok(connection) => connection.split(),
+            Err(gone) => return say(Message::AdminGone(gone)),
+        };
+        let heard = say.clone();
+        std::thread::spawn(move || {
+            let mut from = BufReader::new(from);
+            while let Ok(Some(event)) = receive(&mut from) {
+                heard(Message::Admin(event));
+            }
+            heard(Message::AdminGone(Gone::Lost));
+        });
+        // if it cannot be sent, the other thread says that it is lost
+        let _ = send(&mut to, &request);
+        self.admin = Some(to);
+    }
+}
+
+/// Windows asks the person, and the program connects to a pipe that this window makes.
+fn launch() -> Result<Connection, Gone> {
+    /// From when Windows says yes until it connects.
+    const LIMIT: Duration = Duration::from_secs(30);
+    let name = new_pipe_name();
+    let program = std::env::current_exe().map_err(|_| Gone::NotFound)?;
+    let program = program.with_file_name("OptiEleven-Admin.exe");
+    let listener = Listener::new(&name).map_err(|_| Gone::NotFound)?;
+    let (file, parameters) = (HSTRING::from(program.as_path()), HSTRING::from(name));
+    let mut what = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        // SAFETY: no pointers.
+        hwnd: unsafe { GetForegroundWindow() },
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(parameters.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // SAFETY: the texts live until the call ends, and the handle is closed once.
+    unsafe {
+        ShellExecuteExW(&mut what).map_err(|e| {
+            if e.code() == ERROR_CANCELLED.to_hresult() { Gone::Refused } else { Gone::NotFound }
+        })?;
+        let _ = CloseHandle(what.hProcess);
+    }
+    listener.wait(LIMIT).map_err(|_| Gone::Lost)
+}
+
+/// The language of Windows, like `es-ES`.
+pub fn windows_language() -> String {
+    let mut name = [0; 85];
+    // SAFETY: the buffer is of the size that Windows says that is enough.
+    let long = unsafe {
+        LCIDToLocaleName(
+            GetUserDefaultUILanguage().into(),
+            Some(&mut name),
+            LOCALE_ALLOW_NEUTRAL_NAMES,
+        )
+    };
+    String::from_utf16_lossy(&name[..usize::try_from(long).unwrap_or(1).saturating_sub(1)])
+}
+
+/// `2026-12-28` as it is written in that language, or as it is if it is not a date.
+pub fn long_date(date: &str, language: &str) -> String {
+    // the calendar of the bare "ar" is another one
+    let place = if language == "ar" { "ar-MA" } else { language };
+    let mut parts = date.split('-').map(|part| part.parse::<u16>().ok());
+    let (Some(Some(year)), Some(Some(month)), Some(Some(day))) =
+        (parts.next(), parts.next(), parts.next())
+    else {
+        return date.into();
+    };
+    let day = SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..Default::default() };
+    let mut text = [0; 128];
+    // SAFETY: the texts and the date live until the call ends.
+    let long = unsafe {
+        GetDateFormatEx(
+            &HSTRING::from(place),
+            DATE_LONGDATE,
+            Some(&day),
+            PCWSTR::null(),
+            Some(&mut text),
+            PCWSTR::null(),
+        )
+    };
+    match usize::try_from(long) {
+        Ok(long) if long > 1 => String::from_utf16_lossy(&text[..long - 1]),
+        _ => date.into(),
+    }
+}

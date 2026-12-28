@@ -101,6 +101,20 @@ pub enum Gone {
     Lost,
 }
 
+impl Gone {
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::Refused => "Windows no dio permiso, así que no se ha cambiado nada.",
+            Self::NotFound => {
+                "No se pudo abrir la parte de OptiEleven que hace los cambios. Vuelve a instalarlo."
+            }
+            Self::Lost => {
+                "La parte de OptiEleven que hace los cambios se cerró antes de terminar. Prueba otra vez."
+            }
+        }
+    }
+}
+
 /// What the window asks to the thread that speaks with Windows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
@@ -245,9 +259,9 @@ impl Settings {
             Some(text.trim_start_matches('\u{feff}').trim().to_string())
         };
         // without "chosen", it is the one that was on the screen, not what the person wanted
-        let theme = match old("theme.txt").as_deref() {
-            Some("Light chosen") => Theme::Light,
-            Some("Dark chosen") => Theme::Dark,
+        let theme = match old("theme.txt").unwrap_or_default().as_str() {
+            "Light chosen" => Theme::Light,
+            "Dark chosen" => Theme::Dark,
             _ => Theme::System,
         };
         Self { language: old("lang.txt"), theme, accent: Accent::Ours }
@@ -722,16 +736,7 @@ impl State {
         if self.running.is_none() {
             return Vec::new();
         }
-        let why = match gone {
-            Gone::Refused => "Windows no dio permiso, así que no se ha cambiado nada.",
-            Gone::NotFound => {
-                "No se pudo abrir la parte de OptiEleven que hace los cambios. Vuelve a instalarlo."
-            }
-            Gone::Lost => {
-                "La parte de OptiEleven que hace los cambios se cerró antes de terminar. Prueba otra vez."
-            }
-        };
-        let ids = self.stop(Some(self.t(why)));
+        let ids = self.stop(Some(self.t(gone.why())));
         match gone {
             // it may have changed something before
             Gone::Lost => vec![Order::Read(ids), Order::ReadHistory],
