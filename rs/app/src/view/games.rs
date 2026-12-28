@@ -89,7 +89,8 @@ fn tools(look: &Look) -> View {
         .on_query_submitted(
             look.context.callback(|_: Rc<str>| Event::State(Message::Games(GameMessage::Search))),
         )
-        .width(if look.narrow { 220.0 } else { 320.0 });
+        .width(if look.narrow { 220.0 } else { 320.0 })
+        .horizontal_alignment(HorizontalAlignment::Left);
     let add = Button::new()
         .on_click(does(look, GameMessage::Add))
         .content(look.t("Añadir un juego de este PC"));
@@ -279,10 +280,16 @@ fn one(look: &Look, game: &Card) -> View {
         .on_click(does(look, GameMessage::Back))
         .automation_id("games-back")
         .automation_name(look.t("Volver a Juegos"))
-        .content(StackPanel::new().orientation(Orientation::Horizontal).spacing(8.0).children((
-            glyph("\u{E72B}", 13.0).vertical_alignment(VerticalAlignment::Center),
-            TextBlock::new().text(look.t("Volver a Juegos")),
-        )))
+        .content(
+            StackPanel::new().orientation(Orientation::Horizontal).spacing(8.0).children((
+                glyph(
+                    if look.state.words().right_to_left() { "\u{E72A}" } else { "\u{E72B}" },
+                    13.0,
+                )
+                .vertical_alignment(VerticalAlignment::Center),
+                TextBlock::new().text(look.t("Volver a Juegos")),
+            )),
+        )
         .horizontal_alignment(HorizontalAlignment::Left)
         .margin(Thickness::new(-10.0, 0.0, 0.0, 0.0));
     let mut parts = vec![KeyedView::new("back", back), KeyedView::new("top", top(look, game))];
@@ -405,8 +412,10 @@ fn part_name(part: Part) -> &'static str {
     }
 }
 
-fn gigabytes(bytes: u64) -> String {
-    format!("{} GB", (bytes as f64 / f64::from(1 << 30)).round())
+fn gigabytes(look: &Look, bytes: u64) -> String {
+    let text = format!("{} GB", (bytes as f64 / f64::from(1 << 30)).round());
+    // inside a text in Arabic, the number and its unit keep their order
+    if look.state.words().right_to_left() { format!("\u{2066}{text}\u{2069}") } else { text }
 }
 
 /// This PC against what the game asks for, part by part.
@@ -426,9 +435,9 @@ fn lines(look: &Look, details: &Details, answer: &Answer) -> View {
         let text = match free {
             Some(free) if free < disk => look.state.with(
                 "Pide {0} libres, y el disco con más sitio tiene {1}.",
-                &[&gigabytes(disk), &gigabytes(free)],
+                &[&gigabytes(look, disk), &gigabytes(look, free)],
             ),
-            _ => look.state.with("Ocupa {0}.", &[&gigabytes(disk)]),
+            _ => look.state.with("Ocupa {0}.", &[&gigabytes(look, disk)]),
         };
         parts.push(KeyedView::new("disk", quiet(text)));
     }
@@ -457,10 +466,10 @@ fn compare(look: &Look, line: &Line, wanted: &Needs, recommended: bool) -> View 
     let (mine, asked) = match line.part {
         Part::Gpu => {
             let asked = wanted.gpu.as_deref().map(tidy);
-            (tidy(&pc.gpu), asked.or_else(|| wanted.vram.map(gigabytes)))
+            (tidy(&pc.gpu), asked.or_else(|| wanted.vram.map(|bytes| gigabytes(look, bytes))))
         }
         Part::Cpu => (tidy(&pc.cpu), wanted.cpu.as_deref().map(tidy)),
-        Part::Ram => (gigabytes(pc.ram), wanted.ram.map(gigabytes)),
+        Part::Ram => (gigabytes(look, pc.ram), wanted.ram.map(|bytes| gigabytes(look, bytes))),
         Part::Windows => {
             (pc.windows.to_string(), wanted.windows.map(|windows| windows.to_string()))
         }
