@@ -243,3 +243,10 @@ Replaces the scripts `app-capabilities`, `app-debloat`, `app-edge`, `app-onedriv
 ## After this plan
 
 Step 3 of the design (window, administrator program, dialogs, Optimize) gets its own plan. It needs Tasks 1 to 7 and the owner's choice of window library.
+
+The administrator program of that plan must also bring over, from 2.9:
+
+- `Move-OldSecure`: the undo copies of 2.3 and older. Without it, people who come from there lose their undo.
+- `Protect-Data`: the folder of the preferences and the history.
+- `RealSystem::person`: the SID of who uses the PC, when the program runs with another administrator account.
+- The line of `app-xbox-popup` in the list of changes of `app-xbox`, which applies and undoes it.
