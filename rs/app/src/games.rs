@@ -52,7 +52,8 @@ pub enum GameMessage {
     Open(String),
     Back,
     Type(String),
-    Search,
+    /// Enter, with what is written in the box.
+    Search(String),
     CloseSearch,
     Retry,
     Allow(bool),
@@ -425,7 +426,8 @@ impl Games {
                 self.wide = None;
             }
             GameMessage::Type(text) => self.typed = text,
-            GameMessage::Search => {
+            GameMessage::Search(text) => {
+                self.typed = text;
                 let text = self.typed.trim().to_string();
                 if !text.is_empty() {
                     self.look_for(text);

@@ -109,7 +109,7 @@ fn nothing_goes_to_the_network_without_permission() {
             all.extend(run(&mut s, orders));
         }
         say(&mut s, GameMessage::Type("witcher".into()));
-        let orders = say(&mut s, GameMessage::Search);
+        let orders = say(&mut s, GameMessage::Search("witcher".into()));
         all.extend(run(&mut s, orders));
         for ask in &all {
             let ok = matches!(
@@ -207,10 +207,10 @@ fn an_old_search_does_not_cover_the_new_one() {
     let mut s = state(Some(true), vec![]);
     s.update(Message::Go(Page::Games));
     say(&mut s, GameMessage::Type("ten".into()));
-    let orders = say(&mut s, GameMessage::Search);
+    let orders = say(&mut s, GameMessage::Search("ten".into()));
     assert_eq!(asked(&orders), [Ask::Search("ten".into())]);
     say(&mut s, GameMessage::Type("fortnite".into()));
-    say(&mut s, GameMessage::Search);
+    say(&mut s, GameMessage::Search("fortnite".into()));
     let found = |id, name: &str| Ok(vec![Found { id, name: name.into(), picture: None }]);
     let orders =
         say(&mut s, GameMessage::Searched { text: "ten".into(), result: found(10, "Ten") });
@@ -229,7 +229,7 @@ fn an_old_search_does_not_cover_the_new_one() {
     assert!(!orders.iter().any(|order| matches!(order, Order::Games(GameOrder::Look(_)))));
     // without network, the ones that are known come out all the same
     say(&mut s, GameMessage::Back);
-    say(&mut s, GameMessage::Search);
+    say(&mut s, GameMessage::Search("fortnite".into()));
     say(&mut s, GameMessage::Searched { text: "fortnite".into(), result: Err(NetError::Offline) });
     assert!(matches!(s.games().found(), Some((_, Search::Found(cards))) if cards.len() == 1));
 }
@@ -446,4 +446,14 @@ fn a_part_that_is_not_known_is_not_the_fault_of_the_studio() {
     assert_eq!(holds_back(&found), "OptiEleven no conoce alguna pieza de este PC.");
     // the two brands are parted, and the rest of the sentence stays
     assert_eq!(tidy("Video card with 128 MB or more"), "Video card with 128 MB or more");
+}
+
+/// Windows tells what was written a moment after the last key, and Enter can come before.
+#[test]
+fn enter_looks_for_what_is_written_though_the_letters_were_not_told_yet() {
+    let mut s = state(Some(true), vec![]);
+    s.update(Message::Go(Page::Games));
+    let orders = say(&mut s, GameMessage::Search(" ten ".into()));
+    assert_eq!(asked(&orders), [Ask::Search("ten".into())]);
+    assert_eq!(s.games().typed(), " ten ");
 }

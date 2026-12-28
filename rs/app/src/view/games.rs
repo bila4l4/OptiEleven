@@ -85,9 +85,9 @@ fn tools(look: &Look) -> View {
         .on_text_changed(look.context.callback(|text: Rc<str>| {
             Event::State(Message::Games(GameMessage::Type(text.to_string())))
         }))
-        .on_query_submitted(
-            look.context.callback(|_: Rc<str>| Event::State(Message::Games(GameMessage::Search))),
-        )
+        .on_query_submitted(look.context.callback(|text: Rc<str>| {
+            Event::State(Message::Games(GameMessage::Search(text.to_string())))
+        }))
         .width(if look.narrow { 220.0 } else { 320.0 })
         .horizontal_alignment(HorizontalAlignment::Left);
     let add = Button::new()
