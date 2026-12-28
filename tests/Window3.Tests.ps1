@@ -30,7 +30,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         }
         function Find-Id([string]$Id) {
             $found = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) $Id }
-            if (-not $found) { Save-Picture "without-$Id"; throw "there is no '$Id' in the window" }
+            if (-not $found) { Save-Picture "without-$($Id -replace '[^\w.-]', '_')"; throw "there is no '$Id' in the window" }
             $found
         }
         function Find-Button([string]$Name) {

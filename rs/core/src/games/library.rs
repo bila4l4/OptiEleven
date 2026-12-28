@@ -95,6 +95,11 @@ pub fn windows_folder() -> PathBuf {
     std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from)
 }
 
+/// The settings of a program are found by the text of its path: with a `/` in it, Windows would not see them.
+fn as_windows(path: &Path) -> PathBuf {
+    path.to_string_lossy().replace('/', r"\").into()
+}
+
 pub fn find(places: &Places) -> Vec<Game> {
     let mut games = Vec::new();
     if let Some(steam) = places.steam.as_deref().filter(|steam| is_local(steam)) {
@@ -112,10 +117,12 @@ pub fn find(places: &Places) -> Vec<Game> {
     }
     games.retain(|game| !game.name.is_empty());
     for game in &mut games {
-        game.exe = game.exe.take().filter(|exe| is_game_exe(exe, &places.windows));
+        game.folder = game.folder.take().map(|folder| as_windows(&folder));
+        let exe = game.exe.take().map(|exe| as_windows(&exe));
+        game.exe = exe.filter(|exe| is_game_exe(exe, &places.windows));
     }
     for added in &places.by_hand {
-        let exe = PathBuf::from(&added.exe);
+        let exe = as_windows(Path::new(&added.exe));
         if !is_game_exe(&exe, &places.windows) {
             continue;
         }

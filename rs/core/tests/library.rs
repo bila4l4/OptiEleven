@@ -190,3 +190,26 @@ fn keeps_the_list_of_the_ones_added_by_hand() {
     disk.file("data/bad.json", "[{");
     assert_eq!(read_by_hand(&disk.at("data/bad.json")), None);
 }
+
+/// Windows finds the settings of a program by the text of its path, and there is no `/` in it.
+#[test]
+fn a_path_is_written_as_windows_writes_it() {
+    let disk = Disk::new();
+    disk.manifest("Steam", 1, "One", "One");
+    disk.file("Steam/steamapps/common/One/one.exe", "program");
+    let folder = disk.at("Fort").to_string_lossy().replace('\\', "/");
+    disk.file("Fort/Binaries/fort.exe", "program");
+    disk.file(
+        "Epic/f.item",
+        &format!(r#"{{"DisplayName":"Fort","AppName":"F","MainGameAppName":"F","InstallLocation":"{folder}","LaunchExecutable":"Binaries/fort.exe"}}"#),
+    );
+    let hand = disk.file("Hand/hand.exe", "program").to_string_lossy().replace('\\', "/");
+    let by_hand = vec![ByHand { name: "Hand".into(), exe: hand }];
+    let games = find(&Places { by_hand, ..disk.places() });
+    assert_eq!(names(&games), ["Fort", "Hand", "One"]);
+    for game in &games {
+        let windows = disk.at("Windows");
+        let exe = game.exe.clone().or_else(|| main_exe(game.folder.as_ref()?, &windows)).unwrap();
+        assert!(!exe.to_string_lossy().contains('/'), "{}", exe.display());
+    }
+}

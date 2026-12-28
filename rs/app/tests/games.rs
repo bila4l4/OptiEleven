@@ -435,3 +435,15 @@ fn an_answer_that_came_before_the_parts_of_the_pc_is_made_again() {
     say(&mut s, GameMessage::Found(Box::new(found)));
     assert_eq!(s.games().quality("steam:1"), Some(Quality::Medium));
 }
+
+#[test]
+fn a_part_that_is_not_known_is_not_the_fault_of_the_studio() {
+    use optieleven_app::games::{holds_back, tidy};
+    use optieleven_core::games::answer::answer;
+    let strange = Pc { gpu: "Some Card".into(), vram: None, cpu: "Some CPU".into(), ..pc() };
+    let found = answer(&strange, &details().asks());
+    assert_eq!(found.quality, None);
+    assert_eq!(holds_back(&found), "OptiEleven no conoce alguna pieza de este PC.");
+    // the two brands are parted, and the rest of the sentence stays
+    assert_eq!(tidy("Video card with 128 MB or more"), "Video card with 128 MB or more");
+}

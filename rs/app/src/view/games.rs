@@ -478,6 +478,7 @@ fn compare(look: &Look, line: &Line, wanted: &Needs, recommended: bool) -> View 
     };
     let value = if recommended { line.rec.or(line.min) } else { line.min };
     let most = line.mine.unwrap_or(0.0).max(value.unwrap_or(0.0)).max(1.0);
+    let known = line.mine.is_some() && value.is_some();
     let name = look.t(part_name(line.part));
     let bar = |whose: &str, text: String, value: Option<f64>, accent: bool| {
         let share = value.unwrap_or(0.0) / most;
@@ -502,7 +503,10 @@ fn compare(look: &Look, line: &Line, wanted: &Needs, recommended: bool) -> View 
             .max_lines(2)
             .text_wrapping(TextWrapping::Wrap)
             .text_trimming(TextTrimming::CharacterEllipsis);
-        StackPanel::new().spacing(4.0).children((text, track))
+        // a bar without the other one to compare says nothing true
+        let track = known.then(|| KeyedView::new("bar", track));
+        let parts = std::iter::once(KeyedView::new("text", text)).chain(track);
+        StackPanel::new().spacing(4.0).keyed_children(parts)
     };
     let unknown = || look.t("no se sabe");
     let mine = if mine.is_empty() { unknown() } else { mine };

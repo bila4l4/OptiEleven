@@ -1808,7 +1808,8 @@
     "Ese programa no es de un juego.": "Ce programme n’est pas celui d’un jeu.",
     "Preguntar a Steam": "Interroger Steam",
     "Portadas y requisitos de los juegos. Solo se envía el nombre o el número del juego.": "Jaquettes et configurations des jeux. Seul le nom ou le numéro du jeu est envoyé.",
-    "{0}: {1}": "{0} : {1}"
+    "{0}: {1}": "{0} : {1}",
+    "OptiEleven no conoce alguna pieza de este PC.": "OptiEleven ne connaît pas un des composants de ce PC."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

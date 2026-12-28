@@ -1808,7 +1808,8 @@
     "Ese programa no es de un juego.": "هذا البرنامج لا يخص لعبة.",
     "Preguntar a Steam": "‏‏سؤال Steam",
     "Portadas y requisitos de los juegos. Solo se envía el nombre o el número del juego.": "أغلفة الألعاب ومتطلباتها. يُرسل اسم اللعبة أو رقمها فقط.",
-    "{0}: {1}": "{0}: {1}"
+    "{0}: {1}": "{0}: {1}",
+    "OptiEleven no conoce alguna pieza de este PC.": "‏‏لا يعرف OptiEleven إحدى قطع هذا الجهاز."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

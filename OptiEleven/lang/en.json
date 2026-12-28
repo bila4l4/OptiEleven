@@ -1663,7 +1663,8 @@
     "Ese programa no es de un juego.": "That program doesn't belong to a game.",
     "Preguntar a Steam": "Ask Steam",
     "Portadas y requisitos de los juegos. Solo se envía el nombre o el número del juego.": "Covers and requirements of the games. Only the name or the number of the game is sent.",
-    "{0}: {1}": "{0}: {1}"
+    "{0}: {1}": "{0}: {1}",
+    "OptiEleven no conoce alguna pieza de este PC.": "OptiEleven doesn't know one of the parts of this PC."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],

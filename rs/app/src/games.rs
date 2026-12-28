@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-use optieleven_core::games::answer::{Answer, Part, Pc, Quality, answer};
+use optieleven_core::games::answer::{Answer, Line, Part, Pc, Quality, answer};
 use optieleven_core::games::known::{Known, known};
 use optieleven_core::games::library::Game;
 use optieleven_core::games::settings::{self, OfGame, Setting};
@@ -234,8 +234,16 @@ pub fn verdict(quality: Option<Quality>) -> [&'static str; 2] {
     }
 }
 
+/// The studio says it, and it is the part of this PC that has no points.
+fn is_ours_unknown(line: &Line) -> bool {
+    line.mine.is_none() && line.min.or(line.rec).is_some()
+}
+
 pub fn holds_back(answer: &Answer) -> &'static str {
     match answer.limit {
+        None if answer.quality.is_none() && answer.lines.iter().any(is_ours_unknown) => {
+            "OptiEleven no conoce alguna pieza de este PC."
+        }
         None if answer.quality.is_none() => {
             "Lo que pide está escrito de una forma que no se puede comparar."
         }
@@ -676,7 +684,13 @@ pub fn plain(text: &str) -> String {
 /// The name of a part as people say it: without the signs of a registered name, the generation and the speed. The two
 /// brands that a studio accepts are parted by a dot, which is the same in every language.
 pub fn tidy(name: &str) -> String {
-    let mut text = name.replace(" or ", " · ").replace(" / ", " · ");
+    let mut text = name.replace(" / ", " · ");
+    for brand in [
+        "NVIDIA", "AMD", "Intel", "GeForce", "Radeon", "ATI", "Ryzen", "Core", "GTX", "RTX", "RX",
+        "Arc",
+    ] {
+        text = text.replace(&format!(" or {brand}"), &format!(" · {brand}"));
+    }
     for sign in ["(R)", "(TM)", "(C)", "®", "™", "©", " with Radeon Graphics", " CPU"] {
         text = text.replace(sign, "");
     }
