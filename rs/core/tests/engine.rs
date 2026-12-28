@@ -383,3 +383,12 @@ fn a_tweak_that_grew_in_a_new_version_is_undone_whole() {
     pc.engine().undo(&new).unwrap();
     assert_eq!(pc.state(), before);
 }
+
+#[test]
+fn undo_does_not_write_the_defaults_over_copies_that_cannot_be_used() {
+    let mut pc = Pc::new();
+    pc.store.lost = Some("Hay copias antiguas".into());
+    let before = pc.state();
+    assert_eq!(pc.engine().undo(&sample()).unwrap_err().message, "Hay copias antiguas");
+    assert_eq!(pc.state(), before);
+}

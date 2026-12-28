@@ -53,6 +53,8 @@ pub struct Store {
     note: Option<String>,
     /// The file is damaged and could not be set aside: nothing is written over it.
     blocked: bool,
+    /// Why there may be copies in a place that is not used. Without a copy, undo must not write the defaults of Windows then.
+    pub lost: Option<String>,
 }
 
 enum Read {
@@ -63,7 +65,8 @@ enum Read {
 
 impl Store {
     pub fn open(file: &Path) -> Result<Self> {
-        let mut store = Self { file: file.into(), entries: Map::new(), note: None, blocked: false };
+        let mut store =
+            Self { file: file.into(), entries: Map::new(), note: None, blocked: false, lost: None };
         store.refresh()?;
         Ok(store)
     }

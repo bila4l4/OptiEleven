@@ -34,6 +34,8 @@ pub struct SecureFolder {
     pub set_aside: Option<PathBuf>,
     /// What the person should know.
     pub note: Option<String>,
+    /// Why the undo copies of an old version are not used.
+    pub old: Option<String>,
 }
 
 impl SecureFolder {
@@ -45,12 +47,23 @@ impl SecureFolder {
                 "La copia de deshacer (backup.json) no la escribió el panel como administrador: no se usa ni se escribe.",
             ));
         }
-        Store::open(&file)
+        let mut store = Store::open(&file)?;
+        store.lost.clone_from(&self.old);
+        Ok(store)
     }
 }
 
 /// Opens the folder, or makes it. Needs an administrator.
 pub fn open_secure(sys: &mut dyn System, path: &Path) -> Result<SecureFolder> {
+    open_secure_from(sys, path, None)
+}
+
+/// The same, with what versions up to 2.3 kept in `old`, inside the data folder.
+pub fn open_secure_from(
+    sys: &mut dyn System,
+    path: &Path,
+    old: Option<&Path>,
+) -> Result<SecureFolder> {
     let mut set_aside = None;
     let marked = sys.reg(MARK.0, MARK.1)?.value == Value::from(path.to_string_lossy());
     if exists(path) && !marked {
@@ -60,17 +73,76 @@ pub fn open_secure(sys: &mut dyn System, path: &Path) -> Result<SecureFolder> {
         // before the folder exists: another panel that sees the folder has to find the mark
         sys.set_reg(MARK.0, MARK.1, &path.to_string_lossy().into(), Kind::String)?;
     }
-    if exists(path) && !all_own(path)? {
-        set_aside = Some(put_aside(path)?);
-    }
+    let open_folder = old.and_then(Path::parent);
+    let old = old.map_or(Ok(None), |old| move_old(old, path))?;
+    set_aside = set_aside_if_not_ours(path)?.or(set_aside);
     protect(path)?;
+    let loose = open_folder.and_then(|folder| move_loose(folder, path));
     let note = set_aside.as_ref().map(|aside| {
         let name = aside.file_name().unwrap_or_default().to_string_lossy();
         format!(
             "La carpeta segura no era de fiar (la creó otra cuenta o tenía archivos ajenos). Se ha apartado como {name} y se ha creado una nueva."
         )
     });
-    Ok(SecureFolder { path: path.into(), set_aside, note })
+    Ok(SecureFolder { path: path.into(), set_aside, note: loose.or(note), old })
+}
+
+/// Moves the old folder whole. The new place is checked after this, where nobody can swap it any more. Returns why if the
+/// old one has something and is not used. If it cannot be moved it fails, because a new empty folder would hide its copies.
+fn move_old(old: &Path, new: &Path) -> Result<Option<String>> {
+    let is_empty = |folder: &Path| std::fs::read_dir(folder).map(|mut e| e.next().is_none());
+    if is_empty(old).unwrap_or(true) {
+        return Ok(None);
+    }
+    if !old.parent().map_or(Ok(false), is_own)? || !is_trusted(old) {
+        return Ok(Some(not_ours(old)));
+    }
+    if exists(new) {
+        if !is_empty(new).map_err(|e| failed(new, &e.into()))? {
+            // an older OptiEleven was used after this one
+            return Ok(Some(format!(
+                "Hay copias de deshacer de una versión anterior que aquí no se usan ({}). Para deshacer esos cambios abre esa versión; si ya no te hacen falta, borra la carpeta.",
+                old.display()
+            )));
+        }
+        std::fs::remove_dir(new).map_err(|e| failed(new, &e.into()))?;
+    }
+    match std::fs::rename(old, new) {
+        Ok(()) => Ok(None),
+        // another panel has just done it
+        Err(_) if exists(new) && !exists(old) => Ok(None),
+        Err(e) => Err(Error {
+            message: format!(
+                "no se pudo mover la carpeta segura antigua; cierra otros paneles y vuelve a abrir OptiEleven. {e}"
+            ),
+            code: e.raw_os_error(),
+        }),
+    }
+}
+
+/// The first versions left `backup.json` in the open folder. It counts only if an administrator wrote it. Returns why not.
+fn move_loose(folder: &Path, secure: &Path) -> Option<String> {
+    let (file, new) = (folder.join("backup.json"), secure.join("backup.json"));
+    if !exists(&file) || exists(&new) {
+        return None;
+    }
+    if !is_own(folder).unwrap_or(false) || !is_trusted(&file) {
+        return Some("La copia antigua (backup.json) de la carpeta abierta no la escribió el panel como administrador: no se usa.".into());
+    }
+    let error = std::fs::rename(&file, &new).err()?;
+    Some(format!("No se pudo mover la copia antigua (backup.json): {error}"))
+}
+
+pub(crate) fn not_ours(old: &Path) -> String {
+    format!(
+        "La carpeta segura antigua no es de fiar, porque la pudo cambiar otra cuenta: no se usa ({}).",
+        old.display()
+    )
+}
+
+/// If the folder is not ours, or has something that is not. Returns where it is now.
+pub(crate) fn set_aside_if_not_ours(path: &Path) -> Result<Option<PathBuf>> {
+    if exists(path) && !all_own(path)? { put_aside(path).map(Some) } else { Ok(None) }
 }
 
 /// Of Administrators or SYSTEM, and neither it nor its folder is a link.
@@ -80,7 +152,7 @@ pub fn is_trusted(path: &Path) -> bool {
 }
 
 /// The same, or of this account: Windows can give it what it makes as administrator.
-fn is_own(path: &Path) -> Result<bool> {
+pub(crate) fn is_own(path: &Path) -> Result<bool> {
     if is_link(path) {
         return Ok(false);
     }
@@ -122,7 +194,9 @@ fn is_payload(root: &Path, path: &Path) -> bool {
     let Ok(inside) = path.strip_prefix(root) else { return false };
     let parts: Vec<String> =
         inside.iter().map(|part| part.to_string_lossy().to_lowercase()).collect();
-    matches!(&parts[..], [first, _, last] if first == "uninstall" && last == "files")
+    // up to 2.3 they were inside the data folder
+    let parts = parts.strip_prefix(&["secure".to_string()][..]).unwrap_or(&parts);
+    matches!(parts, [first, _, last] if first == "uninstall" && last == "files")
 }
 
 fn exists(path: &Path) -> bool {
@@ -139,7 +213,7 @@ fn is_gone(path: &Path) -> bool {
 }
 
 /// Not being able to look counts as a link: it is not trusted.
-fn is_link(path: &Path) -> bool {
+pub(crate) fn is_link(path: &Path) -> bool {
     const REPARSE_POINT: u32 = 0x400;
     std::fs::symlink_metadata(path).map_or(true, |m| m.file_attributes() & REPARSE_POINT != 0)
 }
@@ -152,7 +226,7 @@ fn put_aside(path: &Path) -> Result<PathBuf> {
     Ok(aside)
 }
 
-fn protect(path: &Path) -> Result<()> {
+pub(crate) fn protect(path: &Path) -> Result<()> {
     let rights = Rights::new().map_err(|e| failed(path, &e))?;
     if !exists(path) {
         // It is born protected, with a name that nobody can guess, and then takes its place. If someone makes one there

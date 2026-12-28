@@ -197,6 +197,9 @@ impl Engine<'_> {
         let special = self.special(t)?;
         self.store.refresh()?;
         let copy = self.store.get(&t.id)?;
+        if let (None, Some(why)) = (&copy, &self.store.lost) {
+            return Err(Error::new(why.as_str()));
+        }
         if let Some(special) = special {
             special.undo(self.sys, copy.as_ref())?;
         }

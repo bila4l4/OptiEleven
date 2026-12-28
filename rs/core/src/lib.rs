@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod engine;
 pub mod fake;
+pub mod folders;
 pub mod history;
 pub mod link;
 pub mod pipe;
