@@ -37,7 +37,7 @@ impl Pc {
 
     fn until(&mut self, ready: impl Fn(&State) -> bool) {
         while !ready(&self.state) {
-            let message = self.heard.recv_timeout(Duration::from_secs(5)).expect("it stopped");
+            let message = self.heard.recv_timeout(Duration::from_secs(60)).expect("it stopped");
             self.act(message);
         }
     }

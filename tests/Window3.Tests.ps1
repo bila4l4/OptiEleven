@@ -171,6 +171,20 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         @(Get-ChildItem $kept -Filter '620*.jpg').Count | Should -BeGreaterThan 0
     }
 
+    It 'finds a game that is not in this PC' {
+        Push-Button (Find-Id 'games-back')
+        $box = (Find-Id 'game-search').FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Edit)))
+        (New-Object -ComObject WScript.Shell).AppActivate($Process.Id) | Should -BeTrue
+        $box.SetFocus()
+        foreach ($key in [regex]::Matches('half-life{ENTER}', '\{\w+\}|.').Value) { [Windows.Forms.SendKeys]::SendWait($key); Start-Sleep -Milliseconds 100 }
+        $tile = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'steam:70' } 60
+        Start-Sleep 3
+        Save-Picture 'games-search'
+        $tile | Should -Not -BeNullOrEmpty
+        Push-Button (Find-Button 'See my games')
+        [void](Find-Id 'steam:620')
+    }
+
     It 'the administrator program does not answer another program' {
         $name = 'OptiEleven-' + [guid]::NewGuid().ToString('N')
         $pipe = New-Object IO.Pipes.NamedPipeServerStream $name, 'InOut', 1, 'Byte', 'Asynchronous'
