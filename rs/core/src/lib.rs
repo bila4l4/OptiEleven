@@ -5,6 +5,7 @@ pub mod engine;
 pub mod fake;
 pub mod history;
 pub mod real;
+pub mod secure;
 pub mod store;
 pub mod system;
 pub mod time;
