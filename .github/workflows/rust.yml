@@ -1,19 +1,19 @@
-# Checks the engine of 3.0 (rs/): format, lint, tests, and that it does the same as 2.9. Its tests change Windows (services,
+# Checks 3.0 (rs/): format, lint, tests, that its engine does the same as 2.9, and its real window. Its tests change Windows (services,
 # tasks, registry), which is why they run here and never on a normal PC. No secrets, nothing is published.
 name: Rust
 
 on:
   push:
-    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'OptiEleven/tools/tweaks/**', '.github/workflows/rust.yml']
+    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
   pull_request:
-    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'OptiEleven/tools/tweaks/**', '.github/workflows/rust.yml']
+    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  # two jobs, so that both start at once and neither finds what the other changed
+  # apart, so that all start at once and none finds what another changed
   test:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -23,7 +23,8 @@ jobs:
           persist-credentials: false
       - run: cargo fmt --manifest-path rs/Cargo.toml --all --check
       - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked -- -D warnings
-      - run: cargo test --manifest-path rs/Cargo.toml --locked --no-fail-fast -- --include-ignored
+      - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked --features optieleven-app/demo -- -D warnings
+      - run: cargo test --manifest-path rs/Cargo.toml --locked --no-fail-fast --features optieleven-app/demo -- --include-ignored
 
   parity:
     runs-on: windows-latest
@@ -43,3 +44,41 @@ jobs:
           $r = Invoke-Pester -Path tests\Parity.Tests.ps1 -Output Detailed -PassThru
           # everything skipped would look like a success
           if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 20) { exit 1 }
+
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --manifest-path rs/Cargo.toml --locked --release --bins --features optieleven-app/runtime
+      - name: Use the window
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          $env:OE_WINDOW3 = Join-Path $PWD 'rs\target\release'
+          Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -MinimumVersion 5.0.0
+          $r = Invoke-Pester -Path tests\Window3.Tests.ps1 -Output Detailed -PassThru
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 5) { exit 1 }
+      # the public 2.9.0 on the same machine: 3.0 has to open sooner and use less
+      - name: Measure
+        shell: powershell
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'old'
+          Invoke-WebRequest https://github.com/bila4l4/OptiEleven/releases/download/v2.9.0/OptiEleven.zip -OutFile "$old.zip" -UseBasicParsing
+          Expand-Archive "$old.zip" $old
+          $program = @(Get-ChildItem $old -Recurse -Filter OptiEleven.exe)[0].FullName
+          $lines = @(
+            & rs\measure.ps1 -Program rs\target\release\OptiEleven.exe
+            & rs\measure.ps1 -Program $program
+          )
+          $lines
+          $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures of the window
+          path: rs/target/release/pictures
+          retention-days: 7

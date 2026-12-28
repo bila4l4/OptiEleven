@@ -1,0 +1,129 @@
+# The window of 3.0 (rs\app) as a person uses it, on a real Windows: it presses a switch, looks at the registry, undoes it and looks again.
+# It changes the registry, so it only runs on a GitHub runner, from .github\workflows\rust.yml, which builds the programs and gives
+# their folder in OE_WINDOW3. Anywhere else everything here is skipped.
+
+BeforeDiscovery {
+    $script:Run = $env:GITHUB_ACTIONS -eq 'true' -and [bool]$env:OE_WINDOW3
+}
+
+Describe 'The window of 3.0' -Skip:(-not $script:Run) {
+    BeforeAll {
+        if ($env:GITHUB_ACTIONS -ne 'true' -or -not $env:OE_WINDOW3) { throw 'changes Windows: only on GitHub runners' }
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+        $script:Window = Join-Path $env:OE_WINDOW3 'OptiEleven.exe'
+        $script:Admin = Join-Path $env:OE_WINDOW3 'OptiEleven-Admin.exe'
+        $script:Pictures = Join-Path $env:OE_WINDOW3 'pictures'
+        [void](New-Item -ItemType Directory -Force $Pictures)
+
+        function Wait-For([scriptblock]$What, [int]$Seconds = 30) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            do { $r = & $What; if ($r) { return $r }; Start-Sleep -Milliseconds 200 } while ($clock.Elapsed.TotalSeconds -lt $Seconds)
+        }
+        function Save-Picture([string]$Name) {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object Drawing.Bitmap $b.Width, $b.Height
+            $g = [Drawing.Graphics]::FromImage($picture); $g.CopyFromScreen(0, 0, 0, 0, $picture.Size); $g.Dispose()
+            $picture.Save((Join-Path $Pictures "$Name.png")); $picture.Dispose()
+        }
+        function Find-Now($By, [string]$What) {
+            $Root.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $By, $What))
+        }
+        function Find-Id([string]$Id) {
+            $found = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) $Id }
+            if (-not $found) { Save-Picture "without-$Id"; throw "there is no '$Id' in the window" }
+            $found
+        }
+        function Find-Button([string]$Name) {
+            $is = [Windows.Automation.AutomationElement]
+            $both = New-Object Windows.Automation.AndCondition @(
+                (New-Object Windows.Automation.PropertyCondition $is::NameProperty, $Name),
+                (New-Object Windows.Automation.PropertyCondition $is::ControlTypeProperty, ([Windows.Automation.ControlType]::Button)))
+            $Root.FindFirst('Descendants', $both)
+        }
+        function Push-Button($Button) { $Button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        function Get-Switch([string]$Id) { "$((Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState)" }
+        function Push-Switch([string]$Id) { (Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
+        function Read-Value([string]$Path, [string]$Name) { (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue).$Name }
+        # a Windows without restore points asks before the first change
+        function Wait-Change([string]$Id, [string]$State) {
+            $done = Wait-For {
+                $go = Find-Button 'Go on without it'; if ($go) { Save-Picture 'no-restore-point'; Push-Button $go; Start-Sleep -Milliseconds 500 }
+                (Get-Switch $Id) -eq $State -and (Find-Button 'Undo')
+            } 90
+            if (-not $done) { Save-Picture "$Id-not-$State" }
+            $done
+        }
+
+        # the texts that this file looks for are the ones in English
+        $folder = Join-Path $env:LOCALAPPDATA 'OptiEleven\data'
+        [void](New-Item -ItemType Directory -Force $folder)
+        [IO.File]::WriteAllText((Join-Path $folder 'settings.json'), '{"language":"en"}')
+        $script:Process = Start-Process $Window -PassThru
+        $script:Handle = Wait-For { $Process.Refresh(); if (-not $Process.HasExited) { [int64]$Process.MainWindowHandle } } 60
+        if (-not $Handle) { Save-Picture 'no-window'; throw "the window did not open (it ended: $($Process.HasExited), $($Process.ExitCode))" }
+        $script:Root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Handle)
+        [void](Find-Id 'ui-ext')
+        Start-Sleep 1
+        Save-Picture 'open'
+    }
+    AfterAll {
+        # only what this file started
+        if ($Process -and -not $Process.HasExited) { $Process.Kill() }
+    }
+
+    It 'applies and undoes <Id>' -ForEach @(
+        @{ Id = 'ui-ext'; Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; Name = 'HideFileExt'; Value = 0 }
+        @{ Id = 'priv-activity'; Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'; Name = 'PublishUserActivities'; Value = 0 }
+    ) {
+        $before = Read-Value $Path $Name
+        [void](Wait-For { (Get-Switch $Id) -eq 'Off' })
+        Get-Switch $Id | Should -Be 'Off'
+        Push-Switch $Id
+        Wait-Change $Id 'On' | Should -BeTrue
+        Read-Value $Path $Name | Should -Be $Value
+        Save-Picture "$Id-on"
+        Push-Button (Find-Button 'Undo')
+        Wait-For { (Get-Switch $Id) -eq 'Off' } | Should -BeTrue
+        Wait-For { (Read-Value $Path $Name) -eq $before } | Should -BeTrue
+    }
+
+    It 'keeps the page in the middle, with the menu open and closed' {
+        $title = [Windows.Automation.AutomationElement]::ClassNameProperty
+        $window = $Root.Current.BoundingRectangle
+        foreach ($turn in 1, 2) {
+            $row = (Find-Id 'ui-ext').Current.BoundingRectangle
+            ($window.Right - $row.Right) | Should -BeGreaterThan 0
+            $menu = Find-Now $title 'SplitViewPane'
+            # what is left at each side of the page: between the menu and the tabs, and between the switch and the edge
+            $tab = (Find-Now ([Windows.Automation.AutomationElement]::NameProperty) 'Recommended').Current.BoundingRectangle
+            $left = $tab.Left - $menu.Current.BoundingRectangle.Right
+            [Math]::Abs($left - ($window.Right - $row.Right)) | Should -BeLessThan 60
+            Push-Button (Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'PART_PaneToggleButton')
+            Start-Sleep 1
+        }
+    }
+
+    It 'the administrator program does not answer another program' {
+        $name = 'OptiEleven-' + [guid]::NewGuid().ToString('N')
+        $pipe = New-Object IO.Pipes.NamedPipeServerStream $name, 'InOut', 1, 'Byte', 'Asynchronous'
+        try {
+            $waiting = $pipe.WaitForConnectionAsync()
+            $other = Start-Process $Admin -ArgumentList $name -PassThru
+            [void]$other.Handle   # without it there is no exit code
+            $waiting.Wait(20000) | Should -BeTrue
+            $answer = New-Object byte[] 100
+            $read = $pipe.ReadAsync($answer, 0, 100)
+            $read.Wait(20000) | Should -BeTrue
+            $read.Result | Should -Be 0
+            $other.WaitForExit(20000) | Should -BeTrue
+            $other.ExitCode | Should -Be 3
+        } finally { $pipe.Dispose() }
+    }
+
+    It 'the administrator program ends when the window closes' {
+        @(Get-Process OptiEleven-Admin -ErrorAction SilentlyContinue).Count | Should -Be 1
+        [void]$Process.CloseMainWindow()
+        $Process.WaitForExit(20000) | Should -BeTrue
+        Wait-For { -not (Get-Process OptiEleven-Admin -ErrorAction SilentlyContinue) } | Should -BeTrue
+    }
+}
