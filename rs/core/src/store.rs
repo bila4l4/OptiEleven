@@ -112,7 +112,8 @@ impl Store {
         Ok(())
     }
 
-    fn refresh(&mut self) -> Result<()> {
+    /// Reads the file again: another program may have changed it.
+    pub fn refresh(&mut self) -> Result<()> {
         match read(&self.file).map_err(|e| failed("leer", &e))? {
             Read::Missing => {}
             Read::Good(entries) => {

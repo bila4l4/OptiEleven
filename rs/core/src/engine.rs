@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::catalog::{RegAction, StartType, Tweak};
+use crate::history::{Entry, History};
 use crate::store::{Backup, Store};
 use crate::system::{
     Error, Level, RegState, Result, ServiceState, System, TaskState, as_text, same_value,
@@ -153,6 +154,8 @@ impl Engine<'_> {
             return Err(Error::new(format!("Retirado, no se aplica: {name}")));
         }
         let special = self.special(t)?;
+        // another program may have applied it since: its copy is the good one
+        self.store.refresh()?;
         let mut copy = match self.store.get(&t.id)? {
             Some(copy) => copy,
             None => {
@@ -185,9 +188,13 @@ impl Engine<'_> {
             return Err(Error::new(OTHER_ACCOUNT));
         }
         let special = self.special(t)?;
+        self.store.refresh()?;
         let copy = self.store.get(&t.id)?;
         if let Some(special) = special {
             special.undo(self.sys, copy.as_ref())?;
+        }
+        if !t.reversible {
+            return Ok(()); // only its special part cleans what it can
         }
         match copy {
             Some(copy) => {
@@ -338,4 +345,72 @@ pub fn short_key(path: &str) -> String {
         }
     }
     path.into()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Apply,
+    Undo,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Done {
+    Changed,
+    AlreadyThere,
+    /// Nothing comes back from here, for example a removed app.
+    CannotUndo,
+}
+
+#[derive(Debug)]
+pub struct Outcome {
+    pub id: String,
+    pub result: Result<Done>,
+    /// It needs a restart to work.
+    pub reboot: bool,
+}
+
+/// Several, one after another. One that fails does not stop the rest. `step` is called before each one.
+pub fn run(
+    engine: &mut Engine,
+    history: &History,
+    tweaks: &[&Tweak],
+    mode: Mode,
+    step: &mut dyn FnMut(usize, &Tweak),
+) -> Vec<Outcome> {
+    let mut outcomes = Vec::new();
+    for (i, t) in tweaks.iter().enumerate() {
+        step(i, t);
+        let mut changes = Vec::new();
+        let result = one(engine, t, mode, &mut changes);
+        if !matches!(result, Ok(Done::AlreadyThere | Done::CannotUndo)) {
+            history.add(&Entry {
+                time: time::now(),
+                source: "tweak".into(),
+                action: if mode == Mode::Apply { "apply" } else { "revert" }.into(),
+                id: t.id.clone(),
+                text: String::new(),
+                ok: result.is_ok(),
+                error: result.as_ref().err().map(|e| e.message.clone()),
+                changes,
+            });
+        }
+        let reboot = t.reboot && result == Ok(Done::Changed);
+        outcomes.push(Outcome { id: t.id.clone(), result, reboot });
+    }
+    outcomes
+}
+
+fn one(engine: &mut Engine, t: &Tweak, mode: Mode, changes: &mut Vec<Change>) -> Result<Done> {
+    let undo = mode == Mode::Undo;
+    if !undo && engine.check(t)? == Some(true) {
+        return Ok(Done::AlreadyThere);
+    }
+    // only for the history: not being able to list them does not stop the change
+    *changes = engine.changes(t, undo).unwrap_or_default();
+    if undo {
+        engine.undo(t)?;
+        return Ok(if t.reversible { Done::Changed } else { Done::CannotUndo });
+    }
+    engine.apply(t)?;
+    Ok(Done::Changed)
 }

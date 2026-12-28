@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod engine;
 pub mod fake;
+pub mod history;
 pub mod real;
 pub mod store;
 pub mod system;

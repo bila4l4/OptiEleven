@@ -326,3 +326,17 @@ fn nothing_changes_without_a_copy() {
     assert!(pc.engine().apply(&t).is_err());
     assert_eq!(pc.state(), before);
 }
+
+#[test]
+fn sees_the_copy_that_another_program_saved() {
+    let (mut pc, t) = (sample_pc(), sample());
+    let before = pc.state();
+    // the icon opens the copies, and then the window applies
+    let mut icon = Store::open(&pc._folder.path().join("backup.json")).unwrap();
+    pc.engine().apply(&t).unwrap();
+    let sys = &mut pc.sys;
+    let mut engine = Engine { sys, store: &mut icon, other_account: false, specials: |_| None };
+    engine.apply(&t).unwrap();
+    engine.undo(&t).unwrap();
+    assert_eq!(pc.state(), before);
+}
