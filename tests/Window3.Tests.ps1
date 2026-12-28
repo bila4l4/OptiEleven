@@ -91,7 +91,9 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $title = [Windows.Automation.AutomationElement]::ClassNameProperty
         $window = $Root.Current.BoundingRectangle
         foreach ($turn in 1, 2) {
-            $row = (Find-Id 'ui-ext').Current.BoundingRectangle
+            # one that is on the screen: the others have no place
+            $row = (Find-Id 'priv-telemetry').Current.BoundingRectangle
+            $row.IsEmpty | Should -BeFalse
             ($window.Right - $row.Right) | Should -BeGreaterThan 0
             $menu = Find-Now $title 'SplitViewPane'
             # what is left at each side of the page: between the menu and the tabs, and between the switch and the edge
