@@ -48,10 +48,11 @@ impl Pc {
             other_account: false,
             specials: |_| None,
         };
-        let list: Vec<&Tweak> = self.tweaks.iter().collect();
+        let list: Vec<&str> = self.tweaks.iter().map(|t| t.id.as_str()).collect();
         let mut steps = Vec::new();
-        let outcomes =
-            run(&mut engine, &self.history, &list, mode, &mut |i, t| steps.push((i, t.id.clone())));
+        let outcomes = run(&mut engine, &self.history, &self.tweaks, &list, mode, &mut |i, t| {
+            steps.push((i, t.id.clone()))
+        });
         assert_eq!(steps.len(), list.len());
         outcomes
             .into_iter()

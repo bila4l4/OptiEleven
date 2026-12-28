@@ -1,6 +1,10 @@
 //! Reading is safe on any PC. What writes runs only on GitHub runners: `cargo test -- --include-ignored`.
 
+use optieleven_core::catalog;
+use optieleven_core::engine::Engine;
 use optieleven_core::real::RealSystem;
+use optieleven_core::special::special;
+use optieleven_core::store::Store;
 use optieleven_core::system::{Kind, Level, System};
 use serde_json::json;
 
@@ -97,5 +101,108 @@ fn a_task_goes_and_comes_back() {
     for enabled in [!before.enabled, before.enabled] {
         sys.set_task(task, enabled).unwrap();
         assert_eq!(sys.task(task).unwrap().unwrap().enabled, enabled);
+    }
+}
+
+// ---------- power and apps
+
+const USB: (&str, &str) =
+    ("2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226");
+const NOBODY: &str = "11111111-2222-3333-4444-555555555555";
+
+fn is_guid(text: &str) -> bool {
+    let lengths: Vec<_> = text.split('-').map(str::len).collect();
+    lengths == [8, 4, 4, 4, 12] && text == text.to_lowercase()
+}
+
+#[test]
+fn reads_the_power_settings() {
+    let sys = real();
+    let plan = sys.power_plan().unwrap();
+    assert!(is_guid(&plan), "{plan}");
+    // as powercfg writes it: 2.9 compares it as text
+    let powercfg = std::process::Command::new("powercfg").arg("/getactivescheme").output().unwrap();
+    assert!(String::from_utf8_lossy(&powercfg.stdout).contains(&plan));
+    assert!(sys.has_power_plan(&plan));
+    assert!(!sys.has_power_plan(NOBODY));
+    assert!(!sys.has_power_plan("; calc"));
+    assert!(sys.power_setting(&plan, USB.0, USB.1).unwrap().is_some_and(|value| value <= 1));
+    assert_eq!(sys.power_setting(&plan, USB.0, NOBODY).unwrap(), None);
+    assert!(is_guid(&sys.power_mode().unwrap()));
+}
+
+#[test]
+fn reads_the_apps() {
+    let apps = real().apps().unwrap();
+    // part of every Windows 11, and of the server that the tests run on
+    assert!(!apps.is_empty());
+    assert!(apps.iter().all(|app| !app.contains('_')), "names, not packages: {apps:?}");
+    // Windows does not let anyone remove it
+    assert!(!apps.iter().any(|app| app == "Microsoft.Windows.ShellExperienceHost"));
+}
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn a_key_goes_with_all_that_is_below() {
+    only_on_a_runner();
+    let mut sys = real();
+    let top = r"HKCU:\Software\OptiEleven.test.key";
+    sys.set_reg(&format!(r"{top}\a\b"), "", &json!(""), Kind::String).unwrap();
+    sys.set_reg(&format!("{top}.other"), "N", &json!(1), Kind::DWord).unwrap();
+    sys.delete_key(top).unwrap();
+    assert!(!sys.reg(&format!(r"{top}\a\b"), "").unwrap().exists);
+    assert!(sys.reg(&format!("{top}.other"), "N").unwrap().exists);
+    sys.delete_key(top).unwrap(); // not there: fine
+    sys.delete_key(&format!("{top}.other")).unwrap();
+}
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn power_settings_go_and_come_back() {
+    only_on_a_runner();
+    let mut sys = real();
+    let plan = sys.power_plan().unwrap();
+    let before = sys.power_setting(&plan, USB.0, USB.1).unwrap().unwrap();
+    for value in [1 - before, before] {
+        sys.set_power_setting(&plan, USB.0, USB.1, value).unwrap();
+        assert_eq!(sys.power_setting(&plan, USB.0, USB.1).unwrap(), Some(value));
+        assert_eq!(sys.power_plan().unwrap(), plan);
+    }
+    assert!(sys.set_power_plan(NOBODY).is_err());
+    assert!(sys.delete_power_plan(NOBODY).is_err());
+}
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn memory_compression_comes_back() {
+    only_on_a_runner();
+    real().set_memory_compression(true).unwrap();
+}
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn an_app_that_is_not_there_is_not_a_problem() {
+    only_on_a_runner();
+    assert!(real().remove_apps(&["OptiEleven.NoSuchApp"]).unwrap().is_empty());
+}
+
+#[test]
+fn every_tweak_can_be_read_on_this_pc() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&folder.path().join("backup.json")).unwrap();
+    let mut sys = real();
+    let engine =
+        Engine { sys: &mut sys, store: &mut store, other_account: false, specials: special };
+    let tweaks = concat!(env!("CARGO_MANIFEST_DIR"), "/../../OptiEleven/tools/tweaks");
+    let tweaks = catalog::load(tweaks.as_ref()).tweaks;
+    assert_eq!(tweaks.len(), 63);
+    for t in &tweaks {
+        let state = engine.check(t).unwrap_or_else(|e| panic!("{}: {}", t.id, e.message));
+        let changes = engine.changes(t, false).unwrap();
+        // applied means that there is nothing left to change, in what this account can see
+        if !t.retired && state == Some(true) {
+            let seen: Vec<_> = changes.iter().filter(|c| c.before != "?").collect();
+            assert!(seen.is_empty(), "{}: {seen:?}", t.id);
+        }
     }
 }

@@ -65,8 +65,11 @@ impl Engine<'_> {
             }
         }
         for task in &t.actions.tasks {
-            if let Some(now) = self.sys.task(task)? {
-                checks.push(!now.enabled);
+            match self.sys.task(task) {
+                Ok(now) => checks.extend(now.map(|now| !now.enabled)),
+                // the window has no administrator rights, and Windows hides some tasks: it goes by the rest
+                Err(e) if e.is_denied() => {}
+                Err(e) => return Err(e),
             }
         }
         if let Some(special) = self.special(t)? {
@@ -127,12 +130,17 @@ impl Engine<'_> {
         let old_tasks =
             t.undo_only.tasks.iter().filter(|x| old.is_some_and(|b| find_task(b, x).is_some()));
         for task in t.actions.tasks.iter().chain(old_tasks) {
-            let Some(now) = self.sys.task(task)? else { continue };
+            let text = |on: bool| if on { "activa" } else { "desactivada" }.to_string();
+            let now = match self.sys.task(task) {
+                Ok(Some(now)) => text(now.enabled),
+                Ok(None) => continue,
+                Err(e) if e.is_denied() => "?".into(),
+                Err(e) => return Err(e),
+            };
             let was_off =
                 copy.as_ref().and_then(|b| find_task(b, task)).is_some_and(|s| !s.enabled);
-            let text = |on: bool| if on { "activa" } else { "desactivada" }.to_string();
             let name = task.strip_prefix(r"\Microsoft\Windows\").unwrap_or(task);
-            add(format!("tarea {name}"), text(now.enabled), text(undo && !was_off));
+            add(format!("tarea {name}"), now, text(undo && !was_off));
         }
 
         if let Some(special) = self.special(t)? {
@@ -370,34 +378,80 @@ pub struct Outcome {
 }
 
 /// Several, one after another. One that fails does not stop the rest. `step` is called before each one.
+/// `ids` that are not in the catalogue are left out.
 pub fn run(
     engine: &mut Engine,
     history: &History,
-    tweaks: &[&Tweak],
+    catalog: &[Tweak],
+    ids: &[&str],
     mode: Mode,
     step: &mut dyn FnMut(usize, &Tweak),
 ) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
-    for (i, t) in tweaks.iter().enumerate() {
+    let tweaks = ids.iter().filter_map(|id| catalog.iter().find(|t| t.id == *id));
+    for (i, t) in tweaks.enumerate() {
         step(i, t);
-        let mut changes = Vec::new();
-        let result = one(engine, t, mode, &mut changes);
-        if !matches!(result, Ok(Done::AlreadyThere | Done::CannotUndo)) {
-            history.add(&Entry {
-                time: time::now(),
-                source: "tweak".into(),
-                action: if mode == Mode::Apply { "apply" } else { "revert" }.into(),
-                id: t.id.clone(),
-                text: String::new(),
-                ok: result.is_ok(),
-                error: result.as_ref().err().map(|e| e.message.clone()),
-                changes,
-            });
+        let mut result = logged(engine, history, t, mode);
+        if t.id == "app-xbox"
+            && let Some(notice) = catalog.iter().find(|t| t.id == "app-xbox-popup")
+        {
+            result = with_notice(engine, history, notice, mode, result);
         }
         let reboot = t.reboot && result == Ok(Done::Changed);
         outcomes.push(Outcome { id: t.id.clone(), result, reboot });
     }
     outcomes
+}
+
+/// Without Game Bar, Windows asks for an app to open `ms-gamingoverlay` when a game starts, unless capture is off. That is a
+/// tweak of its own, because the removed apps have no undo copy, and it comes and goes with them.
+fn with_notice(
+    engine: &mut Engine,
+    history: &History,
+    notice: &Tweak,
+    mode: Mode,
+    result: Result<Done>,
+) -> Result<Done> {
+    match mode {
+        Mode::Undo if engine.store.has(&notice.id) => {
+            logged(engine, history, notice, mode).and(result)
+        }
+        // also if another of the apps stays: what matters is whether Game Bar went
+        Mode::Apply if result != Ok(Done::AlreadyThere) && !has_game_bar(engine.sys) => {
+            if let Err(e) = logged(engine, history, notice, mode) {
+                // the apps are already gone: this is a warning, not a failed removal
+                let text = format!("No se pudo evitar el aviso de ms-gamingoverlay: {}", e.message);
+                engine.sys.log(Level::Warn, &text);
+            }
+            result
+        }
+        _ => result,
+    }
+}
+
+/// Not being able to know counts as having it.
+fn has_game_bar(sys: &dyn System) -> bool {
+    sys.apps().map_or(true, |apps| {
+        apps.iter().any(|app| app.eq_ignore_ascii_case("Microsoft.XboxGamingOverlay"))
+    })
+}
+
+fn logged(engine: &mut Engine, history: &History, t: &Tweak, mode: Mode) -> Result<Done> {
+    let mut changes = Vec::new();
+    let result = one(engine, t, mode, &mut changes);
+    if !matches!(result, Ok(Done::AlreadyThere | Done::CannotUndo)) {
+        history.add(&Entry {
+            time: time::now(),
+            source: "tweak".into(),
+            action: if mode == Mode::Apply { "apply" } else { "revert" }.into(),
+            id: t.id.clone(),
+            text: String::new(),
+            ok: result.is_ok(),
+            error: result.as_ref().err().map(|e| e.message.clone()),
+            changes,
+        });
+    }
+    result
 }
 
 fn one(engine: &mut Engine, t: &Tweak, mode: Mode, changes: &mut Vec<Change>) -> Result<Done> {

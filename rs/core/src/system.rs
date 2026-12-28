@@ -30,6 +30,11 @@ impl Error {
     pub fn new(message: impl Into<String>) -> Self {
         Self { message: message.into(), code: None }
     }
+
+    /// This account may not see it, or change it.
+    pub fn is_denied(&self) -> bool {
+        self.code == Some(5)
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -89,6 +94,39 @@ pub trait System {
     fn task(&self, path: &str) -> Result<Option<TaskState>>;
     fn set_task(&mut self, path: &str, enabled: bool) -> Result<()>;
     fn log(&mut self, level: Level, text: &str);
+
+    /// Deletes a key with everything below it. One that is not there is fine.
+    fn delete_key(&mut self, path: &str) -> Result<()>;
+
+    /// The plan in use. Plans, groups and settings go by their GUID, as `powercfg` writes it.
+    fn power_plan(&self) -> Result<String>;
+    fn has_power_plan(&self, plan: &str) -> bool;
+    fn set_power_plan(&mut self, plan: &str) -> Result<()>;
+    fn delete_power_plan(&mut self, plan: &str) -> Result<()>;
+    /// The value while plugged in. None: this PC does not have that setting.
+    fn power_setting(&self, plan: &str, group: &str, setting: &str) -> Result<Option<u32>>;
+    fn set_power_setting(
+        &mut self,
+        plan: &str,
+        group: &str,
+        setting: &str,
+        value: u32,
+    ) -> Result<()>;
+    /// "Power mode" in Settings, which goes on top of the plan.
+    fn power_mode(&self) -> Result<String>;
+    fn set_power_mode(&mut self, mode: &str) -> Result<()>;
+    fn set_hibernation(&mut self, on: bool) -> Result<()>;
+    fn set_memory_compression(&mut self, on: bool) -> Result<()>;
+
+    /// The names of the Store apps of the person who uses the PC. Those that are part of Windows are left out:
+    /// it does not let anyone remove them.
+    fn apps(&self) -> Result<Vec<String>>;
+    /// Removes them for every account, also for the new ones. Returns why, for each one that stays.
+    fn remove_apps(&mut self, names: &[&str]) -> Result<Vec<Error>>;
+    fn has_onedrive(&self) -> bool;
+    /// Why it cannot be removed now, if it can't.
+    fn onedrive_block(&self) -> Option<String>;
+    fn remove_onedrive(&mut self) -> Result<()>;
 }
 
 /// The bytes that Windows keeps for this value.

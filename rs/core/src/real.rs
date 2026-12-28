@@ -1,6 +1,12 @@
 //! The real Windows.
 
+mod apps;
+mod power;
+
 use std::cell::OnceCell;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde_json::Value;
 use windows::Win32::Foundation::{
@@ -11,8 +17,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
-    REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
-    RegSetValueExW,
+    REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW,
+    RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::Win32::System::Services::{
     ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService,
@@ -23,9 +29,12 @@ use windows::Win32::System::Services::{
     SERVICE_START, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED,
     StartServiceW,
 };
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskService, TaskScheduler};
 use windows::Win32::System::Variant::VARIANT;
-use windows::core::{BSTR, HSTRING, PCWSTR};
+use windows::core::{BSTR, HSTRING, PCWSTR, PWSTR};
+
+pub use apps::onedrive_block;
 
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
@@ -37,11 +46,13 @@ pub type Log = Box<dyn FnMut(Level, &str)>;
 pub struct RealSystem {
     log: Log,
     tasks: OnceCell<ITaskService>,
+    /// The SID of who uses the PC, if this runs with another account. Empty: this account.
+    pub person: String,
 }
 
 impl RealSystem {
     pub fn new(log: Log) -> Self {
-        Self { log, tasks: OnceCell::new() }
+        Self { log, tasks: OnceCell::new(), person: String::new() }
     }
 
     fn find_task(&self, path: &str) -> Result<Option<IRegisteredTask>> {
@@ -186,6 +197,113 @@ impl System for RealSystem {
     fn log(&mut self, level: Level, text: &str) {
         (self.log)(level, text);
     }
+
+    fn delete_key(&mut self, path: &str) -> Result<()> {
+        let (root, sub) = split(path)?;
+        // SAFETY: plain call with a name that lives through it.
+        match unsafe { RegDeleteTreeW(root, &HSTRING::from(sub)) } {
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(()),
+            result => {
+                result.ok().map_err(|e| windows_error(&format!("No se pudo borrar {path}"), &e))
+            }
+        }
+    }
+
+    fn power_plan(&self) -> Result<String> {
+        power::active_plan()
+    }
+
+    fn has_power_plan(&self, plan: &str) -> bool {
+        power::has_plan(plan)
+    }
+
+    fn set_power_plan(&mut self, plan: &str) -> Result<()> {
+        power::set_active_plan(plan)
+    }
+
+    fn delete_power_plan(&mut self, plan: &str) -> Result<()> {
+        power::delete_plan(plan)
+    }
+
+    fn power_setting(&self, plan: &str, group: &str, setting: &str) -> Result<Option<u32>> {
+        power::setting(plan, group, setting)
+    }
+
+    fn set_power_setting(
+        &mut self,
+        plan: &str,
+        group: &str,
+        setting: &str,
+        value: u32,
+    ) -> Result<()> {
+        power::set_setting(plan, group, setting, value)
+    }
+
+    fn power_mode(&self) -> Result<String> {
+        power::mode()
+    }
+
+    fn set_power_mode(&mut self, mode: &str) -> Result<()> {
+        power::set_mode(mode)
+    }
+
+    fn set_hibernation(&mut self, on: bool) -> Result<()> {
+        power::set_hibernation(on)
+    }
+
+    fn set_memory_compression(&mut self, on: bool) -> Result<()> {
+        power::set_memory_compression(on)
+    }
+
+    fn apps(&self) -> Result<Vec<String>> {
+        apps::installed(&self.person)
+    }
+
+    fn remove_apps(&mut self, names: &[&str]) -> Result<Vec<Error>> {
+        apps::remove(self, names)
+    }
+
+    fn has_onedrive(&self) -> bool {
+        apps::has_onedrive()
+    }
+
+    fn onedrive_block(&self) -> Option<String> {
+        apps::why_onedrive_stays(self)
+    }
+
+    fn remove_onedrive(&mut self) -> Result<()> {
+        apps::remove_onedrive()
+    }
+}
+
+/// `C:\Windows\System32`, asked to Windows: the variables of the environment can be changed by the person.
+fn system_folder() -> Result<PathBuf> {
+    let mut buffer = [0_u16; 260];
+    // SAFETY: the buffer lives through the call.
+    let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
+    match buffer.get(..length) {
+        Some(path) if length > 0 => Ok(PathBuf::from(String::from_utf16_lossy(path))),
+        _ => Err(Error::new("No se encuentra la carpeta de Windows")),
+    }
+}
+
+/// Runs a program of Windows, without a window, and waits for it.
+fn run_program(program: &Path, args: &[&str]) -> Result<()> {
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let name = program.file_name().unwrap_or_default().to_string_lossy();
+    let output = Command::new(program)
+        .args(args)
+        .env("PSModulePath", program.with_file_name("Modules"))
+        .stdin(Stdio::null())
+        .creation_flags(NO_WINDOW)
+        .output()
+        .map_err(|e| windows_error(&format!("No se pudo abrir {name}"), &e.into()))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let code = output.status.code();
+    let number = code.map_or("?".into(), |code| code.to_string());
+    Err(Error { message: format!("{name} devolvió {number}"), code })
 }
 
 fn windows_error(what: &str, e: &windows::core::Error) -> Error {
@@ -248,6 +366,20 @@ impl Key {
         .ok()
         .map_err(|e| windows_error(&format!("No se pudo crear {path}"), &e))?;
         Ok(Self(key))
+    }
+
+    /// The keys right below.
+    fn names(&self) -> Vec<String> {
+        let one = |index| {
+            let mut name = [0_u16; 256]; // the longest that Windows allows, and its end
+            let mut length = 256;
+            let place = Some(PWSTR(name.as_mut_ptr()));
+            // SAFETY: `length` is the size of `name`, and both live through the call.
+            let result =
+                unsafe { RegEnumKeyExW(self.0, index, place, &mut length, None, None, None, None) };
+            result.is_ok().then(|| String::from_utf16_lossy(&name[..length as usize]))
+        };
+        (0..).map_while(one).collect()
     }
 
     fn read(

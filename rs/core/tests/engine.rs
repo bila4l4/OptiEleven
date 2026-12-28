@@ -340,3 +340,27 @@ fn sees_the_copy_that_another_program_saved() {
     engine.undo(&t).unwrap();
     assert_eq!(pc.state(), before);
 }
+
+#[test]
+fn a_task_only_administrators_can_read() {
+    let t = tweak("priv-telemetry");
+    let task = t.actions.tasks[0].clone();
+    let mut pc = Pc::new();
+    pc.sys.add_task(&task, true);
+    pc.sys.hidden.insert(task.clone());
+    let changes = pc.engine().changes(&t, false).unwrap();
+    let line = changes.iter().find(|c| c.what.starts_with("tarea ")).unwrap();
+    assert_eq!((line.before.as_str(), line.after.as_str()), ("?", "desactivada"));
+    assert_eq!(pc.engine().check(&t).unwrap(), Some(false));
+    // it goes by what it can see
+    for r in &t.actions.reg {
+        pc.sys.set_reg(&r.path, &r.name, &r.value, r.kind).unwrap();
+    }
+    assert_eq!(pc.engine().check(&t).unwrap(), Some(true));
+    // but a copy without that task would lose it
+    assert!(pc.engine().apply(&t).is_err());
+    assert!(!pc.store.has(&t.id));
+    // any other problem is still a problem
+    pc.sys.hidden.clear();
+    assert_eq!(pc.engine().check(&t).unwrap(), Some(false));
+}

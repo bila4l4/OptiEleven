@@ -14,7 +14,18 @@ pub struct FakeSystem {
     pub tasks: BTreeMap<String, TaskState>,
     /// Changing any of these fails: `path\name`, the name of a service or a task.
     pub fail_on: HashSet<String>,
+    /// Tasks that this account may not read.
+    pub hidden: HashSet<String>,
     pub logged: Vec<(Level, String)>,
+    pub plan: String,
+    /// plan -> `group/setting` -> value.
+    pub plans: BTreeMap<String, BTreeMap<String, u32>>,
+    pub mode: String,
+    pub hibernation: Option<bool>,
+    pub memory_compression: Option<bool>,
+    pub apps: Vec<String>,
+    pub onedrive: bool,
+    pub onedrive_block: Option<String>,
 }
 
 impl FakeSystem {
@@ -86,6 +97,9 @@ impl System for FakeSystem {
     }
 
     fn task(&self, path: &str) -> Result<Option<TaskState>> {
+        if self.hidden.contains(path) {
+            return Err(Error { message: "Acceso denegado".into(), code: Some(5) });
+        }
         Ok(self.tasks.get(&path.to_lowercase()).cloned())
     }
 
@@ -99,5 +113,103 @@ impl System for FakeSystem {
 
     fn log(&mut self, level: Level, text: &str) {
         self.logged.push((level, text.into()));
+    }
+
+    fn delete_key(&mut self, path: &str) -> Result<()> {
+        self.may_change(path)?;
+        let (path, below) = (path.to_lowercase(), format!("{}\\", path.to_lowercase()));
+        self.reg.retain(|(key, _), _| *key != path && !key.starts_with(&below));
+        Ok(())
+    }
+
+    fn power_plan(&self) -> Result<String> {
+        Ok(self.plan.clone())
+    }
+
+    fn has_power_plan(&self, plan: &str) -> bool {
+        self.plans.contains_key(plan)
+    }
+
+    fn set_power_plan(&mut self, plan: &str) -> Result<()> {
+        self.may_change(plan)?;
+        if !self.has_power_plan(plan) {
+            return Err(Error::new("no existe ese plan"));
+        }
+        self.plan = plan.into();
+        Ok(())
+    }
+
+    fn delete_power_plan(&mut self, plan: &str) -> Result<()> {
+        self.may_change(plan)?;
+        if self.plan == plan {
+            return Err(Error::new("es el plan activo"));
+        }
+        self.plans.remove(plan);
+        Ok(())
+    }
+
+    fn power_setting(&self, plan: &str, group: &str, setting: &str) -> Result<Option<u32>> {
+        Ok(self.plans.get(plan).and_then(|p| p.get(&format!("{group}/{setting}"))).copied())
+    }
+
+    fn set_power_setting(
+        &mut self,
+        plan: &str,
+        group: &str,
+        setting: &str,
+        value: u32,
+    ) -> Result<()> {
+        self.may_change(setting)?;
+        let plan = self.plans.get_mut(plan).ok_or_else(|| Error::new("no existe ese plan"))?;
+        plan.insert(format!("{group}/{setting}"), value);
+        Ok(())
+    }
+
+    fn power_mode(&self) -> Result<String> {
+        Ok(self.mode.clone())
+    }
+
+    fn set_power_mode(&mut self, mode: &str) -> Result<()> {
+        self.mode = mode.into();
+        Ok(())
+    }
+
+    fn set_hibernation(&mut self, on: bool) -> Result<()> {
+        self.hibernation = Some(on);
+        let key = r"HKLM:\SYSTEM\CurrentControlSet\Control\Power";
+        self.set_reg(key, "HibernateEnabled", &i32::from(on).into(), Kind::DWord)
+    }
+
+    fn set_memory_compression(&mut self, on: bool) -> Result<()> {
+        self.memory_compression = Some(on);
+        Ok(())
+    }
+
+    fn apps(&self) -> Result<Vec<String>> {
+        Ok(self.apps.clone())
+    }
+
+    fn remove_apps(&mut self, names: &[&str]) -> Result<Vec<Error>> {
+        let mut stay = Vec::new();
+        for name in names {
+            match self.may_change(name) {
+                Ok(()) => self.apps.retain(|app| !app.eq_ignore_ascii_case(name)),
+                Err(e) => stay.push(e),
+            }
+        }
+        Ok(stay)
+    }
+
+    fn has_onedrive(&self) -> bool {
+        self.onedrive
+    }
+
+    fn onedrive_block(&self) -> Option<String> {
+        self.onedrive_block.clone()
+    }
+
+    fn remove_onedrive(&mut self) -> Result<()> {
+        self.onedrive = false;
+        Ok(())
     }
 }
