@@ -7,20 +7,17 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-    GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT, SetNamedSecurityInfoW,
+    GetNamedSecurityInfoW, SE_FILE_OBJECT, SetNamedSecurityInfoW,
 };
 use windows::Win32::Security::{
     DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner,
-    GetTokenInformation, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
 };
 use windows::Win32::Storage::FileSystem::CreateDirectoryW;
-use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows::core::{BOOL, GUID, HSTRING, PWSTR, Result as WinResult};
+use windows::core::{BOOL, GUID, HSTRING, Result as WinResult};
 
+use crate::security::{Descriptor, Local, sid_text, this_account};
 use crate::store::Store;
 use crate::system::{Error, Kind, Result, System};
 use crate::time;
@@ -194,31 +191,16 @@ fn failed(path: &Path, e: &windows::core::Error) -> Error {
 }
 
 /// `RIGHTS`, as Windows wants them.
-struct Rights(Local<PSECURITY_DESCRIPTOR>);
+struct Rights(Descriptor);
 
 impl Rights {
     fn new() -> WinResult<Self> {
-        let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        // SAFETY: Windows writes the pointer, and `Local` frees it.
-        unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                &HSTRING::from(RIGHTS),
-                SDDL_REVISION_1,
-                &mut descriptor,
-                None,
-            )?;
-        }
-        Ok(Self(Local(descriptor)))
+        Descriptor::new(RIGHTS).map(Self)
     }
 
     fn create(&self, path: &Path) -> WinResult<()> {
-        let attributes = SECURITY_ATTRIBUTES {
-            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: self.0.0.0,
-            bInheritHandle: false.into(),
-        };
         // SAFETY: the descriptor lives as long as `self`.
-        unsafe { CreateDirectoryW(&HSTRING::from(path), Some(&attributes)) }
+        unsafe { CreateDirectoryW(&HSTRING::from(path), Some(&self.0.attributes())) }
     }
 
     fn set(&self, path: &Path) -> WinResult<()> {
@@ -226,8 +208,8 @@ impl Rights {
         let (mut present, mut ignored) = (BOOL::default(), BOOL::default());
         // SAFETY: the owner and the list point inside the descriptor, which lives as long as `self`.
         unsafe {
-            GetSecurityDescriptorOwner(self.0.0, &mut owner, &mut ignored)?;
-            GetSecurityDescriptorDacl(self.0.0, &mut present, &mut list, &mut ignored)?;
+            GetSecurityDescriptorOwner(self.0.raw(), &mut owner, &mut ignored)?;
+            GetSecurityDescriptorDacl(self.0.raw(), &mut present, &mut list, &mut ignored)?;
             SetNamedSecurityInfoW(
                 &HSTRING::from(path),
                 SE_FILE_OBJECT,
@@ -261,63 +243,5 @@ fn owner(path: &Path) -> WinResult<String> {
         .ok()?;
         let _free = Local(descriptor);
         sid_text(sid)
-    }
-}
-
-fn this_account() -> WinResult<String> {
-    // SAFETY: the buffer is bigger than the longest TOKEN_USER (a SID has at most 68 bytes) and aligned for it.
-    unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
-        let mut buffer = [0_u64; 32];
-        let mut size = 0;
-        let result = GetTokenInformation(
-            token,
-            TokenUser,
-            Some(buffer.as_mut_ptr().cast()),
-            size_of_val(&buffer) as u32,
-            &mut size,
-        );
-        let _ = CloseHandle(token);
-        result?;
-        sid_text((*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid)
-    }
-}
-
-/// # Safety
-/// `sid` must point to a valid SID.
-unsafe fn sid_text(sid: PSID) -> WinResult<String> {
-    let mut text = PWSTR::null();
-    // SAFETY: the caller answers for `sid`; Windows writes the text, and `Local` frees it.
-    unsafe {
-        ConvertSidToStringSidW(sid, &mut text)?;
-        let text = Local(text);
-        Ok(text.0.to_string()?)
-    }
-}
-
-/// Memory that Windows gave and has to get back.
-struct Local<T: Copy + Pointer>(T);
-
-trait Pointer {
-    fn raw(self) -> *mut core::ffi::c_void;
-}
-
-impl Pointer for PWSTR {
-    fn raw(self) -> *mut core::ffi::c_void {
-        self.0.cast()
-    }
-}
-
-impl Pointer for PSECURITY_DESCRIPTOR {
-    fn raw(self) -> *mut core::ffi::c_void {
-        self.0
-    }
-}
-
-impl<T: Copy + Pointer> Drop for Local<T> {
-    fn drop(&mut self) {
-        // SAFETY: only built with memory that Windows says to free this way.
-        unsafe { LocalFree(Some(HLOCAL(self.0.raw()))) };
     }
 }
