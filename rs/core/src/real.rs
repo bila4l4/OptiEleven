@@ -1,0 +1,433 @@
+//! The real Windows.
+
+use std::cell::OnceCell;
+
+use serde_json::Value;
+use windows::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, VARIANT_BOOL, WIN32_ERROR,
+};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
+    REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
+    RegSetValueExW,
+};
+use windows::Win32::System::Services::{
+    ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService,
+    ENUM_SERVICE_STATUSW, ENUM_SERVICE_TYPE, EnumDependentServicesW, OpenSCManagerW, OpenServiceW,
+    QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_ACTIVE, SERVICE_CHANGE_CONFIG,
+    SERVICE_CONFIG_DELAYED_AUTO_START_INFO, SERVICE_CONTROL_STOP, SERVICE_DELAYED_AUTO_START_INFO,
+    SERVICE_ENUMERATE_DEPENDENTS, SERVICE_ERROR, SERVICE_NO_CHANGE, SERVICE_QUERY_STATUS,
+    SERVICE_START, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED,
+    StartServiceW,
+};
+use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskService, TaskScheduler};
+use windows::Win32::System::Variant::VARIANT;
+use windows::core::{BSTR, HSTRING, PCWSTR};
+
+use crate::system::{
+    Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
+};
+
+/// Who writes down what happens: the log, the window.
+pub type Log = Box<dyn FnMut(Level, &str)>;
+
+pub struct RealSystem {
+    log: Log,
+    tasks: OnceCell<ITaskService>,
+}
+
+impl RealSystem {
+    pub fn new(log: Log) -> Self {
+        Self { log, tasks: OnceCell::new() }
+    }
+
+    fn find_task(&self, path: &str) -> Result<Option<IRegisteredTask>> {
+        let fail = |e| windows_error(&format!("No se pudo leer la tarea {path}"), &e);
+        if self.tasks.get().is_none() {
+            // SAFETY: plain COM calls. A thread that already started COM in another way is fine too.
+            let service = unsafe {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                let service: ITaskService =
+                    CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER).map_err(fail)?;
+                let none = VARIANT::default();
+                service.Connect(&none, &none, &none, &none).map_err(fail)?;
+                service
+            };
+            let _ = self.tasks.set(service);
+        }
+        let Some(service) = self.tasks.get() else { return Ok(None) };
+        let (folder, name) = path.rsplit_once('\\').unwrap_or(("", path));
+        let folder = if folder.is_empty() { "\\" } else { folder };
+        // SAFETY: COM calls on a live interface.
+        let found = unsafe {
+            service.GetFolder(&BSTR::from(folder)).and_then(|f| f.GetTask(&BSTR::from(name)))
+        };
+        match found {
+            Ok(task) => Ok(Some(task)),
+            Err(e) if is_missing(&e) => Ok(None),
+            Err(e) => Err(fail(e)),
+        }
+    }
+
+    /// Stops it and what depends on it. Not stopping is not an error: the start type is already set.
+    fn stop(&mut self, name: &str) {
+        for service in dependents(name).into_iter().chain([name.to_string()]) {
+            if let Err(e) = stop_one(&service) {
+                self.log(
+                    Level::Warn,
+                    &format!("El servicio {service} parará al reiniciar: {}", e.message()),
+                );
+            }
+        }
+    }
+}
+
+impl System for RealSystem {
+    fn reg(&self, path: &str, name: &str) -> Result<RegState> {
+        let missing = RegState {
+            path: path.into(),
+            name: name.into(),
+            exists: false,
+            value: Value::Null,
+            kind: None,
+        };
+        let Some(key) = Key::open(path, false)? else { return Ok(missing) };
+        let Some((kind, bytes)) = key.read(name).map_err(|e| reg_error("leer", path, name, e))?
+        else {
+            return Ok(missing);
+        };
+        let kind = kind_of(kind)
+            .ok_or_else(|| Error::new(format!("Tipo de valor desconocido en {path}\\{name}")))?;
+        Ok(RegState { exists: true, value: decode(&bytes, kind), kind: Some(kind), ..missing })
+    }
+
+    fn set_reg(&mut self, path: &str, name: &str, value: &Value, kind: Kind) -> Result<()> {
+        let bytes = encode(value, kind)?;
+        let key = Key::create(path)?;
+        // SAFETY: the key is open and the slice lives through the call.
+        unsafe { RegSetValueExW(key.0, &HSTRING::from(name), None, type_of(kind), Some(&bytes)) }
+            .ok()
+            .map_err(|e| windows_error(&format!("No se pudo cambiar {path}\\{name}"), &e))
+    }
+
+    fn delete_reg(&mut self, path: &str, name: &str) -> Result<()> {
+        let Some(key) = Key::open(path, true)? else { return Ok(()) };
+        // SAFETY: the key is open.
+        match unsafe { RegDeleteValueW(key.0, &HSTRING::from(name)) } {
+            ERROR_FILE_NOT_FOUND => Ok(()),
+            result => result
+                .ok()
+                .map_err(|e| windows_error(&format!("No se pudo borrar {path}\\{name}"), &e)),
+        }
+    }
+
+    fn service(&self, name: &str) -> Result<Option<ServiceState>> {
+        let path = service_key(name);
+        if Key::open(&path, false)?.is_none() {
+            return Ok(None);
+        }
+        // as 2.9 reads it: a missing Start is 0, and only 1 is delayed
+        let start = self.reg(&path, "Start")?.value.as_i64().unwrap_or(0);
+        let delayed = self.reg(&path, "DelayedAutostart")?.value == 1;
+        Ok(Some(ServiceState {
+            name: name.into(),
+            start: i32::try_from(start).unwrap_or(0),
+            delayed,
+        }))
+    }
+
+    fn set_service(&mut self, name: &str, start: i32, delayed: bool) -> Result<()> {
+        if self.service(name)?.is_none() {
+            return Ok(());
+        }
+        if !(2..=4).contains(&start) {
+            return Err(Error::new(format!("Tipo de inicio no válido para {name}: {start}")));
+        }
+        if let Err(e) = configure(name, start, delayed) {
+            // some services do not let anyone change them that way: through the registry
+            self.set_reg(&service_key(name), "Start", &start.into(), Kind::DWord).map_err(
+                |_| windows_error(&format!("No se pudo cambiar el servicio {name}"), &e),
+            )?;
+        }
+        match start {
+            4 => self.stop(name),
+            // Only undo sets it to automatic: started now, as it was before, not at the next restart
+            2 => {
+                if let Err(e) = Service::open(name, SERVICE_START).and_then(|s| s.start()) {
+                    self.log(
+                        Level::Warn,
+                        &format!("El servicio {name} arrancará al reiniciar: {}", e.message()),
+                    );
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn task(&self, path: &str) -> Result<Option<TaskState>> {
+        let Some(task) = self.find_task(path)? else { return Ok(None) };
+        // SAFETY: COM call on a live interface.
+        let enabled = unsafe { task.Enabled() }
+            .map_err(|e| windows_error(&format!("No se pudo leer la tarea {path}"), &e))?;
+        Ok(Some(TaskState { task: path.into(), enabled: enabled.as_bool() }))
+    }
+
+    fn set_task(&mut self, path: &str, enabled: bool) -> Result<()> {
+        let Some(task) = self.find_task(path)? else { return Ok(()) };
+        // SAFETY: COM call on a live interface.
+        unsafe { task.SetEnabled(VARIANT_BOOL::from(enabled)) }
+            .map_err(|e| windows_error(&format!("No se pudo cambiar la tarea {path}"), &e))
+    }
+
+    fn log(&mut self, level: Level, text: &str) {
+        (self.log)(level, text);
+    }
+}
+
+fn windows_error(what: &str, e: &windows::core::Error) -> Error {
+    let code = WIN32_ERROR::from_error(e).map_or(e.code().0, |w| w.0.cast_signed());
+    Error { message: format!("{what}: {}", e.message()), code: Some(code) }
+}
+
+fn reg_error(verb: &str, path: &str, name: &str, e: WIN32_ERROR) -> Error {
+    windows_error(&format!("No se pudo {verb} {path}\\{name}"), &e.into())
+}
+
+fn is_missing(e: &windows::core::Error) -> bool {
+    [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND].iter().any(|m| e.code() == m.to_hresult())
+}
+
+// ---------- registry
+
+struct Key(HKEY);
+
+impl Drop for Key {
+    fn drop(&mut self) {
+        // SAFETY: opened by this type and closed only here.
+        let _ = unsafe { RegCloseKey(self.0) };
+    }
+}
+
+impl Key {
+    /// None: the key does not exist.
+    fn open(path: &str, write: bool) -> Result<Option<Self>> {
+        let (root, sub) = split(path)?;
+        let access = if write { KEY_SET_VALUE } else { KEY_READ };
+        let mut key = HKEY::default();
+        // SAFETY: `key` lives through the call.
+        match unsafe { RegOpenKeyExW(root, &HSTRING::from(sub), None, access, &mut key) } {
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(None),
+            result => match result.ok() {
+                Ok(()) => Ok(Some(Self(key))),
+                Err(e) => Err(windows_error(&format!("No se pudo abrir {path}"), &e)),
+            },
+        }
+    }
+
+    fn create(path: &str) -> Result<Self> {
+        let (root, sub) = split(path)?;
+        let mut key = HKEY::default();
+        // SAFETY: `key` lives through the call.
+        unsafe {
+            RegCreateKeyExW(
+                root,
+                &HSTRING::from(sub),
+                None,
+                PCWSTR::null(),
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                None,
+                &mut key,
+                None,
+            )
+        }
+        .ok()
+        .map_err(|e| windows_error(&format!("No se pudo crear {path}"), &e))?;
+        Ok(Self(key))
+    }
+
+    fn read(
+        &self,
+        name: &str,
+    ) -> std::result::Result<Option<(REG_VALUE_TYPE, Vec<u8>)>, WIN32_ERROR> {
+        let name = HSTRING::from(name);
+        let mut bytes = vec![0_u8; 512];
+        loop {
+            let mut kind = REG_VALUE_TYPE::default();
+            let mut size = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+            // SAFETY: `size` is the length of `bytes`, and all of it lives through the call.
+            let result = unsafe {
+                RegQueryValueExW(
+                    self.0,
+                    &name,
+                    None,
+                    Some(&mut kind),
+                    Some(bytes.as_mut_ptr()),
+                    Some(&mut size),
+                )
+            };
+            match result {
+                WIN32_ERROR(0) => {
+                    bytes.truncate(size as usize);
+                    return Ok(Some((kind, bytes)));
+                }
+                ERROR_FILE_NOT_FOUND => return Ok(None),
+                // it can grow between two reads
+                ERROR_MORE_DATA => bytes.resize((size as usize).max(bytes.len() * 2), 0),
+                error => return Err(error),
+            }
+        }
+    }
+}
+
+fn split(path: &str) -> Result<(HKEY, &str)> {
+    let (root, sub) = path.split_once(":\\").unwrap_or((path, ""));
+    let root = match root.to_ascii_uppercase().as_str() {
+        "HKLM" => HKEY_LOCAL_MACHINE,
+        "HKCU" => HKEY_CURRENT_USER,
+        _ => return Err(Error::new(format!("Ruta de registro no válida: {path}"))),
+    };
+    if sub.is_empty() {
+        Err(Error::new(format!("Ruta de registro no válida: {path}")))
+    } else {
+        Ok((root, sub))
+    }
+}
+
+const KINDS: [(Kind, u32); 7] = [
+    (Kind::None, 0),
+    (Kind::String, 1),
+    (Kind::ExpandString, 2),
+    (Kind::Binary, 3),
+    (Kind::DWord, 4),
+    (Kind::MultiString, 7),
+    (Kind::QWord, 11),
+];
+
+fn kind_of(number: REG_VALUE_TYPE) -> Option<Kind> {
+    KINDS.iter().find(|(_, n)| *n == number.0).map(|(kind, _)| *kind)
+}
+
+fn type_of(kind: Kind) -> REG_VALUE_TYPE {
+    REG_VALUE_TYPE(KINDS.iter().find(|(k, _)| *k == kind).map_or(0, |(_, n)| *n))
+}
+
+// ---------- services
+
+struct Service(SC_HANDLE);
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        // SAFETY: opened by this type and closed only here.
+        let _ = unsafe { CloseServiceHandle(self.0) };
+    }
+}
+
+impl Service {
+    fn open(name: &str, access: u32) -> windows::core::Result<Self> {
+        // SAFETY: plain calls; both handles are closed by `Drop`.
+        unsafe {
+            let manager = Self(OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT)?);
+            Ok(Self(OpenServiceW(manager.0, &HSTRING::from(name), access)?))
+        }
+    }
+
+    fn start(&self) -> windows::core::Result<()> {
+        const ALREADY_RUNNING: WIN32_ERROR = WIN32_ERROR(1056);
+        // SAFETY: the handle is open.
+        match unsafe { StartServiceW(self.0, None) } {
+            Err(e) if e.code() == ALREADY_RUNNING.to_hresult() => Ok(()),
+            result => result,
+        }
+    }
+}
+
+fn service_key(name: &str) -> String {
+    format!(r"HKLM:\SYSTEM\CurrentControlSet\Services\{name}")
+}
+
+fn configure(name: &str, start: i32, delayed: bool) -> windows::core::Result<()> {
+    let service = Service::open(name, SERVICE_CHANGE_CONFIG)?;
+    let null = PCWSTR::null();
+    // SAFETY: the handle is open, and null or "no change" leaves the rest as it is.
+    unsafe {
+        ChangeServiceConfigW(
+            service.0,
+            ENUM_SERVICE_TYPE(SERVICE_NO_CHANGE),
+            SERVICE_START_TYPE(start.cast_unsigned()),
+            SERVICE_ERROR(SERVICE_NO_CHANGE),
+            null,
+            null,
+            None,
+            null,
+            null,
+            null,
+            null,
+        )?;
+        if start == 2 {
+            let info = SERVICE_DELAYED_AUTO_START_INFO { fDelayedAutostart: delayed.into() };
+            ChangeServiceConfig2W(
+                service.0,
+                SERVICE_CONFIG_DELAYED_AUTO_START_INFO,
+                Some((&raw const info).cast()),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn stop_one(name: &str) -> windows::core::Result<()> {
+    const NOT_RUNNING: WIN32_ERROR = WIN32_ERROR(1062);
+    let service = Service::open(name, SERVICE_STOP | SERVICE_QUERY_STATUS)?;
+    let mut status = SERVICE_STATUS::default();
+    // SAFETY: the handle is open and `status` lives through the calls.
+    unsafe {
+        match ControlService(service.0, SERVICE_CONTROL_STOP, &mut status) {
+            Err(e) if e.code() == NOT_RUNNING.to_hresult() => return Ok(()),
+            result => result?,
+        }
+        // up to 10 seconds: what depends on it has to be down before the next one stops
+        for _ in 0..100 {
+            QueryServiceStatus(service.0, &mut status)?;
+            if status.dwCurrentState == SERVICE_STOPPED {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    Ok(())
+}
+
+/// The running services that need this one, in the order to stop them.
+fn dependents(name: &str) -> Vec<String> {
+    let Ok(service) = Service::open(name, SERVICE_ENUMERATE_DEPENDENTS) else { return Vec::new() };
+    let (mut needed, mut count) = (0, 0);
+    // SAFETY: the first call only asks for the size. The second one gets a buffer of that size, aligned for the
+    // structure, and Windows writes `count` of them at its start, with their texts inside the same buffer.
+    unsafe {
+        let _ = EnumDependentServicesW(service.0, SERVICE_ACTIVE, None, 0, &mut needed, &mut count);
+        if needed == 0 {
+            return Vec::new();
+        }
+        let size = size_of::<ENUM_SERVICE_STATUSW>();
+        let mut list = vec![ENUM_SERVICE_STATUSW::default(); (needed as usize).div_ceil(size)];
+        let first = list.as_mut_ptr();
+        if EnumDependentServicesW(
+            service.0,
+            SERVICE_ACTIVE,
+            Some(first),
+            needed,
+            &mut needed,
+            &mut count,
+        )
+        .is_err()
+        {
+            return Vec::new();
+        }
+        list.iter().take(count as usize).filter_map(|s| s.lpServiceName.to_string().ok()).collect()
+    }
+}

@@ -12,6 +12,7 @@ publish = false
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tempfile = "3.27.0"
+windows = "0.101.0"
 
 [profile.release]
 lto = "thin"
