@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use optieleven_app::games::{
-    About, Card, GameMessage, SETTINGS, Search, Who, holds_back, setting_id, setting_words, tidy,
-    verdict,
+    About, COVER, Card, GameMessage, PLACE, SETTINGS, Search, Who, holds_back, in_a_row,
+    setting_id, setting_words, tidy, verdict,
 };
 use optieleven_app::net::NetError;
 use optieleven_app::picture::Picture;
@@ -19,7 +19,6 @@ use super::optimize::{problem, switch};
 use super::shell::Event;
 use super::{Look, card, quiet, strong, title};
 
-const COVER: (f64, f64) = (148.0, 222.0);
 const QUALITIES: [Quality; 4] = [Quality::Low, Quality::Medium, Quality::High, Quality::VeryHigh];
 
 fn does(look: &Look, message: GameMessage) -> Callback<()> {
@@ -156,17 +155,20 @@ fn ring() -> View {
         .into()
 }
 
+/// In rows that are only there while they are on the screen: each picture takes a megabyte, and a
+/// person can have hundreds of games.
 fn grid(look: &Look, cards: &[Card]) -> View {
-    let cards = cards.iter().map(|card| KeyedView::new(card.id.clone(), tile(look, card)));
-    VariableSizedWrapGrid::new()
-        .orientation(Orientation::Horizontal)
-        .item_width(COVER.0 + 20.0)
-        .item_height(COVER.1 + 70.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(cards)
-        // the covers start where the texts start
-        .margin(Thickness::new(-10.0, 0.0, -10.0, 0.0))
-        .into()
+    let rows = cards.chunks(in_a_row(look.room)).enumerate().map(|(row, cards)| {
+        let cards = cards.iter().map(|card| {
+            let place =
+                Border::new().width(PLACE.0).height(PLACE.1).padding(Thickness::uniform(1.0));
+            KeyedView::new(card.id.clone(), place.content(tile(look, card)))
+        });
+        let cards = StackPanel::new().orientation(Orientation::Horizontal).keyed_children(cards);
+        KeyedView::new(format!("row {row}"), cards)
+    });
+    // the covers start where the texts start
+    ItemsRepeater::new().items(rows).margin(Thickness::new(-10.0, 0.0, -10.0, 0.0)).into()
 }
 
 fn tile(look: &Look, card: &Card) -> View {

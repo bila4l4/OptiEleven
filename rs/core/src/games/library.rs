@@ -204,7 +204,7 @@ fn picture(steam: &Path, id: u32, names: &[&str]) -> Option<PathBuf> {
         paths.push(all.join(format!("{id}_{name}")));
         paths
     };
-    names.iter().flat_map(|name| paths(name)).find(|path| path.is_file())
+    names.iter().flat_map(paths).find(|path| path.is_file())
 }
 
 fn of_epic(folder: &Path, games: &mut Vec<Game>) {

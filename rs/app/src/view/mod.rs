@@ -19,6 +19,8 @@ struct Look<'a> {
     dark: bool,
     /// There is little room: the drawings go away.
     narrow: bool,
+    /// How wide the page is, without its edges.
+    room: f64,
     context: &'a ViewContext<Shell>,
 }
 

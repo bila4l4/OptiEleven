@@ -58,6 +58,14 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $folder = Join-Path $env:LOCALAPPDATA 'OptiEleven\data'
         [void](New-Item -ItemType Directory -Force $folder)
         [IO.File]::WriteAllText((Join-Path $folder 'settings.json'), '{"language":"en"}')
+        # a Steam with one game: its number is a real one, so that its store answers
+        $script:Steam = Join-Path $env:RUNNER_TEMP 'Steam'
+        $script:Game = Join-Path $Steam 'steamapps\common\Portal 2\portal2.exe'
+        [void](New-Item -ItemType Directory -Force (Split-Path $Game))
+        [IO.File]::WriteAllText($Game, 'made up')
+        [IO.File]::WriteAllText((Join-Path $Steam 'steamapps\appmanifest_620.acf'), '"AppState" { "appid" "620" "name" "Portal 2" "installdir" "Portal 2" }')
+        [void](New-Item -Force 'HKCU:\Software\Valve\Steam')
+        Set-ItemProperty 'HKCU:\Software\Valve\Steam' SteamPath ($Steam -replace '\\', '/')
         $script:Process = Start-Process $Window -PassThru
         $script:Handle = Wait-For { $Process.Refresh(); if (-not $Process.HasExited) { [int64]$Process.MainWindowHandle } } 60
         if (-not $Handle) { Save-Picture 'no-window'; throw "the window did not open (it ended: $($Process.HasExited), $($Process.ExitCode))" }
@@ -119,6 +127,48 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
             Push-Button $all
             Wait-For { -not (Find-Button 'See all settings') } 10 | Should -BeTrue
         }
+    }
+
+    It 'finds the game of Steam and opens its page' {
+        $menu = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::NameProperty) 'Gaming' }
+        $menu | Should -Not -BeNullOrEmpty
+        $all = $Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Gaming'))
+        foreach ($one in $all) {
+            $can = $null
+            if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can)) { $can.Select(); break }
+        }
+        $tile = Find-Id 'steam:620'
+        Save-Picture 'games'
+        Push-Button $tile
+        [void](Find-Id "game-gpu|$Game")
+        Save-Picture 'game'
+    }
+
+    It 'applies and undoes <Setting> of the game' -ForEach @(
+        @{ Setting = 'gpu'; Path = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'; Value = 'GpuPreference=2;' }
+        @{ Setting = 'screen'; Path = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'; Value = '~ DISABLEDXMAXIMIZEDWINDOWEDMODE' }
+        @{ Setting = 'priority'; Path = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\portal2.exe\PerfOptions'; Value = 3 }
+    ) {
+        $id, $name = if ($Setting -eq 'priority') { 'game-priority|portal2.exe', 'CpuPriorityClass' } else { "game-$Setting|$Game", $Game }
+        Wait-For { (Get-Switch $id) -eq 'Off' } | Should -BeTrue
+        Read-Value $Path $name | Should -BeNullOrEmpty
+        Push-Switch $id
+        Wait-Change $id 'On' | Should -BeTrue
+        Read-Value $Path $name | Should -Be $Value
+        Push-Button (Find-Button 'Undo')
+        Wait-For { (Get-Switch $id) -eq 'Off' } | Should -BeTrue
+        Wait-For { $null -eq (Read-Value $Path $name) } | Should -BeTrue
+    }
+
+    It 'asks the store of Steam only after the permission' {
+        $kept = Join-Path $env:LOCALAPPDATA 'OptiEleven\data\games'
+        Test-Path $kept | Should -BeFalse
+        Push-Button (Find-Button 'Allow')
+        $answer = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::NameProperty) 'Everything it needs' } 60
+        Start-Sleep 2
+        Save-Picture 'game-answer'
+        $answer | Should -Not -BeNullOrEmpty
+        @(Get-ChildItem $kept -Filter '620*.jpg').Count | Should -BeGreaterThan 0
     }
 
     It 'the administrator program does not answer another program' {

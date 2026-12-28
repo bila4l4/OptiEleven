@@ -403,3 +403,10 @@ fn an_accent_does_not_send_a_game_to_the_end() {
     let names: Vec<_> = s.games().cards().unwrap().iter().map(|card| card.name.as_str()).collect();
     assert_eq!(names, ["Alfa", "Último", "Zeta"]);
 }
+
+#[test]
+fn the_covers_fill_the_room_there_is() {
+    use optieleven_app::games::in_a_row;
+    // the page at its widest, the smallest window, and one that has no size yet
+    assert_eq!([968.0, 652.0, 651.0, 316.0, 315.0, 0.0].map(in_a_row), [5, 4, 3, 2, 1, 1]);
+}

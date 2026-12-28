@@ -27,11 +27,14 @@ pub type Get = Box<dyn FnMut(&str, usize) -> Result<Vec<u8>, NetError>>;
 
 // ---------- this PC
 
+/// Where the games of the stores are, with the ones added by hand.
+pub type FindPlaces = dyn Fn(&dyn System, Vec<ByHand>) -> Places;
+
 pub struct Shelf {
     pub sys: Box<dyn System>,
     /// The parts of this PC, and the free space of its emptiest disk.
     pub pc: Box<dyn Fn() -> (Pc, Option<u64>)>,
-    pub places: Box<dyn Fn(&dyn System, Vec<ByHand>) -> Places>,
+    pub places: Box<FindPlaces>,
     /// Asks the person for a program.
     pub pick: Box<dyn Fn() -> Option<PathBuf>>,
     /// Opens a page in the browser of the person.

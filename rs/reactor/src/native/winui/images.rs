@@ -125,14 +125,15 @@ impl<T> ImageCache<T> {
     ///
     /// A pending source has not started loading and holds its bytes, so a control removed before
     /// it was loaded would otherwise keep the bytes, and the source, alive.
-    pub(super) fn prune(&mut self, pending: impl Fn(&T) -> bool) {
+    pub(super) fn prune(&mut self, _pending: impl Fn(&T) -> bool) {
         self.uris.retain(|_, pool| {
             pool.retain(|pooled| pooled.image.strong_count() != 0);
             !pool.is_empty()
         });
         // Holding a weak reference keeps the allocation, and so its key, from being reused.
         self.bytes.retain(|_, (owner, pool)| {
-            pool.retain(|pooled| pooled.used.get() || !pending(&pooled.image));
+            // OptiEleven: also the ones that did load. A page with hundreds of covers kept them all.
+            pool.retain(|pooled| pooled.used.get());
             !pool.is_empty() && owner.as_ref().is_none_or(|owner| owner.strong_count() != 0)
         });
     }

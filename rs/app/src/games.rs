@@ -681,3 +681,12 @@ pub fn tidy(name: &str) -> String {
     };
     words.join(" ")
 }
+
+/// The size of a cover, and what each one takes with its edges.
+pub const COVER: (f64, f64) = (148.0, 222.0);
+pub const PLACE: (f64, f64) = (COVER.0 + 20.0, COVER.1 + 70.0);
+
+/// How many covers there are side by side. The first and the last put their edges out of the room.
+pub fn in_a_row(room: f64) -> usize {
+    ((room + 20.0) / PLACE.0).floor().max(1.0) as usize
+}

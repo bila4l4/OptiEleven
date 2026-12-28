@@ -36,6 +36,10 @@ pub enum Event {
     Nothing,
 }
 
+/// How wide the menu is when it is open, and the page at most.
+const MENU: f64 = 220.0;
+const PAGE: f64 = 1040.0;
+
 pub struct Shell {
     state: State,
     orders: Orders,
@@ -151,18 +155,25 @@ impl Component for Shell {
                     Theme::Dark => WindowTheme::Dark,
                 }),
         );
-        let look = Look { state, dark: self.dark, narrow: self.width < 720.0, context };
+        let narrow = self.width < 720.0;
+        let edge = if narrow { 16.0 } else { 36.0 };
+        let menu = match self.width {
+            _ if self.wide() && self.menu => MENU,
+            width if width >= 640.0 => 48.0,
+            _ => 0.0,
+        };
+        let room = (self.width - menu).min(PAGE) - 2.0 * edge;
+        let look = Look { state, dark: self.dark, narrow, room, context };
         let page = match state.page() {
             Page::Optimize => optimize::page(&look),
             Page::Games => games::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
-        let edge = if look.narrow { 16.0 } else { 36.0 };
         // at the end there is room for the notice of the corner
         let page = Border::new()
             .padding(Thickness::new(edge, 20.0, edge, 96.0))
-            .max_width(1040.0)
+            .max_width(PAGE)
             .content(page);
         // The grid keeps the page in the middle: straight inside the ScrollViewer, a page that
         // reaches its largest width is put 150 points too far to the right.
@@ -189,7 +200,7 @@ impl Component for Shell {
             .on_is_pane_open_changed(context.callback(Event::MenuIs))
             .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
             .always_show_header(false)
-            .open_pane_length(220.0)
+            .open_pane_length(MENU)
             .keyed_menu_items([
                 item(&look, Page::Optimize, Symbol::Repair),
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),

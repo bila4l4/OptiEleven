@@ -628,7 +628,7 @@ impl State {
         self.search.clear();
         self.wanted.clear();
         match found.target {
-            Target::Page(page) => return self.update(Message::Go(page)),
+            Target::Page(page) => self.update(Message::Go(page)),
             Target::Tweak(id) => {
                 self.page = Page::Optimize;
                 self.only = Some(id);
