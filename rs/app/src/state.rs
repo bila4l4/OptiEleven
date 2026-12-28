@@ -6,25 +6,33 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use optieleven_core::catalog::Tweak;
+use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
+use crate::games::{
+    GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
+    setting_words,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Optimize,
+    Games,
     History,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Self; 3] = [Self::Optimize, Self::History, Self::Settings];
+    pub const ALL: [Self; 4] = [Self::Optimize, Self::Games, Self::History, Self::Settings];
 
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
         match self {
             Self::Optimize => "Optimizar",
+            Self::Games => "Juegos",
             Self::History => "Historial",
             Self::Settings => "Configuración",
         }
@@ -73,6 +81,7 @@ pub enum Message {
     HistoryRead(Vec<Entry>),
     Admin(Event),
     AdminGone(Gone),
+    Games(GameMessage),
     Go(Page),
     Pick(Tab),
     Search(String),
@@ -122,6 +131,8 @@ pub enum Order {
     Read(Vec<String>),
     ReadHistory,
     Save(Settings),
+    /// For the two threads of the games.
+    Games(GameOrder),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +199,7 @@ pub struct Notice {
 pub enum Target {
     Page(Page),
     Tweak(String),
+    Game(String),
 }
 
 #[derive(Clone, Debug)]
@@ -237,6 +249,8 @@ pub struct Settings {
     pub language: Option<String>,
     pub theme: Theme,
     pub accent: Accent,
+    /// Asking Steam for covers and requirements. `None`: the person has not said.
+    pub steam: Option<bool>,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -245,9 +259,10 @@ impl Settings {
     /// The ones of 3.0, or what 2.9 left in its two folders. The newest file of 2.9 counts.
     pub fn load(folder: &Path, others: &[PathBuf]) -> Self {
         if let Ok(text) = std::fs::read_to_string(folder.join(SETTINGS))
-            && let Ok(settings) = serde_json::from_str(&text)
+            && let Ok(settings) = serde_json::from_str::<Self>(&text)
         {
-            return settings;
+            let steam = settings.steam.or_else(|| old_permission(folder));
+            return Self { steam, ..settings };
         }
         let old = |name: &str| {
             let files = std::iter::once(folder).chain(others.iter().map(PathBuf::as_path));
@@ -264,7 +279,12 @@ impl Settings {
             "Dark chosen" => Theme::Dark,
             _ => Theme::System,
         };
-        Self { language: old("lang.txt"), theme, accent: Accent::Ours }
+        Self {
+            language: old("lang.txt"),
+            theme,
+            accent: Accent::Ours,
+            steam: old_permission(folder),
+        }
     }
 
     pub fn save(&self, folder: &Path) -> std::io::Result<()> {
@@ -273,6 +293,16 @@ impl Settings {
         let new = folder.join("settings.json.new");
         std::fs::write(&new, serde_json::to_string_pretty(self)?)?;
         std::fs::rename(new, folder.join(SETTINGS))
+    }
+}
+
+/// What the person said to 2.9, which kept it beside the folder of the preferences.
+fn old_permission(folder: &Path) -> Option<bool> {
+    let text = std::fs::read_to_string(folder.parent()?.join("canrun.txt")).ok()?;
+    match text.trim() {
+        "allow" => Some(true),
+        "never" => Some(false),
+        _ => None,
     }
 }
 
@@ -300,6 +330,7 @@ pub struct State {
     notice: Option<Notice>,
     entries: Vec<Entry>,
     restart: bool,
+    games: Games,
 }
 
 impl State {
@@ -310,6 +341,7 @@ impl State {
             rows: tweaks.iter().map(|t| (t.id.clone(), Row::default())).collect(),
             tweaks: Rc::new(tweaks),
             words: Rc::new(words),
+            games: Games::new(settings.steam == Some(true)),
             settings,
             page: Page::Optimize,
             tab: Tab::Recommended,
@@ -383,7 +415,11 @@ impl State {
         self.restart
     }
 
-    /// `id` is one of the catalogue.
+    pub fn games(&self) -> &Games {
+        &self.games
+    }
+
+    /// `id` is one of the catalogue, or a setting of a game that was looked at.
     pub fn row(&self, id: &str) -> &Row {
         &self.rows[id]
     }
@@ -433,13 +469,18 @@ impl State {
         let in_rest = |t: &Tweak| {
             has(&self.words.of(&t.summary)) || t.keywords.iter().any(|keyword| has(keyword))
         };
+        let games = self.games.cards().unwrap_or_default().iter().filter(|card| has(&card.name));
+        let games = games.map(|card| Suggestion {
+            text: card.name.clone(),
+            target: Target::Game(card.id.clone()),
+        });
         let names = seen().filter(|t| in_name(t));
         let rest = seen().filter(|t| !in_name(t) && in_rest(t));
         let tweaks = names.chain(rest).map(|t| Suggestion {
             text: self.words.of(&t.name),
             target: Target::Tweak(t.id.clone()),
         });
-        pages.chain(tweaks).take(MOST).collect()
+        pages.chain(games.take(MOST / 2)).chain(tweaks).take(MOST).collect()
     }
 
     /// The newest first.
@@ -453,13 +494,15 @@ impl State {
             let tweak = self.tweaks.iter().find(|t| t.id == entry.id);
             let applied = entry.action == "apply" && entry.ok;
             let can_undo = applied
-                && tweak.is_some_and(|t| t.reversible && self.row(&t.id).on == Some(true))
+                && (tweak.is_some_and(|t| t.reversible) || setting_of(&entry.id).is_some())
+                && self.rows.get(&entry.id).is_some_and(|row| row.on == Some(true))
                 && undone.insert(&entry.id);
             let line = Line {
                 id: entry.id.clone(),
                 time: time.get(..5).unwrap_or(time).into(),
                 name: match tweak {
                     Some(t) => self.words.of(&t.name),
+                    None if setting_of(&entry.id).is_some() => self.name(&entry.id),
                     None if entry.text.is_empty() => entry.id.clone(),
                     None => self.t(&entry.text),
                 },
@@ -477,7 +520,16 @@ impl State {
     }
 
     fn name(&self, id: &str) -> String {
+        if let Some((setting, program)) = setting_of(id) {
+            let file = program.rsplit('\\').next().unwrap_or_default();
+            let game = self.games.owner(id).unwrap_or(file);
+            return self.with("{0}: {1}", &[game, &self.t(setting_words(setting)[0])]);
+        }
         self.find(id).map_or_else(|| id.into(), |t| self.words.of(&t.name))
+    }
+
+    fn is_reversible(&self, id: &str) -> bool {
+        setting_of(id).is_some() || self.find(id).is_some_and(|t| t.reversible)
     }
 
     fn find(&self, id: &str) -> Option<&Tweak> {
@@ -499,9 +551,13 @@ impl State {
             Message::HistoryRead(entries) => self.entries = entries,
             Message::Admin(event) => return self.heard(event),
             Message::AdminGone(gone) => return self.gone(gone),
+            Message::Games(message) => return self.of_games(message),
             Message::Go(page) => {
                 self.page = page;
                 self.only = None;
+                if page == Page::Games {
+                    return wrap(self.games.enter());
+                }
             }
             Message::Pick(tab) => {
                 self.tab = tab;
@@ -513,7 +569,7 @@ impl State {
                 }
                 self.search = text;
             }
-            Message::Chosen(text) => self.choose(&text),
+            Message::Chosen(text) => return self.choose(&text),
             Message::Switch(id, on) => return self.switch(id, on),
             Message::ApplyAll => {
                 let ids: Vec<String> = self.left().map(|t| t.id.clone()).collect();
@@ -563,36 +619,80 @@ impl State {
         vec![Order::Save(self.settings.clone())]
     }
 
-    fn choose(&mut self, text: &str) {
+    fn choose(&mut self, text: &str) -> Vec<Order> {
         let mut all = self.suggestions();
         if all.is_empty() {
-            return;
+            return Vec::new();
         }
         let found = all.swap_remove(all.iter().position(|found| found.text == text).unwrap_or(0));
         self.search.clear();
         self.wanted.clear();
         match found.target {
-            Target::Page(page) => {
-                self.page = page;
-                self.only = None;
-            }
+            Target::Page(page) => return self.update(Message::Go(page)),
             Target::Tweak(id) => {
                 self.page = Page::Optimize;
                 self.only = Some(id);
+                Vec::new()
+            }
+            Target::Game(id) => {
+                self.page = Page::Games;
+                self.of_games(GameMessage::Open(id))
             }
         }
     }
 
+    fn of_games(&mut self, message: GameMessage) -> Vec<Order> {
+        let mut orders = Vec::new();
+        match &message {
+            GameMessage::Looked { exe: Some(exe), now, .. } => {
+                for setting in GAME_SETTINGS {
+                    let on = match setting {
+                        Setting::Gpu => now.gpu,
+                        Setting::Screen => now.screen,
+                        Setting::Priority => now.priority,
+                    };
+                    let row = self.rows.entry(setting_id(setting, exe)).or_default();
+                    if !row.busy {
+                        row.on = on;
+                    }
+                }
+            }
+            GameMessage::Set { id, on, error } => {
+                let error = error.as_deref().map(|error| self.t(error));
+                let wanted = self.rows.get(id).and_then(|row| row.wanted);
+                if let (None, Some(wanted)) = (&error, wanted) {
+                    let text = if wanted { "Aplicado: {0}" } else { "Deshecho: {0}" };
+                    let text = self.with(text, &[&self.name(id)]);
+                    self.notice = Some(Notice { text, undo: Some((vec![id.clone()], !wanted)) });
+                }
+                let row = self.rows.entry(id.clone()).or_default();
+                *row = Row { on: on.or(row.on), problem: error, ..Row::default() };
+                orders.push(Order::ReadHistory);
+            }
+            GameMessage::Added(Ok(id)) => return self.of_games(GameMessage::Open(id.clone())),
+            GameMessage::Added(Err(why)) => {
+                self.notice = Some(Notice { text: self.t(why), undo: None });
+            }
+            GameMessage::Allow(yes) => {
+                self.settings.steam = Some(*yes);
+                orders = self.save();
+            }
+            _ => {}
+        }
+        orders.extend(wrap(self.games.update(message)));
+        orders
+    }
+
     fn switch(&mut self, id: String, on: bool) -> Vec<Order> {
-        let Some(t) = self.find(&id) else { return Vec::new() };
-        let row = self.row(&id);
+        let t = self.find(&id);
+        let Some(row) = self.rows.get(&id) else { return Vec::new() };
         if row.busy || row.on == Some(on) {
             return Vec::new();
         }
         let name = self.name(&id);
-        let dialog = if on && !t.reversible {
+        let dialog = if on && t.is_some_and(|t| !t.reversible) {
             Some(Dialog::NoWayBack { name })
-        } else if on && t.reboot {
+        } else if on && t.is_some_and(|t| t.reboot) {
             Some(Dialog::Restart { name })
         } else {
             None
@@ -627,6 +727,10 @@ impl State {
             *row = Row { on: row.on, busy: true, wanted: Some(on), problem: None };
         }
         self.notice = None;
+        if let Some((setting @ (Setting::Gpu | Setting::Screen), exe)) = setting_of(&job.ids[0]) {
+            // of the person: no administrator, and it does not wait for one
+            return vec![Order::Games(GameOrder::Set { exe: exe.into(), setting, on })];
+        }
         if self.running.is_some() {
             self.waiting.push_back(job);
             return Vec::new();
@@ -640,6 +744,10 @@ impl State {
         self.steps = (job.ids.len() > 1).then(|| self.steps_of(&job));
         let ids = job.ids.clone();
         let request = match job.mode {
+            mode if ids[0].starts_with(PRIORITY) => Request::Priority {
+                program: ids[0][PRIORITY.len()..].into(),
+                on: mode == Mode::Apply,
+            },
             Mode::Apply => Request::Apply { ids },
             Mode::Undo => Request::Undo { ids },
         };
@@ -738,8 +846,9 @@ impl State {
                 &[&ids.len().to_string(), &failed.to_string()],
             ),
         };
-        let back =
-            |id: &&String| self.find(id).is_some_and(|t| t.reversible && !(t.retired && !on));
+        let back = |id: &&String| {
+            self.is_reversible(id) && (on || !self.find(id).is_some_and(|t| t.retired))
+        };
         let ids: Vec<String> = self.done.iter().filter(back).cloned().collect();
         Some(Notice { text, undo: (!ids.is_empty()).then_some((ids, !on)) })
     }
@@ -751,7 +860,11 @@ impl State {
         let ids = self.stop(Some(self.t(gone.why())));
         match gone {
             // it may have changed something before
-            Gone::Lost => vec![Order::Read(ids), Order::ReadHistory],
+            Gone::Lost => {
+                let game = self.games.opened().and_then(|card| card.game.clone());
+                let look = game.map(|game| Order::Games(GameOrder::Look(Box::new(game))));
+                [Order::Read(ids), Order::ReadHistory].into_iter().chain(look).collect()
+            }
             Gone::Refused | Gone::NotFound => Vec::new(),
         }
     }
@@ -780,18 +893,6 @@ impl State {
     }
 }
 
-/// In lower case and without accents, to compare.
-fn plain(text: &str) -> String {
-    let without = |c: char| match c {
-        'á' | 'à' | 'â' | 'ä' => 'a',
-        'é' | 'è' | 'ê' | 'ë' => 'e',
-        'í' | 'ì' | 'î' | 'ï' => 'i',
-        'ó' | 'ò' | 'ô' | 'ö' => 'o',
-        'ú' | 'ù' | 'û' | 'ü' => 'u',
-        'ñ' => 'n',
-        'ç' => 'c',
-        'أ' | 'إ' | 'آ' => 'ا',
-        other => other,
-    };
-    text.to_lowercase().chars().map(without).collect()
+fn wrap(orders: Vec<GameOrder>) -> Vec<Order> {
+    orders.into_iter().map(Order::Games).collect()
 }

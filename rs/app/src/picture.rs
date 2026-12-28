@@ -1,6 +1,8 @@
 //! The cover of a game: cut to its place, small, and with the colour that is seen the most. A picture comes from outside, so
 //! only JPEG and PNG are opened, and none that says it is enormous.
 
+use std::sync::Arc;
+
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::StructuredStorage::{
     CreateStreamOnHGlobal, IPropertyBag2, PROPBAG2,
@@ -15,7 +17,7 @@ use windows::core::{Interface, PWSTR, Result, w};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picture {
     /// A small JPEG.
-    pub image: Vec<u8>,
+    pub image: Arc<[u8]>,
     pub color: (u8, u8, u8),
 }
 
@@ -26,12 +28,6 @@ pub fn thumbnail(bytes: &[u8], width: u32, height: u32) -> Option<Picture> {
         return None;
     }
     small(bytes, Some((width, height))).ok().flatten()
-}
-
-/// The same picture as JPEG. For the tests, which make their own.
-#[doc(hidden)]
-pub fn as_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
-    small(bytes, None).ok().flatten().map(|picture| picture.image)
 }
 
 fn small(bytes: &[u8], size: Option<(u32, u32)>) -> Result<Option<Picture>> {
@@ -105,7 +101,7 @@ fn small(bytes: &[u8], size: Option<(u32, u32)>) -> Result<Option<Picture>> {
         new.WritePixels(height, line, &pixels)?;
         new.Commit()?;
         encoder.Commit()?;
-        Ok(Some(Picture { image: whole(&out.cast()?)?, color }))
+        Ok(Some(Picture { image: whole(&out.cast()?)?.into(), color }))
     }
 }
 
@@ -150,4 +146,37 @@ fn seen_color<'a>(pixels: impl Iterator<Item = &'a [u8; 3]>) -> (u8, u8, u8) {
     let best = hues.iter().max_by(|a, b| a[0].total_cmp(&b[0])).expect("there are some");
     let part = |sum: f64| if best[0] > 0.0 { (sum / best[0]).round() as u8 } else { 0 };
     (part(best[1]), part(best[2]), part(best[3]))
+}
+
+/// A picture of one colour, for the tests and the made-up store.
+pub fn plain_jpeg(width: u32, height: u32, [r, g, b]: [u8; 3]) -> Vec<u8> {
+    painted_jpeg(width, height, |_, _| [r, g, b]).expect("it is well made")
+}
+
+/// A picture with the colour that is said for each point.
+pub fn painted_jpeg(
+    width: u32,
+    height: u32,
+    color: impl Fn(u32, u32) -> [u8; 3],
+) -> Option<Vec<u8>> {
+    let line = (width * 3).next_multiple_of(4);
+    let mut bytes = b"BM".to_vec();
+    bytes.extend((54 + line * height).to_le_bytes());
+    bytes.extend([0; 4]);
+    bytes.extend(54_u32.to_le_bytes());
+    bytes.extend(40_u32.to_le_bytes());
+    bytes.extend(width.to_le_bytes());
+    bytes.extend(height.to_le_bytes());
+    bytes.extend([1, 0, 24, 0]);
+    bytes.extend([0; 24]);
+    // from the bottom line to the top one
+    for y in (0..height).rev() {
+        let start = bytes.len();
+        for x in 0..width {
+            let [r, g, b] = color(x, y);
+            bytes.extend([b, g, r]);
+        }
+        bytes.resize(start + line as usize, 0);
+    }
+    small(&bytes, None).ok().flatten().map(|picture| picture.image.to_vec())
 }

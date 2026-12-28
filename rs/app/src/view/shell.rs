@@ -1,17 +1,18 @@
 //! The frame: title bar with the search, menu, page, the notice of the corner and the dialogs.
 
 use std::rc::Rc;
-use std::sync::mpsc::Sender;
 use std::time::Duration;
 
+use optieleven_app::games::GameOrder;
 use optieleven_app::state::{
     Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
 };
+use optieleven_app::worker::Orders;
 use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
 use windows_reactor::*;
 
-use super::{Look, history, optimize, quiet, settings, strong};
+use super::{Look, games, history, optimize, quiet, settings, strong};
 
 /// What the command line said.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,7 +38,7 @@ pub enum Event {
 
 pub struct Shell {
     state: State,
-    orders: Sender<Order>,
+    orders: Orders,
     dark: bool,
     width: f64,
     /// The menu beside the page is open, or only its icons are there.
@@ -56,8 +57,7 @@ impl Shell {
 
     fn act(&mut self, message: Message) {
         for order in self.state.update(message) {
-            // the thread lives as long as the window
-            let _ = self.orders.send(order);
+            self.orders.send(order);
         }
     }
 }
@@ -73,14 +73,15 @@ impl Component for Shell {
             let _ = to.clone().complete(Event::State(message));
         };
         #[cfg(feature = "demo")]
-        let demo = options.demo.then(|| {
-            use optieleven_app::demo::Demo;
-            worker::start(|| Demo::new(Duration::from_millis(700)), say.clone())
-        });
+        let demo = options
+            .demo
+            .then(|| optieleven_app::demo::start(Duration::from_millis(700), say.clone()));
         #[cfg(not(feature = "demo"))]
         let demo = { options.demo.then(|| unreachable!("main looks at it")) };
         let made_up = demo.is_some();
-        let orders = demo.unwrap_or_else(|| worker::start(this_pc::ThisPc::open, say));
+        let orders = demo.unwrap_or_else(|| {
+            worker::start(this_pc::ThisPc::open, this_pc::shelf, this_pc::asker, say)
+        });
         let settings = if made_up {
             Settings { language: options.language.clone(), ..Settings::default() }
         } else {
@@ -88,8 +89,10 @@ impl Component for Shell {
         };
         let state = State::new(built_in().tweaks, settings, &this_pc::windows_language());
         let ids = state.tweaks().iter().map(|t| t.id.clone()).collect();
-        let _ = orders.send(Order::Read(ids));
-        let _ = orders.send(Order::ReadHistory);
+        orders.send(Order::Read(ids));
+        orders.send(Order::ReadHistory);
+        // the search of the title bar finds them too
+        orders.send(Order::Games(GameOrder::Find));
         Self {
             state,
             orders,
@@ -151,6 +154,7 @@ impl Component for Shell {
         let look = Look { state, dark: self.dark, narrow: self.width < 720.0, context };
         let page = match state.page() {
             Page::Optimize => optimize::page(&look),
+            Page::Games => games::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
@@ -164,7 +168,8 @@ impl Component for Shell {
         // reaches its largest width is put 150 points too far to the right.
         let page = Grid::new().children((page,));
         // a new page starts at its top
-        let place = format!("{:?}{:?}{}", state.page(), state.tab(), state.is_one_result());
+        let game = state.games().opened().map_or("", |card| &card.id);
+        let place = format!("{:?}{:?}{}{game}", state.page(), state.tab(), state.is_one_result());
         let page = Grid::new().keyed_children([
             KeyedView::new(place, ScrollViewer::new().content(page)),
             KeyedView::new("corner", corner(&look)),
@@ -187,6 +192,7 @@ impl Component for Shell {
             .open_pane_length(220.0)
             .keyed_menu_items([
                 item(&look, Page::Optimize, Symbol::Repair),
+                item(&look, Page::Games, Icon::font("\u{E7FC}")),
                 item(&look, Page::History, Symbol::Clock),
             ])
             .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
@@ -205,8 +211,8 @@ impl Component for Shell {
 fn bar(look: &Look) -> View {
     let found = look.state.suggestions().into_iter().map(|found| found.text);
     let search = AutoSuggestBox::new()
-        .placeholder_text(look.t("Buscar un ajuste"))
-        .automation_name(look.t("Buscar un ajuste"))
+        .placeholder_text(look.t("Buscar un ajuste o un juego"))
+        .automation_name(look.t("Buscar un ajuste o un juego"))
         .query_icon(Symbol::Find)
         .items_source(found)
         .text(look.state.search())
@@ -233,7 +239,7 @@ fn bar(look: &Look) -> View {
         .into()
 }
 
-fn item(look: &Look, page: Page, icon: Symbol) -> KeyedView {
+fn item(look: &Look, page: Page, icon: impl Into<Icon>) -> KeyedView {
     let item = NavigationViewItem::new()
         .tag(page.name())
         .icon(icon)

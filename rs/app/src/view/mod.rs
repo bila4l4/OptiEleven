@@ -1,5 +1,6 @@
 //! What is seen. It only draws the state and says what the person did.
 
+mod games;
 mod history;
 mod optimize;
 mod settings;

@@ -17,13 +17,19 @@ use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
 use windows::Win32::Globalization::{DATE_LONGDATE, LOCALE_ALLOW_NEUTRAL_NAMES};
 use windows::Win32::Globalization::{GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-use windows::Win32::UI::Shell::{
-    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+use windows::Win32::UI::Shell::{
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SEE_MASK_NOASYNC,
+    SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{HSTRING, PCWSTR, w};
 
+use crate::net;
+use crate::shelf::{self, Asker, Shelf};
 use crate::state::{Gone, Message, Settings};
 use crate::worker::{Place, Say};
 
@@ -54,6 +60,51 @@ pub fn settings() -> Settings {
     match Folders::of_this_pc() {
         Ok(folders) => Settings::load(&folders.user, &[folders.data]),
         Err(_) => Settings::default(),
+    }
+}
+
+/// The games of this PC. In the thread that will use it.
+pub fn shelf() -> Shelf {
+    // SAFETY: no pointers. The window that asks for a file needs it.
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let folders = Folders::of_this_pc().ok();
+    let secure = folders.as_ref().map(|folders| folders.secure.clone());
+    shelf::this_pc(folders.map(|folders| folders.user), secure)
+}
+
+/// The store of Steam.
+pub fn asker() -> Asker {
+    // Steam lets about 200 in five minutes
+    const PACE: Duration = Duration::from_millis(1600);
+    let folder = Folders::of_this_pc().ok().map(|folders| folders.user.join("games"));
+    Asker::new(Box::new(net::get), folder, PACE)
+}
+
+/// The window of Windows that asks for a file. `None`: the person closed it.
+pub fn pick_program() -> Option<PathBuf> {
+    let kinds = [COMDLG_FILTERSPEC { pszName: w!("*.exe"), pszSpec: w!("*.exe") }];
+    // SAFETY: the texts live through the calls, and the path is freed once.
+    unsafe {
+        let window: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        window.SetFileTypes(&kinds).ok()?;
+        let options = window.GetOptions().ok()?;
+        window.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM).ok()?;
+        window.Show(Some(GetForegroundWindow())).ok()?;
+        let path = window.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0.cast_const().cast()));
+        text.map(PathBuf::from)
+    }
+}
+
+/// Only a page of the web: this also opens programs.
+pub fn browse(url: &str) {
+    if url.starts_with("https://") {
+        // SAFETY: the texts live through the call.
+        unsafe {
+            ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
+        }
     }
 }
 

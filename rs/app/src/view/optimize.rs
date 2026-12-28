@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use optieleven_app::drawing::{Drawing, HEIGHT, Paint, WIDTH, svg};
-use optieleven_app::state::{Message, Page, Tab};
+use optieleven_app::state::{Message, Page, Row, Tab};
 use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
@@ -100,70 +100,16 @@ fn row(look: &Look, t: &Tweak) -> View {
         KeyedView::new("name", strong(name.clone())),
         KeyedView::new("summary", quiet(words.of(&t.summary))),
     ];
-    if let Some(why) = &row.problem {
-        let text = look.state.with("No se pudo: {0}", &[why]);
-        let line = TextBlock::new()
-            .text(text)
-            .font_size(13.0)
-            .foreground(ThemeBrush::SystemCritical)
-            .text_wrapping(TextWrapping::Wrap)
-            .automation_live_setting(AutomationLiveSetting::Polite);
-        texts.push(KeyedView::new("problem", line));
-    }
+    texts.extend(problem(look, row));
     let texts = StackPanel::new()
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1)
         .keyed_children(texts);
 
-    let word = match (row.busy, shown) {
-        (true, Some(false)) => "Deshaciendo…",
-        (true, _) => "Aplicando…",
-        (false, Some(true)) if !t.reversible => "Quitado",
-        (false, Some(true)) => "Activado",
-        (false, Some(false)) => "Desactivado",
-        (false, None) => "No se sabe",
-    };
-    let mut end = Vec::new();
-    if row.busy {
-        let ring = ProgressRing::new().is_active(true).width(18.0).height(18.0);
-        end.push(KeyedView::new("ring", ring.vertical_alignment(VerticalAlignment::Center)));
-    }
-    let word = TextBlock::new().text(look.t(word)).font_size(13.0).opacity(0.78);
-    let id = t.id.clone();
-    if t.reversible {
-        end.push(KeyedView::new("word", word.vertical_alignment(VerticalAlignment::Center)));
-        let switch = ToggleSwitch::new()
-            .is_on(shown == Some(true))
-            .on_content("")
-            .off_content("")
-            .automation_name(name)
-            .automation_id(t.id.clone())
-            .min_width(0.0)
-            .on_toggled(
-                look.context.callback(move |on| Event::State(Message::Switch(id.clone(), on))),
-            )
-            // the control keeps room for the words that it does not have
-            .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
-            .vertical_alignment(VerticalAlignment::Center);
-        end.push(KeyedView::new("switch", switch));
-    } else if row.busy || row.on == Some(true) {
-        end.push(KeyedView::new("word", word.vertical_alignment(VerticalAlignment::Center)));
-    } else {
-        // what has no way back is not a switch
-        let button = Button::new()
-            .on_click(look.does(Message::Switch(id, true)))
-            .automation_help_text(name)
-            .automation_id(t.id.clone())
-            .content(look.t("Quitar…"));
-        end.push(KeyedView::new("button", button));
-    }
-    let end = StackPanel::new()
-        .orientation(Orientation::Horizontal)
-        .spacing(10.0)
-        .vertical_alignment(VerticalAlignment::Center)
-        .grid_column(2)
-        .keyed_children(end);
+    let end =
+        if t.reversible { switch(look, &t.id, name, row) } else { button(look, t, name, row) };
+    let end = end.grid_column(2);
 
     let first: View = if look.narrow {
         Border::new().into()
@@ -179,6 +125,77 @@ fn row(look: &Look, t: &Tweak) -> View {
         Some(details) => row.tooltip(words.of(details)),
         None => row.into(),
     }
+}
+
+/// Why the last try failed.
+pub fn problem(look: &Look, row: &Row) -> Option<KeyedView> {
+    let text = look.state.with("No se pudo: {0}", &[row.problem.as_ref()?]);
+    let line = TextBlock::new()
+        .text(text)
+        .font_size(13.0)
+        .foreground(ThemeBrush::SystemCritical)
+        .text_wrapping(TextWrapping::Wrap)
+        .automation_live_setting(AutomationLiveSetting::Polite);
+    Some(KeyedView::new("problem", line))
+}
+
+/// The switch of a setting, with the word that says how it is.
+pub fn switch(look: &Look, id: &str, name: String, row: &Row) -> StackPanel {
+    let shown = row.wanted.or(row.on);
+    let word = match (row.busy, shown) {
+        (true, Some(false)) => "Deshaciendo…",
+        (true, _) => "Aplicando…",
+        (false, Some(true)) => "Activado",
+        (false, Some(false)) => "Desactivado",
+        (false, None) => "No se sabe",
+    };
+    let wanted = id.to_string();
+    let switch = ToggleSwitch::new()
+        .is_on(shown == Some(true))
+        .on_content("")
+        .off_content("")
+        .automation_name(name)
+        .automation_id(id)
+        .min_width(0.0)
+        .on_toggled(
+            look.context.callback(move |on| Event::State(Message::Switch(wanted.clone(), on))),
+        )
+        // the control keeps room for the words that it does not have
+        .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
+        .vertical_alignment(VerticalAlignment::Center);
+    end(row, look.t(word), Some(KeyedView::new("switch", switch)))
+}
+
+/// What has no way back is not a switch.
+fn button(look: &Look, t: &Tweak, name: String, row: &Row) -> StackPanel {
+    if row.busy || row.on == Some(true) {
+        return end(row, look.t(if row.busy { "Aplicando…" } else { "Quitado" }), None);
+    }
+    let button = Button::new()
+        .on_click(look.does(Message::Switch(t.id.clone(), true)))
+        .automation_help_text(name)
+        .automation_id(t.id.clone())
+        .content(look.t("Quitar…"));
+    end(row, String::new(), Some(KeyedView::new("button", button)))
+}
+
+/// The ring while it works, the word and the control.
+fn end(row: &Row, word: String, control: Option<KeyedView>) -> StackPanel {
+    let mut parts = Vec::new();
+    if row.busy {
+        let ring = ProgressRing::new().is_active(true).width(18.0).height(18.0);
+        parts.push(KeyedView::new("ring", ring.vertical_alignment(VerticalAlignment::Center)));
+    }
+    if !word.is_empty() {
+        let word = TextBlock::new().text(word).font_size(13.0).opacity(0.78);
+        parts.push(KeyedView::new("word", word.vertical_alignment(VerticalAlignment::Center)));
+    }
+    parts.extend(control);
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(10.0)
+        .vertical_alignment(VerticalAlignment::Center)
+        .keyed_children(parts)
 }
 
 /// Smaller than it is drawn, so that more rows fit.

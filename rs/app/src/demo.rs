@@ -1,5 +1,6 @@
 //! A made-up Windows, to see the window without changing anything of the PC.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use optieleven_admin::work::Work;
@@ -12,8 +13,9 @@ use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use tempfile::TempDir;
 
+use crate::demo_games;
 use crate::state::{Message, Settings};
-use crate::worker::{Place, Say};
+use crate::worker::{self, Orders, Place, Say};
 
 /// Already applied when it opens.
 const APPLIED: [&str; 5] =
@@ -82,4 +84,15 @@ impl Place for Demo {
             }
         });
     }
+}
+
+/// The made-up PC in its three threads.
+pub fn start(pace: Duration, say: impl Fn(Message) + Send + Sync + 'static) -> Orders {
+    let folder = Arc::new(tempfile::tempdir().expect("the temporary folder can be written"));
+    worker::start(
+        move || Demo::new(pace),
+        move || demo_games::shelf(&folder),
+        move || demo_games::asker(pace),
+        say,
+    )
 }

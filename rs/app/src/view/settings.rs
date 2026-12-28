@@ -1,5 +1,6 @@
 //! Settings: how the window looks and its language.
 
+use optieleven_app::games::GameMessage;
 use optieleven_app::state::{Accent, Message, Page, Theme};
 use optieleven_core::words::{LANGUAGE_NAMES, LANGUAGES};
 use windows_reactor::*;
@@ -33,6 +34,7 @@ pub fn page(look: &Look) -> View {
         choice(look, ["Idioma", "Cambia al momento."], languages, language, |i| {
             Message::Language(LANGUAGES[i].into())
         }),
+        steam(look),
     ));
     StackPanel::new()
         .spacing(16.0)
@@ -68,6 +70,38 @@ fn choice(
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, list)),
+    )
+    .min_height(64.0)
+    .into()
+}
+
+/// The permission of the page of the games, to give it or take it away later.
+fn steam(look: &Look) -> View {
+    let name = look.t("Preguntar a Steam");
+    let more =
+        "Portadas y requisitos de los juegos. Solo se envía el nombre o el número del juego.";
+    let texts = StackPanel::new()
+        .spacing(1.0)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((strong(name.clone()), quiet(look.t(more))));
+    let switch = ToggleSwitch::new()
+        .is_on(look.state.games().allowed())
+        .on_content("")
+        .off_content("")
+        .automation_name(name)
+        .automation_id("steam")
+        .min_width(0.0)
+        .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
+        .on_toggled(
+            look.context.callback(|on| Event::State(Message::Games(GameMessage::Allow(on)))),
+        )
+        .vertical_alignment(VerticalAlignment::Center)
+        .grid_column(1);
+    card(
+        Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .column_spacing(16.0)
+            .children((texts, switch)),
     )
     .min_height(64.0)
     .into()

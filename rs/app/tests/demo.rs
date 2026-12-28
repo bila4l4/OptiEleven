@@ -1,40 +1,37 @@
 //! The window without a window: the state, the thread of the orders and the real engine, on a made-up Windows.
 #![cfg(feature = "demo")]
 
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use optieleven_app::demo::Demo;
+use optieleven_app::demo;
 use optieleven_app::state::{Message, Order, Settings, State};
-use optieleven_app::worker;
+use optieleven_app::worker::Orders;
 use optieleven_core::catalog::built_in;
 
 struct Pc {
     state: State,
-    orders: Sender<Order>,
+    orders: Orders,
     heard: Receiver<Message>,
 }
 
 impl Pc {
     fn new() -> Self {
         let (say, heard) = channel();
-        let orders = worker::start(
-            || Demo::new(Duration::ZERO),
-            move |message| {
-                let _ = say.send(message);
-            },
-        );
+        let orders = demo::start(Duration::ZERO, move |message| {
+            let _ = say.send(message);
+        });
         let state = State::new(built_in().tweaks, Settings::default(), "es");
         let mut pc = Self { state, orders, heard };
         let all = pc.state.tweaks().iter().map(|t| t.id.clone()).collect();
-        pc.orders.send(Order::Read(all)).unwrap();
+        pc.orders.send(Order::Read(all));
         pc.until(|state| state.tweaks().iter().all(|t| state.row(&t.id).on.is_some()));
         pc
     }
 
     fn act(&mut self, message: Message) {
         for order in self.state.update(message) {
-            self.orders.send(order).unwrap();
+            self.orders.send(order);
         }
     }
 
@@ -68,4 +65,26 @@ fn all_the_recommended() {
     assert_eq!(pc.state.recommended_left(), 1);
     let failed = pc.state.tweaks().iter().filter(|t| pc.state.row(&t.id).problem.is_some());
     assert_eq!(failed.count(), 1);
+}
+
+#[test]
+fn the_made_up_games_have_covers_and_answers() {
+    use optieleven_app::games::GameMessage;
+    use optieleven_app::state::Page;
+    let mut pc = Pc::new();
+    pc.act(Message::Go(Page::Games));
+    pc.until(|state| state.games().cards().is_some());
+    pc.act(Message::Games(GameMessage::Allow(true)));
+    pc.until(|state| {
+        let games = state.games();
+        let cards = games.cards().unwrap();
+        cards.iter().all(|card| {
+            games.about(&card.id).is_some()
+                && (games.cover(&card.id).is_some() || card.name == "Fortnite")
+        })
+    });
+    let games = pc.state.games();
+    let qualities: std::collections::BTreeSet<_> =
+        games.cards().unwrap().iter().filter_map(|card| games.quality(&card.id)).collect();
+    assert!(qualities.len() >= 4, "all of them are seen in the made-up PC: {qualities:?}");
 }

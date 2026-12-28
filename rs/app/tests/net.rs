@@ -1,31 +1,8 @@
 use optieleven_app::net::{NetError, get};
-use optieleven_app::picture::thumbnail;
-
-/// A picture without a file: 24 bits, from the bottom line to the top one.
-fn bitmap(width: u32, height: u32, color: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
-    let line = (width * 3).next_multiple_of(4);
-    let mut bytes = b"BM".to_vec();
-    bytes.extend((54 + line * height).to_le_bytes());
-    bytes.extend([0; 4]);
-    bytes.extend(54_u32.to_le_bytes());
-    bytes.extend(40_u32.to_le_bytes());
-    bytes.extend(width.to_le_bytes());
-    bytes.extend(height.to_le_bytes());
-    bytes.extend([1, 0, 24, 0]);
-    bytes.extend([0; 24]);
-    for y in (0..height).rev() {
-        let start = bytes.len();
-        for x in 0..width {
-            let [r, g, b] = color(x, y);
-            bytes.extend([b, g, r]);
-        }
-        bytes.resize(start + line as usize, 0);
-    }
-    bytes
-}
+use optieleven_app::picture::{painted_jpeg, thumbnail};
 
 fn jpeg(width: u32, height: u32, color: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
-    optieleven_app::picture::as_jpeg(&bitmap(width, height, color)).unwrap()
+    painted_jpeg(width, height, color).unwrap()
 }
 
 #[test]
@@ -72,7 +49,7 @@ fn what_is_not_a_picture_of_a_store_is_nothing() {
     let half = jpeg(600, 900, |_, _| [1, 2, 3])[..200].to_vec();
     let mut huge = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     huge.extend([0, 0, 0x4e, 0x20, 0, 0, 0x4e, 0x20, 8, 2, 0, 0, 0]);
-    let other = bitmap(10, 10, |_, _| [0, 0, 0]);
+    let other = b"BM\x46\0\0\0".to_vec();
     for wrong in
         [&b"<html>not found</html>"[..], b"", &[0xff, 0xd8, 0xff], &half[..20], &huge, &other]
     {

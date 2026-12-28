@@ -2,9 +2,13 @@
 
 #[cfg(feature = "demo")]
 pub mod demo;
+#[cfg(feature = "demo")]
+pub mod demo_games;
 pub mod drawing;
+pub mod games;
 pub mod net;
 pub mod picture;
+pub mod shelf;
 pub mod state;
 pub mod this_pc;
 pub mod worker;
