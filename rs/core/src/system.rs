@@ -127,6 +127,9 @@ pub trait System {
     /// Why it cannot be removed now, if it can't.
     fn onedrive_block(&self) -> Option<String>;
     fn remove_onedrive(&mut self) -> Result<()>;
+
+    /// It can take a minute.
+    fn restore_point(&mut self) -> Result<()>;
 }
 
 /// The bytes that Windows keeps for this value.

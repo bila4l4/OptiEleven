@@ -8,6 +8,7 @@ pub mod history;
 pub mod link;
 pub mod pipe;
 pub mod real;
+pub mod restore;
 pub mod secure;
 mod security;
 pub mod special;

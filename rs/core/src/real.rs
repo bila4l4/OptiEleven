@@ -2,6 +2,7 @@
 
 mod apps;
 mod power;
+mod restore;
 
 use std::cell::OnceCell;
 use std::os::windows::process::CommandExt;
@@ -273,6 +274,32 @@ impl System for RealSystem {
 
     fn remove_onedrive(&mut self) -> Result<()> {
         apps::remove_onedrive()
+    }
+
+    /// Windows makes only one in 24 hours, whoever asks for it. That limit is lifted for this one, and always comes back.
+    fn restore_point(&mut self) -> Result<()> {
+        const LIMIT: (&str, &str) = (
+            r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore",
+            "SystemRestorePointCreationFrequency",
+        );
+        let drive = system_folder()?
+            .components()
+            .next()
+            .map_or_else(String::new, |drive| format!(r"{}\", drive.as_os_str().to_string_lossy()));
+        // if it cannot be turned on, making the point says why
+        let _ = restore::turn_on(&drive);
+        let before = self.reg(LIMIT.0, LIMIT.1)?;
+        self.set_reg(LIMIT.0, LIMIT.1, &0.into(), Kind::DWord)?;
+        let made = restore::make("OptiEleven");
+        let back = match before.kind {
+            Some(kind) => self.set_reg(LIMIT.0, LIMIT.1, &before.value, kind),
+            None => self.delete_reg(LIMIT.0, LIMIT.1),
+        };
+        if let Err(e) = back {
+            let text = format!("No se pudo restaurar {}: {}", LIMIT.1, e.message);
+            self.log(Level::Warn, &text);
+        }
+        made
     }
 }
 

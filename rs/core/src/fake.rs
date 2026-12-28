@@ -26,6 +26,7 @@ pub struct FakeSystem {
     pub apps: Vec<String>,
     pub onedrive: bool,
     pub onedrive_block: Option<String>,
+    pub restore_points: usize,
 }
 
 impl FakeSystem {
@@ -210,6 +211,12 @@ impl System for FakeSystem {
 
     fn remove_onedrive(&mut self) -> Result<()> {
         self.onedrive = false;
+        Ok(())
+    }
+
+    fn restore_point(&mut self) -> Result<()> {
+        self.may_change("restore point")?;
+        self.restore_points += 1;
         Ok(())
     }
 }

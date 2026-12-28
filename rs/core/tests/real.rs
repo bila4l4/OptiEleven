@@ -206,3 +206,22 @@ fn every_tweak_can_be_read_on_this_pc() {
         }
     }
 }
+
+/// Windows Server has no restore points: there, what counts is that it says why and leaves the limit as it was.
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn makes_a_restore_point_or_says_why_not() {
+    only_on_a_runner();
+    const LIMIT: (&str, &str) = (
+        r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore",
+        "SystemRestorePointCreationFrequency",
+    );
+    let mut sys = real();
+    let before = sys.reg(LIMIT.0, LIMIT.1).unwrap();
+    let made = sys.restore_point();
+    println!("restore point: {made:?}");
+    if let Err(e) = made {
+        assert!(!e.message.is_empty());
+    }
+    assert_eq!(sys.reg(LIMIT.0, LIMIT.1).unwrap(), before);
+}
