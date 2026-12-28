@@ -237,7 +237,8 @@ Replaces the scripts `app-capabilities`, `app-debloat`, `app-edge`, `app-onedriv
 - [x] `rs/core/examples/engine.rs`: `check`, `apply <id>`, `undo <id>` with `--backup <file>`, printing JSON. It refuses to run without `GITHUB_ACTIONS=true`.
 - [x] `tests/Parity.Tests.ps1`, skipped without `GITHUB_ACTIONS`: for each active tweak that can be undone, on the runner: state A; apply with 2.9; state B and its copy; undo with Rust; the state is A. Then the other way round: apply with Rust, compare with B, undo with 2.9, compare with A. `check` of both engines gives the same for all 63.
 - [x] A workflow of its own, `.github/workflows/rust.yml`: format, clippy, `cargo test -- --include-ignored`, and the parity test.
-- [ ] Ask the owner for the push. Without it this task stays open, and the engine is **not** called finished.
+- [x] Ask the owner for the push. Pushed on 2026-12-28. The second run on GitHub passed: all the tests of `core`, and 38 of the 39 tweaks
+  go both ways between the two engines. The other one is `perf-hibernate`: a virtual machine cannot turn hibernation back on, with either.
 - [x] Commit `Compare the new engine with 2.9 on GitHub`.
 
 ## After this plan

@@ -197,6 +197,26 @@ Each step ends with something the owner can see. Nothing is released until the l
 - The letter to VirusTotal, sent by them.
 - A yes before installing Rust on their PC, and before any push, tag or release.
 
+## The look, second mockup (2026-12-28)
+
+The owner asked for more on the visual side. The mockup now shows every section. **It waits for the owner's yes.**
+
+- **Window**: one search box in the title bar finds settings, games, apps and sections. The rest of the frame is the one of Windows 11.
+- **Home**: the last game large at the top, then the one notice that matters, then four live rings (processor, graphics card, memory, disk).
+- **Check my PC**: a drawing of the PC with its parts. The check lights them one by one, and each part opens its point. A laptop gets a drawing of a laptop.
+- **Optimize**: each setting has a small drawing of what changes, and the drawing changes with the switch.
+- **Games**: four bars on each cover show the quality the PC can hold. The page of a game takes its colours from the cover.
+- **Check a file**: one dot for each antivirus, and one colour for each of the four words.
+- **Clean up**: blocks as large as what they take. **Network**: live answer time and the DNS servers compared. **Repair**: starts from what the person sees. **History**: a timeline with Undo.
+- **Work in progress**: a list of steps in a corner of the window. The rest can be used meanwhile.
+- **Settings**: our teal or the accent colour of Windows.
+
+Rules for building it:
+
+- Motion is only size, opacity and position, which `windows-reactor` offers, and it is off when Windows has animations off.
+- Colour never says something alone: there is always a word next to it.
+- The covers and drawings are measured with the window. If they take too much memory, they are cut.
+
 ## Decided by the builder, open to change
 
 - Changes apply at once, without the Apply button.
