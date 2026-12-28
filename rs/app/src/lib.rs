@@ -3,6 +3,8 @@
 #[cfg(feature = "demo")]
 pub mod demo;
 pub mod drawing;
+pub mod net;
+pub mod picture;
 pub mod state;
 pub mod this_pc;
 pub mod worker;
