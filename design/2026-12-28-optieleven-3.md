@@ -1,6 +1,6 @@
 # OptiEleven 3.0: design
 
-Status: waiting for the owner's approval. Nothing is built yet.
+Status: approved by the owner on 2026-12-28. Step 1 of the work is measured; the owner has to see the numbers before the window library is final.
 
 This file is outside `docs/` because GitHub Pages publishes that folder.
 
@@ -77,6 +77,27 @@ The 63 `.tweak.json` files, `lang/*.json` and the format of the undo copies stay
 | Slint (draws its own controls) | Small, with nothing extra to install | We have to imitate Windows 11. Its free licence asks for a visible credit |
 
 First step of the build: the same page (Optimize) in both, measured on a GitHub runner and on the owner's PC with memory (private working set, all processes), time to the first frame and size of the download. The trial also checks Arabic and Narrator. `windows-reactor` wins unless its numbers are worse than 2.9 or something above does not work. The owner sees the numbers.
+
+Results on the owner's PC (2026-12-28, Windows 11 build 26300, 12 logical processors, release builds, five starts each, 42 rows on the page):
+
+| | WinUI (`windows-reactor` 0.101.0) | Slint 1.19.1, drawn by the processor | Slint 1.19.1, drawn by the graphics card |
+|---|---|---|---|
+| Memory at rest (private working set) | 56 to 57 MB | 12 MB | 61 to 88 MB |
+| Graphics memory | 65 MB | 0 | 57 MB |
+| Start until the page is drawn | 0.53 to 0.82 s | 0.17 to 0.20 s | 0.63 to 1.85 s |
+| Answer while a 7 s change runs | 14 ms | 1 ms | not measured |
+| Download | 23 MB zip, 61 MB on disk, with the Windows App Runtime inside | 6 MB zip, one 13 MB program | the same program |
+| Arabic | The whole window turns with one call, after a small patch of the library | Letters are right, but the window does not turn: every page needs a second layout | the same |
+| Narrator | All 42 switches are there with a name | Only the 11 on screen are there, with a name | not measured |
+
+The table joins the WinUI program with and without the runtime inside: their memory was the same, and only the slowest starts differ.
+
+By the rule above, `windows-reactor` wins: Arabic and Narrator work. Two things are still open:
+
+- 2.9.0 was not measured. It cannot run on this PC, so its numbers need a GitHub runner. The changelog of 2.5.0 speaks of about 330 MB. If 2.9.0 turns out better than the WinUI column, the choice changes.
+- Slint uses about a fifth of the memory and opens about three times faster. The owner asked for low memory, so they decide with this table in front of them.
+
+The patch for right-to-left is in `optieleven-3-trial/right-to-left.patch`, and the way to measure in `optieleven-3-trial/measure.ps1`. The patch should be offered to Microsoft, so that we do not carry it for long.
 
 ## How changes are applied
 

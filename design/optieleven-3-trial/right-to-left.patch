@@ -1,0 +1,55 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 79ed68d..e82bbdd 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -43,3 +43,6 @@ pub use windows_time::{DateTime, TimeSpan};
+ 
+ #[cfg(test)]
+ mod tests;
++
++/// OptiEleven: the content of new windows goes from right to left.
++pub static RIGHT_TO_LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+diff --git a/src/native/bindings.rs b/src/native/bindings.rs
+index 1da795e..071a035 100644
+--- a/src/native/bindings.rs
++++ b/src/native/bindings.rs
+@@ -10429,6 +10429,15 @@ impl IFrameworkElement {
+             .ok()
+         }
+     }
++    pub(crate) fn SetFlowDirection(&self, value: i32) -> windows_core::Result<()> {
++        unsafe {
++            (windows_core::Interface::vtable(self).SetFlowDirection)(
++                windows_core::Interface::as_raw(self),
++                value,
++            )
++            .ok()
++        }
++    }
+     pub(crate) fn SetRequestedTheme(&self, value: ElementTheme) -> windows_core::Result<()> {
+         unsafe {
+             (windows_core::Interface::vtable(self).SetRequestedTheme)(
+@@ -10662,7 +10671,7 @@ pub struct IFrameworkElement_Vtbl {
+     ) -> windows_core::HRESULT,
+     Parent: usize,
+     FlowDirection: usize,
+-    SetFlowDirection: usize,
++    pub SetFlowDirection: unsafe extern "system" fn(*mut core::ffi::c_void, i32) -> windows_core::HRESULT,
+     RequestedTheme: usize,
+     pub SetRequestedTheme:
+         unsafe extern "system" fn(*mut core::ffi::c_void, ElementTheme) -> windows_core::HRESULT,
+diff --git a/src/native/winui/window/mod.rs b/src/native/winui/window/mod.rs
+index 6f39465..dc58125 100644
+--- a/src/native/winui/window/mod.rs
++++ b/src/native/winui/window/mod.rs
+@@ -264,6 +264,10 @@ impl NativeWindow {
+                 )?;
+         }
+ 
++        if crate::RIGHT_TO_LEFT.load(std::sync::atomic::Ordering::Relaxed) {
++            self.state.surface.cast::<native::FrameworkElement>()?.SetFlowDirection(1)?;
++        }
++
+         if changes.theme {
+             app_window
+                 .TitleBar()?
