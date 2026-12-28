@@ -52,21 +52,30 @@ Tests that change Windows are marked `#[ignore]` and stop unless they run on Git
 
 ## The window of 3.0 (`rs/app`) and its administrator program (`rs/admin`)
 
-`OptiEleven.exe` is the window. It runs as the person, reads Windows by itself and changes nothing. `OptiEleven-Admin.exe` makes the changes. Windows asks for permission when it starts, which is the first time that the person changes something.
+`OptiEleven.exe` is the window. It runs as the person and reads Windows by itself. The only two things that it changes are of that person and of one game: its graphics card and its full screen. `OptiEleven-Admin.exe` makes all the other changes. Windows asks for permission when it starts, which is the first time that the person changes something.
 
 They talk through a named pipe, one JSON message per line:
 
 - The window makes the pipe, with a new random name each time. Only that person, the administrators and Windows can open it, and never from the network.
 - The administrator program checks that the program at the other end is the `OptiEleven.exe` beside it. If not, it ends without a word.
-- The window can only send the ids of tweaks that are inside the administrator program. A path, a command or a registry value has no place in the messages.
+- The window can only send the ids of tweaks that are inside the administrator program, and the bare name of a program (`game.exe`) to give it high priority. A path, a command or a registry value has no place in the messages. The programs of Windows are refused.
 - The administrator program loads DLLs only from System32, and takes its environment variables from Windows, not from the program that started it.
 - If the window closes in the middle of a change, the change is finished and the administrator program ends.
 
 Inside the window:
 
 - `state.rs` is all that the window knows and decides. It has no drawing and no Windows, so its tests are quick. A message goes in and orders come out.
-- `worker.rs` carries out the orders in another thread, so that the window never waits. `this_pc.rs` does them on the PC, and `demo.rs` on a PC in memory.
+- `worker.rs` carries out the orders in other threads, so that the window never waits: one for the changes, one for the games of this PC and one for the store of Steam. A slow network never holds a switch. `this_pc.rs` does them on the PC, and `demo.rs` on a PC in memory.
 - `view/` draws the state with WinUI 3, through `windows-reactor`. `rs/reactor` is a copy of that library with our additions, listed in its `OPTIELEVEN.md`.
+
+## The games of 3.0 (`rs/core/src/games`)
+
+- `library.rs` finds the games of Steam, Epic and GOG in their own files, and the ones added by hand. `settings.rs` has the three settings of a game.
+- `steam.rs` reads the store of Steam, and `requirements.rs` takes the parts out of the text that each studio writes. `known.json` has five games that Steam does not sell.
+- `parts.rs` gives points to graphics cards and processors, and `answer.rs` compares them. The answer is a quality, never frames per second: those can only be measured. What cannot be compared is said.
+- `rs/app/src/net.rs` only opens the store of Steam and its pictures, only with the permission of the person, without cookies and without following to other places. It sends the name or the number of a game, never the parts of the PC.
+- Answers and covers are kept 30 days in `%LOCALAPPDATA%\OptiEleven\data\games`.
+- The covers are in rows that only exist while they are on the screen. Each one takes about 1 MB of graphics memory.
 
 `cargo run --features optieleven-app/demo --bin OptiEleven -- --demo`, inside `rs/`, opens the window on the PC in memory: nothing changes in Windows. Add `en`, `fr` or `ar` for another language.
 

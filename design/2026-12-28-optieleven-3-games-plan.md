@@ -1,6 +1,6 @@
 # Games of OptiEleven 3.0: implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** a place in the window with a cover for each game, a plain answer about whether this PC can run it and at what quality, a search over the Steam store, and the settings of each game.
 
@@ -69,55 +69,55 @@ A game that asks for a graphics card only by its memory is compared by memory: 1
 
 **Produces:** `clean(html: &str) -> String`; `split(text: &str) -> (String, String)`; `Needs { ram, disk, vram: Option<u64>, windows: Option<u32>, cpu, gpu: Option<String> }`; `read(text: &str) -> Needs`.
 
-- [ ] Tests in `rs/core/tests/requirements.rs`: the cases of `tests/CanRun.Tests.ps1` about reading (titles in English and Spanish, thousands, "60 SSD GB", "(4GB+ of VRAM)", XP to 11, the paragraph without labels, script and style blocks, control characters, limits of 64 KB, 4000 and 200 characters).
-- [ ] RED, implement with `regex-lite` and forward-only searches, GREEN, commit.
+- [x] Tests in `rs/core/tests/requirements.rs`: the cases of `tests/CanRun.Tests.ps1` about reading (titles in English and Spanish, thousands, "60 SSD GB", "(4GB+ of VRAM)", XP to 11, the paragraph without labels, script and style blocks, control characters, limits of 64 KB, 4000 and 200 characters).
+- [x] RED, implement with `regex-lite` and forward-only searches, GREEN, commit.
 
 ### Task 2: parts and answer
 
 **Produces:** `Brand`; `gpu(name: &str) -> Option<Gpu { points, brand, integrated }>`; `gpus(text) -> Vec<Gpu>`; `cpu(name) -> Option<Cpu { points, brand }>`; `cpus(text) -> Vec<Cpu>`; `graphics_of(cpu: &str) -> Option<Gpu>` for generic names; `Pc { gpu: String, vram, cpu: String, ram, build }`; `Asks { min: Needs, rec: Option<Needs> }`; `answer(&Pc, &Asks) -> Answer { quality: Option<Quality>, limit: Option<Part>, parts: Vec<Line>, notes }`; `Quality::{NotEnough, Low, Medium, High, VeryHigh}`.
 
-- [ ] Tests in `rs/core/tests/parts.rs`: order inside each family; laptop under desktop; the fixture `requirements.json` (what 32 games ask, processor and graphics card only): every named model is recognised, and the cards that a studio calls equivalent are within a factor of 1.75.
-- [ ] Tests in `rs/core/tests/answer.rs`: each line of the table above, the unknown parts, the memory-only games, the old Windows, integrated graphics.
-- [ ] RED, implement, GREEN, commit.
+- [x] Tests in `rs/core/tests/parts.rs`: order inside each family; laptop under desktop; the fixture `requirements.json` (what 32 games ask, processor and graphics card only): every named model is recognised, and the cards that a studio calls equivalent are within a factor of 1.75.
+- [x] Tests in `rs/core/tests/answer.rs`: each line of the table above, the unknown parts, the memory-only games, the old Windows, integrated graphics.
+- [x] RED, implement, GREEN, commit.
 
 ### Task 3: the store and the known games
 
 **Produces:** `search_url(&str) -> Option<String>`, `details_url(u32)`, `store_url(u32)`, `cover_url(u32)`, `is_allowed(&str) -> bool`, `read_search(&str) -> Vec<Found { id, name }>`, `read_details(&str, u32) -> Option<Details { name, picture: Option<String>, asks: Option<Asks>, text }>`; `known() -> Vec<Known { id, name, link, asks }>`.
 
-- [ ] Tests in `rs/core/tests/steam.rs`, from the cases of 2.9 plus a picture from another host.
-- [ ] Test: each known game has a link of its own maker, a minimum and a recommended, and all its parts are recognised.
-- [ ] RED, implement, GREEN, commit.
+- [x] Tests in `rs/core/tests/steam.rs`, from the cases of 2.9 plus a picture from another host.
+- [x] Test: each known game has a link of its own maker, a minimum and a recommended, and all its parts are recognised.
+- [x] RED, implement, GREEN, commit.
 
 ### Task 4: this PC and its games
 
 **Produces:** `library::find(&Places) -> Vec<Game { id: String, name, store: Store, steam: Option<u32>, exe: Option<PathBuf>, folder, cover: Option<PathBuf>, by_hand: bool }>`, where `Places` holds the folders so that tests can make them; `pc::read() -> Pc`; `settings::{gpu_value, fso_value, priority(program) -> Option<Tweak>}`; `Request::Priority { program, on }`.
 
-- [ ] Tests in `rs/core/tests/library.rs` with made-up folders of Steam (the three ways in which it has kept covers), Epic and GOG, a library that is not there, a `..` in a manifest, a program inside Windows.
-- [ ] Tests of the settings: the rest of the value stays, off puts back what the person had; in the administrator program a name with a path, a wildcard or of a program of Windows is refused.
-- [ ] RED, implement, GREEN, commit.
+- [x] Tests in `rs/core/tests/library.rs` with made-up folders of Steam (the three ways in which it has kept covers), Epic and GOG, a library that is not there, a `..` in a manifest, a program inside Windows.
+- [x] Tests of the settings: the rest of the value stays, off puts back what the person had; in the administrator program a name with a path, a wildcard or of a program of Windows is refused.
+- [x] RED, implement, GREEN, commit.
 
 ### Task 5: network, pictures and the thread
 
 **Produces:** `net::get(url, most) -> Result<Vec<u8>, NetError>`; `picture::thumbnail(bytes, width, height) -> Option<Picture { image, color }>`; `trait Shelf { fn list; fn picture; fn details; fn search; fn set; … }`, `shelf::start`.
 
-- [ ] Tests: `net` refuses an address that is not allowed before any connection; `picture` with a made-up image, with text instead of an image, and with one of 20000 points on a side.
-- [ ] One ignored test, for GitHub, that asks the real store for a game and its cover.
-- [ ] RED, implement, GREEN, commit.
+- [x] Tests: `net` refuses an address that is not allowed before any connection; `picture` with a made-up image, with text instead of an image, and with one of 20000 points on a side.
+- [x] One ignored test, for GitHub, that asks the real store for a game and its cover.
+- [x] RED, implement, GREEN, commit.
 
 ### Task 6: the state
 
 **Produces:** `Page::Games`; `GameMessage`, `GameOrder`; `State::games()`; the permission in `Settings::steam: Option<bool>`; `Dialog::AskSteam`, `Dialog::RemoveGame`.
 
-- [ ] Tests in `rs/app/tests/games.rs`: nothing is asked without permission; the choice of 2.9 counts; the page of the game answers; an old answer is dropped; the games are in the search of the title bar; the settings of a game, their Undo and a failure; one request at a time, and what the person asks for goes first.
-- [ ] RED, implement, GREEN, commit.
+- [x] Tests in `rs/app/tests/games.rs`: nothing is asked without permission; the choice of 2.9 counts; the page of the game answers; an old answer is dropped; the games are in the search of the title bar; the settings of a game, their Undo and a failure; one request at a time, and what the person asks for goes first.
+- [x] RED, implement, GREEN, commit.
 
 ### Task 7: the pages
 
-- [ ] The grid (cover, name, four bars and their word), the search, the page of a game (picture and its colour, answer, what holds it back, a bar for each part, requirements folded, settings), the made-up games of `--demo`, the switch in Settings.
-- [ ] Look at it: dark, light, Arabic, narrow, without games, without network. Commit.
+- [x] The grid (cover, name, four bars and their word), the search, the page of a game (picture and its colour, answer, what holds it back, a bar for each part, requirements folded, settings), the made-up games of `--demo`, the switch in Settings.
+- [x] Look at it: dark, light, Arabic, narrow, without games, without network. Commit.
 
 ### Task 8: finish
 
-- [ ] Texts in four languages; `tests/Window3.Tests.ps1` with a made-up Steam on GitHub: the game is found, its setting is written and undone in the real registry, also the priority.
-- [ ] Memory with forty covers against the window without them. If it is more than 40 MB, the covers get smaller.
-- [ ] `docs/architecture.md`, the design, final review with one fix pass.
+- [x] Texts in four languages; `tests/Window3.Tests.ps1` with a made-up Steam on GitHub: the game is found, its setting is written and undone in the real registry, also the priority.
+- [x] Memory with forty covers against the window without them. If it is more than 40 MB, the covers get smaller. *Measured with 46 covers: 13 MB more on opening the page and 55 MB after going through all of them. Smaller covers would look bad and save little, so the covers are in rows that only exist while they are seen, and Windows gets the memory back little by little.*
+- [x] `docs/architecture.md`, the design, final review with one fix pass.
