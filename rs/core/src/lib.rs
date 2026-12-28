@@ -3,4 +3,6 @@
 pub mod catalog;
 pub mod fake;
 pub mod real;
+pub mod store;
 pub mod system;
+pub mod time;

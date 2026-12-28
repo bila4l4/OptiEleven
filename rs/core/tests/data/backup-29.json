@@ -1,0 +1,94 @@
+﻿{
+    "priv-ads":  {
+                     "Time":  "2026-12-01T10:00:00",
+                     "Reg":  [
+                                 {
+                                     "Path":  "HKLM:\\SOFTWARE\\A",
+                                     "Name":  "missing",
+                                     "Exists":  false,
+                                     "Value":  null,
+                                     "Kind":  null
+                                 },
+                                 {
+                                     "Path":  "HKCU:\\Software\\B",
+                                     "Name":  "dword",
+                                     "Exists":  true,
+                                     "Value":  -1,
+                                     "Kind":  "DWord"
+                                 },
+                                 {
+                                     "Path":  "HKCU:\\Software\\B",
+                                     "Name":  "text",
+                                     "Exists":  true,
+                                     "Value":  "Telemetría",
+                                     "Kind":  "String"
+                                 }
+                             ],
+                     "Svc":  [
+                                 {
+                                     "Name":  "DiagTrack",
+                                     "Start":  2,
+                                     "Delayed":  true
+                                 }
+                             ],
+                     "Task":  [
+                                  {
+                                      "Task":  "\\Microsoft\\Windows\\X",
+                                      "Enabled":  true
+                                  }
+                              ],
+                     "Custom":  null
+                 },
+    "lat-nagle":  {
+                      "Time":  "2026-12-02T10:00:00",
+                      "Reg":  [
+
+                              ],
+                      "Svc":  [
+
+                              ],
+                      "Task":  [
+
+                               ],
+                      "Custom":  {
+                                     "States":  [
+                                                    {
+                                                        "Path":  "HKCU:\\Software\\B",
+                                                        "Name":  "bytes",
+                                                        "Exists":  true,
+                                                        "Value":  [
+                                                                      1,
+                                                                      2
+                                                                  ],
+                                                        "Kind":  "Binary"
+                                                    },
+                                                    {
+                                                        "Path":  "HKCU:\\Software\\B",
+                                                        "Name":  "lines",
+                                                        "Exists":  true,
+                                                        "Value":  [
+                                                                      "x"
+                                                                  ],
+                                                        "Kind":  "MultiString"
+                                                    },
+                                                    {
+                                                        "Path":  "HKCU:\\Software\\B",
+                                                        "Name":  "big",
+                                                        "Exists":  true,
+                                                        "Value":  5000000000,
+                                                        "Kind":  "QWord"
+                                                    }
+                                                ]
+                                 }
+                  },
+    "future-tweak":  {
+                         "Time":  "2027-01-01T00:00:00",
+                         "Something":  {
+                                           "New":  [
+                                                       1,
+                                                       "dos",
+                                                       null
+                                                   ]
+                                       }
+                     }
+}
