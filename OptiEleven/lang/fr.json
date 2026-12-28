@@ -1744,7 +1744,8 @@
     "Privacidad y apps": "Confidentialité et applications",
     "La parte de OptiEleven que hace los cambios se cerró antes de terminar. Prueba otra vez.": "La partie d’OptiEleven qui fait les modifications s’est fermée avant la fin. Réessayez.",
     "No se pudo abrir la parte de OptiEleven que hace los cambios. Vuelve a instalarlo.": "Impossible d’ouvrir la partie d’OptiEleven qui fait les modifications. Réinstallez-le.",
-    "Windows no dio permiso, así que no se ha cambiado nada.": "Windows n’a pas donné l’autorisation : rien n’a été modifié."
+    "Windows no dio permiso, así que no se ha cambiado nada.": "Windows n’a pas donné l’autorisation : rien n’a été modifié.",
+    "Este Windows no tiene puntos de restauración.": "Ce Windows n’a pas de points de restauration."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

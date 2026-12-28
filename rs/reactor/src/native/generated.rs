@@ -298,6 +298,8 @@ struct GeneratedAutoSuggestBox {
     _text_changed: GeneratedRevoker,
     suggestion_chosen: Rc<RefCell<NativeStringEvent>>,
     _suggestion_chosen: Option<GeneratedRevoker>,
+    query_submitted: Rc<RefCell<NativeStringEvent>>,
+    _query_submitted: Option<GeneratedRevoker>,
 }
 struct GeneratedPasswordBox {
     value: native::PasswordBox,
@@ -1024,12 +1026,16 @@ impl GeneratedHandle {
                 let _text_changed = GeneratedRevoker::Event(revoker);
                 let suggestion_chosen = Rc::new(RefCell::new(NativeStringEvent::default()));
                 let _suggestion_chosen = None;
+                let query_submitted = Rc::new(RefCell::new(NativeStringEvent::default()));
+                let _query_submitted = None;
                 Self::AutoSuggestBox(Box::new(GeneratedAutoSuggestBox {
                     value,
                     text_changed,
                     _text_changed,
                     suggestion_chosen,
                     _suggestion_chosen,
+                    query_submitted,
+                    _query_submitted,
                 }))
             }
             ObjectType::PasswordBox => {
@@ -5018,6 +5024,9 @@ impl GeneratedHandle {
                 if clear.contains(&EventId::SuggestionChosen) {
                     object.suggestion_chosen.borrow_mut().set(None);
                 }
+                if clear.contains(&EventId::QuerySubmitted) {
+                    object.query_submitted.borrow_mut().set(None);
+                }
                 for event in set {
                     match (event.id, &event.value) {
                         (EventId::TextChanged, EventValue::String(callback)) => {
@@ -5029,6 +5038,13 @@ impl GeneratedHandle {
                                 .borrow_mut()
                                 .set(Some(callback.clone()));
                             object.subscribe_suggestion_chosen(object_id, context)?;
+                        }
+                        (EventId::QuerySubmitted, EventValue::String(callback)) => {
+                            object
+                                .query_submitted
+                                .borrow_mut()
+                                .set(Some(callback.clone()));
+                            object.subscribe_query_submitted(object_id, context)?;
                         }
                         _ => return Err(WinUiError::InvalidObject(object_id)),
                     }
@@ -6849,6 +6865,50 @@ impl GeneratedAutoSuggestBox {
             },
         ))?;
         self._suggestion_chosen = Some(GeneratedRevoker::Event(revoker));
+        Ok(())
+    }
+
+    fn subscribe_query_submitted(
+        &mut self,
+        object: ObjectId,
+        context: EventContext,
+    ) -> Result<(), WinUiError> {
+        if self._query_submitted.is_some() {
+            return Ok(());
+        }
+        let value = &self.value;
+        let event_for_callback = Rc::clone(&self.query_submitted);
+        let event_queue_query_submitted = Rc::clone(context.event_queue);
+        let revoker = value.QuerySubmitted(local::handler(
+            move |_,
+                  args: windows_core::InRef<
+                '_,
+                native::AutoSuggestBoxQuerySubmittedEventArgs,
+            >| {
+                let dispatch = true;
+                let observation = None;
+                let args = args.unwrap();
+                let chosen = args
+                    .ChosenSuggestion()
+                    .and_then(|value| value.cast::<windows_reference::IReference<HSTRING>>())
+                    .and_then(|value| value.Value());
+                let payload = chosen
+                    .or_else(|_| args.QueryText())
+                    .map(|value| Rc::<str>::from(value.to_string_lossy()))
+                    .unwrap();
+                if dispatch {
+                    WinUiAdapter::dispatch(
+                        &event_for_callback,
+                        &event_queue_query_submitted,
+                        object,
+                        EventId::QuerySubmitted,
+                        observation,
+                        payload,
+                    );
+                }
+            },
+        ))?;
+        self._query_submitted = Some(GeneratedRevoker::Event(revoker));
         Ok(())
     }
 }

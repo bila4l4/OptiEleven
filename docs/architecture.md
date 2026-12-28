@@ -49,3 +49,25 @@ Microsoft has announced the [retirement of Windows PowerShell 5.1](https://suppo
 - It starts two programs of Windows, by their full path: `powercfg.exe` for hibernation, and `powershell.exe` to turn memory compression back on, which only undoes a retired tweak. Windows documents no other way.
 
 Tests that change Windows are marked `#[ignore]` and stop unless they run on GitHub.
+
+## The window of 3.0 (`rs/app`) and its administrator program (`rs/admin`)
+
+`OptiEleven.exe` is the window. It runs as the person, reads Windows by itself and changes nothing. `OptiEleven-Admin.exe` makes the changes. Windows asks for permission when it starts, which is the first time that the person changes something.
+
+They talk through a named pipe, one JSON message per line:
+
+- The window makes the pipe, with a new random name each time. Only that person, the administrators and Windows can open it, and never from the network.
+- The administrator program checks that the program at the other end is the `OptiEleven.exe` beside it. If not, it ends without a word.
+- The window can only send the ids of tweaks that are inside the administrator program. A path, a command or a registry value has no place in the messages.
+- The administrator program loads DLLs only from System32, and takes its environment variables from Windows, not from the program that started it.
+- If the window closes in the middle of a change, the change is finished and the administrator program ends.
+
+Inside the window:
+
+- `state.rs` is all that the window knows and decides. It has no drawing and no Windows, so its tests are quick. A message goes in and orders come out.
+- `worker.rs` carries out the orders in another thread, so that the window never waits. `this_pc.rs` does them on the PC, and `demo.rs` on a PC in memory.
+- `view/` draws the state with WinUI 3, through `windows-reactor`. `rs/reactor` is a copy of that library with our additions, listed in its `OPTIELEVEN.md`.
+
+`cargo run --features optieleven-app/demo --bin OptiEleven -- --demo`, inside `rs/`, opens the window on the PC in memory: nothing changes in Windows. Add `en`, `fr` or `ar` for another language.
+
+`tests/Window3.Tests.ps1` uses the real window on a GitHub runner, and `rs/measure.ps1` measures it against 2.9.

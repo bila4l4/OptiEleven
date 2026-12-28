@@ -38,7 +38,7 @@ use windows::core::{BSTR, HSTRING, PCWSTR, PWSTR};
 pub use apps::onedrive_block;
 
 use crate::system::{
-    Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
+    Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode, why,
 };
 
 /// Who writes down what happens: the log, the window.
@@ -90,7 +90,7 @@ impl RealSystem {
             if let Err(e) = stop_one(&service) {
                 self.log(
                     Level::Warn,
-                    &format!("El servicio {service} parará al reiniciar: {}", e.message()),
+                    &format!("El servicio {service} parará al reiniciar: {}", why(&e)),
                 );
             }
         }
@@ -171,7 +171,7 @@ impl System for RealSystem {
                 if let Err(e) = Service::open(name, SERVICE_START).and_then(|s| s.start()) {
                     self.log(
                         Level::Warn,
-                        &format!("El servicio {name} arrancará al reiniciar: {}", e.message()),
+                        &format!("El servicio {name} arrancará al reiniciar: {}", why(&e)),
                     );
                 }
             }
@@ -338,7 +338,7 @@ fn run_program(program: &Path, args: &[&str]) -> Result<()> {
 
 fn windows_error(what: &str, e: &windows::core::Error) -> Error {
     let code = WIN32_ERROR::from_error(e).map_or(e.code().0, |w| w.0.cast_signed());
-    Error { message: format!("{what}: {}", e.message()), code: Some(code) }
+    Error { message: format!("{what}: {}", why(e)), code: Some(code) }
 }
 
 fn reg_error(verb: &str, path: &str, name: &str, e: WIN32_ERROR) -> Error {

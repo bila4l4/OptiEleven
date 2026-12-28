@@ -1599,7 +1599,8 @@
     "Privacidad y apps": "Privacy and apps",
     "La parte de OptiEleven que hace los cambios se cerró antes de terminar. Prueba otra vez.": "The part of OptiEleven that makes the changes closed before it finished. Try again.",
     "No se pudo abrir la parte de OptiEleven que hace los cambios. Vuelve a instalarlo.": "The part of OptiEleven that makes the changes couldn't be opened. Install it again.",
-    "Windows no dio permiso, así que no se ha cambiado nada.": "Windows didn't give permission, so nothing has changed."
+    "Windows no dio permiso, así que no se ha cambiado nada.": "Windows didn't give permission, so nothing has changed.",
+    "Este Windows no tiene puntos de restauración.": "This Windows doesn't have restore points."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],

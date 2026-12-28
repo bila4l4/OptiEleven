@@ -10,7 +10,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::GUID;
 
 use crate::secure::{is_link, is_own, is_trusted, not_ours, protect, set_aside_if_not_ours};
-use crate::system::{Error, Result};
+use crate::system::{Error, Result, why};
 
 pub struct Folders {
     /// The undo copies. Only administrators write, and only in the way of `secure`.
@@ -42,7 +42,7 @@ fn known(id: &GUID) -> Result<PathBuf> {
     // SAFETY: Windows gives a text that has to be freed, also when it fails.
     unsafe {
         let text = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)
-            .map_err(|e| Error { message: e.message(), code: Some(e.code().0) })?;
+            .map_err(|e| Error { message: why(&e), code: Some(e.code().0) })?;
         let path = text.to_string();
         CoTaskMemFree(Some(text.0.cast_const().cast()));
         path.map(PathBuf::from).map_err(|e| Error::new(e.to_string()))

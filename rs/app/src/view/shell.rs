@@ -213,7 +213,8 @@ fn bar(look: &Look) -> View {
         .on_text_changed(
             look.context.callback(|text: Rc<str>| Event::State(Message::Search(text.to_string()))),
         )
-        .on_suggestion_chosen(
+        // a click on one of them, Enter or the magnifying glass
+        .on_query_submitted(
             look.context.callback(|text: Rc<str>| Event::State(Message::Chosen(text.to_string()))),
         )
         .min_width(if look.narrow { 180.0 } else { 380.0 })
@@ -343,9 +344,8 @@ fn step(look: &Look, name: &str, progress: Progress) -> View {
         Progress::Waiting => Border::new().into(),
     };
     let word = match progress {
-        Progress::Waiting | Progress::Doing => name.to_string(),
-        Progress::Done => name.to_string(),
         Progress::Failed => look.state.with("{0}: no se pudo", &[name]),
+        Progress::Waiting | Progress::Doing | Progress::Done => name.to_string(),
     };
     let text = TextBlock::new()
         .text(word)

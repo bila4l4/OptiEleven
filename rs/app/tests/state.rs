@@ -407,3 +407,29 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         assert!(missing.is_empty(), "{language}: {missing:#?}");
     }
 }
+
+#[test]
+fn enter_opens_the_first_result() {
+    let mut s = state();
+    s.update(Message::Search("extens".into()));
+    s.update(Message::Chosen("extens".into()));
+    assert_eq!(s.rows().iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["ui-ext"]);
+    assert_eq!(s.search(), "");
+
+    s.update(Message::Search("zzzz".into()));
+    s.update(Message::Chosen("zzzz".into()));
+    assert_eq!(s.search(), "zzzz", "nothing found: it stays to be corrected");
+}
+
+#[test]
+fn the_arrows_go_through_all_the_results() {
+    let mut s = state();
+    s.update(Message::Search("windows".into()));
+    let found: Vec<String> = s.suggestions().into_iter().map(|found| found.text).collect();
+    assert!(found.len() > 2);
+    // the box writes the one that the arrow is on
+    s.update(Message::Search(found[1].clone()));
+    assert_eq!(s.search(), found[1]);
+    let now: Vec<String> = s.suggestions().into_iter().map(|found| found.text).collect();
+    assert_eq!(now, found);
+}

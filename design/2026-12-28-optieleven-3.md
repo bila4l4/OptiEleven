@@ -97,7 +97,7 @@ By the rule above, `windows-reactor` wins: Arabic and Narrator work. Two notes:
 - 2.9.0 was not measured. It cannot run on this PC, so its numbers need a GitHub runner. The changelog of 2.5.0 speaks of about 330 MB. If 2.9.0 turns out better than the WinUI column, the choice changes.
 - Slint uses about a fifth of the memory and opens about three times faster. The owner saw this table on 2026-12-28 and chose WinUI.
 
-The patch for right-to-left is in `optieleven-3-trial/right-to-left.patch`, and the way to measure in `optieleven-3-trial/measure.ps1`. The patch should be offered to Microsoft, so that we do not carry it for long.
+The first patch for right-to-left is in `optieleven-3-trial/right-to-left.patch`. The one in use is `rs/reactor`, and its `OPTIELEVEN.md` says what it adds. The place for the way to measure the trial is `optieleven-3-trial/measure.ps1`. The patch should be offered to Microsoft, so that we do not carry it for long.
 
 ## How changes are applied
 
@@ -199,7 +199,7 @@ Each step ends with something the owner can see. Nothing is released until the l
 
 ## The look, second mockup (2026-12-28)
 
-The owner asked for more on the visual side. The mockup now shows every section. **It waits for the owner's yes.**
+The owner asked for more on the visual side. The mockup now shows every section. The owner approved it the same day.
 
 - **Window**: one search box in the title bar finds settings, games, apps and sections. The rest of the frame is the one of Windows 11.
 - **Home**: the last game large at the top, then the one notice that matters, then four live rings (processor, graphics card, memory, disk).

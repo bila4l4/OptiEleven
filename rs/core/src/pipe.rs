@@ -31,7 +31,7 @@ use windows::core::{Error as WinError, HSTRING, PWSTR, Result as WinResult};
 
 use crate::link::is_pipe_name;
 use crate::security::{Descriptor, account_of};
-use crate::system::{Error, Result};
+use crate::system::{Error, Result, why};
 
 const BUFFER: u32 = 64 * 1024;
 
@@ -224,10 +224,7 @@ fn path_of(name: &str) -> Result<HSTRING> {
 
 fn failed(e: &WinError) -> Error {
     Error {
-        message: format!(
-            "Las dos partes de OptiEleven no pueden hablar entre ellas: {}",
-            e.message()
-        ),
+        message: format!("Las dos partes de OptiEleven no pueden hablar entre ellas: {}", why(e)),
         code: Some(e.code().0),
     }
 }

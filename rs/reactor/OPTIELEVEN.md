@@ -1,13 +1,14 @@
 # What OptiEleven changes in this library
 
 This folder is `windows-reactor` 0.101.0 as published on crates.io (Microsoft, MIT or Apache 2.0;
-both licences are here), with three small additions that the published version does not have.
+both licences are here), with four small additions that the published version does not have.
 `rs/Cargo.toml` puts it in the place of the published one with `[patch.crates-io]`.
 
 | Addition | Why | Where |
 |---|---|---|
 | `WindowVisuals::right_to_left(bool)` | Arabic: the content of the window and its dialogs go from right to left | `src/window.rs`, `src/native/winui/window/mod.rs`, `src/native/winui/content_dialog.rs` |
 | `ACCENT` | The accent colour of the controls is the one chosen in Settings, not always the one of Windows | `src/lib.rs`, `src/native/app_shim.rs` |
+| `AutoSuggestBox::on_query_submitted` | The search opens a result with a click, with Enter and with the magnifying glass. The event that the library had is also sent when the arrows go over a suggestion | `src/generated.rs`, `src/generated_declarations.rs`, `src/native/generated.rs`, `src/native/bindings.rs` |
 | `SetFlowDirection` | The call to Windows that the first one needs | `src/native/bindings.rs` |
 
 ## To move to a newer version

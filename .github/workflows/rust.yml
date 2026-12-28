@@ -61,7 +61,7 @@ jobs:
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Window3.Tests.ps1 -Output Detailed -PassThru
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 5) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 6) { exit 1 }
       # the public 2.9.0 on the same machine: 3.0 has to open sooner and use less
       - name: Measure
         shell: powershell

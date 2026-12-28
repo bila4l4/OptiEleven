@@ -1,6 +1,6 @@
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::system::{
-    Kind, RegState, ServiceState, System, TaskState, decode, encode, same_value,
+    Kind, RegState, ServiceState, System, TaskState, decode, encode, same_value, why,
 };
 use serde_json::{Value, json};
 
@@ -90,4 +90,12 @@ fn names_ignore_upper_case() {
     sys.delete_reg(r"hklm:\software\a", "NAME").unwrap();
     assert!(!sys.reg(KEY, "Name").unwrap().exists);
     sys.delete_reg(KEY, "Name").unwrap();
+}
+
+#[test]
+fn an_error_that_windows_has_no_words_for_says_its_number() {
+    let of =
+        |code: u32| why(&windows::core::Error::from_hresult(windows::core::HRESULT(code as i32)));
+    assert_eq!(of(0x8004_1002), "error 0x80041002");
+    assert!(!of(0x8007_0005).is_empty() && !of(0x8007_0005).contains("0x"));
 }

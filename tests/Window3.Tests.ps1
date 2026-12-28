@@ -95,11 +95,27 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
             ($window.Right - $row.Right) | Should -BeGreaterThan 0
             $menu = Find-Now $title 'SplitViewPane'
             # what is left at each side of the page: between the menu and the tabs, and between the switch and the edge
-            $tab = (Find-Now ([Windows.Automation.AutomationElement]::NameProperty) 'Recommended').Current.BoundingRectangle
+            $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Recommended'
+            $tab = $Root.FindAll('Descendants', $named) | ForEach-Object { $_.Current.BoundingRectangle } | Where-Object { -not $_.IsEmpty } | Select-Object -First 1
             $left = $tab.Left - $menu.Current.BoundingRectangle.Right
             [Math]::Abs($left - ($window.Right - $row.Right)) | Should -BeLessThan 60
             Push-Button (Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'PART_PaneToggleButton')
             Start-Sleep 1
+        }
+    }
+
+    It 'the search opens a result with the keyboard' {
+        [void]$Process.Refresh()
+        (New-Object -ComObject WScript.Shell).AppActivate($Process.Id) | Should -BeTrue
+        $box = Find-Now ([Windows.Automation.AutomationElement]::ClassNameProperty) 'TextBox'
+        foreach ($keys in 'file ext{ENTER}', 'windows{DOWN}{DOWN}{ENTER}') {
+            $box.SetFocus()
+            foreach ($key in [regex]::Matches($keys, '\{\w+\}|.').Value) { [Windows.Forms.SendKeys]::SendWait($key); Start-Sleep -Milliseconds 150 }
+            $all = Wait-For { Find-Button 'See all settings' } 10
+            Save-Picture "search-$($keys -replace '\W')"
+            $all | Should -BeTrue
+            Push-Button $all
+            Wait-For { -not (Find-Button 'See all settings') } 10 | Should -BeTrue
         }
     }
 

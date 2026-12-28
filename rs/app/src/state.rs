@@ -286,6 +286,8 @@ pub struct State {
     /// The one that the search found: the page shows only this.
     only: Option<String>,
     search: String,
+    /// What the person wrote, while the arrows go through what it found.
+    wanted: String,
     running: Option<Job>,
     waiting: VecDeque<Job>,
     /// The changes of the running job that went well.
@@ -313,6 +315,7 @@ impl State {
             tab: Tab::Recommended,
             only: None,
             search: String::new(),
+            wanted: String::new(),
             running: None,
             waiting: VecDeque::new(),
             done: Vec::new(),
@@ -416,7 +419,7 @@ impl State {
 
     pub fn suggestions(&self) -> Vec<Suggestion> {
         const MOST: usize = 8;
-        let wanted = plain(self.search.trim());
+        let wanted = plain(self.wanted.trim());
         if wanted.is_empty() {
             return Vec::new();
         }
@@ -504,7 +507,12 @@ impl State {
                 self.tab = tab;
                 self.only = None;
             }
-            Message::Search(text) => self.search = text,
+            Message::Search(text) => {
+                if !self.suggestions().iter().any(|found| found.text == text) {
+                    self.wanted.clone_from(&text);
+                }
+                self.search = text;
+            }
             Message::Chosen(text) => self.choose(&text),
             Message::Switch(id, on) => return self.switch(id, on),
             Message::ApplyAll => {
@@ -556,9 +564,13 @@ impl State {
     }
 
     fn choose(&mut self, text: &str) {
-        let found = self.suggestions().into_iter().find(|found| found.text == text);
-        let Some(found) = found else { return };
+        let mut all = self.suggestions();
+        if all.is_empty() {
+            return;
+        }
+        let found = all.swap_remove(all.iter().position(|found| found.text == text).unwrap_or(0));
         self.search.clear();
+        self.wanted.clear();
         match found.target {
             Target::Page(page) => {
                 self.page = page;

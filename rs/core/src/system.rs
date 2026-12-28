@@ -45,6 +45,16 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// What Windows says about its error. For some, like the ones of WMI, it has no words.
+pub fn why(e: &windows::core::Error) -> String {
+    let message = e.message();
+    if message.trim().is_empty() {
+        format!("error {:#010X}", e.code().0).replace("0X", "0x")
+    } else {
+        message
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
     Info,

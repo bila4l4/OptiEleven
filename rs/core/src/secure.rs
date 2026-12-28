@@ -19,7 +19,7 @@ use windows::core::{BOOL, GUID, HSTRING, Result as WinResult};
 
 use crate::security::{Descriptor, Local, sid_text, this_account};
 use crate::store::Store;
-use crate::system::{Error, Kind, Result, System};
+use crate::system::{Error, Kind, Result, System, why};
 use crate::time;
 
 const MARK: (&str, &str) = (r"HKLM:\SOFTWARE\OptiEleven", "SecureFolder");
@@ -255,11 +255,7 @@ pub(crate) fn protect(path: &Path) -> Result<()> {
 
 fn failed(path: &Path, e: &windows::core::Error) -> Error {
     Error {
-        message: format!(
-            "No se pudo proteger la carpeta segura ({}): {}",
-            path.display(),
-            e.message()
-        ),
+        message: format!("No se pudo proteger la carpeta segura ({}): {}", path.display(), why(e)),
         code: Some(e.code().0),
     }
 }

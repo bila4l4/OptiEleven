@@ -344,6 +344,7 @@ pub enum EventId {
     SelectedTimeChanged,
     SelectionChanged,
     SuggestionChosen,
+    QuerySubmitted,
     TabCloseRequested,
     TabItemsChanged,
     TextChanged,
@@ -721,6 +722,10 @@ pub fn event_contracts(kind: ObjectType) -> &'static [EventContract] {
             },
             EventContract {
                 id: EventId::SuggestionChosen,
+                value: ValueType::String,
+            },
+            EventContract {
+                id: EventId::QuerySubmitted,
                 value: ValueType::String,
             },
         ],

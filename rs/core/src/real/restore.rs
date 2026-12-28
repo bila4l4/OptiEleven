@@ -7,15 +7,17 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::Wmi::{IWbemLocator, IWbemServices, WbemLocator};
-use windows::core::{BSTR, HSTRING, Result as WinResult};
+use windows::core::{BSTR, HRESULT, HSTRING, Result as WinResult};
 
-use crate::system::{Error, Result};
+use crate::system::{Error, Result, why};
 
 const CLASS: &str = "SystemRestore";
 const MODIFY_SETTINGS: i32 = 12;
 const BEGIN_SYSTEM_CHANGE: i32 = 100;
 /// The answer when System Protection is off, by the person or by a company.
 const SERVICE_DISABLED: i32 = 1058;
+/// `WBEM_E_NOT_FOUND`.
+const NO_CLASS: HRESULT = HRESULT(0x8004_1002_u32.cast_signed());
 
 /// Turns System Protection on for the drive of Windows, as 2.9 does.
 pub fn turn_on(drive: &str) -> Result<()> {
@@ -45,7 +47,12 @@ fn call(method: &str, arguments: &[(&str, VARIANT)]) -> Result<()> {
             let error = std::io::Error::from_raw_os_error(code);
             Err(Error { message: error.to_string(), code: Some(code) })
         }
-        Err(e) => Err(Error { message: e.message(), code: Some(e.code().0) }),
+        // Windows Server does not have them
+        Err(e) if e.code() == NO_CLASS => Err(Error {
+            message: "Este Windows no tiene puntos de restauración.".into(),
+            code: Some(e.code().0),
+        }),
+        Err(e) => Err(Error { message: why(&e), code: Some(e.code().0) }),
     }
 }
 
