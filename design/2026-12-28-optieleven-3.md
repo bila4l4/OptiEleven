@@ -205,6 +205,8 @@ Each step ends with something the owner can see. Nothing is released until the l
 7. The rest of the tools, one by one, with a list of what 2.9 does.
 8. Icon, installer, update from 2.9, languages, accessibility, website.
 
+State on 2026-12-29: steps 1 to 7 are built. Of step 8, the icon next to the clock is built (`rs/tray`), and so is the use from the terminal (`rs/console`). Missing: the installer, the update from 2.9, the task that opens the administrator program without a question, the one-file installer for another PC, PresentMon with its license in the package, the rest of accessibility and the website. Nothing is released.
+
 ## Finished
 
 - Everything in the list of 2.9 works, in Spanish, English, French and Arabic.
