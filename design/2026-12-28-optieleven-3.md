@@ -215,7 +215,7 @@ Each step ends with something the owner can see. Nothing is released until the l
 7. The rest of the tools, one by one, with a list of what 2.9 does.
 8. Icon, installer, update from 2.9, languages, accessibility, website.
 
-State on 2026-12-29: steps 1 to 7 are built. Of step 8, the icon next to the clock is built (`rs/tray`), so is the use from the terminal (`rs/console`), and so are [the installer, the updates, the way from 2.9 and the task](2026-12-29-install-and-update.md). The one-file installer for another PC (`rs/apps`), the accessibility of every page and the website with its one-line command (`site/`) are built too. Missing: what only the owner can do (the letter to VirusTotal, the accounts for the server, SignPath), the README of 3.0 and the release. Nothing is released.
+State on 2026-12-29: steps 1 to 7 are built. Of step 8, the icon next to the clock is built (`rs/tray`), so is the use from the terminal (`rs/console`), and so are [the installer, the updates, the way from 2.9 and the task](2026-12-29-install-and-update.md). The one-file installer for another PC (`rs/apps`), the accessibility of every page and the website with its one-line command (`site/`) are built too. Missing: what only the owner can do (the letter to VirusTotal, the accounts for the server, SignPath) and the release. The README of 3.0 waits in `site/repo/`. Nothing is released.
 
 ## Finished
 

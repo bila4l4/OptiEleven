@@ -7,6 +7,9 @@ BeforeAll {
     & (Join-Path $RepoRoot 'tools\build-site.ps1') -Preview $page | Out-Null
     $html = [IO.File]::ReadAllText((Join-Path $page 'index.html'))
     $script = [IO.File]::ReadAllText((Join-Path $page 'assets\site.js'))
+    # a retired tweak is only for who has it on, to undo it
+    $tweaks = Get-ChildItem (Join-Path $RepoRoot 'OptiEleven\tools\tweaks') -Recurse -Filter '*.tweak.json' |
+        ForEach-Object { [IO.File]::ReadAllText($_.FullName) | ConvertFrom-Json } | Where-Object { -not $_.retired }
     # only the functions of the command, without what it does
     $tree = [Management.Automation.Language.Parser]::ParseInput($run, [ref]$null, [ref]$null)
     $name = 'OptiEleven-Setup.exe'
@@ -58,13 +61,41 @@ Describe 'The page of 3.0' {
     }
 
     It 'says the numbers of the app' {
-        $tweaks = @(Get-ChildItem (Join-Path $RepoRoot 'OptiEleven\tools\tweaks') -Recurse -Filter '*.tweak.json').Count
-        $html | Should -Match "\b$tweaks tweaks"
+        $html | Should -Match "\b$($tweaks.Count) tweaks"
         $programs = [regex]::Matches([IO.File]::ReadAllText((Join-Path $RepoRoot 'rs\core\src\programs\list.rs')), '(?m)^\s+app\("').Count
         $html | Should -Match "Installs $programs programs"
     }
 
     It 'leaves the page of today as it is' {
         [IO.File]::ReadAllText((Join-Path $RepoRoot 'docs\index.html')) | Should -Not -Match 'site3\.css'
+    }
+}
+
+Describe 'The README of 3.0' {
+    It 'in <Name> names only what is there' -ForEach @(@{ Name = 'README.md'; Lang = 'en' }, @{ Name = 'README.es.md'; Lang = 'es' }) {
+        $text = [IO.File]::ReadAllText((Join-Path $RepoRoot "site\repo\$Name"))
+        $names = [regex]::Matches($text, '(?:\]\(|src="|srcset=")(?!https?:|\.\./)([^)"]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+        $names.Count | Should -BeGreaterThan 15
+        # the places of the headings, as GitHub writes them
+        $titles = [regex]::Matches($text, '(?m)^#+ (.+?)\r?$') | ForEach-Object { '#' + ($_.Groups[1].Value.ToLowerInvariant() -replace "[^\p{L}\p{N} -]" -replace ' ', '-') }
+        $names | Where-Object { $_[0] -eq '#' -and $_ -notin $titles } | Should -BeNullOrEmpty
+        # where each file will be on the day of the release
+        $names | Where-Object { $_[0] -ne '#' } | Where-Object {
+            $at = $_ -replace '^docs/screenshots/', 'site/screenshots/'
+            -not (Test-Path -LiteralPath (Join-Path $RepoRoot $at))
+        } | Should -BeNullOrEmpty
+    }
+
+    It 'in <Name> says the numbers and the names of the app' -ForEach @(@{ Name = 'README.md'; Lang = 'en' }, @{ Name = 'README.es.md'; Lang = 'es' }) {
+        $text = [IO.File]::ReadAllText((Join-Path $RepoRoot "site\repo\$Name"))
+        $text | Should -Match "\b$($tweaks.Count) (tweaks|ajustes)"
+        $gone = @($tweaks | Where-Object { -not $_.reversible })
+        $text | Should -Match "\*\*$($gone.Count) (tweaks|ajustes)\*\*"
+        foreach ($t in $gone) { $text | Should -Match ([regex]::Escape($t.name.$Lang)) }
+        $safe = @($tweaks | Where-Object { $_.presets -contains 'recommended' })
+        $text | Should -Match "(the|los) $($safe.Count) "
+        $safe | Where-Object { $_.risk -ne 'safe' } | Should -BeNullOrEmpty
+        $programs = [regex]::Matches([IO.File]::ReadAllText((Join-Path $RepoRoot 'rs\core\src\programs\list.rs')), '(?m)^\s+app\("').Count
+        $text | Should -Match "\b$programs (programs|programas)"
     }
 }

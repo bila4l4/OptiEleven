@@ -54,7 +54,7 @@ jobs:
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Parity.Tests.ps1, tests\Site3.Tests.ps1 -Output Detailed -PassThru
           # everything skipped would look like a success
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 28) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 32) { exit 1 }
 
   window:
     runs-on: windows-latest
