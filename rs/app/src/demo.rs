@@ -16,6 +16,7 @@ use tempfile::TempDir;
 use crate::demo_check::DemoDoctor;
 use crate::demo_files::DemoTools;
 use crate::demo_games;
+use crate::demo_hands::{self, DemoHands};
 use crate::state::{Message, Settings};
 use crate::worker::{self, Orders, Place, Say};
 
@@ -49,6 +50,9 @@ impl Demo {
             waiting: None,
             without_point: true,
         };
+        for one in demo_hands::openings() {
+            work.sys.opens(one.from, &one.name, one.on);
+        }
         let ids = APPLIED.iter().map(|id| id.to_string()).collect();
         work.answer(Request::Apply { ids }, &mut |_| {});
         work.without_point = false;
@@ -97,6 +101,7 @@ pub fn start(pace: Duration, say: impl Fn(Message) + Send + Sync + 'static) -> O
         move || demo_games::asker(pace),
         move || DemoTools::new(pace),
         move || DemoDoctor::new(pace),
+        move || DemoHands::new(pace),
         say,
     )
 }

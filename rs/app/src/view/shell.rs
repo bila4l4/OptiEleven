@@ -7,6 +7,7 @@ use std::time::Duration;
 use optieleven_app::check::CheckOrder;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
+use optieleven_app::real_hands::RealHands;
 use optieleven_app::state::{
     Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
 };
@@ -97,6 +98,7 @@ impl Component for Shell {
                 this_pc::asker,
                 this_pc::RealTools::open,
                 this_pc::RealDoctor::open,
+                || RealHands,
                 say,
             )
         });

@@ -8,7 +8,7 @@ use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, quiet, strong, title};
+use super::{Look, card, quiet, startup, strong, title};
 
 pub fn page(look: &Look) -> View {
     let state = look.state;
@@ -23,6 +23,10 @@ pub fn page(look: &Look) -> View {
         if state.tab() == Tab::Recommended {
             parts.push(KeyedView::new("recommended", recommended(look)));
         }
+    }
+    if state.tab() == Tab::Startup && !state.is_one_result() {
+        parts.push(KeyedView::new("startup", startup::tab(look)));
+        return StackPanel::new().spacing(14.0).keyed_children(parts).into();
     }
     let rows = state.rows().into_iter().map(|t| KeyedView::new(t.id.clone(), row(look, t)));
     // another key for another tab: the rows come in together instead of moving
@@ -180,7 +184,7 @@ fn button(look: &Look, t: &Tweak, name: String, row: &Row) -> StackPanel {
 }
 
 /// The ring while it works, the word and the control.
-fn end(row: &Row, word: String, control: Option<KeyedView>) -> StackPanel {
+pub fn end(row: &Row, word: String, control: Option<KeyedView>) -> StackPanel {
     let mut parts = Vec::new();
     if row.busy {
         let ring = ProgressRing::new().is_active(true).width(18.0).height(18.0);

@@ -232,13 +232,17 @@ fn makes_a_restore_point_or_says_why_not() {
 #[ignore = "changes Windows: only on GitHub runners"]
 fn a_dead_program_stops_opening_and_comes_back() {
     use optieleven_core::check::facts::From;
-    use optieleven_core::check::fixes::{is_dead, startup};
+    use optieleven_core::check::fixes::{is_on, startup};
+    use optieleven_core::opening;
     only_on_a_runner();
     let mut sys = real();
     let run = r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run";
-    let (name, exists) = ("OptiEleven-Dead", |path: &std::path::Path| path.exists());
+    let name = "OptiEleven-Dead";
     sys.set_reg(run, name, &json!(r#""C:\OptiEleven-None\gone.exe" -x"#), Kind::String).unwrap();
-    assert!(is_dead(&sys, From::User, name, &exists));
+    assert!(opening::is_there(&sys, From::User, name) && is_on(&sys, From::User, name));
+    let found = |all: Vec<opening::Opens>| all.into_iter().find(|one| one.name == name).unwrap();
+    let one = found(opening::all());
+    assert!(one.gone && one.on && one.title == name);
     let tweak = startup(From::User, name).unwrap();
     let folder = tempfile::tempdir().unwrap();
     let mut store = Store::open(&folder.path().join("backup.json")).unwrap();
@@ -249,6 +253,7 @@ fn a_dead_program_stops_opening_and_comes_back() {
     assert_eq!(engine.check(&tweak).unwrap(), Some(true));
     let approved = r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     assert_eq!(engine.sys.reg(approved, name).unwrap().value[0], json!(3));
+    assert!(!found(opening::all()).on);
     engine.undo(&tweak).unwrap();
     assert!(!engine.sys.reg(approved, name).unwrap().exists);
     sys.delete_reg(run, name).unwrap();

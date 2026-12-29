@@ -2,6 +2,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use serde_json::json;
+
+use crate::check::facts::From;
+use crate::check::fixes::startup;
 use crate::check::rules::DefenderJob;
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
@@ -39,6 +43,22 @@ impl FakeSystem {
 
     pub fn add_task(&mut self, path: &str, enabled: bool) {
         self.tasks.insert(path.to_lowercase(), TaskState { task: path.into(), enabled });
+    }
+
+    /// A program that opens with Windows, on or off.
+    pub fn opens(&mut self, from: From, name: &str, on: bool) {
+        if let Some(path) = from.key() {
+            self.put(&path, name, json!(r"C:\OptiEleven\made-up.exe"), Kind::String);
+        }
+        if !on && let Some(tweak) = startup(from, name) {
+            let off = &tweak.actions.reg[0];
+            self.put(&off.path, name, off.value.clone(), off.kind);
+        }
+    }
+
+    fn put(&mut self, path: &str, name: &str, value: serde_json::Value, kind: Kind) {
+        let bytes = encode(&value, kind).expect("it is well made");
+        self.reg.insert(key(path, name), (kind, bytes));
     }
 
     fn may_change(&self, what: &str) -> Result<()> {

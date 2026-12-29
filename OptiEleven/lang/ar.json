@@ -2079,7 +2079,22 @@
     "La IA tarda demasiado en responder. Prueba otra vez.": "يستغرق الذكاء الاصطناعي وقتًا طويلًا للرد. حاول مرة أخرى.",
     "La IA no funciona ahora mismo. Prueba más tarde.": "الذكاء الاصطناعي لا يعمل الآن. حاول لاحقًا.",
     "La IA ha respondido algo que OptiEleven no entiende. Prueba otra vez.": "‏‏أجاب الذكاء الاصطناعي بشيء لا يفهمه OptiEleven. حاول مرة أخرى.",
-    "Ese programa sigue en el PC, así que no se toca.": "ما زال هذا البرنامج في الكمبيوتر، لذا لن يُمسّ."
+    "Ese programa sigue en el PC, así que no se toca.": "ما زال هذا البرنامج في الكمبيوتر، لذا لن يُمسّ.",
+    "Al encender el PC": "عند تشغيل الحاسوب",
+    "Apaga los que no uses a diario. Los puedes abrir tú cuando quieras.": "أوقف ما لا تستخدمه يوميًا. يمكنك فتحه بنفسك متى شئت.",
+    "Las apps de la Store se eligen en la Configuración de Windows.": "‏‏تُختار تطبيقات المتجر من إعدادات Windows.",
+    "Mirando qué se abre con Windows…": "‏‏يجري فحص ما يُفتح مع Windows…",
+    "Nada se abre con Windows": "‏‏لا شيء يُفتح مع Windows",
+    "No dice quién lo hizo": "لا يذكر من صنعه",
+    "Se abre 1 programa con Windows": "‏‏برنامج واحد يُفتح مع Windows",
+    "Se abren {0} programas con Windows": "‏‏عدد البرامج التي تُفتح مع Windows: {0}",
+    "Su programa ya no está en el PC": "لم يعد برنامجه موجودًا على الحاسوب",
+    "«{0}» se abre otra vez con Windows": "«{0}» يُفتح مع Windows من جديد",
+    "Ese programa ya no está entre los que se abren con Windows.": "‏‏لم يعد هذا البرنامج ضمن البرامج التي تُفتح مع Windows.",
+    "Encendiendo…": "جارٍ التشغيل…",
+    "Apagando…": "جارٍ الإيقاف…",
+    "Se abre": "يُفتح",
+    "No se abre": "لا يُفتح"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

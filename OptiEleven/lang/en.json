@@ -1934,7 +1934,22 @@
     "La IA tarda demasiado en responder. Prueba otra vez.": "The AI takes too long to answer. Try again.",
     "La IA no funciona ahora mismo. Prueba más tarde.": "The AI is not working right now. Try later.",
     "La IA ha respondido algo que OptiEleven no entiende. Prueba otra vez.": "The AI answered something that OptiEleven does not understand. Try again.",
-    "Ese programa sigue en el PC, así que no se toca.": "That program is still in the PC, so it is left alone."
+    "Ese programa sigue en el PC, así que no se toca.": "That program is still in the PC, so it is left alone.",
+    "Al encender el PC": "When the PC starts",
+    "Apaga los que no uses a diario. Los puedes abrir tú cuando quieras.": "Turn off the ones you don't use every day. You can open them yourself whenever you want.",
+    "Las apps de la Store se eligen en la Configuración de Windows.": "Store apps are chosen in Windows Settings.",
+    "Mirando qué se abre con Windows…": "Looking at what opens with Windows…",
+    "Nada se abre con Windows": "Nothing opens with Windows",
+    "No dice quién lo hizo": "It doesn't say who made it",
+    "Se abre 1 programa con Windows": "1 program opens with Windows",
+    "Se abren {0} programas con Windows": "{0} programs open with Windows",
+    "Su programa ya no está en el PC": "Its program is no longer on the PC",
+    "«{0}» se abre otra vez con Windows": "“{0}” opens with Windows again",
+    "Ese programa ya no está entre los que se abren con Windows.": "That program is no longer among the ones that open with Windows.",
+    "Encendiendo…": "Turning on…",
+    "Apagando…": "Turning off…",
+    "Se abre": "Opens",
+    "No se abre": "Doesn't open"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],

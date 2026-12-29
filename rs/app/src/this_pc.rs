@@ -355,8 +355,14 @@ impl Place for ThisPc {
         let more = ids.iter().filter_map(|id| fixes::startup_of(id));
         let more: Vec<_> = more.filter_map(|(from, name)| fixes::startup(from, name)).collect();
         let known = self.catalog.iter().filter(|t| ids.contains(&t.id));
+        let sys = &*engine.sys;
         for t in known.chain(&more) {
-            states.push((t.id.clone(), engine.check(t).ok().flatten()));
+            // the Task Manager writes its own value to turn one off
+            let on = match fixes::startup_of(&t.id) {
+                Some((from, name)) => Some(!fixes::is_on(sys, from, name)),
+                None => engine.check(t).ok().flatten(),
+            };
+            states.push((t.id.clone(), on));
             if said.elapsed() > PAUSE {
                 say(Message::Read(std::mem::take(&mut states)));
                 said = Instant::now();

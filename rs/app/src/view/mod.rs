@@ -8,6 +8,7 @@ mod optimize;
 mod pc;
 mod settings;
 mod shell;
+mod startup;
 
 use optieleven_app::state::State;
 use windows_reactor::*;
@@ -58,6 +59,21 @@ fn strong(text: String) -> TextBlock {
 
 fn quiet(text: String) -> TextBlock {
     TextBlock::new().text(text).font_size(13.0).opacity(0.78).text_wrapping(TextWrapping::Wrap)
+}
+
+/// The picture of a program, or an empty window when it has none.
+fn picture(icon: Option<&optieleven_app::icon::Icon>, size: f64) -> View {
+    let place =
+        Border::new().width(size).height(size).vertical_alignment(VerticalAlignment::Center);
+    match icon {
+        Some(icon) => {
+            let image = Image::new().source_data(EncodedImage::new(icon.clone()));
+            place.content(image).into()
+        }
+        None => place
+            .content(FontIcon::new().glyph("\u{E737}").font_size(size * 0.7).opacity(0.5))
+            .into(),
+    }
 }
 
 fn card(content: impl Into<View>) -> Border {

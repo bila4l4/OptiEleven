@@ -2079,7 +2079,22 @@
     "La IA tarda demasiado en responder. Prueba otra vez.": "L'IA met trop de temps à répondre. Réessayez.",
     "La IA no funciona ahora mismo. Prueba más tarde.": "L'IA ne fonctionne pas en ce moment. Réessayez plus tard.",
     "La IA ha respondido algo que OptiEleven no entiende. Prueba otra vez.": "L'IA a répondu quelque chose qu'OptiEleven ne comprend pas. Réessayez.",
-    "Ese programa sigue en el PC, así que no se toca.": "Ce programme est toujours dans le PC, on n'y touche donc pas."
+    "Ese programa sigue en el PC, así que no se toca.": "Ce programme est toujours dans le PC, on n'y touche donc pas.",
+    "Al encender el PC": "Au démarrage du PC",
+    "Apaga los que no uses a diario. Los puedes abrir tú cuando quieras.": "Désactivez ceux que vous n'utilisez pas tous les jours. Vous pouvez les ouvrir quand vous voulez.",
+    "Las apps de la Store se eligen en la Configuración de Windows.": "Les applis du Store se choisissent dans les Paramètres de Windows.",
+    "Mirando qué se abre con Windows…": "Recherche de ce qui s'ouvre avec Windows…",
+    "Nada se abre con Windows": "Rien ne s'ouvre avec Windows",
+    "No dice quién lo hizo": "Il n'indique pas son éditeur",
+    "Se abre 1 programa con Windows": "1 programme s'ouvre avec Windows",
+    "Se abren {0} programas con Windows": "{0} programmes s'ouvrent avec Windows",
+    "Su programa ya no está en el PC": "Son programme n'est plus sur le PC",
+    "«{0}» se abre otra vez con Windows": "« {0} » s'ouvre à nouveau avec Windows",
+    "Ese programa ya no está entre los que se abren con Windows.": "Ce programme ne fait plus partie de ceux qui s'ouvrent avec Windows.",
+    "Encendiendo…": "Activation…",
+    "Apagando…": "Désactivation…",
+    "Se abre": "S'ouvre",
+    "No se abre": "Ne s'ouvre pas"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

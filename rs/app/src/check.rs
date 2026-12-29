@@ -352,7 +352,7 @@ pub fn button(fix: &Fix) -> Option<&'static str> {
         Fix::Open(Place::Screen) => "Abrir los ajustes de pantalla",
         Fix::Open(Place::StartupApps) => "Elegir cuáles",
         Fix::Site(_) => "Abrir la página del fabricante",
-        Fix::Tweaks => "Verlos",
+        Fix::Tweaks | Fix::Openings => "Verlos",
         Fix::Steps(_) => return None,
     })
 }

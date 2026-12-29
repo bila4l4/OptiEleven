@@ -105,7 +105,7 @@ fn small(bytes: &[u8], size: Option<(u32, u32)>) -> Result<Option<Picture>> {
     }
 }
 
-fn whole(stream: &IStream) -> Result<Vec<u8>> {
+pub(crate) fn whole(stream: &IStream) -> Result<Vec<u8>> {
     // SAFETY: the buffer has the size that is said, and all lives through the calls.
     unsafe {
         let mut about = STATSTG::default();

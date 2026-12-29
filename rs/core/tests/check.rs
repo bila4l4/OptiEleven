@@ -432,7 +432,7 @@ fn programs_that_start() {
     assert_eq!(wrong(&facts), []);
     facts.startup = many(13);
     only(&facts, "startup-many", Better);
-    assert_eq!(fix(&facts, "startup-many"), Some(Fix::Open(Place::StartupApps)));
+    assert_eq!(fix(&facts, "startup-many"), Some(Fix::Openings));
 }
 
 #[test]

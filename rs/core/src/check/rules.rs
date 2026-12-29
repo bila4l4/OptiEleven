@@ -92,6 +92,8 @@ pub enum Fix {
     Steps(Vec<Phrase>),
     /// The recommended settings.
     Tweaks,
+    /// The list of what opens with Windows.
+    Openings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -684,7 +686,7 @@ fn programs(facts: &Facts, crashes: &Crashes, points: &mut Points) {
             Level::Better,
             t("Se abren muchos programas al encender"),
             vec![with("Son {0}. Quita los que no uses a diario.", [&count])],
-            Some(Fix::Open(Place::StartupApps)),
+            Some(Fix::Openings),
         );
     }
     let often = crashes.programs.iter().filter(|(_, times)| *times >= PROGRAM_FAILURES);

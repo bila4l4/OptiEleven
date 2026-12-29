@@ -1,6 +1,6 @@
 //! The fixes that need the administrator program. There are only these, and it checks each one again by itself.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::json;
 
@@ -81,7 +81,6 @@ pub fn defender_of(id: &str) -> Option<DefenderJob> {
 /// Task Manager writes, so it can be turned on there too.
 pub fn startup(from: From, name: &str) -> Option<Tweak> {
     const LONGEST: usize = 16_383;
-    from.key()?;
     if name.is_empty() || name.contains('\0') || name.encode_utf16().count() > LONGEST {
         return None;
     }
@@ -101,7 +100,7 @@ pub fn startup(from: From, name: &str) -> Option<Tweak> {
         reversible: true,
         retired: false,
         retired_why: None,
-        per_user: from == From::User,
+        per_user: matches!(from, From::User | From::UserFolder),
         actions: Actions {
             reg: vec![RegAction {
                 path: from.approved(),
@@ -117,7 +116,8 @@ pub fn startup(from: From, name: &str) -> Option<Tweak> {
     })
 }
 
-pub(super) fn is_on(sys: &dyn System, from: From, name: &str) -> bool {
+/// The person has not turned it off, here or in the Task Manager.
+pub fn is_on(sys: &dyn System, from: From, name: &str) -> bool {
     let approved = sys.reg(&from.approved(), name).ok().map(|state| state.value);
     let bytes = approved.as_ref().and_then(|value| value.as_array());
     let bytes = bytes.into_iter().flatten().filter_map(|byte| u8::try_from(byte.as_u64()?).ok());
@@ -125,13 +125,7 @@ pub(super) fn is_on(sys: &dyn System, from: From, name: &str) -> bool {
 }
 
 /// The program that one of the registry opens. `None`: it is not there, or it is not a path.
-pub(super) fn program(sys: &dyn System, from: From, name: &str) -> Option<PathBuf> {
+pub(crate) fn program(sys: &dyn System, from: From, name: &str) -> Option<PathBuf> {
     let command = sys.reg(&from.key()?, name).ok()?.value.as_str()?.to_string();
     Some(PathBuf::from(startup::program(&super::state::expand(&command))?))
-}
-
-/// Windows opens it when it starts, and its program is not there any more.
-pub fn is_dead(sys: &dyn System, from: From, name: &str, exists: &dyn Fn(&Path) -> bool) -> bool {
-    is_on(sys, from, name)
-        && program(sys, from, name).is_some_and(|program| startup::is_gone(&program, exists))
 }

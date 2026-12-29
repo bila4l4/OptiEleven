@@ -1,15 +1,14 @@
 //! What it does with each request of the window. The window is not trusted: an id counts only if it is in the catalogue
 //! that is inside this program.
 
-use std::path::Path;
-
 use optieleven_core::catalog::Tweak;
-use optieleven_core::check::fixes::{defender_id, is_dead, startup, startup_id};
+use optieleven_core::check::fixes::{defender_id, startup, startup_id};
 use optieleven_core::engine::{self, Engine, Mode, Special};
 use optieleven_core::games::library::windows_folder;
 use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
+use optieleven_core::opening::is_there;
 use optieleven_core::restore;
 use optieleven_core::store::Store;
 use optieleven_core::system::System;
@@ -63,13 +62,11 @@ impl<S: System> Work<S> {
                 say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
             }
             Request::Startup { from, name, off } => {
-                let there = |path: &Path| path.try_exists().unwrap_or(true);
-                let is_dead = || is_dead(&self.sys, from, &name, &there);
-                match startup(from, &name).filter(|_| !off || is_dead()) {
+                match startup(from, &name).filter(|_| !off || is_there(&self.sys, from, &name)) {
                     Some(t) => self.make(&t, if off { Mode::Apply } else { Mode::Undo }, say),
                     None => say(refused(
                         startup_id(from, &name),
-                        "Ese programa sigue en el PC, así que no se toca.",
+                        "Ese programa ya no está entre los que se abren con Windows.",
                     )),
                 }
             }

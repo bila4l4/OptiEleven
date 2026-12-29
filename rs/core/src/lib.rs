@@ -1,5 +1,6 @@
 //! The engine of OptiEleven: what it checks, changes and undoes in Windows. No window code here.
 
+pub mod about;
 pub mod catalog;
 pub mod check;
 pub mod engine;
@@ -9,6 +10,7 @@ pub mod folders;
 pub mod games;
 pub mod history;
 pub mod link;
+pub mod opening;
 pub mod pipe;
 pub mod real;
 pub mod restore;

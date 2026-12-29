@@ -5,6 +5,7 @@ use std::process::Command;
 
 use optieleven_app::doctor::Doctor;
 use optieleven_app::guard::Tools;
+use optieleven_app::icon;
 use optieleven_app::this_pc::{
     RealDoctor, RealTools, installation, long_date, target, windows_language,
 };
@@ -103,4 +104,13 @@ fn the_number_of_the_installation_stays() {
     std::fs::write(folder.path().join("installation.txt"), "hola").unwrap();
     assert_ne!(installation(folder.path()).unwrap(), "hola");
     assert_ne!(installation(folder.path()).unwrap(), one);
+}
+
+#[test]
+fn a_program_has_a_picture() {
+    let windows = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let png = icon::of(&windows.join("explorer.exe")).unwrap();
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n") && png.len() > 200);
+    assert!(icon::of(&windows.join("nobody.exe")).is_none());
+    assert!(icon::of(std::path::Path::new("explorer.exe")).is_none());
 }

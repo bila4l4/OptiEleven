@@ -35,7 +35,7 @@ pub enum Request {
     Defender {
         job: DefenderJob,
     },
-    /// A program that opens with Windows and is not there any more: turned off, or as it was.
+    /// A program that opens with Windows: turned off, or as it was.
     Startup {
         from: From,
         name: String,

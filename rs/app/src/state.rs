@@ -8,7 +8,7 @@ use std::rc::Rc;
 use optieleven_core::catalog::Tweak;
 use optieleven_core::check::ai::Model;
 use optieleven_core::check::fixes::{defender_id, defender_of, startup_id, startup_of};
-use optieleven_core::check::rules::{DefenderJob, Fix, Level, Part, Point, clean};
+use optieleven_core::check::rules::{DefenderJob, Fix, Level, Part, Place, Point, clean};
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
@@ -21,6 +21,7 @@ use crate::games::{
     GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
     setting_words,
 };
+use crate::hands::{HandOrder, Opening};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -55,10 +56,13 @@ pub enum Tab {
     Performance,
     Games,
     Privacy,
+    /// What opens with Windows.
+    Startup,
 }
 
 impl Tab {
-    pub const ALL: [Self; 4] = [Self::Recommended, Self::Performance, Self::Games, Self::Privacy];
+    pub const ALL: [Self; 5] =
+        [Self::Recommended, Self::Performance, Self::Games, Self::Privacy, Self::Startup];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -66,6 +70,7 @@ impl Tab {
             Self::Performance => "Rendimiento",
             Self::Games => "Juegos y latencia",
             Self::Privacy => "Privacidad y apps",
+            Self::Startup => "Al encender el PC",
         }
     }
 
@@ -76,6 +81,7 @@ impl Tab {
             Self::Privacy => matches!(t.category.as_str(), "Privacidad" | "Apps"),
             // the rest, so that a new category is never lost
             Self::Performance => !Self::Games.has(t) && !Self::Privacy.has(t),
+            Self::Startup => false,
         }
     }
 }
@@ -94,6 +100,9 @@ pub enum Message {
     Games(GameMessage),
     Files(FileMessage),
     Check(CheckMessage),
+    Openings(Vec<Opening>),
+    /// A page of Windows.
+    Open(Place),
     Go(Page),
     Pick(Tab),
     Search(String),
@@ -149,6 +158,8 @@ pub enum Order {
     Files(FileOrder),
     /// For the ones that check the PC and ask the AI.
     Check(CheckOrder),
+    /// For the tools.
+    Hand(HandOrder),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -373,6 +384,8 @@ pub struct State {
     games: Games,
     files: Files,
     check: Check,
+    /// `None`: not read yet.
+    openings: Option<Vec<Opening>>,
 }
 
 impl State {
@@ -386,6 +399,7 @@ impl State {
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
             check: Check::default(),
+            openings: None,
             settings,
             page: Page::Optimize,
             tab: Tab::Recommended,
@@ -469,6 +483,16 @@ impl State {
 
     pub fn check(&self) -> &Check {
         &self.check
+    }
+
+    pub fn openings(&self) -> Option<&[Opening]> {
+        self.openings.as_deref()
+    }
+
+    /// The ones that open with Windows now. The ones that are being changed count as they will be.
+    pub fn opens(&self, id: &str) -> bool {
+        let row = self.row(id);
+        row.wanted.or(row.on) != Some(true)
     }
 
     /// How the fix of a point goes, if it is one that OptiEleven makes.
@@ -595,9 +619,17 @@ impl State {
             return self.with("{0}: {1}", &[game, &self.t(setting_words(setting)[0])]);
         }
         if let Some((_, name)) = startup_of(id) {
-            return self.with("«{0}» ya no se abre con Windows", &[&clean(name)]);
+            let name = self.opening_name(id, name);
+            return self.with("«{0}» ya no se abre con Windows", &[&name]);
         }
         self.find(id).map_or_else(|| id.into(), |t| self.words.of(&t.name))
+    }
+
+    /// The name that the page shows, or the one in Windows when it has not been read.
+    fn opening_name(&self, id: &str, name: &str) -> String {
+        let mut all = self.openings.iter().flatten();
+        let found = all.find(|one| opening_id(one) == id);
+        found.map_or_else(|| clean(name), |one| one.opens.title.clone())
     }
 
     fn is_reversible(&self, id: &str) -> bool {
@@ -631,16 +663,29 @@ impl State {
             Message::Games(message) => return self.of_games(message),
             Message::Files(message) => return self.of_files(message),
             Message::Check(message) => return self.of_check(message),
+            Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
+            Message::Openings(all) => {
+                for one in &all {
+                    let row = self.rows.entry(opening_id(one)).or_default();
+                    if !row.busy {
+                        row.on = Some(!one.opens.on);
+                    }
+                }
+                self.openings = Some(all);
+            }
             Message::Go(page) => {
                 self.page = page;
                 self.only = None;
-                if page == Page::Games {
-                    return wrap(self.games.enter());
+                match page {
+                    Page::Games => return wrap(self.games.enter()),
+                    Page::Optimize => return self.look_at_openings(),
+                    _ => {}
                 }
             }
             Message::Pick(tab) => {
                 self.tab = tab;
                 self.only = None;
+                return self.look_at_openings();
             }
             Message::Search(text) => {
                 if !self.suggestions().iter().any(|found| found.text == text) {
@@ -692,6 +737,12 @@ impl State {
             }
         }
         Vec::new()
+    }
+
+    /// Each time that the person goes there: another program may have changed it.
+    fn look_at_openings(&self) -> Vec<Order> {
+        let is_there = self.page == Page::Optimize && self.tab == Tab::Startup;
+        if is_there { vec![Order::Hand(HandOrder::Openings)] } else { Vec::new() }
     }
 
     /// The programs of the history that stopped opening with Windows: only Windows knows if they are still so.
@@ -823,6 +874,10 @@ impl State {
             Fix::Tweaks => {
                 (self.page, self.tab, self.only) = (Page::Optimize, Tab::Recommended, None);
                 Vec::new()
+            }
+            Fix::Openings => {
+                (self.page, self.tab, self.only) = (Page::Optimize, Tab::Startup, None);
+                self.look_at_openings()
             }
             Fix::Steps(_) | Fix::Defender(_) | Fix::Startup { .. } => Vec::new(),
         }
@@ -1041,6 +1096,10 @@ impl State {
                 DefenderJob::Update => "El antivirus está al día.",
                 DefenderJob::Scan => "Microsoft Defender ya no ve ninguna amenaza.",
             }),
+            ([id], 0, false) if let Some((_, name)) = startup_of(id) => {
+                self.with("«{0}» se abre otra vez con Windows", &[&self.opening_name(id, name)])
+            }
+            ([id], 0, true) if startup_of(id).is_some() => self.name(id),
             ([id], 0, true) => self.with("Aplicado: {0}", &[&self.name(id)]),
             ([id], 0, false) => self.with("Deshecho: {0}", &[&self.name(id)]),
             (ids, 0, true) => self.with("{0} ajustes aplicados", &[&ids.len().to_string()]),
@@ -1095,6 +1154,11 @@ impl State {
             }
         }
     }
+}
+
+/// The id of its row: `on` there means that it does not open.
+pub fn opening_id(one: &Opening) -> String {
+    startup_id(one.opens.from, &one.opens.name)
 }
 
 /// The id of a fix that the administrator program makes.

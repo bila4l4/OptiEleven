@@ -3,6 +3,7 @@
 use optieleven_admin::work::Work;
 use optieleven_core::catalog;
 use optieleven_core::check::facts::From;
+use optieleven_core::check::fixes::is_on;
 use optieleven_core::check::rules::DefenderJob;
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::history::History;
@@ -226,17 +227,33 @@ fn a_program_that_is_gone_does_not_open_any_more() {
 
 /// The window could be lying.
 #[test]
-fn one_that_is_there_is_not_touched() {
+fn only_what_opens_with_windows_is_turned_off() {
     let mut pc = Pc::new();
     let program = pc.folder.path().join("a.exe");
     std::fs::write(&program, "x").unwrap();
     starts(&mut pc, "There", program.to_str().unwrap());
-    starts(&mut pc, "NoPath", "rundll32.exe x.dll");
-    for name in ["There", "NoPath", "Nobody", ""] {
+    let id = "startup|user|There";
+    assert_eq!(pc.ask(turn("There", true)), [step(id), done(id, true), Event::End]);
+    for name in ["Nobody", "", r"..\There"] {
         let said = pc.ask(turn(name, true));
         assert!(!error_of(&said[0]).is_empty() && said.len() == 2, "{name}: {said:?}");
         assert!(!pc.work.sys.reg(APPROVED, name).unwrap().exists);
     }
-    let folder = Request::Startup { from: From::UserFolder, name: "a.lnk".into(), off: true };
-    assert!(!error_of(&pc.ask(folder)[0]).is_empty());
+    for name in ["a.lnk", "", r"..\..\a.lnk", r"C:\Windows\notepad.exe", ".."] {
+        let folder = Request::Startup { from: From::UserFolder, name: name.into(), off: true };
+        assert!(!error_of(&pc.ask(folder)[0]).is_empty(), "{name}");
+    }
+}
+
+/// It has no undo copy of ours.
+#[test]
+fn one_that_the_task_manager_turned_off_opens_again() {
+    let mut pc = Pc::new();
+    starts(&mut pc, "Example", r"C:\a.exe");
+    let off = serde_json::json!([3, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2]);
+    pc.work.sys.set_reg(APPROVED, "Example", &off, Kind::Binary).unwrap();
+    assert!(!is_on(&pc.work.sys, From::User, "Example"));
+    let id = "startup|user|Example";
+    assert_eq!(pc.ask(turn("Example", false)), [step(id), done(id, false), Event::End]);
+    assert!(is_on(&pc.work.sys, From::User, "Example"));
 }
