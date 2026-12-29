@@ -71,8 +71,8 @@ impl Window {
     }
 }
 
-fn open(key: &str) -> M {
-    M::Open(key.into())
+fn open(key: &str, open: bool) -> M {
+    M::Open(key.into(), open)
 }
 
 fn fix(key: &str) -> M {
@@ -117,9 +117,11 @@ fn what_is_late_does_not_land_on_another_check() {
 #[test]
 fn one_open_at_a_time() {
     let mut w = Window::checked();
-    w.tell(open("signatures"));
+    w.tell(open("signatures", true));
+    // the window closes the other one, and says so
+    w.tell(open("disk-1", false));
     assert_eq!(w.opened(), "signatures");
-    w.tell(open("signatures"));
+    w.tell(open("signatures", false));
     assert_eq!(w.opened(), "");
     w.tell(M::Pick(Part::Ram));
     assert_eq!(w.opened(), "ram-speed");
@@ -199,6 +201,18 @@ fn a_dead_program_is_turned_off_and_comes_back() {
     assert!(notice.text.contains("Example"), "{}", notice.text);
     assert_eq!(notice.undo, Some((vec![id.into()], false)));
     assert_eq!(w.state.update(Message::UndoNotice), [Order::Send(ask(false))]);
+    w.state.update(Message::Admin(Event::Done {
+        id: id.into(),
+        state: Some(true),
+        error: None,
+        reboot: false,
+    }));
+    w.state.update(Message::Admin(Event::End));
+    // somebody has turned it on again in Windows, and another check finds it
+    w.start();
+    w.read(demo_check::facts());
+    assert!(!w.state.is_fixed("startup-gone"));
+    assert_eq!(w.tell(fix("startup-gone")), [Order::Send(ask(true))]);
 }
 
 #[test]
@@ -308,6 +322,11 @@ fn a_trouble_can_be_tried_again() {
     let mut w = Window::with(Settings { ai: Some(true), ..Settings::default() });
     w.start();
     w.read(demo_check::facts());
+    w.tell(M::Entered("¿Por qué?".into()));
+    assert_eq!(w.state.check().question(), "");
+    w.tell(M::Said { number: 1, said: Err(Trouble::Offline) });
+    // it does not have to be written again
+    assert_eq!(w.state.check().question(), "¿Por qué?");
     w.tell(M::Explain);
     w.said("Hola");
     assert_eq!(w.state.check().explained(), Some(&Err(Trouble::Strange)));

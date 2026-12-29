@@ -749,6 +749,7 @@ impl State {
     }
 
     fn of_check(&mut self, mut message: CheckMessage) -> Vec<Order> {
+        let is_read = matches!(message, CheckMessage::Read { .. });
         match &mut message {
             // what was fixed is looked at again
             CheckMessage::Start if !self.check.is_looking() => {
@@ -783,7 +784,17 @@ impl State {
             }
             _ => {}
         }
-        self.check.update(message).into_iter().map(Order::Check).collect()
+        let orders = self.check.update(message);
+        // what the check finds is not fixed, whatever was known before
+        let found = self.check.report().into_iter().flat_map(|report| &report.points);
+        let found = found.filter_map(|point| fix_id(point.fix.as_ref()?));
+        if is_read {
+            for id in found {
+                let row = self.rows.entry(id).or_default();
+                row.on = if row.busy { row.on } else { Some(false) };
+            }
+        }
+        orders.into_iter().map(Order::Check).collect()
     }
 
     /// The first time, the person reads what goes out and says yes.

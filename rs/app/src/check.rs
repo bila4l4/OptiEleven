@@ -35,8 +35,8 @@ pub enum CheckMessage {
         private: Vec<String>,
     },
     ShapeIs(Option<Shape>),
-    /// Opens or closes a point.
-    Open(String),
+    /// A point has opened, or closed. Also the ones that the window closes by itself.
+    Open(String, bool),
     /// A part of the drawing.
     Pick(Part),
     /// The button of a point.
@@ -270,8 +270,9 @@ impl Check {
                 (self.facts, self.private, self.report) = (*facts, private, Some(report));
             }
             CheckMessage::ShapeIs(shape) => self.shape = shape.or(self.shape),
-            CheckMessage::Open(key) => {
-                self.opened = (self.opened.as_ref() != Some(&key)).then_some(key);
+            CheckMessage::Open(key, true) => self.opened = Some(key),
+            CheckMessage::Open(key, false) => {
+                self.opened.take_if(|opened| *opened == key);
             }
             CheckMessage::Pick(part) => {
                 let points = self.points();
@@ -322,6 +323,9 @@ impl Check {
         match self.talks.last_mut().filter(|talk| talk.said.is_none()) {
             Some(talk) => {
                 let words = |a: Answer| if a.answer.is_empty() { a.summary } else { a.answer };
+                if answer.is_err() && self.question.is_empty() {
+                    self.question.clone_from(&talk.question);
+                }
                 talk.said = Some(answer.map(words));
             }
             None => {

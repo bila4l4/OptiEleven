@@ -209,7 +209,7 @@ fn point(look: &Look, point: &Point) -> View {
             if open == now {
                 return Event::Nothing;
             }
-            Event::State(Message::Check(CheckMessage::Open(key.clone())))
+            Event::State(Message::Check(CheckMessage::Open(key.clone(), open)))
         }))
         .automation_name(format!("{name}. {word}"))
         .header(head)
