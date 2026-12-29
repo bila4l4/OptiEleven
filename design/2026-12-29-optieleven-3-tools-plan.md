@@ -69,3 +69,12 @@ Each one ends with its tests, its texts in four languages, a look at the window 
 - PresentMon ships with the app instead of being downloaded: no question and no wait. It adds about 1 MB, and its license goes in the installer (step 8).
 - The measures are of the person: they are in the folder of the preferences, and deleting them asks first.
 - New against 2.9: the FPS of each second, and a measure can be cancelled.
+
+### The first page and the settings
+
+- Home does not greet the person by name and has no score. It says the one thing that matters, with one button.
+- New against 2.9: it says when Windows has changed tweaks back, and puts them on again with one button; the last game, with Play.
+- The processor has no temperature: reading it needs a driver (the same decision as in the check of the PC).
+- Loading a profile only turns things on. In 2.9 it also turned off what the file did not have.
+- "Restart the Explorer" of 2.9 is the repair of the icons.
+- The log of 2.9 ("Activity") is not a page: the history with the technical details takes its place.

@@ -676,6 +676,18 @@ impl Hands for DemoHands {
 
     fn sound(&self, _: bool) {}
 
+    fn save_profile(&self, _: &[String]) -> Option<Result<String, String>> {
+        std::thread::sleep(self.pace);
+        Some(Ok("optieleven-profile.json".into()))
+    }
+
+    fn load_profile(&self) -> Option<Result<Vec<String>, String>> {
+        std::thread::sleep(self.pace);
+        Some(Ok(["ui-ext", "ui-endtask", "ui-dark"].map(String::from).into()))
+    }
+
+    fn open_folder(&self) {}
+
     fn pulse(&self, stop: &AtomicBool, say: &dyn Fn(Pulse)) {
         const GB: u64 = 1 << 30;
         for turn in 0_u32.. {

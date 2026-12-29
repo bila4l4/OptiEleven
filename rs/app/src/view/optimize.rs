@@ -8,7 +8,7 @@ use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, quiet, startup, strong, title};
+use super::{Look, card, quiet, startup, strong, technical, title};
 
 pub fn page(look: &Look) -> View {
     let state = look.state;
@@ -104,6 +104,7 @@ fn row(look: &Look, t: &Tweak) -> View {
         KeyedView::new("name", strong(name.clone())),
         KeyedView::new("summary", quiet(words.of(&t.summary))),
     ];
+    texts.extend(technical(&look.state.technical(t)));
     texts.extend(problem(look, row));
     let texts = StackPanel::new()
         .spacing(1.0)

@@ -33,6 +33,7 @@ use crate::clean::CleanMessage;
 use crate::home::HomeMessage;
 use crate::icon::Icon;
 use crate::play::{PlayMessage, PlayWork};
+use crate::profile::{ProfileMessage, ProfileWork};
 use crate::programs::{Installed, ProgramMessage, ProgramWork};
 use crate::repair::{Beat, RepairMessage, RepairWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
@@ -75,6 +76,7 @@ pub enum HandOrder {
     Play(PlayWork),
     /// How the PC is, again and again until it is told that nobody looks.
     Pulse(bool),
+    Profile(ProfileWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -135,6 +137,10 @@ pub trait Hands: Send + Sync + 'static {
     fn sound(&self, starts: bool);
     /// Says how the PC is until it is told to stop.
     fn pulse(&self, stop: &AtomicBool, say: &dyn Fn(Pulse));
+    /// The name of the file. `None`: the person closed the window that asks for it.
+    fn save_profile(&self, ids: &[String]) -> Option<Result<String, String>>;
+    fn load_profile(&self) -> Option<Result<Vec<String>, String>>;
+    fn open_folder(&self);
 }
 
 /// It ends when the window drops the sender.
@@ -243,6 +249,19 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 }
                 HandOrder::Repair(work) => {
                     of_repairs(&*hands, work, &stop, &|message| say(Message::Repair(message)));
+                }
+                HandOrder::Profile(work) => {
+                    let message = match work {
+                        ProfileWork::Save(ids) => {
+                            hands.save_profile(&ids).map(ProfileMessage::Saved)
+                        }
+                        ProfileWork::Load => hands.load_profile().map(ProfileMessage::Loaded),
+                        ProfileWork::Folder => {
+                            hands.open_folder();
+                            None
+                        }
+                    };
+                    message.into_iter().for_each(|message| say(Message::Profile(message)));
                 }
                 HandOrder::Pulse(false) => {}
                 HandOrder::Pulse(true) => {

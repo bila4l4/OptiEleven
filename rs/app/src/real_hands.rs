@@ -16,6 +16,7 @@ use optieleven_core::live::{self, Seen};
 use optieleven_core::meter::{Meter, Pulse};
 use optieleven_core::network::{self, Adapter, dns};
 use optieleven_core::opening;
+use optieleven_core::profile;
 use optieleven_core::programs::copies::{self, Copy};
 use optieleven_core::programs::winget::{self, Update};
 use optieleven_core::programs::{Programs, RealPrograms, installed, store};
@@ -278,6 +279,20 @@ impl Hands for RealHands {
 
     fn sound(&self, starts: bool) {
         live::sound(starts);
+    }
+
+    fn save_profile(&self, ids: &[String]) -> Option<Result<String, String>> {
+        let file = this_pc::pick_new("optieleven-profile", "json")?;
+        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        Some(profile::save(&file, ids).map(|()| name).map_err(|e| e.message))
+    }
+
+    fn load_profile(&self) -> Option<Result<Vec<String>, String>> {
+        Some(profile::load(&this_pc::pick_profile()?).map_err(|e| e.message))
+    }
+
+    fn open_folder(&self) {
+        self.own.iter().for_each(|folder| this_pc::open_folder(folder));
     }
 
     fn pulse(&self, stop: &AtomicBool, say: &dyn Fn(Pulse)) {

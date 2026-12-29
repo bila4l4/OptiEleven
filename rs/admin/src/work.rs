@@ -104,6 +104,13 @@ impl<S: System> Work<S> {
             }
             Request::Repair { repair } => self.repair(repair, say),
             Request::Dns { to } => self.dns(to, say),
+            Request::Point => {
+                let id = restore::ID;
+                say(Event::Step { id: id.into() });
+                let error = restore::now(&mut self.sys, &(self.today)()).err().map(|e| e.message);
+                let state = Some(error.is_none());
+                say(Event::Done { id: id.into(), state, error, reboot: false });
+            }
             Request::Pause { rests, power } => {
                 say(Event::Step { id: session::START.into() });
                 let ended = session::start(&mut self.sys, &self.session, &rests, power);

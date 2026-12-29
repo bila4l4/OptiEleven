@@ -223,3 +223,16 @@ fn cells(look: &Look, all: Vec<View>) -> View {
         .keyed_children(views)
         .into()
 }
+
+/// Keys, services and tasks, as Windows writes them, to read them and to copy them.
+pub fn technical(lines: &[String]) -> Option<KeyedView> {
+    let text = TextBlock::new()
+        .text(lines.join("\n"))
+        .font_family("Cascadia Mono, Consolas")
+        .font_size(12.0)
+        .opacity(0.72)
+        .text_wrapping(TextWrapping::Wrap)
+        .is_text_selection_enabled(true)
+        .margin(Thickness::new(0.0, 4.0, 0.0, 0.0));
+    (!lines.is_empty()).then(|| KeyedView::new("technical", text))
+}

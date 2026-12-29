@@ -531,3 +531,16 @@ fn measures_what_is_drawn_and_can_be_stopped() {
     assert_eq!(pc.ask(Request::Measure)[1], Event::Drew { all: vec![] });
     assert_eq!(pc.ask(Request::Stop), []);
 }
+
+#[test]
+fn a_restore_point_when_the_person_asks_for_it() {
+    let mut pc = Pc::new();
+    assert_eq!(pc.ask(Request::Point), [step("point"), done("point", true), Event::End]);
+    // it is also the one of the day
+    assert_eq!(pc.apply(&["ui-ext"])[0], step("ui-ext"));
+    assert_eq!(pc.work.sys.restore_points, 1);
+    // and another one can be asked for
+    pc.work.sys.fail_on.insert("restore point".into());
+    let said = pc.ask(Request::Point);
+    assert!(!error_of(&said[1]).is_empty());
+}

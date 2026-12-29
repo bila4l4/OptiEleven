@@ -88,6 +88,8 @@ pub enum Request {
     Dns {
         to: Dns,
     },
+    /// A restore point, because the person wants one.
+    Point,
     /// Before playing.
     Pause {
         rests: Vec<Rest>,

@@ -87,6 +87,41 @@ pub struct Tweak {
     pub special: Option<String>,
 }
 
+/// One thing that a tweak changes, for who wants to know.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Detail {
+    /// `key\name = value`.
+    Registry(String),
+    Service(String, StartType),
+    /// A scheduled one, that stops running.
+    Task(String),
+    /// It has steps that depend on the PC.
+    More,
+}
+
+impl Tweak {
+    pub fn technical(&self) -> Vec<Detail> {
+        /// A list of bytes says nothing to anybody after the first ones.
+        const LONGEST: usize = 48;
+        let value = |value: &serde_json::Value| {
+            let text = value.as_str().map_or_else(|| value.to_string(), str::to_string);
+            if text.chars().count() > LONGEST {
+                text.chars().take(LONGEST).chain(['…']).collect()
+            } else {
+                text
+            }
+        };
+        let Actions { reg, services, tasks } = &self.actions;
+        let reg = reg
+            .iter()
+            .map(|a| Detail::Registry(format!(r"{}\{} = {}", a.path, a.name, value(&a.value))));
+        let services = services.iter().map(|a| Detail::Service(a.name.clone(), a.start));
+        let tasks = tasks.iter().cloned().map(Detail::Task);
+        let more = self.special.iter().map(|_| Detail::More);
+        reg.chain(services).chain(tasks).chain(more).collect()
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Catalog {
     pub tweaks: Vec<Tweak>,

@@ -500,6 +500,7 @@ impl WinUiAdapter {
                 AcceleratorKey::Right => native::VirtualKey::Right,
                 AcceleratorKey::Down => native::VirtualKey::Down,
                 AcceleratorKey::Space => native::VirtualKey::Space,
+                AcceleratorKey::K => native::VirtualKey::K,
                 AcceleratorKey::N => native::VirtualKey::N,
                 AcceleratorKey::P => native::VirtualKey::P,
                 AcceleratorKey::R => native::VirtualKey::R,

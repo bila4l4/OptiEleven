@@ -133,3 +133,13 @@ Inside the window:
 - The FPS come from PresentMon 2.6.1 (Intel, MIT), which ships beside the programs. The administrator program looks at its fingerprint, keeps it open so that nobody can change it, and runs it for ten seconds of waiting and sixty of measuring. It does not touch the game.
 - Meanwhile the window looks at what is in front, how much each program works, the memory and the heat of the graphics card. Both halves together make a measure (`fps/mod.rs`). They are kept in `fps.json`, in the folder of the preferences; the first time, the ones of 2.9 are read.
 - The administrator program reads the pipe in a thread of its own, so that `Stop` is heard while a measure is being made.
+
+## The first page and the settings in 3.0 (`rs/core/src/meter.rs`, `rs/core/src/profile.rs`)
+
+- `Meter` reads the processor (`GetSystemTimes`), the graphics card (the counters of Windows, summed for each part of the card, and the busiest part counts, like in the Task Manager), the memory and the disk of Windows. A reading takes about 3 ms. The window asks each 1.5 s, each 5 s when another window is in front, and not at all when another page is open.
+- The card at the top says one thing only, the first that is so: a game session left on, something at risk in the last check, tweaks that Windows changed back, a disk almost full, recommended tweaks that are off, a PC that was never checked, all good. `State::matter` decides it. A tweak counts as changed back when the last line of its history is an `apply` and Windows says that it is off now.
+- The last game is the one with the newest `LastPlayed` in the files of Steam. "Play" opens `steam://rungameid/<number>`: `this_pc::browse` accepts that form with a number and `https://`, nothing else.
+- A profile is the file of 2.9 (`{"app":"OptiEleven","version":1,"ajustes":[…]}`). Loading one only offers what is off, shows the list and waits for the person. What cannot be undone, what was retired and what this version does not know are left out.
+- The restore point that the person asks for is the request `Point`. It is also the one of the day, so the first change after it does not make another.
+- "Show technical details" adds to each tweak its keys, services and tasks (`Tweak::technical`), and to each line of the history what changed.
+- Ctrl+K goes to the search from any page.

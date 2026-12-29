@@ -39,6 +39,8 @@ pub enum Event {
     Both(Message, Option<Message>),
     Scheme(ColorScheme),
     Size(WindowSize),
+    /// To write in the search.
+    Find,
     /// The button of the menu.
     Menu,
     /// The menu opened or closed by itself, like when the person presses outside it.
@@ -67,6 +69,7 @@ pub struct Shell {
     notices: u64,
     timer: Option<ComponentTimer>,
     over: bool,
+    search: ElementRef<AutoSuggestBox>,
 }
 
 impl Shell {
@@ -136,6 +139,7 @@ impl Component for Shell {
             notices: 0,
             timer: None,
             over: false,
+            search: ElementRef::new(),
         }
     }
 
@@ -159,6 +163,8 @@ impl Component for Shell {
             }
             Event::Scheme(scheme) => self.dark = scheme == ColorScheme::Dark,
             Event::Size(size) => self.width = size.width,
+            // without it nothing is lost: the search is there to click on it
+            Event::Find => _ = self.search.request_focus(),
             Event::Menu if self.wide() => self.menu = !self.menu,
             Event::Menu => self.menu_over = !self.menu_over,
             // beside the page only the button closes it: the changes of size close it too, and say so late
@@ -277,14 +283,20 @@ impl Component for Shell {
             .content(page);
         Grid::new()
             .rows([GridLength::Auto, GridLength::STAR])
-            .children((bar(&look), menu))
+            .children((bar(&look, &self.search), menu))
+            .key_accelerators(KeyAccelerators::new([KeyAccelerator::new(
+                AcceleratorKey::K,
+                AcceleratorModifiers::Control,
+                context.callback(|()| Event::Find),
+            )]))
             .content_dialog(dialog(&look))
     }
 }
 
-fn bar(look: &Look) -> View {
+fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
     let found = look.state.suggestions().into_iter().map(|found| found.text);
     let search = AutoSuggestBox::new()
+        .element_ref(search)
         .placeholder_text(look.t("Buscar un ajuste, un juego o un problema"))
         .automation_name(look.t("Buscar un ajuste, un juego o un problema"))
         .query_icon(Symbol::Find)

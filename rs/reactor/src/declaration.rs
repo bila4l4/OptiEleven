@@ -420,6 +420,7 @@ pub enum AcceleratorKey {
     Right,
     Down,
     Space,
+    K,
     N,
     P,
     R,

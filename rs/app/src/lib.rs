@@ -27,6 +27,7 @@ pub mod palette;
 pub mod pc;
 pub mod picture;
 pub mod play;
+pub mod profile;
 pub mod programs;
 pub mod real_hands;
 pub mod repair;

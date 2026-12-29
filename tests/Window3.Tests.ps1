@@ -158,6 +158,25 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         }
     }
 
+    It 'Ctrl+K goes to the search from any page' {
+        Select-One 'History'
+        (New-Object -ComObject WScript.Shell).AppActivate($Process.Id) | Should -BeTrue
+        $box = Find-Now ([Windows.Automation.AutomationElement]::ClassNameProperty) 'TextBox'
+        $box.Current.HasKeyboardFocus | Should -BeFalse
+        [Windows.Forms.SendKeys]::SendWait('^k')
+        Wait-For { $box.Current.HasKeyboardFocus } 10 | Should -BeTrue
+    }
+
+    It 'makes a restore point, or says why there is none' {
+        Select-One 'Settings'
+        Push-Button (Find-Id 'point')
+        # a server has no restore points
+        $said = Wait-For { $Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match '^(Created\. It is in|Not done: )' } } 90
+        Save-Picture 'point'
+        $said | Should -Not -BeNullOrEmpty
+        [void](Find-Id 'point')
+    }
+
     It 'finds the game of Steam and opens its page' {
         $menu = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::NameProperty) 'Gaming' }
         $menu | Should -Not -BeNullOrEmpty

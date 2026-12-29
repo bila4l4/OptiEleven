@@ -4,7 +4,7 @@ use optieleven_app::state::{Day, Line, Message, Page};
 use optieleven_app::this_pc::long_date;
 use windows_reactor::*;
 
-use super::{Look, card, quiet, strong, title};
+use super::{Look, card, quiet, strong, technical, title};
 
 pub fn page(look: &Look) -> View {
     let days = look.state.history();
@@ -36,10 +36,15 @@ fn one(look: &Look, line: &Line) -> View {
     if let Some(error) = &line.error {
         text += &format!(" · {error}");
     }
+    let mut texts = vec![
+        KeyedView::new("name", strong(line.name.clone())),
+        KeyedView::new("text", quiet(text)),
+    ];
+    texts.extend(technical(&line.changes));
     let texts = StackPanel::new()
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
-        .children((strong(line.name.clone()), quiet(text)));
+        .keyed_children(texts);
     let end: View = if line.can_undo {
         Button::new()
             .on_click(look.does(Message::UndoEntry(line.id.clone())))

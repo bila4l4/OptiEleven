@@ -19,6 +19,7 @@ pub mod network;
 pub mod opening;
 pub mod pipe;
 pub mod processes;
+pub mod profile;
 pub mod programs;
 pub mod real;
 pub mod repair;

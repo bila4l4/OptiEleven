@@ -39,9 +39,10 @@ use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, Glo
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, IShellLinkW,
-    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHOpenFolderAndSelectItems,
-    SHParseDisplayName, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW, ShellLink,
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FileOpenDialog, FileSaveDialog,
+    IFileOpenDialog, IFileSaveDialog, IShellLinkW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
+    SHELLEXECUTEINFOW, SHOpenFolderAndSelectItems, SHParseDisplayName, SIGDN_FILESYSPATH,
+    ShellExecuteExW, ShellExecuteW, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{HSTRING, Interface, PCWSTR, w};
@@ -102,6 +103,46 @@ pub fn asker() -> Asker {
     const PACE: Duration = Duration::from_millis(1600);
     let folder = Folders::of_this_pc().ok().map(|folders| folders.user.join("games"));
     Asker::new(Box::new(net::get), folder, PACE)
+}
+
+pub fn pick_profile() -> Option<PathBuf> {
+    // SAFETY: no pointers. The window that asks for a file needs it.
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    pick(&[COMDLG_FILTERSPEC { pszName: w!("*.json"), pszSpec: w!("*.json") }])
+}
+
+/// Where to save a file. Windows asks before it takes the place of another.
+pub fn pick_new(name: &str, kind: &str) -> Option<PathBuf> {
+    let all = HSTRING::from(format!("*.{kind}"));
+    let kinds =
+        [COMDLG_FILTERSPEC { pszName: PCWSTR(all.as_ptr()), pszSpec: PCWSTR(all.as_ptr()) }];
+    // SAFETY: the texts live through the calls, and the path is freed once.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let window: IFileSaveDialog =
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        window.SetFileTypes(&kinds).ok()?;
+        window.SetDefaultExtension(&HSTRING::from(kind)).ok()?;
+        window.SetFileName(&HSTRING::from(name)).ok()?;
+        let options = window.GetOptions().ok()?;
+        window.SetOptions(options | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT).ok()?;
+        window.Show(Some(GetForegroundWindow())).ok()?;
+        let path = window.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0.cast_const().cast()));
+        text.map(PathBuf::from)
+    }
+}
+
+pub fn open_folder(folder: &Path) {
+    // before the first change of a preference it may not be there
+    if std::fs::create_dir_all(folder).is_ok() {
+        // SAFETY: the texts live through the call.
+        unsafe {
+            let folder = HSTRING::from(folder);
+            ShellExecuteW(None, w!("explore"), &folder, None, None, SW_SHOWNORMAL);
+        }
+    }
 }
 
 /// The window of Windows that asks for a file. `None`: the person closed it.

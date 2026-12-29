@@ -5,16 +5,18 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use optieleven_core::catalog::Tweak;
+use optieleven_core::catalog::{Detail, StartType, Tweak};
 use optieleven_core::check::ai::Model;
 use optieleven_core::check::fixes::{defender_id, defender_of, startup_id, startup_of};
 use optieleven_core::check::rules::{DefenderJob, Fix, Level, Part, Place, Point, clean};
 use optieleven_core::clean::{Junk, Side};
+use optieleven_core::engine::Change;
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::repair::Repair;
 use optieleven_core::repair::crashes::Crash;
+use optieleven_core::restore;
 use optieleven_core::size::size;
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
@@ -29,6 +31,7 @@ use crate::games::{
 use crate::hands::{HandOrder, Opening};
 use crate::home::{Home, HomeMessage, Matter};
 use crate::play::{GameTab, Picks, Play, PlayMessage, PlayOrder, is_of_play};
+use crate::profile::{ProfileMessage, ProfileWork, Restore};
 use crate::programs::{Origin, ProgramMessage, ProgramOrder, Programs, is_of_programs};
 use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
@@ -127,6 +130,10 @@ pub enum Message {
     Admin(Event),
     AdminGone(Gone),
     Home(HomeMessage),
+    Profile(ProfileMessage),
+    /// A restore point, now.
+    Point,
+    Details(bool),
     Games(GameMessage),
     Files(FileMessage),
     Check(CheckMessage),
@@ -331,6 +338,8 @@ pub struct Line {
     pub ok: bool,
     pub error: Option<String>,
     pub can_undo: bool,
+    /// What was changed in Windows, if the person wants to see it.
+    pub changes: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -365,6 +374,8 @@ pub struct Settings {
     pub model: Model,
     /// What a game session does. `None`: the usual.
     pub session: Option<Picks>,
+    /// The keys, the services and the tasks under each tweak and in the history.
+    pub details: bool,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -402,6 +413,7 @@ impl Settings {
             ai: None,
             model: Model::default(),
             session: None,
+            details: false,
         }
     }
 
@@ -449,6 +461,7 @@ pub struct State {
     entries: Vec<Entry>,
     restart: bool,
     home: Home,
+    point: Restore,
     games: Games,
     files: Files,
     check: Check,
@@ -470,6 +483,7 @@ impl State {
             tweaks: Rc::new(tweaks),
             words: Rc::new(words),
             home: Home::default(),
+            point: Restore::default(),
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
             check: Check::default(),
@@ -554,6 +568,10 @@ impl State {
 
     pub fn home(&self) -> &Home {
         &self.home
+    }
+
+    pub fn point(&self) -> &Restore {
+        &self.point
     }
 
     pub fn games(&self) -> &Games {
@@ -763,6 +781,7 @@ impl State {
                 ok: entry.ok,
                 error: entry.error.as_deref().map(|error| self.t(error)),
                 can_undo,
+                changes: self.told(&entry.changes),
             };
             match days.last_mut() {
                 Some(day) if day.date == date => day.entries.push(line),
@@ -770,6 +789,35 @@ impl State {
             }
         }
         days
+    }
+
+    fn told(&self, changes: &[Change]) -> Vec<String> {
+        let shown = if self.settings.details { changes } else { &[] };
+        let one = |c: &Change| {
+            let (what, before, after) = (self.t(&c.what), self.t(&c.before), self.t(&c.after));
+            if before.is_empty() { what } else { format!("{what}: {before} → {after}") }
+        };
+        shown.iter().map(one).collect()
+    }
+
+    /// What a tweak changes in Windows, if the person wants to see it.
+    pub fn technical(&self, t: &Tweak) -> Vec<String> {
+        let all = if self.settings.details { t.technical() } else { Vec::new() };
+        let start = |start: StartType| match start {
+            StartType::Auto => "Automático",
+            StartType::Delayed => "Automático (retrasado)",
+            StartType::Manual => "Manual",
+            StartType::Disabled => "Desactivado",
+        };
+        let one = |detail: Detail| match detail {
+            Detail::Registry(text) => text,
+            Detail::Service(name, how) => {
+                self.with("Servicio {0}: {1}", &[&name, &self.t(start(how))])
+            }
+            Detail::Task(name) => self.with("Tarea {0}: desactivada", &[&name]),
+            Detail::More => self.t("Y otros pasos, según tu PC."),
+        };
+        all.into_iter().map(one).collect()
     }
 
     fn name(&self, id: &str) -> String {
@@ -829,6 +877,17 @@ impl State {
             Message::Admin(event) => return self.heard(event),
             Message::AdminGone(gone) => return self.gone(gone),
             Message::Home(message) => return self.of_home(message),
+            Message::Profile(message) => return self.of_profile(message),
+            Message::Point if self.point == Restore::Making => {}
+            Message::Point => {
+                self.point = Restore::Making;
+                let ids = vec![restore::ID.to_string()];
+                return self.line_up(Job { ids, mode: Mode::Apply, request: Some(Request::Point) });
+            }
+            Message::Details(on) => {
+                self.settings.details = on;
+                return self.save();
+            }
             Message::Games(message) => return self.of_games(message),
             Message::Files(message) => return self.of_files(message),
             Message::Check(message) => return self.of_check(message),
@@ -869,13 +928,8 @@ impl State {
             Message::Chosen(text) => return self.choose(&text),
             Message::Switch(id, on) => return self.switch(id, on),
             Message::ApplyAll => {
-                let ids: Vec<String> = self.left().map(|t| t.id.clone()).collect();
-                if !ids.is_empty() {
-                    let restart = self.left().any(|t| t.reboot);
-                    let names = ids.iter().map(|id| self.name(id)).collect();
-                    self.dialog = Some(Dialog::Several { names, restart });
-                    self.asked = Some(Job::new(ids, true));
-                }
+                let ids = self.left().map(|t| t.id.clone()).collect();
+                self.offer(ids);
             }
             Message::Yes => return self.yes(),
             Message::No => {
@@ -942,6 +996,48 @@ impl State {
             }
             Page::Check | Page::Files | Page::History | Page::Settings => Vec::new(),
         }
+    }
+
+    /// Shows these before they are applied.
+    fn offer(&mut self, ids: Vec<String>) {
+        if !ids.is_empty() {
+            let restart = ids.iter().any(|id| self.find(id).is_some_and(|t| t.reboot));
+            let names = ids.iter().map(|id| self.name(id)).collect();
+            self.dialog = Some(Dialog::Several { names, restart });
+            self.asked = Some(Job::new(ids, true));
+        }
+    }
+
+    fn of_profile(&mut self, message: ProfileMessage) -> Vec<Order> {
+        let work = |work| vec![Order::Hand(HandOrder::Profile(work))];
+        let is_on = |t: &&Tweak, on: bool| self.row(&t.id).on == Some(on) && !t.retired;
+        let text = match message {
+            ProfileMessage::Save => {
+                let on = self.tweaks.iter().filter(|t| is_on(t, true));
+                let ids: Vec<String> = on.map(|t| t.id.clone()).collect();
+                if !ids.is_empty() {
+                    return work(ProfileWork::Save(ids));
+                }
+                self.t("Todavía no tienes ningún ajuste activado.")
+            }
+            ProfileMessage::Load => return work(ProfileWork::Load),
+            ProfileMessage::Folder => return work(ProfileWork::Folder),
+            ProfileMessage::Saved(Ok(name)) => self.with("Perfil guardado: {0}", &[&name]),
+            ProfileMessage::Saved(Err(why)) | ProfileMessage::Loaded(Err(why)) => self.t(&why),
+            ProfileMessage::Loaded(Ok(ids)) => {
+                // what has no way back is not for a list
+                let off = self.tweaks.iter().filter(|t| is_on(t, false) && t.reversible);
+                let left: Vec<String> =
+                    off.map(|t| t.id.clone()).filter(|id| ids.contains(id)).collect();
+                if !left.is_empty() {
+                    self.offer(left);
+                    return Vec::new();
+                }
+                self.t("Ya tienes todo lo de ese perfil.")
+            }
+        };
+        self.notice = Some(Notice { text, undo: None });
+        Vec::new()
     }
 
     fn of_home(&mut self, message: HomeMessage) -> Vec<Order> {
@@ -1534,6 +1630,11 @@ impl State {
                 let orders = self.repairs.heard(event);
                 return self.do_repairs(orders);
             }
+            Event::Step { ref id } if id == restore::ID => {}
+            Event::Done { ref id, ref error, .. } if id == restore::ID => {
+                let error = error.as_deref().map(|error| self.explained(error));
+                self.point = error.map_or(Restore::Made, Restore::Failed);
+            }
             Event::Step { ref id } | Event::Done { ref id, .. } if is_of_play(id) => {
                 let mut event = event;
                 if let Event::Done { error, .. } = &mut event {
@@ -1713,6 +1814,12 @@ impl State {
 
     fn tool_ended(&mut self, job: &Job, why: Option<String>) -> Vec<Order> {
         match job.request {
+            Some(Request::Point) => {
+                if self.point == Restore::Making {
+                    self.point = why.map_or(Restore::None, Restore::Failed);
+                }
+                Vec::new()
+            }
             Some(Request::Clean { .. }) => {
                 self.of_clean(CleanMessage::SideEnded(Side::Windows, why))
             }

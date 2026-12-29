@@ -91,7 +91,7 @@ fn every_text_of_the_programs_is_translated() {
                 let text = found[1].replace("\\\"", "\"");
                 let first = text.chars().find(|c| !matches!(c, '¿' | '«')).unwrap_or(' ');
                 // the lines of a drawing start by going to a place
-                let is_other = text.starts_with("Segoe") || text.starts_with("M ");
+                let is_other = ["Segoe", "Cascadia", "M "].iter().any(|it| text.starts_with(it));
                 if text.contains(' ') && first.is_uppercase() && !is_other {
                     texts.insert(text);
                 }

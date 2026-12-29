@@ -3,11 +3,13 @@
 use optieleven_app::check::{Brain, CheckMessage};
 use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
-use optieleven_app::state::{Accent, Message, Page, Theme};
+use optieleven_app::profile::{ProfileMessage, Restore};
+use optieleven_app::state::{Accent, Message, Page, Row, Theme};
 use optieleven_core::check::ai::Model;
 use optieleven_core::words::{LANGUAGE_NAMES, LANGUAGES};
 use windows_reactor::*;
 
+use super::optimize::end;
 use super::shell::Event;
 use super::{Look, card, quiet, strong, title};
 
@@ -25,7 +27,7 @@ pub fn page(look: &Look) -> View {
     let languages = LANGUAGE_NAMES.map(str::to_string).to_vec();
     let language = LANGUAGES.iter().position(|code| *code == look.state.words().language());
     let version = look.state.with("Versión {0}", &[env!("CARGO_PKG_VERSION")]);
-    let rows = StackPanel::new().spacing(5.0).children((
+    let looks = StackPanel::new().spacing(5.0).children((
         choice(look, ["Tema", "Claro u oscuro."], themes, theme, |i| Message::Theme(THEMES[i].0)),
         choice(
             look,
@@ -37,15 +39,114 @@ pub fn page(look: &Look) -> View {
         choice(look, ["Idioma", "Cambia al momento."], languages, language, |i| {
             Message::Language(LANGUAGES[i].into())
         }),
+    ));
+    let internet = StackPanel::new().spacing(5.0).children((
+        group(look, "Internet"),
         steam(look),
         virustotal(look),
         claude(look),
         ai(look),
     ));
+    let copies = StackPanel::new().spacing(5.0).children((
+        group(look, "Copias"),
+        point(look),
+        profile(look),
+        folder(look),
+    ));
+    let advanced =
+        StackPanel::new().spacing(5.0).children((group(look, "Avanzado"), details(look)));
     StackPanel::new()
         .spacing(16.0)
-        .children((title(look.t(Page::Settings.name())), rows, quiet(version)))
+        .children((
+            title(look.t(Page::Settings.name())),
+            looks,
+            internet,
+            copies,
+            advanced,
+            quiet(version),
+        ))
         .into()
+}
+
+fn group(look: &Look, name: &str) -> TextBlock {
+    strong(look.t(name))
+        .automation_heading_level(AutomationHeadingLevel::Level2)
+        .margin(Thickness::new(0.0, 6.0, 0.0, 2.0))
+}
+
+/// A name, what it is, and what there is to press.
+fn line(look: &Look, name: &str, more: String, end: impl Into<View>) -> View {
+    let texts = StackPanel::new()
+        .spacing(1.0)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((strong(look.t(name)), quiet(more)));
+    let end =
+        Border::new().vertical_alignment(VerticalAlignment::Center).grid_column(1).content(end);
+    card(
+        Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .column_spacing(16.0)
+            .children((texts, end)),
+    )
+    .min_height(64.0)
+    .into()
+}
+
+fn point(look: &Look) -> View {
+    let (more, word) = match look.state.point() {
+        Restore::None => (look.t("Una copia del sistema a la que volver si algo sale mal."), ""),
+        Restore::Making => (look.t("Puede tardar un minuto."), "Creando…"),
+        Restore::Made => (look.t("Creado. Está en Restaurar sistema, de Windows."), ""),
+        Restore::Failed(why) => (look.state.with("No se pudo: {0}", &[why]), ""),
+    };
+    let is_making = *look.state.point() == Restore::Making;
+    let row = Row { busy: is_making, ..Row::default() };
+    let button = (!is_making).then(|| {
+        let button = Button::new()
+            .automation_id("point")
+            .on_click(look.does(Message::Point))
+            .content(look.t("Crear punto"));
+        KeyedView::new("button", button)
+    });
+    let word = if word.is_empty() { String::new() } else { look.t(word) };
+    line(look, "Punto de restauración", more, end(&row, word, button))
+}
+
+fn profile(look: &Look) -> View {
+    let button = |id: &'static str, word: &str, message: ProfileMessage| {
+        let does = look.does(Message::Profile(message));
+        KeyedView::new(id, Button::new().automation_id(id).on_click(does).content(look.t(word)))
+    };
+    let across = if look.narrow { Orientation::Vertical } else { Orientation::Horizontal };
+    let buttons = StackPanel::new().orientation(across).spacing(8.0).keyed_children([
+        button("profile-save", "Guardar", ProfileMessage::Save),
+        button("profile-load", "Cargar", ProfileMessage::Load),
+    ]);
+    let more = look.t("Tus ajustes activados, en un archivo para otro PC o un Windows nuevo.");
+    line(look, "Perfil", more, buttons)
+}
+
+fn folder(look: &Look) -> View {
+    let button = Button::new()
+        .automation_id("folder")
+        .on_click(look.does(Message::Profile(ProfileMessage::Folder)))
+        .content(look.t("Abrir carpeta"));
+    line(look, "Carpeta de OptiEleven", look.t("Tus preferencias y tus medidas."), button)
+}
+
+fn details(look: &Look) -> View {
+    let name = "Mostrar detalles técnicos";
+    let switch = ToggleSwitch::new()
+        .is_on(look.state.settings().details)
+        .on_content("")
+        .off_content("")
+        .automation_name(look.t(name))
+        .automation_id("details")
+        .min_width(0.0)
+        .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
+        .on_toggled(look.context.callback(|on| Event::State(Message::Details(on))));
+    let more = look.t("Las claves, los servicios y las tareas que cambia cada ajuste.");
+    line(look, name, more, switch)
 }
 
 fn choice(
