@@ -40,6 +40,7 @@ use crate::icon;
 use crate::programs::{Installed, Origin, logo};
 use crate::space::Where;
 use crate::speed::{Phase, Speed};
+use crate::updates::Around;
 
 /// What the administrator program has changed.
 #[derive(Default)]
@@ -631,6 +632,24 @@ impl Hands for DemoHands {
     }
 
     fn open_window(&self, _: bool) {}
+
+    fn around(&self) -> Around {
+        let version = env!("CARGO_PKG_VERSION").into();
+        Around { version, installed: true, enabled: true, ..Around::default() }
+    }
+
+    fn newest(&self) -> Result<Option<String>, String> {
+        std::thread::sleep(self.pace);
+        Ok(Some("3.1.0".into()))
+    }
+
+    fn set_updates(&self, _: bool) {}
+
+    fn installer(&self, _: &dyn Fn(u8)) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn close_window(&self) {}
 
     fn sheet(&self) -> Sheet {
         let module = Module { bytes: 16 << 30, kind: "DDR5", speed: 4800 };

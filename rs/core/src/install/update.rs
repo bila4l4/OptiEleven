@@ -13,6 +13,7 @@ use super::unpack::{damaged, failed};
 use super::{Paths, Version, is_installed};
 use crate::files::read::Hash;
 use crate::files::signature::signature;
+use crate::ours::{SMALL, WINDOW, find_in};
 use crate::system::{Error, Result};
 use crate::web::{self, NetError, Question};
 
@@ -198,9 +199,24 @@ pub fn opens(app: &Path) -> bool {
     code == Some(0)
 }
 
+/// The one that has just closed takes a moment. Another one can be open, like the small one: it is not closed for this.
+fn windows_are_closed(app: &Path) -> bool {
+    let is_open = || [WINDOW, SMALL].iter().any(|title| find_in(app, title).is_some());
+    for _ in 0..20 {
+        if !is_open() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    false
+}
+
 /// Puts the one that waits in its place, when the windows are closed. The icon opens again, and the window if the person
 /// asked for it. `false`: it was not possible now, and it will be another day.
 pub fn go_in(paths: &Paths, window: bool) -> bool {
+    if !window && !windows_are_closed(&paths.app) {
+        return false;
+    }
     let icon = running::from(&paths.app).iter().any(|one| one.name == "optieleven-tray.exe");
     let done = close(&paths.app).and_then(|()| swap(paths)).is_ok();
     if done {
@@ -214,13 +230,15 @@ pub fn go_in(paths: &Paths, window: bool) -> bool {
     done
 }
 
+pub const NEWER: &str = "Ya tienes una versión más nueva de OptiEleven.";
+
 /// Puts a release in `app`, in the place of the version that is there.
 pub fn install(zip: impl Read + Seek, paths: &Paths) -> Result<()> {
     stage(zip, paths, None, None, is_installed(&paths.app))?;
     let (here, new) = (Version::at(&paths.app), Version::at(&paths.next));
     if here > new {
         let _ = folders::remove_ours(&paths.next);
-        return Err(Error::new("Ya tienes una versión más nueva de OptiEleven."));
+        return Err(Error::new(NEWER));
     }
     close(&paths.app)?;
     swap(paths)?;

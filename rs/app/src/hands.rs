@@ -42,6 +42,7 @@ use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::speed::Speed;
 use crate::state::Message;
 use crate::tray::{TrayMessage, TrayWork};
+use crate::updates::{Around, UpdateMessage, UpdateWork};
 use crate::worker::Say;
 
 /// How often a long work says how it goes.
@@ -82,6 +83,7 @@ pub enum HandOrder {
     Profile(ProfileWork),
     Sheet(SheetWork),
     Tray(TrayWork),
+    Update(UpdateWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -155,6 +157,14 @@ pub trait Hands: Send + Sync + 'static {
     fn save_profile(&self, ids: &[String]) -> Option<Result<String, String>>;
     fn load_profile(&self) -> Option<Result<Vec<String>, String>>;
     fn open_folder(&self);
+    /// How this copy of OptiEleven is.
+    fn around(&self) -> Around;
+    /// The newest version, if it is newer than this one.
+    fn newest(&self) -> Result<Option<String>, String>;
+    fn set_updates(&self, on: bool);
+    /// Downloads the installer of the newest version and opens it.
+    fn installer(&self, say: &dyn Fn(u8)) -> Result<(), String>;
+    fn close_window(&self);
 }
 
 /// It ends when the window drops the sender.
@@ -278,6 +288,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                     };
                     message.into_iter().for_each(|message| say(Message::Profile(message)));
                 }
+                HandOrder::Update(work) => update(&*hands, work, &say),
                 HandOrder::Tray(work) => {
                     match work {
                         TrayWork::Look => {}
@@ -487,4 +498,22 @@ fn telling<T>(
         ended.store(true, Relaxed);
         done
     })
+}
+
+fn update(hands: &dyn Hands, work: UpdateWork, say: &Say) {
+    let tell = |message| say(Message::Updates(message));
+    match work {
+        UpdateWork::LookAround => tell(UpdateMessage::Around(hands.around())),
+        UpdateWork::Look { by_person } => {
+            tell(UpdateMessage::Found { by_person, newest: hands.newest() });
+        }
+        UpdateWork::Enabled(on) => hands.set_updates(on),
+        UpdateWork::Installer => {
+            match hands.installer(&|percent| tell(UpdateMessage::Percent(percent))) {
+                Ok(()) => hands.close_window(),
+                Err(why) => tell(UpdateMessage::Failed(why)),
+            }
+        }
+        UpdateWork::Close => hands.close_window(),
+    }
 }

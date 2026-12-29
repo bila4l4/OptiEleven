@@ -13,10 +13,12 @@ use optieleven_core::disk::{self, Drive, Going, Tree};
 use optieleven_core::folders::Folders;
 use optieleven_core::fps::{self, Measure};
 use optieleven_core::icon::{self as beside_clock, startup_folder};
+use optieleven_core::install::Checks;
 use optieleven_core::live::{self, Seen};
 use optieleven_core::meter::{Meter, Pulse};
 use optieleven_core::network::{self, Adapter, dns};
 use optieleven_core::opening;
+use optieleven_core::ours;
 use optieleven_core::profile;
 use optieleven_core::programs::copies::{self, Copy};
 use optieleven_core::programs::winget::{self, Update};
@@ -36,6 +38,7 @@ use crate::net::NetError;
 use crate::programs::{Installed, Origin};
 use crate::space::Where;
 use crate::speed::Speed;
+use crate::updates::Around;
 use crate::{icon, speed, this_pc};
 
 const MEASURES: &str = "fps.json";
@@ -69,6 +72,13 @@ impl RealHands {
 
 fn system() -> RealSystem {
     RealSystem::new(Box::new(|_, _| {}))
+}
+
+impl RealHands {
+    /// The folder of OptiEleven in the profile, where 2.9 keeps what it knows of its updates.
+    fn profile(&self) -> Option<&Path> {
+        self.own.as_deref()?.parent()
+    }
 }
 
 impl Hands for RealHands {
@@ -250,6 +260,30 @@ impl Hands for RealHands {
 
     fn sheet(&self) -> Sheet {
         optieleven_core::sheet::read()
+    }
+
+    fn around(&self) -> Around {
+        this_pc::around(self.profile())
+    }
+
+    fn newest(&self) -> Result<Option<String>, String> {
+        this_pc::newest(self.profile())
+    }
+
+    fn set_updates(&self, on: bool) {
+        if let Some(folder) = self.profile() {
+            let _ = Checks { enabled: on, ..Checks::load(folder) }.save(folder);
+        }
+    }
+
+    fn installer(&self, say: &dyn Fn(u8)) -> Result<(), String> {
+        this_pc::installer(self.profile(), say)
+    }
+
+    fn close_window(&self) {
+        if let Some(window) = ours::find(ours::WINDOW) {
+            window.close();
+        }
     }
 
     fn copy(&self, text: &str) -> bool {

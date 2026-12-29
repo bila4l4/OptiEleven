@@ -11,6 +11,9 @@ path = "src/main.rs"
 # its manifest asks for administrator, and a test must not
 test = false
 
+[features]
+local-releases = ["optieleven-core/local-releases"]
+
 [dependencies]
 optieleven-core.workspace = true
 
@@ -20,11 +23,13 @@ features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authentication_Identity",
+    "Win32_Storage_FileSystem",
     "Win32_System_Environment",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ]
 
 [dev-dependencies]

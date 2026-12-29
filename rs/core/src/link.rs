@@ -101,6 +101,14 @@ pub enum Request {
     Measure,
     /// Ends the measure. It has no answer of its own.
     Stop,
+    /// The newest version of OptiEleven, beside this one. It is the administrator program who looks for it.
+    Update,
+    /// When the window closes, it opens again with the new version.
+    Restart,
+    /// Windows asks each time, or only when it was installed.
+    Ask {
+        on: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -173,6 +181,25 @@ pub enum Event {
         state: Option<bool>,
         error: Option<String>,
         reboot: bool,
+    },
+    /// How much of the new version is here.
+    Bringing {
+        percent: u8,
+    },
+    /// It goes in when the window closes.
+    Waits {
+        version: String,
+    },
+    /// It is known: the window can close.
+    Restarts,
+    /// There is no new version.
+    NoNews,
+    NotBrought {
+        why: String,
+    },
+    /// Windows asks each time.
+    Asks {
+        on: bool,
     },
     /// Nothing more about the last request.
     End,

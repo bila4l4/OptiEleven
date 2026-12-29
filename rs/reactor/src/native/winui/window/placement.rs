@@ -134,3 +134,31 @@ pub(super) fn show_maximized(hwnd: native::HWND) -> windows_core::Result<()> {
     placement.showCmd = native::SW_SHOWMAXIMIZED as u32;
     unsafe { native::SetWindowPlacement(hwnd, &placement).ok() }
 }
+
+/// OptiEleven: far from every screen.
+pub(super) fn show_unseen(hwnd: native::HWND) -> windows_core::Result<()> {
+    const FAR: i32 = -32000;
+    const WS_EX_NOACTIVATE: i32 = 0x0800_0000;
+    const SWP_SHOWWINDOW: i32 = 0x40;
+    unsafe {
+        let style = native::GetWindowLongW(hwnd, native::GWL_EXSTYLE);
+        native::SetWindowLongW(
+            hwnd,
+            native::GWL_EXSTYLE,
+            style | native::WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        );
+        native::SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            FAR,
+            FAR,
+            0,
+            0,
+            (native::SWP_NOSIZE
+                | native::SWP_NOACTIVATE
+                | native::SWP_NOZORDER
+                | SWP_SHOWWINDOW) as u32,
+        )
+        .ok()
+    }
+}

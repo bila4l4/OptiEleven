@@ -213,6 +213,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "optieleven-setup"
+version = "3.0.0"
+dependencies = [
+ "optieleven-core",
+ "windows",
+ "winresource",
+]
+
+[[package]]
 name = "optieleven-tray"
 version = "3.0.0"
 dependencies = [

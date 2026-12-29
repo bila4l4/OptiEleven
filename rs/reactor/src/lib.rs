@@ -50,3 +50,6 @@ pub(crate) static RIGHT_TO_LEFT: AtomicBool = AtomicBool::new(false);
 /// OptiEleven: the accent of the whole application instead of the one of Windows, set before it runs: the colour, its
 /// three lighter ones and its three darker ones.
 pub static ACCENT: OnceLock<[Color; 7]> = OnceLock::new();
+
+/// OptiEleven: the windows open where nobody sees them, without a button in the taskbar and without taking the keyboard.
+pub static UNSEEN: AtomicBool = AtomicBool::new(false);

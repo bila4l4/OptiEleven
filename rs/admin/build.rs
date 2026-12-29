@@ -8,6 +8,8 @@ fn main() {
     println!(
         "cargo::rustc-link-arg-bins=/MANIFESTUAC:level='requireAdministrator' uiAccess='false'"
     );
+    // the libraries only from the folder of Windows, also the ones that load before the first line
+    println!("cargo::rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     let mut about = winresource::WindowsResource::new();
     about
         .set_icon("../../OptiEleven/assets/optieleven.ico")

@@ -66,6 +66,16 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
             In(Page::Settings),
         ),
         (
+            "Actualizarse sola",
+            "version nueva actualizacion novedades buscar optieleven update new",
+            In(Page::Settings),
+        ),
+        (
+            "Pedir permiso cada vez",
+            "administrador uac control de cuentas aviso admin prompt permission",
+            In(Page::Settings),
+        ),
+        (
             "Punto de restauración",
             "copia seguridad sistema volver atras backup restore point",
             In(Page::Settings),

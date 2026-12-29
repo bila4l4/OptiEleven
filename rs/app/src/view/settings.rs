@@ -6,6 +6,7 @@ use optieleven_app::games::GameMessage;
 use optieleven_app::profile::{ProfileMessage, Restore};
 use optieleven_app::state::{Accent, Message, Page, Row, Theme};
 use optieleven_app::tray::TrayMessage;
+use optieleven_app::updates::{Around, News, UpdateMessage};
 use optieleven_core::check::ai::Model;
 use optieleven_core::words::{LANGUAGE_NAMES, LANGUAGES};
 use windows_reactor::*;
@@ -27,7 +28,6 @@ pub fn page(look: &Look) -> View {
     let accent = ACCENTS.iter().position(|(accent, _)| *accent == settings.accent);
     let languages = LANGUAGE_NAMES.map(str::to_string).to_vec();
     let language = LANGUAGES.iter().position(|code| *code == look.state.words().language());
-    let version = look.state.with("Versión {0}", &[env!("CARGO_PKG_VERSION")]);
     let looks = StackPanel::new().spacing(5.0).children((
         choice(look, ["Tema", "Claro u oscuro."], themes, theme, |i| Message::Theme(THEMES[i].0)),
         choice(
@@ -61,6 +61,17 @@ pub fn page(look: &Look) -> View {
         low_memory(look),
         starts(look),
     ));
+    let mut parts = vec![
+        KeyedView::new("name", group(look, "OptiEleven")),
+        KeyedView::new("version", version(look)),
+    ];
+    if let Some(around) = look.state.updates().around() {
+        parts.push(KeyedView::new("updates", updates(look, around)));
+        if around.installed {
+            parts.push(KeyedView::new("asks", asks(look, around)));
+        }
+    }
+    let own = StackPanel::new().spacing(5.0).keyed_children(parts);
     let advanced =
         StackPanel::new().spacing(5.0).children((group(look, "Avanzado"), details(look)));
     StackPanel::new()
@@ -71,8 +82,8 @@ pub fn page(look: &Look) -> View {
             icon,
             internet,
             copies,
+            own,
             advanced,
-            quiet(version),
         ))
         .into()
 }
@@ -85,10 +96,19 @@ fn group(look: &Look, name: &str) -> TextBlock {
 
 /// A name, what it is, and what there is to press.
 fn line(look: &Look, name: &str, more: String, end: impl Into<View>) -> View {
+    line_named(look.t(name), more, end)
+}
+
+/// The same, with the name already in its language.
+fn line_named(name: String, more: String, end: impl Into<View>) -> View {
+    let mut texts = vec![KeyedView::new("name", strong(name))];
+    if !more.is_empty() {
+        texts.push(KeyedView::new("more", quiet(more)));
+    }
     let texts = StackPanel::new()
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
-        .children((strong(look.t(name)), quiet(more)));
+        .keyed_children(texts);
     let end =
         Border::new().vertical_alignment(VerticalAlignment::Center).grid_column(1).content(end);
     card(
@@ -141,6 +161,57 @@ fn folder(look: &Look) -> View {
         .on_click(look.does(Message::Profile(ProfileMessage::Folder)))
         .content(look.t("Abrir carpeta"));
     line(look, "Carpeta de OptiEleven", look.t("Tus preferencias y tus medidas."), button)
+}
+
+fn version(look: &Look) -> View {
+    let updates = look.state.updates();
+    let around = updates.around();
+    let version = around.map_or(env!("CARGO_PKG_VERSION"), |around| around.version.as_str());
+    let name = look.state.with("Versión {0}", &[version]);
+    let more = match updates.news() {
+        _ if !updates.is_seen() => String::new(),
+        News::Quiet | News::Looking => look.t("Buscando…"),
+        News::Newest => look.t("Tienes la más nueva."),
+        News::There(new) => look.state.with("Hay una versión nueva: OptiEleven {0}", &[new]),
+        News::Bringing(new, percent) => {
+            look.state.with("Descargando OptiEleven {0}: {1} %", &[new, &percent.to_string()])
+        }
+        News::Waits(new) => look.state.with("OptiEleven {0} entra al cerrar la ventana.", &[new]),
+        News::Failed(why) => look.t(why),
+    };
+    let press = |word: &str, message| {
+        let does = look.does(Message::Updates(message));
+        let button = Button::new().automation_id("version").on_click(does).content(look.t(word));
+        KeyedView::new("button", button)
+    };
+    let button = match updates.news() {
+        News::Looking => None,
+        News::Bringing(..) if updates.is_seen() => None,
+        News::There(_) => Some(press("Actualizar", UpdateMessage::Bring)),
+        News::Waits(_) => Some(press("Reiniciar", UpdateMessage::Restart)),
+        _ => Some(press("Buscar", UpdateMessage::Look)),
+    };
+    let is_busy = button.is_none();
+    let row = Row { busy: is_busy, ..Row::default() };
+    line_named(name, more, end(&row, String::new(), button))
+}
+
+fn updates(look: &Look, around: &Around) -> View {
+    let name = "Actualizarse sola";
+    let more = look.t("Busca una vez al día y entra al cerrar la ventana.");
+    let says = |on| Message::Updates(UpdateMessage::Enabled(on));
+    line(look, name, more, switch(look, name, "updates", around.enabled, says))
+}
+
+fn asks(look: &Look, around: &Around) -> View {
+    let name = "Pedir permiso cada vez";
+    if around.windows_asks {
+        let more = look.t("Tu Windows está puesto para preguntar siempre.");
+        return line(look, name, more, Border::new());
+    }
+    let more = look.t("Windows pregunta en cada cambio. Apagado, solo preguntó al instalar.");
+    let says = |on| Message::Updates(UpdateMessage::Ask(on));
+    line(look, name, more, switch(look, name, "asks", around.asks, says))
 }
 
 fn small(look: &Look) -> View {

@@ -7,11 +7,13 @@ use std::time::Duration;
 use optieleven_app::check::CheckOrder;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
+use optieleven_app::hands::HandOrder;
 use optieleven_app::real_hands::RealHands;
 use optieleven_app::space::Thing;
 use optieleven_app::state::{
     Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
 };
+use optieleven_app::updates::UpdateWork;
 use optieleven_app::worker::Orders;
 use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
@@ -36,6 +38,8 @@ pub struct Options {
     pub small: bool,
     /// `--page games`: where it opens.
     pub page: Option<Page>,
+    /// `--check`: it only has to be drawn.
+    pub check: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -56,6 +60,8 @@ pub enum Event {
     /// Files over the page that checks them.
     Over(bool),
     Dropped(Vec<PathBuf>),
+    /// It was drawn, and it did not fall.
+    Works,
     Nothing,
 }
 
@@ -75,6 +81,7 @@ pub struct Shell {
     notices: u64,
     timer: Option<ComponentTimer>,
     over: bool,
+    check: bool,
     search: ElementRef<AutoSuggestBox>,
 }
 
@@ -95,6 +102,7 @@ impl Shell {
             notices: 0,
             timer: None,
             over: false,
+            check: false,
             search: ElementRef::new(),
         }
     }
@@ -178,10 +186,14 @@ impl Component for Shell {
         let ids = state.tweaks().iter().map(|t| t.id.clone()).collect();
         orders.send(Order::Read(ids));
         orders.send(Order::ReadHistory);
+        if options.check {
+            return Self { check: true, ..Self::with(state, orders, 1180.0) };
+        }
         // the search of the title bar finds them too
         orders.send(Order::Games(GameOrder::Find));
         orders.send(Order::Files(FileOrder::LookForKey));
         orders.send(Order::Check(CheckOrder::LookAround));
+        orders.send(Order::Hand(HandOrder::Update(UpdateWork::LookAround)));
         for order in state.update(Message::Go(options.page.unwrap_or(Page::Home))) {
             orders.send(order);
         }
@@ -207,7 +219,15 @@ impl Component for Shell {
                 then.into_iter().for_each(|message| self.act(message));
             }
             Event::Scheme(scheme) => self.dark = scheme == ColorScheme::Dark,
-            Event::Size(size) => self.width = size.width,
+            Event::Size(size) => {
+                self.width = size.width;
+                if self.check && self.timer.is_none() {
+                    // what is wrong with a library or with the first page is seen by then
+                    let soon = Duration::from_millis(1500);
+                    self.timer = Some(context.set_timeout(soon, Event::Works));
+                }
+            }
+            Event::Works => std::process::exit(0),
             // without it nothing is lost: the search is there to click on it
             Event::Find => _ = self.search.request_focus(),
             Event::Menu if self.wide() => self.menu = !self.menu,
@@ -338,7 +358,7 @@ impl Component for Shell {
     }
 }
 
-fn logo(dark: bool) -> Icon {
+pub(super) fn logo(dark: bool) -> Icon {
     Icon::image_svg(EncodedImage::from_static(if dark {
         include_bytes!("logo-dark.svg")
     } else {

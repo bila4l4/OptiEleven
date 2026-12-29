@@ -6,12 +6,14 @@
 mod menu;
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
 use optieleven_core::folders::Folders;
 use optieleven_core::icon::{Screen, Wants, Watch, set_start, starts, startup_folder};
+use optieleven_core::install::removal::{QUIET, REMOVE, remove};
+use optieleven_core::install::{Ended, is_installed};
 use optieleven_core::live::memory;
 use optieleven_core::ours::{self, Lock};
 use optieleven_core::real::{RealSystem, system_folder};
@@ -55,7 +57,29 @@ thread_local! {
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
 }
 
+/// Taking OptiEleven out: this is a copy outside of its folder.
+fn take_out(quiet: bool) {
+    let ended = remove();
+    // who said no to Windows knows it
+    if quiet || matches!(ended, Ended::Done | Ended::Refused) {
+        return;
+    }
+    let why = if ended == Ended::Open {
+        ended.why()
+    } else {
+        "No se pudo quitar OptiEleven. Reinicia el PC y prueba otra vez."
+    };
+    let text = HSTRING::from(Words::new(&windows_language()).t(why));
+    // SAFETY: the texts live through the call.
+    unsafe { MessageBoxW(None, &text, w!("OptiEleven"), MB_ICONWARNING | MB_SETFOREGROUND) };
+}
+
 fn main() -> windows::core::Result<()> {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if words.first().is_some_and(|word| word == REMOVE) {
+        take_out(words.get(1).is_some_and(|word| word == QUIET));
+        return Ok(());
+    }
     let Some(_only) = Lock::take(ours::ICON) else { return Ok(()) };
     // Windows does not let anybody rename the folder where a program is, and an update has to
     if let Ok(folder) = system_folder() {
@@ -274,7 +298,14 @@ impl Tray {
         if !note.exists() {
             let _ = std::fs::create_dir_all(folder);
             let _ = std::fs::write(note, "");
-            self.say(&self.words.t("Haz clic en este icono para liberar memoria. Si no lo ves, está dentro de la flecha junto al reloj: arrástralo fuera."));
+            let mut text = self.words.t("Haz clic en este icono para liberar memoria. Si no lo ves, está dentro de la flecha junto al reloj: arrástralo fuera.");
+            let own = std::env::current_exe().ok();
+            if own.as_deref().and_then(Path::parent).is_some_and(is_installed) {
+                let more =
+                    self.words.t("Se abre con Windows: puedes quitarlo con el botón derecho.");
+                text = format!("{text} {more}");
+            }
+            self.say(&text);
         }
     }
 

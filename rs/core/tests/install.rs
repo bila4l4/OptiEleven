@@ -487,6 +487,25 @@ fn the_shortcut_is_put_once_and_follows_the_app() {
 }
 
 #[test]
+#[ignore = "makes shortcuts: only on a machine of GitHub"]
+fn the_icon_opens_with_windows_until_the_person_says_no() {
+    only_on_a_runner();
+    let (home, paths) = made_up();
+    install(release("v3.0.0", &[]), &paths).unwrap();
+    let folder = |name: &str| home.path().join(name);
+    let links = Links { programs: folder("menu"), others: Vec::new(), data: folder("data") };
+    let startup = folder("startup");
+    std::fs::create_dir(&startup).unwrap();
+    let mut sys = RealSystem::new(Box::new(|_, _| {}));
+    links.start_once(&mut sys, &startup, &paths.app).unwrap();
+    let link = startup.join("OptiEleven Boost.lnk");
+    assert_eq!(target(&link), Some(paths.app.join("OptiEleven-Tray.exe")));
+    std::fs::remove_file(&link).unwrap();
+    links.start_once(&mut sys, &startup, &paths.app).unwrap();
+    assert!(!link.exists(), "the person turned it off");
+}
+
+#[test]
 #[ignore = "makes a task: only on a machine of GitHub"]
 fn only_an_installed_copy_has_the_task() {
     only_on_a_runner();

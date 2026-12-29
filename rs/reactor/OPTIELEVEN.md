@@ -22,3 +22,4 @@ The change: a picture that no control shows any more is let go (`ImageCache::pru
 2. Put the newer version here and make the same changes, or remove this folder and the
    `[patch.crates-io]` lines if the newer version already has these options.
 3. Open `OptiEleven.exe --demo ar` and look at the window and at a dialog.
+- `UNSEEN` (`src/lib.rs`, `src/native/winui/window/mod.rs`, `placement.rs`, `bindings.rs`): a window that opens far from every screen. `OptiEleven.exe --check` uses it to know that a new version opens before it goes in.

@@ -4,9 +4,9 @@ name: Rust
 
 on:
   push:
-    paths: ['rs/**', 'server/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
+    paths: ['rs/**', 'server/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'tests/Install3.Tests.ps1', 'build/Build3.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
   pull_request:
-    paths: ['rs/**', 'server/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
+    paths: ['rs/**', 'server/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'tests/Install3.Tests.ps1', 'build/Build3.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
@@ -99,3 +99,23 @@ jobs:
           name: pictures of the window
           path: rs/target/release/pictures
           retention-days: 7
+
+  # the real package: install, update by itself, update from the public 2.9.0 and take it out
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the package
+        shell: powershell
+        run: build\Build3.ps1 -Version v3.0.0 -Local -Dist (Join-Path $env:RUNNER_TEMP 'package')
+      - name: Install, update and take it out
+        shell: powershell
+        run: |
+          $env:OE_PACKAGE = Join-Path $env:RUNNER_TEMP 'package'
+          Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          Import-Module Pester -MinimumVersion 5.0.0
+          $r = Invoke-Pester -Path tests\Install3.Tests.ps1 -Output Detailed -PassThru
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 11) { exit 1 }

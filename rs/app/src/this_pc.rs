@@ -1,9 +1,11 @@
 //! The real PC: the window reads it by itself, and the administrator program makes the changes.
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::io::BufReader;
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use optieleven_core::catalog::{Tweak, built_in};
@@ -19,12 +21,20 @@ use optieleven_core::files::signature::signature;
 use optieleven_core::files::virustotal::{Known, Trouble, reply};
 use optieleven_core::folders::Folders;
 use optieleven_core::history::{Entry, History};
+use optieleven_core::install::folders::{in_use, is_accepted, remove_ours};
+use optieleven_core::install::release::SETUP;
+use optieleven_core::install::running::{is_administrator, open_as_administrator};
+use optieleven_core::install::{
+    self, Checks, Ended, Paths, Version, installed_app, is_installed, place, removal, task, update,
+    user_copy,
+};
 use optieleven_core::link::{Request, new_pipe_name, receive, send};
 use optieleven_core::ours;
-use optieleven_core::pipe::{Connection, Listener, Writer};
+use optieleven_core::pipe::{Connection, Listener, Writer, this_account};
 use optieleven_core::real::RealSystem;
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
+use optieleven_core::system::Error;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GlobalFree, HANDLE};
 use windows::Win32::Globalization::{DATE_LONGDATE, GetDateFormatEx};
@@ -38,6 +48,7 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::Win32::UI::Shell::{
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FileOpenDialog, FileSaveDialog,
     IFileOpenDialog, IFileSaveDialog, IShellLinkW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
@@ -55,7 +66,8 @@ use crate::guard::Tools;
 use crate::key::{self, Key, Whose};
 use crate::net;
 use crate::shelf::{self, Asker, Shelf};
-use crate::state::{Gone, Message, Settings};
+use crate::state::{Gone, Message, Page, Settings};
+use crate::updates::Around;
 use crate::worker::{Place, Say};
 
 pub struct ThisPc {
@@ -472,7 +484,7 @@ impl Place for ThisPc {
         if request == Request::Stop {
             return;
         }
-        let (from, mut to) = match launch() {
+        let (from, mut to) = match launch(&request) {
             Ok(connection) => connection.split(),
             Err(gone) => return say(Message::AdminGone(gone)),
         };
@@ -490,13 +502,28 @@ impl Place for ThisPc {
     }
 }
 
-/// Windows asks the person, and the program connects to a pipe that this window makes.
-fn launch() -> Result<Connection, Gone> {
+/// The task of Windows starts it without a question. If there is none, Windows asks the person. It connects to a pipe that this
+/// window makes.
+fn launch(request: &Request) -> Result<Connection, Gone> {
     /// From when Windows says yes until it connects.
     const LIMIT: Duration = Duration::from_secs(30);
     let name = new_pipe_name();
     let program = std::env::current_exe().map_err(|_| Gone::NotFound)?;
     let program = program.with_file_name("OptiEleven-Admin.exe");
+    let listener = Listener::new(&name).map_err(|_| Gone::NotFound)?;
+    let folder = program.parent().unwrap_or(&program);
+    if this_account().is_ok_and(|person| task::run(folder, &person, &name)) {
+        /// It has nothing to ask, so it takes less than a second.
+        const SOON: Duration = Duration::from_secs(8);
+        match listener.wait(SOON) {
+            Ok(connection) => return Ok(connection),
+            // the person did not ask for this one: Windows does not ask for it either
+            Err(_) if *request == Request::Update => return Err(Gone::Lost),
+            Err(_) => {}
+        }
+    }
+    // the one of before could still come late: this is another name
+    let name = new_pipe_name();
     let listener = Listener::new(&name).map_err(|_| Gone::NotFound)?;
     let (file, parameters) = (HSTRING::from(program.as_path()), HSTRING::from(name));
     let mut what = SHELLEXECUTEINFOW {
@@ -584,4 +611,149 @@ pub fn reliability() {
     if let Ok(folder) = optieleven_core::real::system_folder() {
         let _ = std::process::Command::new(folder.join("perfmon.exe")).arg("/rel").spawn();
     }
+}
+
+/// The folders of this copy, with what waits beside it.
+fn own_paths() -> Option<Paths> {
+    Paths::of(std::env::current_exe().ok()?.parent()?)
+}
+
+/// `own`: the folder of OptiEleven in the profile of the person.
+pub fn around(own: Option<&Path>) -> Around {
+    let Some(paths) = own_paths() else { return Around::default() };
+    let version = Version::at(&paths.app).map(|version| version.to_string());
+    let checks = own.map(Checks::load).unwrap_or_default();
+    let sys = RealSystem::new(Box::new(|_, _| {}));
+    let person = this_account().unwrap_or_default();
+    Around {
+        // one that is not of a release has no file that says it
+        version: version.clone().unwrap_or_else(|| env!("CARGO_PKG_VERSION").into()),
+        installed: is_installed(&paths.app),
+        silent: task::is_ready(&sys, &paths.app, &person),
+        asks: task::asks(&sys, &person),
+        windows_asks: task::windows_always_asks(&sys),
+        enabled: checks.enabled,
+        due: version.is_some() && checks.is_due(install::now()),
+        waiting: update::waiting(&paths).map(|version| version.to_string()),
+    }
+}
+
+/// The newest version, if it is newer than this one. It is written down when it looked.
+pub fn newest(own: Option<&Path>) -> Result<Option<String>, String> {
+    let paths = own_paths().ok_or("Falta un archivo de OptiEleven.")?;
+    let found = update::newer(&update::source(), &paths);
+    if let Some(own) = own {
+        let mut checks = Checks::load(own);
+        if found.is_ok() {
+            checks.done(install::now())
+        } else {
+            checks.failed(install::now())
+        }
+        let _ = checks.save(own);
+    }
+    found.map(|release| release.map(|one| one.version.to_string())).map_err(|e| e.message)
+}
+
+/// The installer of the newest version, for a copy that is not in Program Files.
+pub fn installer(own: Option<&Path>, say: &dyn Fn(u8)) -> Result<(), String> {
+    let missing = || "Falta un archivo de OptiEleven.".to_string();
+    let (own, paths) = own.zip(own_paths()).ok_or_else(missing)?;
+    let source = update::source();
+    let bring = || {
+        let Some(release) = update::newer(&source, &paths)? else { return Ok(None) };
+        let failed = |e: std::io::Error| Error::new(e.to_string());
+        std::fs::create_dir_all(own).map_err(failed)?;
+        let program = own.join(SETUP);
+        let mut file = File::create(&program).map_err(failed)?;
+        update::download(&source, &release.sums, &release.setup, &mut file, &mut |p| say(p))?;
+        drop(file);
+        let mine = signature(&paths.app.join("OptiEleven.exe"));
+        if !is_accepted(Some(&mine), &[signature(&program)]) {
+            let _ = std::fs::remove_file(&program);
+            return Err(Error::new(
+                "La versión nueva de OptiEleven no está firmada por quien firmó esta.",
+            ));
+        }
+        std::process::Command::new(&program).current_dir(own).spawn().map_err(failed)?;
+        Ok(Some(()))
+    };
+    bring().map(drop).map_err(|e: Error| e.message)
+}
+
+/// The updater of 2.9 put this version and opened it with administrator rights: the administrator program tries it, and
+/// opens the window of the person. If it does not end well, that updater puts 2.9 back.
+pub fn first_time(page: Option<Page>) -> Option<ExitCode> {
+    let paths = own_paths().filter(|paths| paths.trial().exists())?;
+    if !is_administrator() {
+        // a copy in a folder of the person: the updater of 2.9 looks at this program
+        if !update::opens(&paths.app) {
+            return Some(ExitCode::FAILURE);
+        }
+        if std::fs::remove_file(paths.trial()).is_ok() {
+            let _ = remove_ours(&paths.previous);
+        }
+        return None;
+    }
+    let mut admin = std::process::Command::new(paths.app.join("OptiEleven-Admin.exe"));
+    admin.arg("--first");
+    if let Some(page) = page {
+        admin.args(["--page", page.word()]);
+    }
+    let done = admin.status().is_ok_and(|ended| ended.success());
+    Some(if done { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
+/// The same button as the shortcut that the person fixed there.
+pub fn name_in_the_taskbar() {
+    // SAFETY: the text lives through the call.
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(place::ID)) };
+}
+
+/// Behind: the shortcuts and the entry of Settings > Apps, of this account.
+pub fn settle() {
+    std::thread::spawn(|| own_paths().map(|paths| place::refresh(&paths.app)));
+}
+
+/// There is a copy in Program Files.
+pub fn is_there_a_copy() -> bool {
+    installed_app().is_ok_and(|app| app.join("OptiEleven.exe").is_file())
+}
+
+/// The installer itself does it: this window only shows how it goes.
+pub fn install(setup: &Path, for_me: bool) -> Ended {
+    /// Of a slow disk with an update of Windows going on.
+    const LONGEST: Duration = Duration::from_mins(15);
+    let ended = if for_me {
+        let ended = std::process::Command::new(setup).arg("--for-me").status();
+        Ended::from(ended.ok().and_then(|ended| ended.code()).map(|code| code as u32))
+    } else {
+        match open_as_administrator(setup, "--elevated") {
+            Ok(started) => Ended::from(started.wait(LONGEST)),
+            Err(true) => Ended::Refused,
+            Err(false) => Ended::Failed,
+        }
+    };
+    if ended == Ended::Done {
+        let _ = newest_copy().map(|app| place::refresh(&app));
+    }
+    ended
+}
+
+fn newest_copy() -> Option<PathBuf> {
+    let copies = [installed_app(), user_copy()].into_iter().flatten();
+    copies.into_iter().find(|app| app.join("OptiEleven.exe").is_file())
+}
+
+pub fn open_installed() {
+    if let (Some(app), Ok(folder)) = (newest_copy(), optieleven_core::real::system_folder()) {
+        ours::let_others_show();
+        let mut window = std::process::Command::new(app.join("OptiEleven.exe"));
+        let _ = window.current_dir(folder).spawn();
+    }
+}
+
+/// A copy outside of the folder takes OptiEleven out.
+pub fn step_out(quiet: bool) -> Ended {
+    let app = own_paths().map(|paths| paths.app);
+    Ended::of(&app.ok_or_else(in_use).and_then(|app| removal::step_out(&app, quiet)))
 }

@@ -39,6 +39,7 @@ use crate::sheet::{Parts, SheetMessage};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
 use crate::spots::{self, Spot};
 use crate::tray::{Tray, TrayMessage, TrayWork};
+use crate::updates::{Do, UpdateMessage, UpdateWork, Updates};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -55,6 +56,22 @@ pub enum Page {
 }
 
 impl Page {
+    /// What is written after `--page`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Check => "check",
+            Self::Optimize => "optimize",
+            Self::Games => "games",
+            Self::Files => "files",
+            Self::Clean => "clean",
+            Self::Programs => "programs",
+            Self::Repair => "repair",
+            Self::History => "history",
+            Self::Settings => "settings",
+        }
+    }
+
     /// By the name that is written after `--page`: its own, or the one that 2.9 had for the same place.
     pub fn named(name: &str) -> Option<Self> {
         Some(match name.to_lowercase().as_str() {
@@ -152,6 +169,7 @@ pub enum Message {
     Home(HomeMessage),
     Sheet(SheetMessage),
     Tray(TrayMessage),
+    Updates(UpdateMessage),
     /// This window is the small one, of the icon next to the clock.
     Small,
     Profile(ProfileMessage),
@@ -493,6 +511,7 @@ pub struct State {
     home: Home,
     parts: Parts,
     tray: Tray,
+    updates: Updates,
     point: Restore,
     games: Games,
     files: Files,
@@ -517,6 +536,7 @@ impl State {
             home: Home::default(),
             parts: Parts::default(),
             tray: Tray::default(),
+            updates: Updates::default(),
             point: Restore::default(),
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
@@ -603,6 +623,10 @@ impl State {
     /// What the PC is made of.
     pub fn parts(&self) -> &Parts {
         &self.parts
+    }
+
+    pub fn updates(&self) -> &Updates {
+        &self.updates
     }
 
     pub fn tray(&self) -> &Tray {
@@ -923,6 +947,10 @@ impl State {
             Message::Profile(message) => return self.of_profile(message),
             Message::Sheet(message) => return self.of_sheet(message),
             Message::Tray(message) => return self.of_tray(message),
+            Message::Updates(message) => {
+                let all = self.updates.update(message);
+                return do_updates(all);
+            }
             Message::Small => {
                 self.home.enter();
                 let clean = self.clean.enter();
@@ -1049,7 +1077,10 @@ impl State {
             }
             // what was found goes first
             Page::Check => self.of_sheet(SheetMessage::Show(false)),
-            Page::Settings => vec![Order::Hand(HandOrder::Tray(TrayWork::Look))],
+            Page::Settings => vec![
+                Order::Hand(HandOrder::Tray(TrayWork::Look)),
+                Order::Hand(HandOrder::Update(UpdateWork::LookAround)),
+            ],
             Page::Files | Page::History => Vec::new(),
         }
     }
@@ -1704,6 +1735,10 @@ impl State {
     }
 
     fn heard(&mut self, event: Event) -> Vec<Order> {
+        if Updates::is_about(&event) {
+            let all = self.updates.heard(event);
+            return do_updates(all);
+        }
         match event {
             Event::Step { ref id }
             | Event::Done { ref id, .. }
@@ -1800,6 +1835,13 @@ impl State {
             | Event::Found { .. }
             | Event::Uninstalled { .. }
             | Event::Took { .. } => {}
+            // they went to the updates
+            Event::Bringing { .. }
+            | Event::Waits { .. }
+            | Event::Restarts
+            | Event::NoNews
+            | Event::NotBrought { .. }
+            | Event::Asks { .. } => {}
         }
         Vec::new()
     }
@@ -1879,6 +1921,7 @@ impl State {
     }
 
     fn gone(&mut self, gone: Gone) -> Vec<Order> {
+        self.updates.gone(gone);
         if self.running.is_none() {
             return Vec::new();
         }
@@ -1972,4 +2015,12 @@ fn wrap(orders: Vec<GameOrder>) -> Vec<Order> {
 
 fn hand(orders: Vec<HandOrder>) -> Vec<Order> {
     orders.into_iter().map(Order::Hand).collect()
+}
+
+fn do_updates(all: Vec<Do>) -> Vec<Order> {
+    let order = |one| match one {
+        Do::Work(work) => Order::Hand(HandOrder::Update(work)),
+        Do::Ask(request) => Order::Send(request),
+    };
+    all.into_iter().map(order).collect()
 }

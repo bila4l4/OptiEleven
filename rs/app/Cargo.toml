@@ -14,6 +14,7 @@ path = "src/main.rs"
 demo = ["dep:optieleven-admin", "dep:tempfile"]
 # the libraries of Windows for the window beside the program, instead of the ones installed in the PC
 runtime = []
+local-releases = ["optieleven-core/local-releases"]
 
 [dependencies]
 optieleven-admin = { path = "../admin", optional = true }

@@ -126,8 +126,11 @@ pub fn swap(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+pub const IN_USE: &str =
+    "Windows está usando los archivos de OptiEleven. Ciérralo y prueba otra vez.";
+
 pub fn in_use() -> Error {
-    Error::new("Windows está usando los archivos de OptiEleven. Ciérralo y prueba otra vez.")
+    Error::new(IN_USE)
 }
 
 /// A program that has just closed lets go of its files a moment later.

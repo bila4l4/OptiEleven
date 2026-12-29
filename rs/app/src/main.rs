@@ -4,11 +4,16 @@
 
 mod view;
 
-use optieleven_app::state::{Accent, Page};
+use std::process::ExitCode;
+use std::sync::atomic::Ordering::Relaxed;
+
+use optieleven_app::setup::Job;
+use optieleven_app::start::{Does, Start};
+use optieleven_app::state::Accent;
 use optieleven_app::this_pc;
 use optieleven_core::ours::{self, Lock};
-use view::{Options, Shell};
-use windows_reactor::{ACCENT, App, Color};
+use view::{Installer, Options, Shell, Wants};
+use windows_reactor::{ACCENT, App, Color, UNSEEN};
 
 /// Ours: the colour, the three lighter ones and the three darker ones.
 const TEAL: [(u8, u8, u8); 7] = [
@@ -21,35 +26,66 @@ const TEAL: [(u8, u8, u8); 7] = [
     (0x05, 0x40, 0x3a),
 ];
 
-fn main() -> windows_core::Result<()> {
-    let (mut demo, mut small, mut page, mut language) = (false, false, None, None);
-    let mut arguments = std::env::args().skip(1);
-    while let Some(argument) = arguments.next() {
-        match argument.as_str() {
-            "--demo" => demo = true,
-            "--small" => small = true,
-            "--page" => {
-                page = arguments.next().and_then(|name| Page::named(&name));
-            }
-            // only the made-up one takes it
-            _ => language = Some(argument),
+fn main() -> ExitCode {
+    let start = Start::of(std::env::args().skip(1));
+    if start.demo && !cfg!(feature = "demo") {
+        return ExitCode::SUCCESS;
+    }
+    let opened = match start.does {
+        Does::Window => return window(start),
+        Does::Check => {
+            UNSEEN.store(true, Relaxed);
+            App::run_component::<Shell>(Options { check: true, ..options(start) })
         }
-    }
-    if demo && !cfg!(feature = "demo") {
-        return Ok(());
-    }
+        Does::Remove { quiet: true } if !start.demo => {
+            return ExitCode::from(this_pc::step_out(true) as u8);
+        }
+        Does::Remove { .. } => installer(start, Job::Remove),
+        Does::Install(_) => installer(start, Job::Install),
+    };
+    ended(&opened)
+}
+
+fn ended(opened: &windows_core::Result<()>) -> ExitCode {
+    if opened.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+fn options(start: Start) -> Options {
+    let Start { demo, small, page, language, .. } = start;
+    Options { demo, language, small, page, check: false }
+}
+
+fn our_colour() {
+    let _ = ACCENT.set(TEAL.map(|(r, g, b)| Color { a: 255, r, g, b }));
+}
+
+fn installer(start: Start, job: Job) -> windows_core::Result<()> {
+    our_colour();
+    let Start { demo, language, does, .. } = start;
+    let setup = if let Does::Install(setup) = does { setup } else { "".into() };
+    App::run_component::<Installer>(Wants { job, setup, demo, language })
+}
+
+fn window(start: Start) -> ExitCode {
     // the made-up Windows can be open many times, and touches nothing of this one
-    let title = if small { ours::SMALL } else { ours::WINDOW };
-    let only = (!demo).then(|| Lock::take(title));
+    if !start.demo {
+        if let Some(ended) = this_pc::first_time(start.page) {
+            return ended;
+        }
+        this_pc::name_in_the_taskbar();
+    }
+    let title = if start.small { ours::SMALL } else { ours::WINDOW };
+    let only = (!start.demo).then(|| Lock::take(title));
     if matches!(only, Some(None)) {
         ours::show_soon(title);
-        return Ok(());
+        return ExitCode::SUCCESS;
     }
-    if !demo {
+    if !start.demo {
         this_pc::open_icon();
+        this_pc::settle();
     }
-    if demo || this_pc::settings().accent == Accent::Ours {
-        let _ = ACCENT.set(TEAL.map(|(r, g, b)| Color { a: 255, r, g, b }));
+    if start.demo || this_pc::settings().accent == Accent::Ours {
+        our_colour();
     }
-    App::run_component::<Shell>(Options { demo, language, small, page })
+    ended(&App::run_component::<Shell>(options(start)))
 }

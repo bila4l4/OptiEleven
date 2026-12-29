@@ -129,6 +129,19 @@ impl Place for Demo {
         if let Request::Repair { repair } = request {
             self.repair(repair, say);
         }
+        let answers = match &request {
+            Request::Update => (0..=4)
+                .map(|part| Event::Bringing { percent: part * 25 })
+                .chain([Event::Waits { version: "3.1.0".into() }])
+                .collect(),
+            Request::Ask { on } => vec![Event::Asks { on: *on }],
+            Request::Restart => vec![Event::Restarts],
+            _ => Vec::new(),
+        };
+        for event in answers {
+            say(Message::Admin(event));
+            std::thread::sleep(pace / 2);
+        }
         self.work.answer(request, &mut |event| {
             let waits = matches!(event, Event::Step { .. } | Event::Point);
             say(Message::Admin(event));

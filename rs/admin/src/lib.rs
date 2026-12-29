@@ -2,4 +2,5 @@
 
 pub mod environment;
 pub mod opening;
+pub mod update;
 pub mod work;

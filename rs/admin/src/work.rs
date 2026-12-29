@@ -141,7 +141,8 @@ impl<S: System> Work<S> {
                 say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
             }
             // it is for the measure that is being made, and there is none
-            Request::Stop => return,
+            // `main` answers the last three
+            Request::Stop | Request::Update | Request::Restart | Request::Ask { .. } => return,
             Request::Startup { from, name, off } => {
                 match startup(from, &name).filter(|_| !off || is_there(&self.sys, from, &name)) {
                     Some(t) => self.make(&t, if off { Mode::Apply } else { Mode::Undo }, say),

@@ -370,6 +370,11 @@ impl NativeWindow {
     }
 
     pub fn activate(&self) -> Result<(), WinUiError> {
+        if UNSEEN.load(Ordering::Relaxed) {
+            placement::show_unseen(self.raw_handle()?.cast())?;
+            self.state.shown.set(true);
+            return Ok(());
+        }
         if self.state.maximize_on_first_show.replace(false) {
             placement::show_maximized(self.raw_handle()?.cast())?;
         }

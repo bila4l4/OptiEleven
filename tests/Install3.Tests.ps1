@@ -1,0 +1,206 @@
+﻿#Requires -Version 5.1
+<#
+  Installs, updates and takes out the real 3.0, also from the public 2.9.0. It changes Program Files, tasks, shortcuts and the registry, so it
+  only runs on a machine of GitHub that is thrown away after. OE_PACKAGE is the folder that build\Build3.ps1 -Local made.
+#>
+BeforeAll {
+    if ($env:GITHUB_ACTIONS -ne 'true') { throw 'only on a machine of GitHub' }
+    $package = $env:OE_PACKAGE
+    $setup = Join-Path $package 'OptiEleven-Setup.exe'
+    $root = Split-Path $PSScriptRoot -Parent
+    $app = Join-Path $env:ProgramFiles 'OptiEleven\app'
+    $data = Join-Path $env:LOCALAPPDATA 'OptiEleven'
+    $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'OptiEleven.lnk'
+    $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'OptiEleven Boost.lnk'
+    $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptiEleven'
+    $shelf = 'C:\OptiEleven-releases'
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+
+    function Wait-For([scriptblock]$What, [int]$Seconds, [string]$Says) {
+        $end = (Get-Date).AddSeconds($Seconds)
+        while ((Get-Date) -lt $end) { if (& $What) { return }; Start-Sleep -Milliseconds 300 }
+        Show-All
+        throw "not in $Seconds s: $Says"
+    }
+    # what there is, when something does not go as it should
+    function Show-All {
+        Write-Host '--- programs'; Get-Ours | ForEach-Object { Write-Host "$($_.Id) $($_.Path) $($_.MainWindowTitle)" }
+        Write-Host '--- folders'; Get-ChildItem (Split-Path $app) -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Name) $(Get-Version $_.FullName)" }
+        Write-Host '--- marks'; Get-ChildItem $app -Force -Filter '.update*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Name): $(Get-Content -LiteralPath $_.FullName -Raw)" }
+        Write-Host '--- tasks'; Get-ScheduledTask -TaskPath '\OptiEleven\*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.TaskName) $($_.State) $((Get-ScheduledTaskInfo -InputObject $_).LastTaskResult)" }
+        Write-Host '--- data'; Get-ChildItem $data -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Name }
+        foreach ($log in 'update.log', 'update.json') { Get-Content (Join-Path $data $log) -Tail 20 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ } }
+    }
+    function Get-Ours { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith((Split-Path $app), 'OrdinalIgnoreCase') } }
+    function Stop-Ours { Get-Ours | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+    function Get-Version([string]$Folder) { $f = Join-Path $Folder 'version.txt'; if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllText($f).Trim() } }
+    function Get-Window { Get-Ours | Where-Object { $_.ProcessName -eq 'OptiEleven' -and $_.MainWindowTitle -eq 'OptiEleven' } | Select-Object -First 1 }
+    function Invoke-Setup([string]$Program, [string[]]$Words) {
+        # not -Wait: it also waits for what the program leaves open
+        $p = Start-Process -FilePath $Program -ArgumentList $Words -PassThru; [void]$p.Handle
+        if (-not $p.WaitForExit(300000)) { Show-All; throw "$Program does not end" }
+        $p.ExitCode
+    }
+    function Get-Tasks { @(Get-ScheduledTask -TaskPath '\OptiEleven\*' -ErrorAction SilentlyContinue) }
+
+    # another version with the same programs, or with one that does not open
+    function New-Release([string]$Version, [switch]$Broken) {
+        $folder = Join-Path $env:RUNNER_TEMP "made\$Version$(if ($Broken) { '-broken' })"
+        $from = Join-Path $folder 'files'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $package 'OptiEleven') -Destination $from -Recurse
+        if ($Broken) { Copy-Item -LiteralPath "$env:SystemRoot\System32\whoami.exe" -Destination (Join-Path $from 'OptiEleven.exe') -Force }
+        & (Join-Path $root 'build\Build3.ps1') -Version $Version -From $from -Dist $folder | Out-Null
+        $folder
+    }
+    function Publish-Release([string]$Folder, [string]$Version) {
+        New-Item -ItemType Directory -Path $shelf -Force | Out-Null
+        Copy-Item -Path (Join-Path $Folder 'OptiEleven.zip'), (Join-Path $Folder 'SHA256SUMS.txt') -Destination $shelf -Force
+        [IO.File]::WriteAllText((Join-Path $shelf 'latest.txt'), $Version)
+        # it has not looked today
+        Remove-Item -LiteralPath (Join-Path $data 'update.json') -ErrorAction SilentlyContinue
+    }
+    function Install-Old {
+        $old = Join-Path $env:RUNNER_TEMP 'Setup-2.9.0.exe'
+        if (-not (Test-Path $old)) { Invoke-WebRequest https://github.com/bila4l4/OptiEleven/releases/download/v2.9.0/OptiEleven-Setup.exe -OutFile $old -UseBasicParsing }
+        Invoke-Setup $old '-Quiet' | Should -Be 0
+        Get-Version $app | Should -Be 'v2.9.0'
+        Stop-Ours
+    }
+    # what the panel of 2.9 does when it finds a version, with its own code
+    function Update-FromOld([string]$Folder, [string]$Version) {
+        $script = @"
+. '$app\Update.ps1'
+function Invoke-OEDownload([string]`$Url, [string]`$OutFile, [int]`$TimeoutSec) { Copy-Item -LiteralPath (Join-Path '$Folder' (Split-Path -Leaf `$Url)) -Destination `$OutFile }
+[void](Save-OEUpdate (Get-OEReleaseInfo '$Version') '$app')
+Start-OEHelper swap '$app' home
+"@
+        $file = Join-Path $env:RUNNER_TEMP 'from-old.ps1'
+        [IO.File]::WriteAllText($file, $script, (New-Object Text.UTF8Encoding $true))
+        $said = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw $said }
+    }
+}
+
+Describe 'Install' {
+    It 'puts everything in its place' {
+        Invoke-Setup $setup '-Quiet' | Should -Be 0
+        Get-Version $app | Should -Be 'v3.0.0'
+        foreach ($name in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'OptiEleven-Console.exe', 'Microsoft.ui.xaml.dll') { Join-Path $app $name | Should -Exist }
+        (Get-ItemProperty $entry).DisplayVersion | Should -Be '3.0.0'
+        $menu | Should -Exist
+        $startup | Should -Exist
+        (Get-Tasks).Count | Should -Be 1
+    }
+    It 'leaves the folder to administrators only' {
+        $who = (Get-Acl -LiteralPath $app).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.FileSystemRights -match 'Write|Modify|FullControl' } | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique
+        $who | Where-Object { $_ -notin 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464' } | Should -BeNullOrEmpty
+    }
+    It 'does it again over itself, also when it is open' {
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window'
+        Invoke-Setup $setup '-Quiet' | Should -Be 0
+        Get-Version $app | Should -Be 'v3.0.0'
+        Get-ChildItem (Split-Path $app) -Force | ForEach-Object Name | Should -Be 'app'
+    }
+}
+
+Describe 'Update by itself' {
+    It 'comes behind and goes in when the window closes' {
+        Publish-Release (New-Release 'v3.0.1') 'v3.0.1'
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window'
+        # the administrator program came by its task, without a question
+        Wait-For { (Get-Version "$app.next") -eq 'v3.0.1' } 120 'the new version beside the app'
+        Get-Version $app | Should -Be 'v3.0.0'
+        [void](Get-Window).CloseMainWindow()
+        Wait-For { (Get-Version $app) -eq 'v3.0.1' } 90 'the new version in its place'
+        Wait-For { -not (Test-Path "$app.prev") } 60 'the one of before goes away'
+        Get-Window | Should -BeNullOrEmpty
+    }
+    It 'opens again when the person presses the button' {
+        Publish-Release (New-Release 'v3.0.2') 'v3.0.2'
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window'
+        $first = (Get-Window).Id
+        $script:button = $null
+        Wait-For {
+            $w = Get-Window
+            if ($w) {
+                $e = [Windows.Automation.AutomationElement]::FromHandle($w.MainWindowHandle)
+                $script:button = $e.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::AutomationIdProperty), 'home-news'))
+            }
+            $script:button
+        } 120 'the notice in the first page'
+        $script:button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Wait-For { $w = Get-Window; $w -and $w.Id -ne $first } 90 'the window of the new version'
+        Get-Version $app | Should -Be 'v3.0.2'
+        # with what it is installed, Settings > Apps too
+        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.0.2' } 30 'the entry of Settings'
+        Stop-Ours
+    }
+    It 'stays with the one it has when the new one does not open' {
+        Publish-Release (New-Release 'v3.0.3' -Broken) 'v3.0.3'
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window'
+        Wait-For { Test-Path (Join-Path $app '.update-skip') } 150 'the mark of the version that does not open'
+        Test-Path "$app.next" | Should -BeFalse
+        [void](Get-Window).CloseMainWindow()
+        Start-Sleep 5
+        Get-Version $app | Should -Be 'v3.0.2'
+        Stop-Ours
+    }
+    It 'does not go back with an older installer' {
+        Invoke-Setup $setup '-Quiet' | Should -Be 5
+        Get-Version $app | Should -Be 'v3.0.2'
+    }
+}
+
+Describe 'Take it out' {
+    It 'leaves nothing of the app' {
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window'
+        $quiet = (Get-ItemProperty $entry).QuietUninstallString
+        $quiet | Should -Be "`"$app\OptiEleven.exe`" -Uninstall -Quiet"
+        Start-Process (Join-Path $app 'OptiEleven.exe') '-Uninstall -Quiet' -Wait
+        Wait-For { -not (Test-Path $entry) } 120 'the entry of Settings goes away'
+        $app | Should -Not -Exist
+        $menu | Should -Not -Exist
+        $startup | Should -Not -Exist
+        Get-Tasks | Should -BeNullOrEmpty
+        Wait-For { -not (Test-Path $data) } 20 'the preferences go away'
+    }
+    It 'says that all is well when there is nothing' { Invoke-Setup $setup '-Uninstall', '-Quiet' | Should -Be 0 }
+}
+
+Describe 'From 2.9.0' {
+    BeforeAll { Install-Old }
+    It 'comes back to 2.9.0 when 3.0 does not open' {
+        Update-FromOld (New-Release 'v3.0.0' -Broken) 'v3.0.0'
+        Wait-For { (Test-Path (Join-Path $app '.update-skip')) -and (Get-Version $app) -eq 'v2.9.0' } 120 '2.9.0 again'
+        Stop-Ours
+        Remove-Item -LiteralPath (Join-Path $app '.update-skip'), (Join-Path $app '.update-helper') -Force -ErrorAction SilentlyContinue
+    }
+    It 'goes to 3.0.0 and opens it' {
+        Remove-Item $shelf -Recurse -Force -ErrorAction SilentlyContinue
+        Update-FromOld $package 'v3.0.0'
+        Wait-For { (Get-Version $app) -eq 'v3.0.0' -and -not (Test-Path (Join-Path $app '.update-trial')) } 120 '3.0.0, tried'
+        Wait-For { Get-Window } 60 'its window'
+        Wait-For { -not (Test-Path "$app.prev") } 30 '2.9.0 goes away'
+        # nothing of 2.9 stays behind
+        Join-Path $app 'Update.ps1' | Should -Not -Exist
+        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.0.0' } 30 'the entry of Settings'
+        (Get-ItemProperty $entry).QuietUninstallString | Should -Match 'OptiEleven\.exe" -Uninstall -Quiet$'
+        $tasks = Get-Tasks
+        $tasks.Count | Should -Be 1
+        $tasks[0].Actions[0].Execute.Trim('"') | Should -Be (Join-Path $app 'OptiEleven-Admin.exe')
+        $menu | Should -Exist
+        Stop-Ours
+    }
+    It 'is taken out by the installer too' {
+        Invoke-Setup $setup '-Uninstall', '-Quiet' | Should -Be 0
+        $app | Should -Not -Exist
+        Test-Path $entry | Should -BeFalse
+        Get-Tasks | Should -BeNullOrEmpty
+    }
+}

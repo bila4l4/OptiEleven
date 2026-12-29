@@ -6,6 +6,7 @@ mod files;
 mod games;
 mod history;
 mod home;
+mod installer;
 mod optimize;
 mod pc;
 mod play;
@@ -21,6 +22,7 @@ mod startup;
 use optieleven_app::state::State;
 use windows_reactor::*;
 
+pub use installer::{Installer, Wants};
 pub use shell::{Options, Shell};
 
 use shell::Event;

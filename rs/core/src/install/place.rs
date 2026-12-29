@@ -12,7 +12,7 @@ use windows::Win32::UI::Shell::{
 use super::folders::{is_ours, remove_ours, weight};
 use super::{Paths, Version, user_copy};
 use crate::folders::known;
-use crate::icon::{LINK, save_link};
+use crate::icon::{LINK, save_link, set_start};
 use crate::programs::run::target;
 use crate::real::RealSystem;
 use crate::secure::is_link;
@@ -123,6 +123,21 @@ impl Links {
         save(&link, &program)
     }
 
+    /// The icon next to the clock opens with Windows from the first time on. One that was turned off stays off.
+    pub fn start_once(&self, sys: &mut dyn System, startup: &Path, app: &Path) -> Result<()> {
+        let note = self.data.join("startup.txt");
+        if note.is_file() {
+            return Ok(());
+        }
+        std::fs::create_dir_all(&self.data)
+            .and_then(|()| std::fs::write(note, ""))
+            .map_err(|e| Error::new(e.to_string()))?;
+        if startup.join(LINK).exists() {
+            return Ok(());
+        }
+        set_start(sys, startup, &app.join("OptiEleven-Tray.exe"), true)
+    }
+
     /// The shortcuts of the copy `from` go now to the same program of `app`.
     pub fn move_to(&self, from: &Path, app: &Path) {
         for (link, to) in self.to(from) {
@@ -141,6 +156,9 @@ impl Links {
 }
 
 fn save(link: &Path, program: &Path) -> Result<()> {
+    if let Some(folder) = link.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| Error::new(e.to_string()))?;
+    }
     let is_icon =
         program.file_name().is_some_and(|name| name.eq_ignore_ascii_case("OptiEleven-Tray.exe"));
     let (says, id) = if is_icon { ("OptiEleven Boost", None) } else { ("OptiEleven", Some(ID)) };
@@ -190,7 +208,11 @@ pub fn refresh(app: &Path) -> Result<()> {
         }
     }
     links.put(app)?;
-    register(&mut RealSystem::new(Box::new(|_, _| {})), app)
+    let mut sys = RealSystem::new(Box::new(|_, _| {}));
+    if is_installed {
+        let _ = links.start_once(&mut sys, &known(&FOLDERID_Startup)?, app);
+    }
+    register(&mut sys, app)
 }
 
 /// Everything that this account has of it, with its preferences. The changes of Windows and their undo copies stay.

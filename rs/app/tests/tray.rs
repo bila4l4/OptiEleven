@@ -23,7 +23,8 @@ fn work(work: TrayWork) -> Vec<Order> {
 fn settings_look_at_whether_it_opens_with_windows() {
     let mut state = new();
     assert_eq!(state.tray().starts(), None);
-    assert_eq!(state.update(Message::Go(Page::Settings)), work(TrayWork::Look));
+    let orders = state.update(Message::Go(Page::Settings));
+    assert!(orders.contains(&Order::Hand(HandOrder::Tray(TrayWork::Look))));
     tell(&mut state, TrayMessage::Starts(true));
     assert_eq!(state.tray().starts(), Some(true));
     assert_eq!(state.notice(), None);

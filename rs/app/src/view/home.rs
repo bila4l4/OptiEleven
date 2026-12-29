@@ -4,6 +4,7 @@ use optieleven_app::games::{Card, GameMessage, Who};
 use optieleven_app::home::{HomeMessage, Matter};
 use optieleven_app::play::{GameTab, PlayMessage};
 use optieleven_app::state::{Message, Page, Tab};
+use optieleven_app::updates::{News, UpdateMessage};
 use windows_reactor::*;
 
 use super::clean::written;
@@ -22,24 +23,52 @@ pub fn page(look: &Look) -> View {
     let head = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .children((title(look.t(Page::Home.name())), check.grid_column(1)));
-    let mut parts = vec![
-        KeyedView::new("title", head),
+    let mut parts = vec![KeyedView::new("title", head)];
+    if let Some(news) = news(look) {
+        parts.push(KeyedView::new("news", news));
+    }
+    parts.extend([
         KeyedView::new("matter", matter(look)),
         KeyedView::new("now", now(look)),
         KeyedView::new("memory", memory(look, look.state.play().session())),
-    ];
+    ]);
     if let Some(game) = look.state.games().last() {
         parts.push(KeyedView::new("last", last(look, game)));
     }
     StackPanel::new().spacing(14.0).keyed_children(parts).into()
 }
 
+/// A new version of OptiEleven. What goes on behind says nothing here.
+fn news(look: &Look) -> Option<View> {
+    let updates = look.state.updates();
+    let does = |word, message| Some((word, Message::Updates(message), None));
+    let (text, version, more, does) = match updates.news() {
+        News::There(version) => (
+            "Hay una versión nueva: OptiEleven {0}",
+            version,
+            "Windows te pedirá permiso.".to_string(),
+            does("Actualizar", UpdateMessage::Bring),
+        ),
+        News::Waits(version) => (
+            "OptiEleven {0} está lista",
+            version,
+            "Entra sola cuando cierres la ventana.".to_string(),
+            does("Reiniciar", UpdateMessage::Restart),
+        ),
+        _ => return None,
+    };
+    let text = look.state.with(text, &[version]);
+    Some(said(look, NEW, "home-news", text, look.t(&more), does))
+}
+
 /// The glyphs of Windows for a warning, for something to do and for all well.
 const WARNING: &str = "\u{E7BA}";
 const TIP: &str = "\u{EA80}";
 const WELL: &str = "\u{E930}";
+const NEW: &str = "\u{E895}";
 
 fn matter(look: &Look) -> View {
+    let said = |look, glyph, text, more, does| said(look, glyph, "home-matter", text, more, does);
     let with = |text: &str, count: usize| look.state.with(text, &[&count.to_string()]);
     let Some(matter) = look.state.matter() else {
         return said(look, TIP, look.t("Mirando cómo está tu PC…"), String::new(), None);
@@ -112,7 +141,7 @@ fn matter(look: &Look) -> View {
 /// A button, what it does, and what it does after that.
 type Does = Option<(&'static str, Message, Option<Message>)>;
 
-fn said(look: &Look, glyph: &str, text: String, more: String, does: Does) -> View {
+fn said(look: &Look, glyph: &str, id: &str, text: String, more: String, does: Does) -> View {
     let mut texts = vec![KeyedView::new(
         "text",
         strong(text).automation_live_setting(AutomationLiveSetting::Polite),
@@ -124,7 +153,7 @@ fn said(look: &Look, glyph: &str, text: String, more: String, does: Does) -> Vie
     let end: View = match does {
         Some((word, first, then)) => {
             let does = look.context.callback(move |()| Event::Both(first.clone(), then.clone()));
-            Button::new().automation_id("home-matter").on_click(does).content(look.t(word)).into()
+            Button::new().automation_id(id).on_click(does).content(look.t(word)).into()
         }
         None => Border::new().into(),
     };

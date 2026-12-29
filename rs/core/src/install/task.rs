@@ -6,13 +6,13 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::is_installed;
-use crate::real::{RealSystem, tasks};
+use crate::real::{RealSystem, tasks, values};
 use crate::system::{Error, Kind, Result, System, why};
 
 const PROGRAM: &str = "OptiEleven-Admin.exe";
 /// The word that says that the name of the pipe comes from the task.
 pub const FROM_TASK: &str = "-FromTask";
-const CHOICE: &str = r"HKLM:\SOFTWARE\OptiEleven";
+pub const CHOICE: &str = r"HKLM:\SOFTWARE\OptiEleven";
 const POLICY: &str = r"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
 /// Only administrators change it. The person can read it and start it.
 const FOLDER_RIGHTS: &str = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;AU)";
@@ -23,6 +23,13 @@ pub fn path(person: &str) -> String {
 
 fn choice(person: &str) -> String {
     format!("Ask {person}")
+}
+
+/// The names of the choices of every person of this PC.
+pub fn choices() -> Vec<String> {
+    let mut names = values(CHOICE);
+    names.retain(|name| name.starts_with("Ask "));
+    names
 }
 
 /// The person wants Windows to ask each time.
@@ -104,12 +111,14 @@ pub fn sync(sys: &mut RealSystem, app: &Path, person: &str, same: bool) -> Resul
     Ok(true)
 }
 
+/// This copy has its task, so Windows does not have to ask.
+pub fn is_ready(sys: &RealSystem, app: &Path, person: &str) -> bool {
+    let xml = || sys.task_xml(&path(person)).ok().flatten();
+    is_installed(app) && xml().is_some_and(|xml| is_right(&xml, app))
+}
+
 /// Starts it, with the name of the pipe. `false`: this copy has no task, and Windows has to ask.
 pub fn run(app: &Path, person: &str, pipe: &str) -> bool {
     let sys = RealSystem::new(Box::new(|_, _| {}));
-    let is_there = || {
-        let xml = sys.task_xml(&path(person)).ok().flatten()?;
-        is_right(&xml, app).then_some(())
-    };
-    is_installed(app) && is_there().is_some() && tasks::run(&path(person), pipe).is_ok()
+    is_ready(&sys, app, person) && tasks::run(&path(person), pipe).is_ok()
 }

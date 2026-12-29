@@ -4,6 +4,7 @@
 pub mod folders;
 pub mod place;
 pub mod release;
+pub mod removal;
 pub mod running;
 pub mod task;
 mod unpack;
@@ -34,6 +35,51 @@ pub fn is_installed(app: &Path) -> bool {
 /// Where it goes for who has no administrator.
 pub fn user_copy() -> Result<PathBuf> {
     Ok(known(&FOLDERID_LocalAppData)?.join(r"OptiEleven\app"))
+}
+
+/// With what the installer ends. The same numbers as in 2.9, and one more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Ended {
+    Done = 0,
+    Failed = 1,
+    /// OptiEleven is open and does not close.
+    Open = 2,
+    /// Another installer is open.
+    Second = 3,
+    /// The person said no when Windows asked.
+    Refused = 4,
+    /// There is a newer version.
+    Newer = 5,
+}
+
+impl Ended {
+    pub fn of(done: &Result<()>) -> Self {
+        match done {
+            Ok(()) => Self::Done,
+            Err(e) if e.message == folders::IN_USE => Self::Open,
+            Err(e) if e.message == update::NEWER => Self::Newer,
+            Err(_) => Self::Failed,
+        }
+    }
+
+    pub fn from(code: Option<u32>) -> Self {
+        let all = [Self::Done, Self::Failed, Self::Open, Self::Second, Self::Refused, Self::Newer];
+        let known = all.into_iter().find(|one| Some(*one as u32) == code);
+        known.unwrap_or(Self::Failed)
+    }
+
+    /// In Spanish. Nothing, when all is well.
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::Done => "",
+            Self::Failed => "No se pudo instalar. Reinicia el PC y prueba otra vez.",
+            Self::Open => folders::IN_USE,
+            Self::Second => "El instalador ya está abierto.",
+            Self::Refused => "Windows no dio permiso.",
+            Self::Newer => update::NEWER,
+        }
+    }
 }
 
 /// The folder of the app and the ones beside it.

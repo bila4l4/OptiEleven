@@ -4,19 +4,27 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Security::{
     DuplicateTokenEx, SecurityImpersonation, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID,
     TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary,
 };
+use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TokenElevation};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::System::Threading::{
     CREATE_PROCESS_LOGON_FLAGS, CREATE_UNICODE_ENVIRONMENT, CreateProcessWithTokenW,
     GetExitCodeProcess, OpenProcess, OpenProcessToken, PROCESS_INFORMATION,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, STARTUPINFOW,
     TerminateProcess, WaitForSingleObject,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
-use windows::core::{HSTRING, PWSTR, Result as WinResult};
+use windows::Win32::UI::Shell::{
+    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetShellWindow, GetWindowThreadProcessId, SW_HIDE,
+};
+use windows::core::{HSTRING, PCWSTR, PWSTR, Result as WinResult, w};
 
 use super::folders::in_use;
 use crate::ours::{self, ICON, SMALL, WINDOW};
@@ -95,6 +103,48 @@ impl Started {
         // SAFETY: the handle is open.
         let _ = unsafe { TerminateProcess(self.0.0, 1) };
     }
+}
+
+/// This program has administrator rights.
+pub fn is_administrator() -> bool {
+    let (mut token, mut is) = (HANDLE::default(), TOKEN_ELEVATION::default());
+    let mut size = size_of::<TOKEN_ELEVATION>() as u32;
+    // SAFETY: the place has the size that is said, and the handle is closed once.
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let token = Handle(token);
+        let place = Some((&raw mut is).cast());
+        GetTokenInformation(token.0, TokenElevation, place, size, &mut size).is_ok()
+            && is.TokenIsElevated != 0
+    }
+}
+
+/// Windows asks the person, and the program opens with administrator rights. `Err(true)`: the person said no.
+pub fn open_as_administrator(
+    program: &Path,
+    arguments: &str,
+) -> std::result::Result<Started, bool> {
+    let (file, arguments) = (HSTRING::from(program), HSTRING::from(arguments));
+    let mut what = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        // SAFETY: no arguments.
+        hwnd: unsafe { GetForegroundWindow() },
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(arguments.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // SAFETY: the texts live until the call ends, and the handle is closed once.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        ShellExecuteExW(&mut what)
+    }
+    .map_err(|e| e.code() == ERROR_CANCELLED.to_hresult())?;
+    Ok(Started(Handle(what.hProcess)))
 }
 
 /// Opens a program as the desk of Windows does: without administrator rights, although this one has them.
