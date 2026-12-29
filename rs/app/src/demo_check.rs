@@ -126,7 +126,11 @@ impl Doctor for DemoDoctor {
             looked(part);
         }
         // the second time it is another PC, to see it too
-        if self.checks.fetch_add(1, Ordering::Relaxed) % 2 == 0 { facts() } else { laptop() }
+        if self.checks.fetch_add(1, Ordering::Relaxed).is_multiple_of(2) {
+            facts()
+        } else {
+            laptop()
+        }
     }
 
     fn private(&self) -> Vec<String> {

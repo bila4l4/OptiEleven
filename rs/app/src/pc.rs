@@ -182,9 +182,9 @@ pub fn svg(
         let _ = write!(s, r#"<g transform="translate({WIDTH} 0) scale(-1 1)">"#);
     }
     if laptop {
-        s += r##"<path d="M150 238H610L700 414H60Z" fill="#29403d"/>"##;
+        s += r##"<path d="M108 238H652L700 414H60Z" fill="#29403d"/>"##;
         rect(&mut s, [60.0, 410.0, 640.0, 12.0], 6.0, "#4b716c");
-        s += r##"<path d="M160 246H600L682 402H78Z" fill="#142b29"/>"##;
+        s += r##"<path d="M118 246H642L682 402H78Z" fill="#142b29"/>"##;
         rect(&mut s, [126.0, 250.0, 508.0, 146.0], 6.0, "#1d4541");
     } else {
         rect(&mut s, [0.0, 372.0, WIDTH, HEIGHT - 372.0], 0.0, "#0a1918");
