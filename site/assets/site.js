@@ -22,9 +22,9 @@
     aiCan: 'Lo que puede hacer', aiC1: 'Leer el texto de la revisión', aiC2: 'Explicarlo en palabras normales', aiC3: 'Responder a tus preguntas',
     aiCant: 'Lo que no tiene forma de hacer', aiN1: 'Ejecutar un comando o abrir un archivo', aiN2: 'Ver tu nombre o el nombre del PC', aiN3: 'Cambiar algo: los botones son tuyos',
     boH: 'Boost vive junto al reloj',
-    boP: 'Un clic en el icono enseña cuánto trabajan el procesador, la gráfica y la memoria. Liberar recupera la memoria que tus programas tienen y no están usando.',
+    boP: 'Un clic en el icono abre una ventana pequeña con todo a mano: liberar memoria, buscar virus, limpiar, cerrar lo que está abierto y las herramientas que Windows esconde.',
     bo1: 'Antes de jugar, pulsa Empezar: cierra los programas que has elegido y pausa lo que Windows hace por detrás. Al terminar, todo vuelve.', bo2: 'El icono arranca con Windows. Se quita en Configuración.', bo3: 'Clic derecho y Salir de OptiEleven lo cierra todo.',
-    boostAlt: 'La ventana del icono: cuánto trabajan el procesador, la gráfica y la memoria, un botón que libera memoria y otro que prepara el PC para jugar',
+    boostAlt: 'La ventana del icono, con un menú a un lado: cuánto trabajan el procesador, la gráfica y la memoria, un botón que libera memoria y los programas abiertos',
     boostFlyAlt: 'La misma ventana un momento después: el 11 del logo sale volando del anillo',
     twH: '42 ajustes, ordenados por para qué sirven',
     twP: 'En Recomendado están los seguros, y un botón los aplica todos. Los demás están en Rendimiento, Juegos y latencia, y Privacidad y apps.',
@@ -72,11 +72,11 @@
     fpH: 'Medir FPS dice si un cambio ha servido',
     fpP: 'Juega un minuto antes del ajuste y otro después, en la misma escena. OptiEleven compara los dos y, cuando puede saberlo, dice qué frena el juego.',
     fpP2: 'Menos de un 3 % cuenta como igual, porque dos partidas iguales ya varían eso. Las cifras de la imagen son un ejemplo.',
-    sessionAlt: 'La misma ventana con una sesión de juego en marcha: 1,6 GB de memoria recuperada, tres programas cerrados y un botón que lo devuelve todo',
+    appsAlt: 'El apartado Apps de la misma ventana: desinstalar, actualizar e instalar programas, y los que están abiertos con la memoria que usan y un botón para cerrar cada uno',
     twP2: 'Si una actualización de Windows cambia alguno, OptiEleven te lo enseña.',
     tweaksAlt: 'La página Optimizar: faltan 17 ajustes recomendados, un botón que los aplica todos y, debajo, cada ajuste con un dibujo y su interruptor',
     q7: '¿Qué hay de nuevo en OptiEleven 3.0?',
-    a7: 'Es un programa nuevo. En el mismo ordenador se abre en 0,2 segundos, frente a los 2,7 de la versión 2.9, y usa 45 MB de memoria en vez de 172. Se actualiza solo y puede deshacer lo que cambiaron las versiones anteriores.'
+    a7: 'Es un programa nuevo. En el mismo ordenador se abre en 0,2 segundos, frente a los 2,5 de la versión 2.9, y usa 49 MB de memoria en vez de 171. Se actualiza solo y puede deshacer lo que cambiaron las versiones anteriores.'
   };
   // what is drawn like the app, by its English text: the same words the app uses in Spanish
   var APP = {

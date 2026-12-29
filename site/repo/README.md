@@ -32,7 +32,7 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 
 - **It can be undone.** The original state is saved before the first change, and **History** gives it back even months later. 4 of the 42 tweaks remove apps and cannot be undone: they ask first. See [what can't be undone](#what-cant-be-undone).
 - **Nothing changes by itself.** The check only looks. You press each fix.
-- **It is light.** On the same PC, 3.0 opens in 0.2 seconds and uses 45 MB of memory. Version 2.9 took 2.7 seconds and 172 MB.
+- **It is light.** On the same PC, 3.0 opens in 0.2 seconds and uses 49 MB of memory. Version 2.9 took 2.5 seconds and 171 MB.
 - **No telemetry, no account, no ads.** The code is here, and GitHub builds each release from it.
 
 ## What it does
@@ -47,8 +47,9 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 | **Clean** | Temporary files, update leftovers and caches, with their size first. Also large files, duplicates and what fills the disk. |
 | **Programs** | Installs 107 programs with winget and updates the ones you have. **Create installer** makes one file that installs yours on another PC. The uninstaller finds what a program left behind and keeps a copy of what you remove. |
 | **Repair** | DISM, SFC, disk check, Windows Update, the Store and the network. DNS in one click, a speed test, and why the PC or a game closed, in plain words. |
+| **Tools** | The ones that Windows hides, together. It can also close the pop-up windows that you block, tell you when something changes your default apps, and show a small floating bar with the memory. |
 | **History** | Each change with its date, and **Undo** for the tweaks. |
-| **The icon next to the clock** | A small window with the memory, the game session, the FPS and the cleaning, without opening the rest. |
+| **The icon next to the clock** | A small window with six parts: Home, Protect (quick virus scan), Space, Apps (close the programs that are open), Shortcuts and Play. |
 
 **Ctrl+K** searches settings, games and problems ("blue screen", "disk full"). OptiEleven speaks English, Spanish, French and Arabic, and has a light and a dark theme.
 

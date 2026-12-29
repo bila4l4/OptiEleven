@@ -32,17 +32,20 @@ fn games() -> Vec<Real> {
 }
 
 /// Of the sky, of the ground and of the light, for when there is no network.
-const COLORS: [[[u8; 3]; 3]; 4] = [
+const COLORS: [[[u8; 3]; 3]; 8] = [
     [[18, 78, 120], [6, 28, 48], [250, 214, 150]],
     [[96, 42, 92], [28, 12, 40], [255, 170, 110]],
     [[60, 100, 74], [14, 34, 26], [226, 240, 190]],
     [[16, 18, 44], [60, 24, 84], [190, 220, 255]],
+    [[168, 82, 36], [74, 30, 16], [255, 226, 160]],
+    [[104, 168, 190], [40, 84, 92], [255, 244, 190]],
+    [[146, 24, 38], [52, 8, 18], [255, 190, 170]],
+    [[150, 156, 166], [58, 64, 74], [255, 255, 255]],
 ];
 
-/// A light over two lines of hills.
-fn paint(id: u32, width: u32, height: u32) -> Vec<u8> {
-    let [sky, ground, light] =
-        COLORS[id as usize / 10 % COLORS.len()].map(|color| color.map(f64::from));
+/// A light over two lines of hills. `at`: the place of the game in the list, so that two together do not look the same.
+fn paint(at: usize, id: u32, width: u32, height: u32) -> Vec<u8> {
+    let [sky, ground, light] = COLORS[at % COLORS.len()].map(|color| color.map(f64::from));
     let (wide, high) = (f64::from(width), f64::from(height));
     let turn = f64::from(id % 17);
     let mix = |a: [f64; 3], b: [f64; 3], part: f64| {
@@ -146,10 +149,10 @@ pub fn asker(pace: Duration) -> Asker {
                 found.map(|game| json!({"id": game.id, "name": game.name})).collect::<Vec<_>>();
             return Ok(json!({ "items": found }).to_string().into_bytes());
         }
-        let game = games.iter().find(|game| {
+        let found = games.iter().enumerate().find(|(_, game)| {
             url.contains(&format!("/{}/", game.id)) || url.contains(&format!("={}&", game.id))
         });
-        let game = game.ok_or(NetError::Missing)?;
+        let (at, game) = found.ok_or(NetError::Missing)?;
         if is_store {
             let asks = json!({"minimum": game.min, "recommended": game.rec});
             let data = json!({"name": game.name, "pc_requirements": asks});
@@ -157,7 +160,7 @@ pub fn asker(pace: Duration) -> Asker {
             return Ok(answer.to_string().into_bytes());
         }
         let wide = url.contains("hero");
-        Ok(if wide { paint(game.id, 1452, 330) } else { paint(game.id, 240, 360) })
+        Ok(if wide { paint(at, game.id, 1452, 330) } else { paint(at, game.id, 240, 360) })
     };
     Asker::new(Box::new(get), None, Duration::ZERO)
 }

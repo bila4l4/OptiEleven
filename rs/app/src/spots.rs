@@ -26,8 +26,10 @@ pub enum Spot {
 }
 
 /// The parts of a page that another window of ours can ask for, with what is written after `--page`.
-const PARTS: [(&str, Spot); 12] = [
+const PARTS: [(&str, Spot); 14] = [
     ("optimize.startup", Spot::Optimize(Tab::Startup)),
+    ("games.session", Spot::Games(GameTab::Session)),
+    ("games.fps", Spot::Games(GameTab::Fps)),
     ("clean.junk", Spot::Clean(CleanTab::Junk)),
     ("clean.large", Spot::Clean(CleanTab::Large)),
     ("clean.same", Spot::Clean(CleanTab::Same)),

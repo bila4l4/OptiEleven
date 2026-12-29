@@ -32,7 +32,7 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 
 - **Se puede deshacer.** Antes del primer cambio guarda el estado original, y el **Historial** lo devuelve aunque pasen meses. 4 de los 42 ajustes quitan apps y no tienen vuelta atrás: preguntan antes. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
 - **Nada cambia solo.** La revisión solo mira. Cada arreglo lo pulsas tú.
-- **Es ligero.** En el mismo PC, la 3.0 se abre en 0,2 segundos y usa 45 MB de memoria. La 2.9 tardaba 2,7 segundos y usaba 172 MB.
+- **Es ligero.** En el mismo PC, la 3.0 se abre en 0,2 segundos y usa 49 MB de memoria. La 2.9 tardaba 2,5 segundos y usaba 171 MB.
 - **Sin telemetría, sin cuenta y sin anuncios.** El código está aquí, y GitHub construye cada versión a partir de él.
 
 ## Qué hace
@@ -47,8 +47,9 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 | **Limpiar** | Archivos temporales, restos de actualizaciones y cachés, con su tamaño antes. También archivos grandes, repetidos y qué ocupa el disco. |
 | **Programas** | Instala 107 programas con winget y actualiza los que tienes. **Crear instalador** hace un archivo que instala los tuyos en otro PC. El desinstalador encuentra lo que deja un programa y guarda una copia de lo que quitas. |
 | **Reparar** | DISM, SFC, revisión del disco, Windows Update, la Store y la red. DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego, en palabras normales. |
+| **Herramientas** | Las que Windows esconde, juntas. También puede cerrar las ventanas molestas que bloquees, avisarte si algo cambia tus apps predeterminadas y enseñar una barra flotante con la memoria. |
 | **Historial** | Cada cambio con su fecha, y **Deshacer** en los ajustes. |
-| **El icono junto al reloj** | Una ventana pequeña con la memoria, la sesión de juego, los FPS y la limpieza, sin abrir lo demás. |
+| **El icono junto al reloj** | Una ventana pequeña con seis apartados: Inicio, Proteger (análisis rápido de virus), Espacio, Apps (cerrar los programas abiertos), Accesos y Jugar. |
 
 **Ctrl+K** busca ajustes, juegos y problemas («pantalla azul», «disco lleno»). OptiEleven habla español, inglés, francés y árabe, y tiene tema claro y oscuro.
 

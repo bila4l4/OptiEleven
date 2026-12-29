@@ -721,7 +721,14 @@ impl Hands for DemoHands {
 
     fn open_programs(&self) -> Vec<OpenOne> {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        open.into_iter().map(|open| OpenOne { icon: picture("notepad.exe"), open }).collect()
+        let id = |name: &str| match name {
+            "Brave" => "Brave.Brave",
+            "Discord" => "Discord.Discord",
+            "Steam" => "Valve.Steam",
+            "Spotify" => "Spotify.Spotify",
+            _ => "",
+        };
+        open.into_iter().map(|open| OpenOne { icon: logo(id(&open.name)), open }).collect()
     }
 
     /// One stays, as if it asked whether something is saved.
