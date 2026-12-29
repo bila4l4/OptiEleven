@@ -41,3 +41,14 @@ Each one ends with its tests, its texts in four languages, a look at the window 
 
 ## What each one decided
 
+
+**Programs that open with Windows.** Any of them can be turned off, not only the ones that are gone.
+
+**Clean up.** Only the Recycle Bin asks before it is emptied. Sizes that the window may not read say "seen when cleaning". One look at the disk serves the large files, the copies and the blocks. From there things go only to the Recycle Bin: "delete for good" of 2.9 is left out.
+
+**Programs.**
+- Three tabs in one page: install, update, uninstall. The apps of the Store are in the same list as the rest.
+- A program of only one person is handled without an administrator, so what it left for everybody (a firewall rule, a Prefetch file) is not offered.
+- An uninstaller outside Program Files and Windows is run without rights, and Windows asks. The other way, any program could leave its own file there and wait.
+- Only what is surely of the program is ticked. Of a part that others may need (Visual C++, .NET, drivers), nothing is.
+- The installer for another PC of 2.9 needs its stub and comes back with the installer of 3.0 (step 8).

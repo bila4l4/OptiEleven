@@ -98,3 +98,18 @@ Inside the window:
 - `ai.rs` writes what is sent to the AI and reads what comes back. The AI has no tools. It can only put the points in order inside their level and explain them: a point that is not in the report is dropped.
 - `rs/app/src/doctor.rs` reads the PC in another thread, and asks Claude with the key of the person or the server in `server/`. The key is kept as the one of VirusTotal, and the one of 2.9 keeps working.
 - Nothing is sent until the person has seen the exact text and has said yes. The state (`check.rs`) keeps that text and sends the same one.
+
+## Cleaning and the disk in 3.0 (`rs/core/src/clean`, `rs/core/src/disk`)
+
+- `clean/` has the closed list `Junk`. What is of the person is deleted by the window, and what is of Windows by the administrator program. Every file is opened first and deleted through that handle, so a link put in its place cannot send the deletion somewhere else.
+- `disk/` looks at the disk once, and the large files, the ones that are twice and the blocks come from that look. Nothing is deleted from there: it goes to the Recycle Bin. Windows, the programs and AppData cannot be chosen.
+- The cache of Delivery Optimization is emptied with `powershell.exe` (`Delete-DeliveryOptimizationCache`). Windows documents no other way.
+
+## The programs in 3.0 (`rs/core/src/programs`)
+
+- `winget.rs` starts winget from its package folder in Program Files, which only Windows can write. To install, the id must be in `list.rs`. Installers that refuse an administrator are run by the window, without rights.
+- `installed.rs` reads the list of programs of Windows, `quiet.rs` works out the command that takes one away without questions, and `run.rs` runs it. The administrator program reads that command from the registry itself, and only runs it when the file is under Program Files or Windows. Any other is run by the window, and Windows asks.
+- `left.rs` looks for what a program left. The administrator program does its own search: the window only answers with numbers of that list.
+- `limits.rs` says what can never go: the folders of Windows and of the person, the ones of other people, the keys that several programs share, and whatever another installed program uses.
+- `copies.rs` moves instead of deleting, in the format of 2.9, so each version can put back what the other took away. Keys are copied with `reg.exe`, as 2.9 does. Before one is put back, its file is read to be sure that it writes only that key.
+- The tests that move or delete are in `tests/programs_change.rs`, run only on GitHub and in made-up folders.

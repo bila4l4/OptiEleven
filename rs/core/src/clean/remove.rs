@@ -67,7 +67,7 @@ fn open(path: &Path, access: u32) -> Option<File> {
 }
 
 /// In lower case.
-fn real_path(file: &File) -> Option<String> {
+pub fn real_path(file: &File) -> Option<String> {
     let mut name = vec![0_u16; 1024];
     loop {
         // SAFETY: the file is open and the buffer lives through the call.

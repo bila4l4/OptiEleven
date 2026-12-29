@@ -25,6 +25,7 @@ use crate::games::{
     setting_words,
 };
 use crate::hands::{HandOrder, Opening};
+use crate::programs::{Origin, ProgramMessage, ProgramOrder, Programs, is_of_programs};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,17 +35,19 @@ pub enum Page {
     Games,
     Files,
     Clean,
+    Programs,
     History,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Check,
         Self::Optimize,
         Self::Games,
         Self::Files,
         Self::Clean,
+        Self::Programs,
         Self::History,
         Self::Settings,
     ];
@@ -57,6 +60,7 @@ impl Page {
             Self::Games => "Juegos",
             Self::Files => "Comprobar un archivo",
             Self::Clean => "Limpiar",
+            Self::Programs => "Programas",
             Self::History => "Historial",
             Self::Settings => "Configuración",
         }
@@ -115,6 +119,7 @@ pub enum Message {
     Check(CheckMessage),
     Clean(CleanMessage),
     Space(SpaceMessage),
+    Programs(ProgramMessage),
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
@@ -249,6 +254,18 @@ pub enum Dialog {
     EmptyBin,
     /// To the bin.
     Recycle(Vec<Thing>),
+    /// A program that goes, by its id.
+    Uninstall {
+        id: String,
+        name: String,
+        is_a_part: bool,
+        is_app: bool,
+    },
+    /// A copy of what a program left, for good.
+    Forget {
+        copy: String,
+        name: String,
+    },
     /// What goes to the AI, word for word. `sends`: when the person says yes. If not, it is only to look at it.
     Sent {
         question: String,
@@ -413,6 +430,7 @@ pub struct State {
     check: Check,
     clean: Clean,
     space: Space,
+    programs: Programs,
     /// `None`: not read yet.
     openings: Option<Vec<Opening>>,
 }
@@ -430,6 +448,7 @@ impl State {
             check: Check::default(),
             clean: Clean::default(),
             space: Space::default(),
+            programs: Programs::default(),
             openings: None,
             settings,
             page: Page::Optimize,
@@ -522,6 +541,10 @@ impl State {
 
     pub fn space(&self) -> &Space {
         &self.space
+    }
+
+    pub fn programs(&self) -> &Programs {
+        &self.programs
     }
 
     pub fn openings(&self) -> Option<&[Opening]> {
@@ -638,7 +661,15 @@ impl State {
                     None if entry.text.is_empty() => entry.id.clone(),
                     None => self.t(&entry.text),
                 },
-                action: if entry.action == "revert" { "Deshecho" } else { "Aplicado" },
+                action: match entry.action.as_str() {
+                    "revert" => "Deshecho",
+                    "install" => "Instalado",
+                    "upgrade" => "Actualizado",
+                    "uninstall" => "Desinstalado",
+                    "leftovers" => "Restos borrados",
+                    "restore" => "Recuperado",
+                    _ => "Aplicado",
+                },
                 ok: entry.ok,
                 error: entry.error.as_deref().map(|error| self.t(error)),
                 can_undo,
@@ -704,6 +735,7 @@ impl State {
             Message::Check(message) => return self.of_check(message),
             Message::Clean(message) => return self.of_clean(message),
             Message::Space(message) => return self.of_space(message),
+            Message::Programs(message) => return self.of_programs(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
             Message::Openings(all) => {
                 for one in &all {
@@ -723,6 +755,10 @@ impl State {
                     Page::Clean => {
                         let orders = self.clean.enter();
                         return self.do_clean(orders);
+                    }
+                    Page::Programs => {
+                        let orders = self.programs.enter();
+                        return self.do_programs(orders);
                     }
                     _ => {}
                 }
@@ -815,6 +851,73 @@ impl State {
             orders.extend(self.do_clean(more));
         }
         orders
+    }
+
+    fn of_programs(&mut self, message: ProgramMessage) -> Vec<Order> {
+        match &message {
+            ProgramMessage::Uninstall(id) => {
+                let one = self.programs.find(id);
+                self.dialog = one.map(|one| Dialog::Uninstall {
+                    id: one.id.clone(),
+                    name: one.name.clone(),
+                    is_a_part: matches!(&one.origin, Origin::Program(it) if it.is_a_part()),
+                    is_app: matches!(one.origin, Origin::Store(_)),
+                });
+                return Vec::new();
+            }
+            ProgramMessage::Forget(copy) => {
+                let one = self.programs.copies().iter().find(|(_, one)| one.id == *copy);
+                self.dialog = one.map(|(_, one)| Dialog::Forget {
+                    copy: copy.clone(),
+                    name: one.program.clone(),
+                });
+                return Vec::new();
+            }
+            _ => {}
+        }
+        let message = self.in_our_words(message);
+        let orders = self.programs.update(message);
+        self.do_programs(orders)
+    }
+
+    /// Why something could not be done, in the language of the person.
+    fn in_our_words(&self, message: ProgramMessage) -> ProgramMessage {
+        let say = |why: String| self.explained(&why);
+        match message {
+            ProgramMessage::Has(all) => ProgramMessage::Has(all.map_err(say)),
+            ProgramMessage::Updates(all) => ProgramMessage::Updates(all.map_err(say)),
+            ProgramMessage::Changed(id, why) => ProgramMessage::Changed(id, why.map(say)),
+            ProgramMessage::Uninstalled(ended) => ProgramMessage::Uninstalled(ended.map_err(say)),
+            ProgramMessage::Took(at, why) => ProgramMessage::Took(at, why.map(say)),
+            ProgramMessage::CopyEnded(copy, why) => ProgramMessage::CopyEnded(copy, why.map(say)),
+            other => other,
+        }
+    }
+
+    fn do_programs(&mut self, orders: Vec<ProgramOrder>) -> Vec<Order> {
+        let mut all = Vec::new();
+        for order in orders {
+            match order {
+                ProgramOrder::Work(work) => all.push(Order::Hand(HandOrder::Program(work))),
+                ProgramOrder::Ask(id, request) => {
+                    let job = Job { ids: vec![id], mode: Mode::Apply, request: Some(request) };
+                    all.extend(self.line_up(job));
+                }
+                ProgramOrder::Restart => self.restart = true,
+            }
+        }
+        all
+    }
+
+    /// Each line can have what it is about before the reason: `C:\App: Está en uso.`
+    fn explained(&self, error: &str) -> String {
+        let line = |line: &str| match line.rsplit_once(": ") {
+            // of winget
+            _ if line.starts_with("0x") => self.with("Error (código {0})", &[line]),
+            Some((what, why)) if !self.words.has(line) => format!("{what}: {}", self.t(why)),
+            _ => self.t(line),
+        };
+        error.lines().map(line).collect::<Vec<_>>().join("\n")
     }
 
     fn do_clean(&mut self, orders: Vec<CleanOrder>) -> Vec<Order> {
@@ -1050,6 +1153,14 @@ impl State {
                 self.do_clean(orders)
             }
             Some(Dialog::Recycle(things)) => hand(self.space.recycle(things)),
+            Some(Dialog::Uninstall { id, .. }) => {
+                let orders = self.programs.update(ProgramMessage::Uninstall(id));
+                self.do_programs(orders)
+            }
+            Some(Dialog::Forget { copy, .. }) => {
+                let orders = self.programs.update(ProgramMessage::Forget(copy));
+                self.do_programs(orders)
+            }
             Some(Dialog::Sent { question, text, sends: true }) => {
                 self.settings.ai = Some(true);
                 let mut orders = self.save();
@@ -1123,6 +1234,16 @@ impl State {
 
     fn heard(&mut self, event: Event) -> Vec<Order> {
         match event {
+            Event::Step { ref id }
+            | Event::Done { ref id, .. }
+            | Event::AsPerson { ref id }
+            | Event::Found { ref id, .. }
+            | Event::Uninstalled { ref id, .. }
+            | Event::Took { ref id, .. }
+                if is_of_programs(id) =>
+            {
+                return self.heard_of_programs(event);
+            }
             Event::Ready { note, .. } => {
                 if let Some(note) = note {
                     self.notice = Some(Notice { text: self.t(&note), undo: None });
@@ -1170,8 +1291,24 @@ impl State {
                 }
             }
             Event::End => return self.end(),
+            // only of the programs
+            Event::AsPerson { .. }
+            | Event::Found { .. }
+            | Event::Uninstalled { .. }
+            | Event::Took { .. } => {}
         }
         Vec::new()
+    }
+
+    fn heard_of_programs(&mut self, mut event: Event) -> Vec<Order> {
+        if let Event::Done { error, .. } | Event::Took { error, .. } = &mut event {
+            *error = error.as_deref().map(|error| self.explained(error));
+        }
+        if let Event::Done { reboot, .. } = event {
+            self.restart |= reboot;
+        }
+        let orders = self.programs.heard(event);
+        self.do_programs(orders)
     }
 
     fn progress(&mut self, id: &str, progress: Progress) {
@@ -1275,7 +1412,13 @@ impl State {
             Some(Request::Clean { .. }) => {
                 self.of_clean(CleanMessage::SideEnded(Side::Windows, why))
             }
-            _ => Vec::new(),
+            Some(ref request) => {
+                let orders = self.programs.stopped(request, why);
+                let mut orders = self.do_programs(orders);
+                orders.push(Order::ReadHistory);
+                orders
+            }
+            None => Vec::new(),
         }
     }
 

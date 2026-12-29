@@ -279,6 +279,7 @@ fn defender_answers() {
 #[ignore = "changes Windows: only on GitHub runners"]
 fn cleans_what_is_of_windows() {
     use optieleven_core::clean::Junk;
+    use std::os::windows::fs::FileTimesExt;
     use std::time::{Duration, SystemTime};
     only_on_a_runner();
     let temp = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap()).join("Temp");
@@ -286,8 +287,10 @@ fn cleans_what_is_of_windows() {
     for path in [&old, &new] {
         std::fs::write(path, vec![7; 5000]).unwrap();
     }
+    // both dates count: installers take out files with their old date
     let week_ago = SystemTime::now() - Duration::from_secs(7 * 24 * 3600);
-    std::fs::File::options().write(true).open(&old).unwrap().set_modified(week_ago).unwrap();
+    let times = std::fs::FileTimes::new().set_modified(week_ago).set_created(week_ago);
+    std::fs::File::options().write(true).open(&old).unwrap().set_times(times).unwrap();
     let mut sys = real();
     assert!(sys.clean(Junk::WindowsTemp, &mut |_| {}).unwrap() >= 5000);
     assert!(!old.exists() && new.exists(), "what is of today stays");

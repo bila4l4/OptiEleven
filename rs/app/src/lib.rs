@@ -25,6 +25,7 @@ pub mod net;
 pub mod palette;
 pub mod pc;
 pub mod picture;
+pub mod programs;
 pub mod real_hands;
 pub mod shelf;
 pub mod space;

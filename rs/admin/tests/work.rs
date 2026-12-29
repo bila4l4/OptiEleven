@@ -6,9 +6,14 @@ use optieleven_core::check::facts::From;
 use optieleven_core::check::fixes::is_on;
 use optieleven_core::check::rules::DefenderJob;
 use optieleven_core::clean::Junk;
-use optieleven_core::fake::FakeSystem;
+use optieleven_core::fake::{FakePrograms, FakeSystem};
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
+use optieleven_core::programs::Change;
+use optieleven_core::programs::installed::{self, Program, Root};
+use optieleven_core::programs::left::{Kind as LeftKind, Left, Sure, What};
+use optieleven_core::programs::run::How;
+use optieleven_core::programs::winget::{Outcome, Why};
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use optieleven_core::system::{Kind, System};
@@ -30,6 +35,8 @@ impl Pc {
             history: History::open(&folder.path().join("history.jsonl"), &[]),
             catalog: catalog::built_in().tweaks,
             other_account: false,
+            programs: Box::new(FakePrograms::default()),
+            left: None,
             specials: special,
             today: || "2026-12-28".into(),
             waiting: None,
@@ -279,4 +286,130 @@ fn cleans_only_what_is_of_windows() {
     assert!(!error_of(&said[said.len() - 2]).is_empty());
     assert_eq!(pc.work.sys.junk, [(Junk::Logs, 10), (Junk::Bin, 1000)].into());
     assert!(pc.untouched(), "nothing to undo");
+}
+
+// ---------- programs
+
+fn installed(root: Root, key: &str) -> Program {
+    installed::of(root, key, &|name| (name == "DisplayName").then(|| key.into())).unwrap().0
+}
+
+fn thing(path: &str) -> Left {
+    let path = path.into();
+    Left { kind: LeftKind::Folder, path, name: None, sure: Sure::Its, what: What::Folder, bytes: 8 }
+}
+
+fn with_programs(change: impl FnOnce(&mut FakePrograms)) -> Pc {
+    let mut pc = Pc::new();
+    let mut programs = FakePrograms {
+        all: vec![installed(Root::Machine, "Notas"), installed(Root::Person, "Mia")],
+        ..FakePrograms::default()
+    };
+    let left = vec![thing(r"C:\Notas"), thing(r"C:\ProgramData\Notas"), thing(r"C:\Otra")];
+    programs.left.insert("program|machine|Notas".into(), left);
+    change(&mut programs);
+    pc.work.programs = Box::new(programs);
+    pc
+}
+
+fn ended(id: &str, state: bool, error: Option<&str>) -> Event {
+    Event::Done { id: id.into(), state: Some(state), error: error.map(Into::into), reboot: false }
+}
+
+#[test]
+fn installs_only_what_is_in_the_list() {
+    let mut pc = with_programs(|_| {});
+    let said = pc.ask(Request::Program { change: Change::Install, id: "Valve.Steam".into() });
+    let id = "winget|Valve.Steam";
+    assert_eq!(said, [step(id), ended(id, true, None), Event::End]);
+    assert_eq!(pc.work.history.all()[0].text, "Steam");
+    let said = pc.ask(Request::Program { change: Change::Install, id: "Another.Thing".into() });
+    assert!(matches!(&said[0], Event::Done { state: None, error: Some(_), .. }));
+    // what is in the PC and has a newer version can be any, but never an order
+    let said = pc.ask(Request::Program { change: Change::Upgrade, id: "Another.Thing".into() });
+    assert_eq!(said[1], ended("winget|Another.Thing", true, None));
+    let said = pc.ask(Request::Program { change: Change::Upgrade, id: "--all".into() });
+    assert!(matches!(&said[0], Event::Done { state: None, error: Some(_), .. }));
+}
+
+#[test]
+fn says_why_a_program_was_not_installed_and_who_has_to_do_it() {
+    let mut pc = with_programs(|programs| {
+        programs.outcomes.insert("Valve.Steam".into(), Outcome::Failed(Why::Disk));
+        programs.outcomes.insert("Spotify.Spotify".into(), Outcome::AsPerson);
+    });
+    let said = pc.ask(Request::Program { change: Change::Install, id: "Valve.Steam".into() });
+    assert_eq!(said[1], ended("winget|Valve.Steam", false, Some("No queda espacio en el disco.")));
+    let as_person = Event::AsPerson { id: "winget|Spotify.Spotify".into() };
+    let said = pc.ask(Request::Program { change: Change::Install, id: "Spotify.Spotify".into() });
+    assert_eq!(said[1], as_person);
+    pc.work.other_account = true;
+    let said = pc.ask(Request::Program { change: Change::Install, id: "Valve.Steam".into() });
+    assert_eq!(said[1], Event::AsPerson { id: "winget|Valve.Steam".into() });
+}
+
+#[test]
+fn takes_a_program_away_and_only_what_it_found_itself() {
+    let mut pc = with_programs(|programs| {
+        programs.busy.insert(r"C:\ProgramData\Notas".into());
+    });
+    let id = "program|machine|Notas";
+    let how = Some(How::Alone);
+    let said = pc.ask(Request::Uninstall { root: Root::Machine, key: "Notas".into(), how });
+    assert_eq!(said[..2], [step(id), Event::Uninstalled { id: id.into(), gone: true }]);
+    assert_eq!(said[2], Event::Found { id: id.into(), left: thing(r"C:\Notas") });
+    assert_eq!(said[5..], [ended(id, true, None), Event::End]);
+
+    // the number 9 was never found, and the 1 is open
+    let said = pc.ask(Request::Remove { items: vec![1, 0, 0, 9] });
+    let took = |item, error: Option<&str>| {
+        let error = error.map(Into::into);
+        Event::Took { id: id.into(), item, error }
+    };
+    let wanted = [step(id), took(0, None), took(1, Some("Está en uso.")), ended(id, true, None)];
+    assert_eq!(said[..4], wanted);
+    let copy = pc.work.programs.copies().remove(0);
+    assert_eq!((copy.program.as_str(), copy.things), ("Notas", 1));
+
+    let said = pc.ask(Request::PutBack { copy: copy.id.clone() });
+    assert_eq!(said[1], ended(&format!("copy|{}", copy.id), true, None));
+    assert!(pc.work.programs.copies().is_empty());
+    let actions: Vec<_> = pc.work.history.all().into_iter().map(|entry| entry.action).collect();
+    assert_eq!(actions, ["uninstall", "leftovers", "restore"]);
+}
+
+#[test]
+fn does_not_look_for_what_is_left_while_the_program_stays() {
+    let mut pc = with_programs(|programs| {
+        programs.stays.insert("program|machine|Notas".into());
+    });
+    let how = Some(How::ItsWindow);
+    let said = pc.ask(Request::Uninstall { root: Root::Machine, key: "Notas".into(), how });
+    let id = "program|machine|Notas";
+    let stays = Event::Uninstalled { id: id.into(), gone: false };
+    assert_eq!(said, [step(id), stays, ended(id, false, None), Event::End]);
+    assert!(pc.work.history.all().is_empty());
+    // by force: only what there is of it
+    let said = pc.ask(Request::Uninstall { root: Root::Machine, key: "Notas".into(), how: None });
+    assert_eq!(said.iter().filter(|event| matches!(event, Event::Found { .. })).count(), 3);
+}
+
+#[test]
+fn never_runs_with_rights_what_the_person_can_write() {
+    let mut pc = with_programs(|programs| {
+        programs.not_safe.insert("program|machine|Notas".into());
+    });
+    let how = Some(How::Alone);
+    let ask = |root, key: &str| Request::Uninstall { root, key: key.into(), how };
+    let id = "program|machine|Notas";
+    let said = pc.ask(ask(Root::Machine, "Notas"));
+    assert_eq!(said, [step(id), Event::AsPerson { id: id.into() }, Event::End]);
+    // the window did it, and this one looks for what is left
+    let said = pc.ask(Request::LookForLeft);
+    assert_eq!(said.len(), 5);
+    let said = pc.ask(ask(Root::Person, "Mia"));
+    assert!(matches!(&said[0], Event::Done { state: None, error: Some(_), .. }));
+    // and then there is nothing to look for, nor to take away
+    assert_eq!(pc.ask(Request::LookForLeft), [Event::End]);
+    assert_eq!(pc.ask(Request::Remove { items: vec![0] }), [Event::End]);
 }

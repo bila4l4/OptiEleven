@@ -15,6 +15,7 @@ pub mod link;
 pub mod opening;
 pub mod pipe;
 pub mod processes;
+pub mod programs;
 pub mod real;
 pub mod restore;
 pub mod secure;

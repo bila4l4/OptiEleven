@@ -376,9 +376,11 @@ fn the_settings_of_older_versions_are_kept() {
     assert_eq!(Settings::load(folder.path(), &[]), new);
 }
 
+use optieleven_app::programs::{ProgramTab, Sort};
 use optieleven_app::space::CleanTab;
 use optieleven_core::clean::Junk;
 use optieleven_core::disk::kinds::Kind;
+use optieleven_core::programs::list::GROUPS;
 
 #[test]
 fn the_texts_that_the_other_test_cannot_find_are_translated() {
@@ -404,7 +406,23 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         "Verde de OptiEleven",
         "El de Windows",
     ];
-    const TOOLS: [&str; 8] = [
+    const TOOLS: [&str; 24] = [
+        "Actualizado",
+        "Archivo",
+        "Borrar",
+        "Carpeta",
+        "Desinstalado",
+        "Desinstalar",
+        "Instalado",
+        "Instalar",
+        "Listo",
+        "Orden",
+        "Probar",
+        "Recuperado",
+        "Recuperar",
+        "Registro",
+        "Servicio",
+        "Todos",
         "Encendiendo…",
         "Apagando…",
         "Se abre",
@@ -416,7 +434,10 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
     ];
     let kinds = Kind::ALL.map(Kind::name).into_iter().chain(CleanTab::ALL.map(CleanTab::name));
     let junk = Junk::ALL.into_iter().flat_map(optieleven_app::clean::words);
+    let programs = ProgramTab::ALL.map(ProgramTab::name).into_iter();
+    let programs = programs.chain(Sort::ALL.map(Sort::name)).chain(GROUPS.iter().map(|g| g.name));
     let texts: Vec<_> = names
+        .chain(programs)
         .chain(gone)
         .chain(actions)
         .chain(states)

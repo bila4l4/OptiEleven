@@ -213,7 +213,7 @@ pub(super) fn days_on() -> u32 {
 // ---------- what opens with Windows, and odd files
 
 /// With the variables of the environment changed for what they say.
-pub(super) fn expand(text: &str) -> String {
+pub(crate) fn expand(text: &str) -> String {
     let mut out = vec![0_u16; 32_768]; // the longest that Windows allows
     // SAFETY: the texts live through the call, and it knows the size of the place.
     let size = unsafe { ExpandEnvironmentStringsW(&HSTRING::from(text), Some(&mut out)) };

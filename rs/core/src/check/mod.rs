@@ -10,3 +10,5 @@ pub mod read;
 pub mod rules;
 pub mod startup;
 mod state;
+
+pub(crate) use state::expand;

@@ -24,7 +24,7 @@ fn drive() -> Where {
 
 /// It has looked at the drive of the demo.
 fn looked(tab: CleanTab) -> State {
-    let hands = DemoHands::new(Duration::ZERO);
+    let hands = DemoHands::new(Duration::ZERO, Default::default());
     let mut state = State::new(built_in().tweaks, Settings::default(), "es-ES");
     assert_eq!(tell(&mut state, SpaceMessage::Tab(tab)), [Order::Hand(HandOrder::Drives)]);
     tell(&mut state, SpaceMessage::Drives(hands.drives()));
@@ -153,7 +153,7 @@ fn an_old_look_does_not_count() {
 
 #[test]
 fn the_last_copy_and_the_ones_that_changed_stay() {
-    let hands = DemoHands::new(Duration::ZERO);
+    let hands = DemoHands::new(Duration::ZERO, Default::default());
     let tree = hands.look(&drive(), &Going::default()).unwrap();
     let groups = hands.same(&tree, &Going::default()).unwrap();
     let group = groups.iter().find(|group| group.len() == 3).unwrap();
@@ -170,7 +170,7 @@ fn the_last_copy_and_the_ones_that_changed_stay() {
 fn a_new_look_ends_the_one_before() {
     let (say, heard) = channel();
     let say = Arc::new(move |message| drop(say.send(message)));
-    let orders = start(|| DemoHands::new(Duration::from_millis(240)), say);
+    let orders = start(|| DemoHands::new(Duration::from_millis(240), Default::default()), say);
     orders.send(HandOrder::Look { look: 1, place: drive() }).unwrap();
     std::thread::sleep(Duration::from_millis(150));
     orders.send(HandOrder::Look { look: 2, place: Where::Person }).unwrap();

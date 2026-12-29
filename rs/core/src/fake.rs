@@ -1,6 +1,8 @@
 //! A Windows in memory, for tests.
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::json;
 
@@ -8,6 +10,12 @@ use crate::check::facts::From;
 use crate::check::fixes::startup;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::programs::copies::{Back, Copy, Taken};
+use crate::programs::installed::{Program, Root};
+use crate::programs::left::{Facts, Left};
+use crate::programs::run::{Ended, How};
+use crate::programs::winget::Outcome;
+use crate::programs::{Change, Programs};
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
 };
@@ -257,5 +265,151 @@ impl System for FakeSystem {
         gone(bytes / 2);
         gone(bytes);
         Ok(bytes)
+    }
+}
+
+/// The programs of a made-up PC, on one side.
+#[derive(Default)]
+pub struct FakePrograms {
+    pub all: Vec<Program>,
+    /// What each one leaves, by the id of the program.
+    pub left: BTreeMap<String, Vec<Left>>,
+    /// What winget says. The rest go well.
+    pub outcomes: BTreeMap<String, Outcome>,
+    /// Their uninstaller is where the person can write.
+    pub not_safe: HashSet<String>,
+    /// The person closes the window of the uninstaller.
+    pub stays: HashSet<String>,
+    /// These cannot be taken away: they are open.
+    pub busy: HashSet<String>,
+    /// How long each thing takes.
+    pub pace: Duration,
+    pub gone: Mutex<HashSet<String>>,
+    pub copied: Mutex<Vec<Copy>>,
+    pub changed: Mutex<Vec<(Change, String)>>,
+}
+
+impl FakePrograms {
+    fn copy(&self, copy: &str) -> Result<Copy> {
+        let mut all = self.copied.lock().expect("nobody panics");
+        let at = all.iter().position(|one| one.id == copy);
+        at.map(|at| all.remove(at)).ok_or_else(|| Error::new("Esa copia ya no está."))
+    }
+}
+
+/// The same one, for the window and for the administrator program.
+impl Programs for Arc<FakePrograms> {
+    fn change(&self, change: Change, id: &str) -> Outcome {
+        (**self).change(change, id)
+    }
+    fn read(&self, root: Root, key: &str) -> Option<Program> {
+        (**self).read(root, key)
+    }
+    fn facts(&self, program: &Program) -> Facts {
+        (**self).facts(program)
+    }
+    fn is_safe(&self, program: &Program, how: How) -> bool {
+        (**self).is_safe(program, how)
+    }
+    fn can(&self, program: &Program, how: How) -> bool {
+        (**self).can(program, how)
+    }
+    fn uninstall(&self, program: &Program, how: How) -> Result<Ended> {
+        (**self).uninstall(program, how)
+    }
+    fn find(&self, program: &Program, facts: &Facts) -> Vec<Left> {
+        (**self).find(program, facts)
+    }
+    fn take(&self, name: &str, all: &[Left], facts: &Facts, said: &mut dyn FnMut(usize)) -> Taken {
+        (**self).take(name, all, facts, said)
+    }
+    fn put_back(&self, copy: &str) -> Result<Back> {
+        (**self).put_back(copy)
+    }
+    fn forget(&self, copy: &str) -> Result<()> {
+        (**self).forget(copy)
+    }
+    fn copies(&self) -> Vec<Copy> {
+        (**self).copies()
+    }
+}
+
+impl Programs for FakePrograms {
+    fn change(&self, change: Change, id: &str) -> Outcome {
+        std::thread::sleep(self.pace * 3);
+        self.changed.lock().expect("nobody panics").push((change, id.into()));
+        self.outcomes.get(id).copied().unwrap_or(Outcome::Done)
+    }
+
+    fn read(&self, root: Root, key: &str) -> Option<Program> {
+        let gone = self.gone.lock().expect("nobody panics");
+        let is_one =
+            |one: &&Program| one.root == root && one.key == key && !gone.contains(&one.id());
+        self.all.iter().find(is_one).cloned()
+    }
+
+    fn facts(&self, program: &Program) -> Facts {
+        Facts { folder: program.folder.clone(), ..Facts::default() }
+    }
+
+    fn is_safe(&self, program: &Program, _: How) -> bool {
+        !self.not_safe.contains(&program.id())
+    }
+
+    fn can(&self, program: &Program, how: How) -> bool {
+        !program.command.is_empty() && (how == How::ItsWindow || !program.quiet.is_empty())
+    }
+
+    fn uninstall(&self, program: &Program, _: How) -> Result<Ended> {
+        std::thread::sleep(self.pace * 3);
+        let id = program.id();
+        let gone = !self.stays.contains(&id);
+        if gone {
+            self.gone.lock().expect("nobody panics").insert(id);
+        }
+        Ok(Ended { gone, reboot: false })
+    }
+
+    fn find(&self, program: &Program, _: &Facts) -> Vec<Left> {
+        std::thread::sleep(self.pace * 2);
+        self.left.get(&program.id()).cloned().unwrap_or_default()
+    }
+
+    fn take(&self, name: &str, all: &[Left], _: &Facts, said: &mut dyn FnMut(usize)) -> Taken {
+        let mut taken = Taken::default();
+        for (at, left) in all.iter().enumerate() {
+            said(at);
+            std::thread::sleep(self.pace / 3);
+            if self.busy.contains(&left.path) {
+                taken.stay.push((at, "Está en uso.".into()));
+            } else {
+                taken.gone.push(at);
+            }
+        }
+        if !taken.gone.is_empty() {
+            let mut copied = self.copied.lock().expect("nobody panics");
+            let id = format!("20261229-{:06}-0a1b2c", 100_000 + copied.len());
+            copied.push(Copy {
+                id: id.clone(),
+                program: name.into(),
+                time: "2026-12-29T10:00:00".into(),
+                things: taken.gone.len(),
+                bytes: taken.gone.iter().map(|at| all[*at].bytes).sum(),
+            });
+            taken.copy = Some(id);
+        }
+        taken
+    }
+
+    fn put_back(&self, copy: &str) -> Result<Back> {
+        self.copy(copy).map(|_| Back::default())
+    }
+
+    fn forget(&self, copy: &str) -> Result<()> {
+        self.copy(copy).map(drop)
+    }
+
+    fn copies(&self) -> Vec<Copy> {
+        self.copied.lock().expect("nobody panics").clone()
     }
 }

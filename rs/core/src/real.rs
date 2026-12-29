@@ -5,6 +5,7 @@ mod clean;
 mod defender;
 mod power;
 mod restore;
+mod tasks;
 
 use std::cell::OnceCell;
 use std::os::windows::process::CommandExt;
@@ -24,7 +25,7 @@ use windows::Win32::System::Registry::{
     RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::Win32::System::Services::{
-    ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService,
+    ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService, DeleteService,
     ENUM_SERVICE_STATUSW, ENUM_SERVICE_TYPE, EnumDependentServicesW, OpenSCManagerW, OpenServiceW,
     QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_ACTIVE, SERVICE_CHANGE_CONFIG,
     SERVICE_CONFIG_DELAYED_AUTO_START_INFO, SERVICE_CONTROL_STOP, SERVICE_DELAYED_AUTO_START_INFO,
@@ -86,6 +87,44 @@ impl RealSystem {
             Err(e) if is_missing(&e) => Ok(None),
             Err(e) => Err(fail(e)),
         }
+    }
+
+    pub fn has_key(&self, path: &str) -> bool {
+        Key::open(path, false).is_ok_and(|key| key.is_some())
+    }
+
+    /// The tasks that are not of Windows, each one with the program that it runs.
+    pub fn tasks_with_programs(&self) -> Vec<(String, String)> {
+        tasks::with_programs().unwrap_or_default()
+    }
+
+    /// `None`: it is not there.
+    pub fn task_xml(&self, path: &str) -> Result<Option<String>> {
+        let Some(task) = self.find_task(path)? else { return Ok(None) };
+        // SAFETY: COM call on a live interface.
+        unsafe { task.Xml() }
+            .map(|text| Some(String::from_utf16_lossy(&text)))
+            .map_err(|e| windows_error(&format!("No se pudo leer la tarea {path}"), &e))
+    }
+
+    pub fn delete_task(&mut self, path: &str) -> Result<()> {
+        tasks::delete(path)
+            .map_err(|e| windows_error(&format!("No se pudo borrar la tarea {path}"), &e))
+    }
+
+    pub fn register_task(&mut self, path: &str, xml: &str) -> Result<()> {
+        tasks::register(path, xml)
+            .map_err(|e| windows_error(&format!("No se pudo cambiar la tarea {path}"), &e))
+    }
+
+    /// Stopped before.
+    pub fn delete_service(&mut self, name: &str) -> Result<()> {
+        self.stop(name);
+        let service = Service::open(name, DELETE_ACCESS);
+        // SAFETY: the handle is open.
+        service
+            .and_then(|service| unsafe { DeleteService(service.0) })
+            .map_err(|e| windows_error(&format!("No se pudo borrar el servicio {name}"), &e))
     }
 
     /// Stops it and what depends on it. Not stopping is not an error: the start type is already set.
@@ -316,7 +355,7 @@ impl System for RealSystem {
 }
 
 /// `C:\Windows\System32`, asked to Windows: the variables of the environment can be changed by the person.
-fn system_folder() -> Result<PathBuf> {
+pub(crate) fn system_folder() -> Result<PathBuf> {
     let mut buffer = [0_u16; 260];
     // SAFETY: the buffer lives through the call.
     let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
@@ -517,6 +556,9 @@ fn type_of(kind: Kind) -> REG_VALUE_TYPE {
 
 struct Service(SC_HANDLE);
 
+/// To delete it.
+const DELETE_ACCESS: u32 = 0x0001_0000;
+
 impl Drop for Service {
     fn drop(&mut self) {
         // SAFETY: opened by this type and closed only here.
@@ -551,7 +593,7 @@ fn is_service_running(name: &str) -> bool {
         .is_ok_and(|()| status.dwCurrentState == SERVICE_RUNNING)
 }
 
-fn service_key(name: &str) -> String {
+pub fn service_key(name: &str) -> String {
     format!(r"HKLM:\SYSTEM\CurrentControlSet\Services\{name}")
 }
 

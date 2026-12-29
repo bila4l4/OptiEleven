@@ -6,7 +6,7 @@ use std::time::Duration;
 use optieleven_admin::work::Work;
 use optieleven_core::catalog::built_in;
 use optieleven_core::engine::Engine;
-use optieleven_core::fake::FakeSystem;
+use optieleven_core::fake::{FakePrograms, FakeSystem};
 use optieleven_core::history::{Entry, History};
 use optieleven_core::link::{Event, Request};
 use optieleven_core::special::special;
@@ -35,7 +35,7 @@ pub struct Demo {
 }
 
 impl Demo {
-    pub fn new(pace: Duration) -> Self {
+    pub fn new(pace: Duration, programs: Arc<FakePrograms>) -> Self {
         let folder = tempfile::tempdir().expect("the temporary folder can be written");
         let mut sys = FakeSystem::default();
         sys.fail_on.insert(FAILS.into());
@@ -45,6 +45,8 @@ impl Demo {
             history: History::open(&folder.path().join("history.jsonl"), &[]),
             catalog: built_in().tweaks,
             other_account: false,
+            programs: Box::new(programs),
+            left: None,
             specials: special,
             today: || "2026-12-28".into(),
             waiting: None,
@@ -96,13 +98,15 @@ impl Place for Demo {
 /// The made-up PC in its threads.
 pub fn start(pace: Duration, say: impl Fn(Message) + Send + Sync + 'static) -> Orders {
     let folder = Arc::new(tempfile::tempdir().expect("the temporary folder can be written"));
+    let programs = Arc::new(demo_hands::programs(pace, false));
+    let seen = programs.clone();
     worker::start(
-        move || Demo::new(pace),
+        move || Demo::new(pace, programs),
         move || demo_games::shelf(&folder),
         move || demo_games::asker(pace),
         move || DemoTools::new(pace),
         move || DemoDoctor::new(pace),
-        move || DemoHands::new(pace),
+        move || DemoHands::new(pace, seen),
         say,
     )
 }

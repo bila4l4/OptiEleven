@@ -9,10 +9,12 @@ use std::process::ExitCode;
 use optieleven_admin::environment;
 use optieleven_admin::work::Work;
 use optieleven_core::catalog;
+use optieleven_core::clean::Side;
 use optieleven_core::folders::{Folders, open_data};
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request, receive, send};
 use optieleven_core::pipe::{Connection, connect, this_account};
+use optieleven_core::programs::RealPrograms;
 use optieleven_core::real::RealSystem;
 use optieleven_core::secure::open_secure_from;
 use optieleven_core::special::special;
@@ -95,6 +97,11 @@ fn open(person: String) -> Result<(Work<RealSystem>, Option<String>)> {
         history: History::open(&folders.data.join("history.jsonl"), &[]),
         catalog: catalog::built_in().tweaks,
         other_account,
+        programs: Box::new(RealPrograms {
+            side: Side::Windows,
+            copies: folders.secure.join("uninstall"),
+        }),
+        left: None,
         specials: special,
         today: || time::now()[..10].into(),
         waiting: None,

@@ -1,8 +1,9 @@
 //! What the window and the administrator program say to each other: one JSON object in each line.
 //!
 //! The window has no administrator rights, so what it says is not trusted: only these actions, with ids that are looked up
-//! in the catalogue, the bare name of a program to give it priority, and the name of one that opens with Windows. There is no
-//! way to name a file, a command or a value.
+//! in the catalogue, the bare name of a program to give it priority, the name of one that opens with Windows, and the name
+//! under which Windows has a program installed. There is no way to name a file, a command or a value: what a program leaves
+//! behind is found by the administrator program, and the window only says the numbers.
 
 use std::io::{BufRead, Error, ErrorKind, Read, Result, Write};
 
@@ -13,6 +14,10 @@ use windows::Win32::System::Com::CoCreateGuid;
 use crate::check::facts::From;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::programs::Change;
+use crate::programs::installed::Root;
+use crate::programs::left::Left;
+use crate::programs::run::How;
 
 const LONGEST_LINE: u64 = 64 * 1024;
 const NAME: &str = "OptiEleven-";
@@ -46,6 +51,30 @@ pub enum Request {
     Clean {
         junk: Vec<Junk>,
     },
+    /// With winget. To install, one of the list; to bring up to date, any that is already in the PC.
+    Program {
+        change: Change,
+        id: String,
+    },
+    /// A program for everybody. `how: None`: only looks at what there is of it, because nothing takes it away.
+    Uninstall {
+        root: Root,
+        key: String,
+        how: Option<How>,
+    },
+    /// What is left of the last one, after the window took it away.
+    LookForLeft,
+    /// Of what was found, by its number.
+    Remove {
+        items: Vec<u32>,
+    },
+    PutBack {
+        copy: String,
+    },
+    /// Deletes that copy for good.
+    Forget {
+        copy: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +102,26 @@ pub enum Event {
     Freed {
         id: String,
         bytes: u64,
+    },
+    /// It has to be done without rights, and the window does it.
+    AsPerson {
+        id: String,
+    },
+    /// Something that a program left. They come in order: the first is the number 0.
+    Found {
+        id: String,
+        left: Left,
+    },
+    /// The program is not in the list of Windows any more, or it still is.
+    Uninstalled {
+        id: String,
+        gone: bool,
+    },
+    /// That one of what was found is gone, or why it stays.
+    Took {
+        id: String,
+        item: u32,
+        error: Option<String>,
     },
     Done {
         id: String,

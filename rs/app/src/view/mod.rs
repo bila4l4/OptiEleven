@@ -7,6 +7,7 @@ mod games;
 mod history;
 mod optimize;
 mod pc;
+mod programs;
 mod settings;
 mod shell;
 mod space;

@@ -11,9 +11,15 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::disk::same::{Found, largest};
 use optieleven_core::disk::{Drive, Going, Tree};
 use optieleven_core::opening::Opens;
+use optieleven_core::programs::Programs;
+use optieleven_core::programs::copies::{Back, Copy};
+use optieleven_core::programs::run::{Ended, How};
+use optieleven_core::programs::winget::{Outcome, Update, Why};
+use optieleven_core::system::Error;
 
 use crate::clean::CleanMessage;
 use crate::icon::Icon;
+use crate::programs::{Installed, ProgramMessage, ProgramWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::state::Message;
 use crate::worker::Say;
@@ -48,6 +54,7 @@ pub enum HandOrder {
     },
     /// That file, in the Explorer.
     Show(PathBuf),
+    Program(ProgramWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -71,6 +78,14 @@ pub trait Hands: Send + Sync + 'static {
     fn is_still(&self, file: &Found) -> bool;
     fn recycle(&self, path: &Path) -> Result<(), String>;
     fn show(&self, path: &Path);
+    /// The programs of this person, and the work that needs no rights.
+    fn programs(&self) -> &dyn Programs;
+    fn installed(&self) -> Vec<Installed>;
+    /// The ones that the administrator program made too.
+    fn copies(&self) -> Vec<(Side, Copy)>;
+    fn has(&self) -> Result<Vec<String>, String>;
+    fn updates(&self) -> Result<Vec<Update>, String>;
+    fn remove_app(&self, package: &str) -> Result<(), String>;
 }
 
 /// It ends when the window drops the sender.
@@ -154,10 +169,80 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                     say(SpaceMessage::RecycleEnded);
                 }
                 HandOrder::Show(path) => hands.show(&path),
+                HandOrder::Program(work) => {
+                    let say = |message| say(Message::Programs(message));
+                    if let Some(message) = of_programs(&*hands, work, &say) {
+                        say(message);
+                    }
+                }
             });
         }
     });
     orders
+}
+
+pub fn of_programs(
+    hands: &dyn Hands,
+    work: ProgramWork,
+    say: &dyn Fn(ProgramMessage),
+) -> Option<ProgramMessage> {
+    let programs = hands.programs();
+    let ended = |copy: String, ended: Result<Back, Error>| {
+        let problem = match ended {
+            Ok(back) => (!back.stay.is_empty()).then(|| back.stay.join("\n")),
+            Err(e) => Some(e.message),
+        };
+        Some(ProgramMessage::CopyEnded(copy, problem))
+    };
+    match work {
+        ProgramWork::Installed => Some(ProgramMessage::Listed(hands.installed())),
+        ProgramWork::Copies => Some(ProgramMessage::Copied(hands.copies())),
+        ProgramWork::Has => Some(ProgramMessage::Has(hands.has())),
+        ProgramWork::Updates => Some(ProgramMessage::Updates(hands.updates())),
+        ProgramWork::Change { change, id } => {
+            let problem = match programs.change(change, &id) {
+                Outcome::Failed(why) => Some(why.text()),
+                Outcome::AsPerson => Some(Why::Policy.text()),
+                Outcome::Done | Outcome::Already | Outcome::Reboot => None,
+            };
+            Some(ProgramMessage::Changed(id, problem))
+        }
+        ProgramWork::Learn(program) => {
+            let how = [How::Alone, How::ItsWindow];
+            let how = how.into_iter().find(|how| programs.can(&program, *how));
+            Some(ProgramMessage::Learned(Box::new(programs.facts(&program)), how))
+        }
+        ProgramWork::Uninstall { program, how } => {
+            let ended = programs.uninstall(&program, how).map_err(|e| e.message);
+            Some(ProgramMessage::Uninstalled(ended))
+        }
+        ProgramWork::Look { program, facts } => {
+            Some(ProgramMessage::Looked(programs.find(&program, &facts)))
+        }
+        ProgramWork::Take { name, left, facts } => {
+            let taken = programs.take(&name, &left, &facts, &mut |_| {});
+            for at in taken.gone {
+                say(ProgramMessage::Took(at, None));
+            }
+            for (at, why) in taken.stay {
+                say(ProgramMessage::Took(at, Some(why)));
+            }
+            Some(ProgramMessage::TakeEnded)
+        }
+        ProgramWork::RemoveApp(package) => {
+            let ended = hands.remove_app(&package);
+            let ended = ended.map(|()| Ended { gone: true, reboot: false });
+            Some(ProgramMessage::Uninstalled(ended))
+        }
+        ProgramWork::PutBack(copy) => {
+            let back = programs.put_back(&copy);
+            ended(copy, back)
+        }
+        ProgramWork::Forget(copy) => {
+            let back = programs.forget(&copy).map(|()| Back::default());
+            ended(copy, back)
+        }
+    }
 }
 
 /// Does the work and, meanwhile, says how it goes.

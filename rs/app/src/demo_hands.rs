@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use optieleven_core::check::facts::From;
@@ -11,20 +11,33 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::disk::kinds::Kind;
 use optieleven_core::disk::same::{Found, first_the_one_that_stays, largest};
 use optieleven_core::disk::{Drive, File, Folder, Going, Tree};
+use optieleven_core::fake::FakePrograms;
 use optieleven_core::opening::{self, Opens};
+use optieleven_core::programs::Programs;
+use optieleven_core::programs::copies::Copy;
+use optieleven_core::programs::installed::{Program, Root};
+use optieleven_core::programs::left::{Kind as LeftKind, Left, Sure, What};
+use optieleven_core::programs::list::find;
+use optieleven_core::programs::winget::Update;
 
 use crate::hands::{Hands, Opening};
 use crate::icon;
+use crate::programs::{Installed, Origin, logo};
 use crate::space::Where;
 
 pub struct DemoHands {
     pace: Duration,
     cleaned: Mutex<BTreeSet<Junk>>,
+    programs: FakePrograms,
+    /// Of the administrator program. What it takes away is not in this PC any more.
+    windows: Arc<FakePrograms>,
+    apps: Mutex<Vec<&'static str>>,
 }
 
 impl DemoHands {
-    pub fn new(pace: Duration) -> Self {
-        Self { pace, cleaned: Mutex::default() }
+    pub fn new(pace: Duration, windows: Arc<FakePrograms>) -> Self {
+        let apps = Mutex::new(vec!["Spotify", "WhatsApp", "Solitaire & Casual Games"]);
+        Self { pace, cleaned: Mutex::default(), programs: programs(pace, true), windows, apps }
     }
 }
 
@@ -58,6 +71,81 @@ pub fn openings() -> Vec<Opens> {
 }
 
 const MB: u64 = 1 << 20;
+
+/// Name, maker, version, megas, date, and what makes it different.
+const PROGRAMS: [(Root, &str, &str, &str, u64, &str); 12] = [
+    (Root::Machine, "7-Zip 24.09 (x64)", "Igor Pavlov", "24.09", 6, "20250211"),
+    (Root::Machine32, "Adobe Acrobat Reader", "Adobe Inc.", "24.4", 742, "20260114"),
+    (Root::Person, "Discord", "Discord Inc.", "1.0.9180", 412, "20261102"),
+    (Root::Machine32, "Epic Games Launcher", "Epic Games, Inc.", "1.3.128", 1180, "20260708"),
+    (Root::Machine, "Google Chrome", "Google LLC", "143.0", 0, "20261218"),
+    (Root::Machine32, "MSI Afterburner", "MSI Co., LTD", "4.6.6", 61, "20250920"),
+    (
+        Root::Machine32,
+        "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
+        "Microsoft Corporation",
+        "14.42",
+        21,
+        "20250603",
+    ),
+    (Root::Machine, "OBS Studio", "OBS Project", "31.0", 498, "20261005"),
+    (Root::Machine32, "Steam", "Valve Corporation", "2.10", 389, "20250603"),
+    (Root::Machine, "Toolbar Gratis", "Nadie", "", 0, "20240118"),
+    (Root::Machine, "VLC media player", "VideoLAN", "3.0.21", 183, "20250611"),
+    (Root::Person, "Zoom Workplace", "Zoom", "6.3", 301, "20260412"),
+];
+
+/// What Windows knows of the programs of this PC. `of_person`: the ones of the window.
+pub fn programs(pace: Duration, of_person: bool) -> FakePrograms {
+    let mut fake = FakePrograms { pace, ..FakePrograms::default() };
+    for (root, name, maker, version, megas, date) in PROGRAMS {
+        let command = if name == "Toolbar Gratis" { "" } else { "uninstall.exe" };
+        let alone = if name == "MSI Afterburner" { "" } else { command };
+        let program = Program {
+            root,
+            key: name.into(),
+            name: name.into(),
+            maker: maker.into(),
+            version: version.into(),
+            bytes: megas * MB,
+            date: date.into(),
+            folder: Some(format!(r"C:\Program Files\{name}").into()),
+            picture: None,
+            command: command.into(),
+            quiet: alone.into(),
+            msi: false,
+        };
+        fake.left.insert(program.id(), left(name, maker, of_person));
+        fake.all.push(program);
+    }
+    fake.busy.insert(r"C:\ProgramData\OBS Studio".into());
+    fake
+}
+
+fn left(name: &str, maker: &str, of_person: bool) -> Vec<Left> {
+    let one = |kind, path: String, sure, what, megas: u64| Left {
+        kind,
+        path,
+        name: None,
+        sure,
+        what,
+        bytes: megas * MB,
+    };
+    if of_person {
+        let data = r"C:\Users\Alex\AppData";
+        return vec![
+            one(LeftKind::Folder, format!(r"{data}\Roaming\{name}"), Sure::Its, What::Folder, 214),
+            one(LeftKind::Folder, format!(r"{data}\Local\{name}"), Sure::Maybe, What::Name, 38),
+            one(LeftKind::Key, format!(r"HKCU:\Software\{maker}"), Sure::Other, What::Maker, 0),
+        ];
+    }
+    let programs = format!(r"C:\Program Files\{name}");
+    vec![
+        one(LeftKind::Folder, programs, Sure::Its, What::Folder, 12),
+        one(LeftKind::Folder, format!(r"C:\ProgramData\{name}"), Sure::Maybe, What::Name, 5),
+        one(LeftKind::Task, format!(r"\{name} Update"), Sure::Its, What::Task, 0),
+    ]
+}
 
 /// What there is to clean. `None`: only the administrator program sees it.
 const JUNK: [(Junk, Option<u64>); 11] = [
@@ -264,4 +352,93 @@ impl Hands for DemoHands {
     }
 
     fn show(&self, _: &Path) {}
+
+    fn programs(&self) -> &dyn Programs {
+        &self.programs
+    }
+
+    fn installed(&self) -> Vec<Installed> {
+        std::thread::sleep(self.pace / 2);
+        let logos = [
+            ("7-Zip", "7zip.7zip"),
+            ("Discord", "Discord.Discord"),
+            ("Google", "Google.Chrome"),
+            ("OBS", "OBSProject.OBSStudio"),
+            ("Steam", "Valve.Steam"),
+            ("VLC", "VideoLAN.VLC"),
+            ("Zoom", "Zoom.Zoom"),
+        ];
+        let logo_of = |name: &str| {
+            let one = logos.iter().find(|(start, _)| name.starts_with(start));
+            one.and_then(|(_, id)| logo(id)).or_else(|| picture("notepad.exe"))
+        };
+        let gone =
+            |fake: &FakePrograms, id: &str| fake.gone.lock().expect("nobody panics").contains(id);
+        let all = self.programs.all.iter();
+        let all = all.filter(|one| {
+            let id = one.id();
+            !gone(&self.programs, &id) && !gone(&self.windows, &id)
+        });
+        let programs = all.map(|program| Installed {
+            id: program.id(),
+            name: program.name.clone(),
+            maker: program.maker.clone(),
+            version: program.version.clone(),
+            bytes: program.bytes,
+            date: program.date.clone(),
+            icon: logo_of(&program.name),
+            origin: Origin::Program(Box::new(program.clone())),
+        });
+        let apps = self.apps.lock().expect("nobody panics").clone();
+        let apps = apps.into_iter().map(|name| Installed {
+            id: name.into(),
+            name: name.into(),
+            maker: "Microsoft Store".into(),
+            version: String::new(),
+            bytes: 0,
+            date: String::new(),
+            icon: if name == "Spotify" { logo("Spotify.Spotify") } else { None },
+            origin: Origin::Store(name.into()),
+        });
+        programs.chain(apps).collect()
+    }
+
+    fn copies(&self) -> Vec<(Side, Copy)> {
+        let of = |side: Side, fake: &FakePrograms| {
+            fake.copies().into_iter().map(move |copy| (side, copy)).collect::<Vec<_>>()
+        };
+        [of(Side::Person, &self.programs), of(Side::Windows, &self.windows)].concat()
+    }
+
+    fn has(&self) -> Result<Vec<String>, String> {
+        std::thread::sleep(self.pace);
+        let all = ["7zip.7zip", "Google.Chrome", "Valve.Steam", "VideoLAN.VLC", "Discord.Discord"];
+        Ok(all.map(Into::into).into())
+    }
+
+    fn updates(&self) -> Result<Vec<Update>, String> {
+        std::thread::sleep(self.pace * 2);
+        let all = [
+            ("7zip.7zip", "24.09", "25.01"),
+            ("Google.Chrome", "143.0.7499.40", "143.0.7499.110"),
+            ("OBSProject.OBSStudio", "31.0.0", "32.0.2"),
+            ("VideoLAN.VLC", "3.0.21", "3.0.23"),
+        ];
+        let done = self.windows.changed.lock().expect("nobody panics").clone();
+        let all = all.into_iter().filter(|(id, ..)| !done.iter().any(|(_, one)| one == id));
+        Ok(all
+            .map(|(id, from, to)| Update {
+                id: id.into(),
+                name: find(id).map_or(id, |app| app.name).into(),
+                from: from.into(),
+                to: to.into(),
+            })
+            .collect())
+    }
+
+    fn remove_app(&self, package: &str) -> Result<(), String> {
+        std::thread::sleep(self.pace * 2);
+        self.apps.lock().expect("nobody panics").retain(|name| *name != package);
+        Ok(())
+    }
 }

@@ -10,6 +10,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Process {
     pub id: u32,
+    /// The one that opened it. It can have ended, and its number can be of another one now.
+    pub parent: u32,
     /// In lower case, like `steam.exe`.
     pub name: String,
 }
@@ -25,7 +27,11 @@ pub fn all() -> Vec<Process> {
         while found.is_ok() {
             let end = entry.szExeFile.iter().position(|unit| *unit == 0);
             let name = String::from_utf16_lossy(&entry.szExeFile[..end.unwrap_or(0)]);
-            all.push(Process { id: entry.th32ProcessID, name: name.to_lowercase() });
+            all.push(Process {
+                id: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                name: name.to_lowercase(),
+            });
             found = Process32NextW(list, &mut entry);
         }
         let _ = CloseHandle(list);

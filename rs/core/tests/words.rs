@@ -73,8 +73,27 @@ fn every_text_of_the_programs_is_translated() {
             for found in call.captures_iter(code) {
                 let text = found.get(1).or(found.get(2)).unwrap().as_str();
                 // names and codes have no spaces or no letters
-                if text.contains(' ') && text.chars().any(char::is_alphabetic) {
+                let is_order = text.starts_with('-');
+                if text.contains(' ') && !is_order && text.chars().any(char::is_alphabetic) {
                     texts.insert(text.replace("\\\"", "\"").replace("\\\\", "\\"));
+                }
+            }
+        }
+    }
+    // many are given to the functions that draw: there, whatever looks like a sentence
+    let any = Regex::new(r#""((?:[^"\\\n]|\\.)*)""#).unwrap();
+    let mut drawn = sources(&root.join("app/src/view"));
+    drawn.push(root.join("core/src/programs/winget.rs"));
+    for file in drawn {
+        for line in std::fs::read_to_string(&file).unwrap().lines() {
+            let code = line.split("//").next().unwrap();
+            for found in any.captures_iter(code) {
+                let text = found[1].replace("\\\"", "\"");
+                let first = text.chars().find(|c| !matches!(c, '¿' | '«')).unwrap_or(' ');
+                // the lines of a drawing start by going to a place
+                let is_other = text.starts_with("Segoe") || text.starts_with("M ");
+                if text.contains(' ') && first.is_uppercase() && !is_other {
+                    texts.insert(text);
                 }
             }
         }

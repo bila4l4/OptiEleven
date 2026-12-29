@@ -18,7 +18,9 @@ use optieleven_core::catalog::built_in;
 use optieleven_core::size::size;
 use windows_reactor::*;
 
-use super::{Look, check, clean, files, games, history, optimize, quiet, settings, strong};
+use super::{
+    Look, check, clean, files, games, history, optimize, programs, quiet, settings, strong,
+};
 
 /// What the command line said.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -100,7 +102,7 @@ impl Component for Shell {
                 this_pc::asker,
                 this_pc::RealTools::open,
                 this_pc::RealDoctor::open,
-                || RealHands,
+                RealHands::open,
                 say,
             )
         });
@@ -196,6 +198,7 @@ impl Component for Shell {
             Page::Games => games::page(&look),
             Page::Files => files::page(&look),
             Page::Clean => clean::page(&look),
+            Page::Programs => programs::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
@@ -209,7 +212,16 @@ impl Component for Shell {
         let page = Grid::new().children((page,));
         // a new page starts at its top
         let game = state.games().opened().map_or("", |card| &card.id);
-        let place = format!("{:?}{:?}{}{game}", state.page(), state.tab(), state.is_one_result());
+        let inside = match state.page() {
+            Page::Optimize => format!("{:?}{}", state.tab(), state.is_one_result()),
+            Page::Clean => format!("{:?}", state.space().tab()),
+            Page::Programs => {
+                let programs = state.programs();
+                format!("{:?}{}", programs.tab(), programs.removal().is_some())
+            }
+            _ => String::new(),
+        };
+        let place = format!("{:?}{inside}{game}", state.page());
         let page = Grid::new().keyed_children([
             KeyedView::new(place, ScrollViewer::new().content(page)),
             KeyedView::new("corner", corner(&look)),
@@ -238,6 +250,7 @@ impl Component for Shell {
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),
                 item(&look, Page::Files, Icon::font("\u{EA18}")),
                 item(&look, Page::Clean, Icon::font("\u{EA99}")),
+                item(&look, Page::Programs, Icon::font("\u{E71D}")),
                 item(&look, Page::History, Symbol::Clock),
             ])
             .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
@@ -457,6 +470,22 @@ fn dialog(look: &Look) -> ContentDialog {
                         .children((strong(names.join("\n")), quiet(more))),
                 )
         }
+        Dialog::Uninstall { name, is_a_part, is_app, .. } => {
+            let more = if *is_a_part {
+                "Otros programas pueden necesitarlo para funcionar."
+            } else if *is_app {
+                "Se quita solo de tu cuenta. Puedes volver a instalarlo desde Microsoft Store."
+            } else {
+                "Después verás lo que haya dejado, para borrarlo también."
+            };
+            base.title(state.with("¿Desinstalar {0}?", &[name]))
+                .primary_button_text(look.t("Desinstalar"))
+                .content(quiet(look.t(more)))
+        }
+        Dialog::Forget { name, .. } => base
+            .title(state.with("¿Borrar para siempre la copia de {0}?", &[name]))
+            .primary_button_text(look.t("Borrar"))
+            .content(quiet(look.t("Lo que hay en ella no se podrá recuperar."))),
         Dialog::NoPoint { why } => base
             .title(look.t("Windows no pudo crear un punto de restauración"))
             .primary_button_text(look.t("Seguir sin él"))
