@@ -12,6 +12,7 @@ use optieleven_core::link::{Event, Request};
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
+use crate::files::{FileMessage, FileOrder, Files};
 use crate::games::{
     GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
     setting_words,
@@ -21,18 +22,21 @@ use crate::games::{
 pub enum Page {
     Optimize,
     Games,
+    Files,
     History,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Self; 4] = [Self::Optimize, Self::Games, Self::History, Self::Settings];
+    pub const ALL: [Self; 5] =
+        [Self::Optimize, Self::Games, Self::Files, Self::History, Self::Settings];
 
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
         match self {
             Self::Optimize => "Optimizar",
             Self::Games => "Juegos",
+            Self::Files => "Comprobar un archivo",
             Self::History => "Historial",
             Self::Settings => "Configuración",
         }
@@ -82,6 +86,7 @@ pub enum Message {
     Admin(Event),
     AdminGone(Gone),
     Games(GameMessage),
+    Files(FileMessage),
     Go(Page),
     Pick(Tab),
     Search(String),
@@ -133,6 +138,8 @@ pub enum Order {
     Save(Settings),
     /// For the two threads of the games.
     Games(GameOrder),
+    /// For the ones that look at a file.
+    Files(FileOrder),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,6 +258,8 @@ pub struct Settings {
     pub accent: Accent,
     /// Asking Steam for covers and requirements. `None`: the person has not said.
     pub steam: Option<bool>,
+    /// `Some(false)`: the person does not want to be asked for a key of VirusTotal.
+    pub virustotal: Option<bool>,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -284,6 +293,7 @@ impl Settings {
             theme,
             accent: Accent::Ours,
             steam: old_permission(folder),
+            virustotal: None,
         }
     }
 
@@ -331,6 +341,7 @@ pub struct State {
     entries: Vec<Entry>,
     restart: bool,
     games: Games,
+    files: Files,
 }
 
 impl State {
@@ -342,6 +353,7 @@ impl State {
             tweaks: Rc::new(tweaks),
             words: Rc::new(words),
             games: Games::new(settings.steam == Some(true)),
+            files: Files::default(),
             settings,
             page: Page::Optimize,
             tab: Tab::Recommended,
@@ -417,6 +429,10 @@ impl State {
 
     pub fn games(&self) -> &Games {
         &self.games
+    }
+
+    pub fn files(&self) -> &Files {
+        &self.files
     }
 
     /// `id` is one of the catalogue, or a setting of a game that was looked at.
@@ -552,6 +568,7 @@ impl State {
             Message::Admin(event) => return self.heard(event),
             Message::AdminGone(gone) => return self.gone(gone),
             Message::Games(message) => return self.of_games(message),
+            Message::Files(message) => return self.of_files(message),
             Message::Go(page) => {
                 self.page = page;
                 self.only = None;
@@ -639,6 +656,19 @@ impl State {
                 self.of_games(GameMessage::Open(id))
             }
         }
+    }
+
+    fn of_files(&mut self, message: FileMessage) -> Vec<Order> {
+        if message == FileMessage::NotNow {
+            self.settings.virustotal = Some(false);
+            return self.save();
+        }
+        self.files.update(message).into_iter().map(Order::Files).collect()
+    }
+
+    /// The card that offers to add a key: only while it helps.
+    pub fn offers_key(&self) -> bool {
+        self.files.has_key() == Some(false) && self.settings.virustotal != Some(false)
     }
 
     fn of_games(&mut self, message: GameMessage) -> Vec<Order> {

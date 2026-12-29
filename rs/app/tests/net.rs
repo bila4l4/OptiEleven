@@ -1,4 +1,5 @@
-use optieleven_app::net::{NetError, get};
+use optieleven_app::key::Key;
+use optieleven_app::net::{NetError, get, virustotal};
 use optieleven_app::picture::{painted_jpeg, thumbnail};
 
 fn jpeg(width: u32, height: u32, color: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
@@ -11,6 +12,8 @@ fn does_not_connect_to_anything_else() {
         "https://example.com/",
         "http://store.steampowered.com/api/x",
         "https://store.steampowered.com/login",
+        // it needs the key, so it only goes through its own door
+        "https://www.virustotal.com/api/v3/files/00",
         "",
     ] {
         assert_eq!(get(wrong, 1000), Err(NetError::NotAllowed), "{wrong}");
@@ -72,4 +75,22 @@ fn the_real_store_answers() {
     let cover = get(&cover_url(1_091_500), 4 << 20).unwrap();
     assert!(thumbnail(&cover, 200, 300).is_some());
     assert_eq!(get(&cover_url(1), 4 << 20), Err(NetError::Missing));
+}
+
+#[test]
+fn only_a_fingerprint_goes_to_virustotal() {
+    let key = Key::new(&"0".repeat(64)).unwrap();
+    for wrong in ["", "../users/me", "C:\\a.exe", &"g".repeat(64), &"0".repeat(65)] {
+        assert_eq!(virustotal(wrong, &key), Err(NetError::NotAllowed), "{wrong}");
+    }
+}
+
+/// The real VirusTotal, with a key that is not one.
+#[test]
+#[ignore = "it goes to the network"]
+fn the_real_virustotal_refuses_a_made_up_key() {
+    use optieleven_core::files::virustotal::{Trouble, reply};
+    let key = Key::new(&"0".repeat(64)).unwrap();
+    let (status, body) = virustotal(&"a".repeat(64), &key).unwrap();
+    assert_eq!(reply(status, &body, 0), Err(Trouble::Key), "{status}: {body}");
 }

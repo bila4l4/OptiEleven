@@ -1,6 +1,10 @@
 //! What the window asks to Windows. It only reads.
 
-use optieleven_app::this_pc::{long_date, windows_language};
+use std::path::Path;
+use std::process::Command;
+
+use optieleven_app::guard::Tools;
+use optieleven_app::this_pc::{RealTools, long_date, target, windows_language};
 
 #[test]
 fn dates_in_the_language_of_the_window() {
@@ -17,4 +21,49 @@ fn dates_in_the_language_of_the_window() {
 #[test]
 fn windows_has_a_language() {
     assert!(windows_language().len() >= 2, "{:?}", windows_language());
+}
+
+#[test]
+fn a_shortcut_is_followed_only_when_it_is_harmless() {
+    let folder = tempfile::tempdir().unwrap();
+    let _com = RealTools::open();
+    let notepad = Path::new(&std::env::var_os("SystemRoot").unwrap()).join(r"System32\notepad.exe");
+    let file = folder.path().join("make.ps1");
+    std::fs::write(
+        &file,
+        "param($folder, $target)
+$shell = New-Object -ComObject WScript.Shell
+foreach ($one in @('good', ''), @('orders', '/c calc'), @('gone', '')) {
+    $link = $shell.CreateShortcut((Join-Path $folder ($one[0] + '.lnk')))
+    $link.TargetPath = if ($one[0] -eq 'gone') { 'C:\\not\\here.exe' } else { $target }
+    $link.Arguments = $one[1]
+    $link.Save()
+}",
+    )
+    .unwrap();
+    let made = Command::new("powershell.exe")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .args([&file, folder.path(), &notepad])
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let link = |name: &str| folder.path().join(name);
+    let good = target(&link("good.lnk")).unwrap();
+    assert!(good.as_os_str().eq_ignore_ascii_case(&notepad), "{good:?}");
+    assert_eq!(target(&link("orders.lnk")), None);
+    assert_eq!(target(&link("gone.lnk")), None);
+    assert_eq!(target(&notepad), None);
+    // one that came from the Internet is looked at as it is
+    std::fs::write(link("good.lnk:Zone.Identifier"), "[ZoneTransfer]\nZoneId=3\n").unwrap();
+    assert_eq!(target(&link("good.lnk")), None);
+}
+
+#[test]
+fn the_real_tools_look_at_a_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("a.txt");
+    std::fs::write(&file, "abc").unwrap();
+    let tools = RealTools::open();
+    assert_eq!(tools.read(&file, &|| false).unwrap().size, 3);
+    assert_eq!(tools.signed(&file).origin, None);
 }

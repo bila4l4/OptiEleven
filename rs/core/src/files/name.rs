@@ -21,12 +21,12 @@ pub enum Trick {
     Spaces,
 }
 
-const PROGRAMS: [&str; 24] = [
+const PROGRAMS: [&str; 23] = [
     "exe", "scr", "com", "pif", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta",
-    "msi", "msix", "appx", "lnk", "jar", "reg", "cpl", "dll", "sys", "msp", "url",
+    "msi", "msix", "appx", "lnk", "jar", "reg", "cpl", "dll", "sys", "msp",
 ];
-const PACKAGES: [&str; 10] =
-    ["zip", "rar", "7z", "iso", "img", "vhd", "cab", "docm", "xlsm", "pptm"];
+const PACKAGES: [&str; 11] =
+    ["zip", "rar", "7z", "iso", "img", "vhd", "cab", "docm", "xlsm", "pptm", "url"];
 /// What nobody expects to be a program.
 const DOCUMENTS: [&str; 26] = [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "rtf", "txt", "csv", "jpg", "jpeg",
@@ -71,7 +71,7 @@ pub fn trick(name: &str, head: &[u8], from_internet: bool) -> Option<Trick> {
             return Some(Trick::Spaces);
         }
         // Windows calls the shortcut to a photo `photo.jpg.lnk`
-        let own = !from_internet && matches!(end.as_deref(), Some("lnk" | "url"));
+        let own = !from_internet && matches!(end.as_deref(), Some("lnk"));
         return (!own && is_in(&DOCUMENTS, ending(rest).as_deref())).then_some(Trick::Double);
     }
     (is_in(&DOCUMENTS, end.as_deref()) && starts_as_program(head)).then_some(Trick::Content)

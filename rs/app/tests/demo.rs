@@ -88,3 +88,29 @@ fn the_made_up_games_have_covers_and_answers() {
         games.cards().unwrap().iter().filter_map(|card| games.quality(&card.id)).collect();
     assert!(qualities.len() >= 4, "all of them are seen in the made-up PC: {qualities:?}");
 }
+
+#[test]
+fn a_file_of_each_word() {
+    use optieleven_app::files::FileMessage;
+    use optieleven_core::files::answer::Word;
+    let mut pc = Pc::new();
+    for word in [Word::Safe, Word::ProbablySafe, Word::Suspicious, Word::Dangerous] {
+        pc.act(Message::Files(FileMessage::Choose));
+        let found = |state: &State| state.files().checked()?.answer().map(|answer| answer.word);
+        pc.until(|state| found(state) == Some(word));
+    }
+    pc.act(Message::Files(FileMessage::Choose));
+    pc.until(|state| state.files().problem().is_some());
+}
+
+#[test]
+fn the_card_of_the_key_goes_away_and_stays_away() {
+    use optieleven_app::files::FileMessage;
+    let mut pc = Pc::new();
+    assert!(!pc.state.offers_key(), "it is not known yet");
+    pc.act(Message::Files(FileMessage::ForgetKey));
+    pc.until(|state| state.offers_key());
+    pc.act(Message::Files(FileMessage::NotNow));
+    assert!(!pc.state.offers_key());
+    assert_eq!(pc.state.settings().virustotal, Some(false));
+}

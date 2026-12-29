@@ -261,3 +261,28 @@ fn looks_for_a_link_like_2_9() {
     assert!(search_url(&"a".repeat(2048)).is_some());
     assert!(search_url(&"a".repeat(2049)).is_none());
 }
+
+#[test]
+fn what_virustotal_answers() {
+    use optieleven_core::files::virustotal::{Trouble, reply};
+    let error = |code: &str| format!(r#"{{"error":{{"code":"{code}","message":"x"}}}}"#);
+    let good = r#"{"data":{"attributes":{"last_analysis_stats":{"undetected":60}}}}"#;
+    let known = Known { flagged: 0, asked: 60, days: None };
+    assert_eq!(reply(200, good, NOW), Ok(Some(known)));
+    assert_eq!(reply(404, &error("NotFoundError"), NOW), Ok(None));
+    for code in ["WrongCredentialsError", "AuthenticationRequiredError", "UserNotActiveError"] {
+        assert_eq!(reply(401, &error(code), NOW), Err(Trouble::Key), "{code}");
+    }
+    assert_eq!(reply(403, &error("ForbiddenError"), NOW), Err(Trouble::Key));
+    for code in ["QuotaExceededError", "TooManyRequestsError"] {
+        assert_eq!(reply(429, &error(code), NOW), Err(Trouble::Limit), "{code}");
+    }
+    assert_eq!(reply(429, "", NOW), Err(Trouble::Limit));
+    assert_eq!(reply(503, &error("TransientError"), NOW), Err(Trouble::Down));
+    assert_eq!(reply(502, "<html>", NOW), Err(Trouble::Down));
+    assert_eq!(reply(407, "", NOW), Err(Trouble::Proxy));
+    // the page of a hotel or of a company is not "VirusTotal does not know it", nor a wrong key
+    for status in [200, 302, 401, 403, 404] {
+        assert_eq!(reply(status, "<html>Welcome</html>", NOW), Err(Trouble::Strange), "{status}");
+    }
+}

@@ -13,6 +13,7 @@ use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use tempfile::TempDir;
 
+use crate::demo_files::DemoTools;
 use crate::demo_games;
 use crate::state::{Message, Settings};
 use crate::worker::{self, Orders, Place, Say};
@@ -86,13 +87,14 @@ impl Place for Demo {
     }
 }
 
-/// The made-up PC in its three threads.
+/// The made-up PC in its threads.
 pub fn start(pace: Duration, say: impl Fn(Message) + Send + Sync + 'static) -> Orders {
     let folder = Arc::new(tempfile::tempdir().expect("the temporary folder can be written"));
     worker::start(
         move || Demo::new(pace),
         move || demo_games::shelf(&folder),
         move || demo_games::asker(pace),
+        move || DemoTools::new(pace),
         say,
     )
 }

@@ -35,3 +35,41 @@ fn days(first: u64, now: u64) -> u64 {
 pub fn is_key(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
+
+/// Why there is no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// VirusTotal does not accept the key.
+    Key,
+    /// Of a minute, a day or a month: it uses the same words for the three.
+    Limit,
+    Offline,
+    Slow,
+    Proxy,
+    Down,
+    Strange,
+}
+
+/// `Ok(None)`: it has never seen the file. The words of VirusTotal decide, not only the number:
+/// the page of a hotel or of a company answers with the same numbers.
+pub fn reply(status: u32, text: &str, now: u64) -> Result<Option<Known>, Trouble> {
+    if status == 200 {
+        return read(text, now).map(Some).ok_or(Trouble::Strange);
+    }
+    let all: Value = serde_json::from_str(text).unwrap_or_default();
+    let code = all.get("error").and_then(|error| error.get("code")).and_then(Value::as_str);
+    match (status, code.unwrap_or_default()) {
+        (_, "NotFoundError") => Ok(None),
+        (
+            _,
+            "WrongCredentialsError"
+            | "AuthenticationRequiredError"
+            | "UserNotActiveError"
+            | "ForbiddenError",
+        ) => Err(Trouble::Key),
+        (429, _) => Err(Trouble::Limit),
+        (407, _) => Err(Trouble::Proxy),
+        (500.., _) => Err(Trouble::Down),
+        _ => Err(Trouble::Strange),
+    }
+}

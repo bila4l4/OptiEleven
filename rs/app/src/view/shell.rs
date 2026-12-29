@@ -84,7 +84,13 @@ impl Component for Shell {
         let demo = { options.demo.then(|| unreachable!("main looks at it")) };
         let made_up = demo.is_some();
         let orders = demo.unwrap_or_else(|| {
-            worker::start(this_pc::ThisPc::open, this_pc::shelf, this_pc::asker, say)
+            worker::start(
+                this_pc::ThisPc::open,
+                this_pc::shelf,
+                this_pc::asker,
+                this_pc::RealTools::open,
+                say,
+            )
         });
         let settings = if made_up {
             Settings { language: options.language.clone(), ..Settings::default() }
@@ -167,6 +173,7 @@ impl Component for Shell {
         let page = match state.page() {
             Page::Optimize => optimize::page(&look),
             Page::Games => games::page(&look),
+            Page::Files => unimplemented!(),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };

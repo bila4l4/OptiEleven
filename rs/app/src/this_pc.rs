@@ -1,11 +1,17 @@
 //! The real PC: the window reads it by itself, and the administrator program makes the changes.
 
+use std::ffi::OsString;
 use std::io::BufReader;
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::os::windows::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use optieleven_core::catalog::{Tweak, built_in};
 use optieleven_core::engine::Engine;
+use optieleven_core::files::answer::Defender;
+use optieleven_core::files::read::{ReadError, Seen, fingerprint, origin, scan};
+use optieleven_core::files::signature::signature;
+use optieleven_core::files::virustotal::{Known, Trouble, reply};
 use optieleven_core::folders::Folders;
 use optieleven_core::history::{Entry, History};
 use optieleven_core::link::{Request, new_pipe_name, receive, send};
@@ -18,16 +24,21 @@ use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
 use windows::Win32::Globalization::{DATE_LONGDATE, LOCALE_ALLOW_NEUTRAL_NAMES};
 use windows::Win32::Globalization::{GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    CoTaskMemFree, IPersistFile, STGM_READ,
 };
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, SEE_MASK_NOASYNC,
-    SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
+    FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, IShellLinkW,
+    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, SHOpenFolderAndSelectItems,
+    SHParseDisplayName, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW, ShellLink,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE, SW_SHOWNORMAL};
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{HSTRING, Interface, PCWSTR, w};
 
+use crate::files::Signed;
+use crate::guard::Tools;
+use crate::key::{self, Key};
 use crate::net;
 use crate::shelf::{self, Asker, Shelf};
 use crate::state::{Gone, Message, Settings};
@@ -82,12 +93,18 @@ pub fn asker() -> Asker {
 
 /// The window of Windows that asks for a file. `None`: the person closed it.
 pub fn pick_program() -> Option<PathBuf> {
-    let kinds = [COMDLG_FILTERSPEC { pszName: w!("*.exe"), pszSpec: w!("*.exe") }];
+    pick(&[COMDLG_FILTERSPEC { pszName: w!("*.exe"), pszSpec: w!("*.exe") }])
+}
+
+/// No kinds: any file.
+fn pick(kinds: &[COMDLG_FILTERSPEC]) -> Option<PathBuf> {
     // SAFETY: the texts live through the calls, and the path is freed once.
     unsafe {
         let window: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        window.SetFileTypes(&kinds).ok()?;
+        if !kinds.is_empty() {
+            window.SetFileTypes(kinds).ok()?;
+        }
         let options = window.GetOptions().ok()?;
         window.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM).ok()?;
         window.Show(Some(GetForegroundWindow())).ok()?;
@@ -104,6 +121,104 @@ pub fn browse(url: &str) {
         // SAFETY: the texts live through the call.
         unsafe {
             ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
+        }
+    }
+}
+
+/// The folder of the file, with the file marked. It does not open the file.
+fn show(path: &Path) {
+    // SAFETY: the text lives through the call, and the list is freed once.
+    unsafe {
+        let mut item = std::ptr::null_mut();
+        if SHParseDisplayName(&HSTRING::from(path), None, &mut item, 0, None).is_ok() {
+            let _ = SHOpenFolderAndSelectItems(item, None, 0);
+            CoTaskMemFree(Some(item.cast_const().cast()));
+        }
+    }
+}
+
+/// The program that a shortcut opens. One with orders inside is not followed: `cmd.exe` is a good file, and what the
+/// shortcut asks it to do may not be. The caller has started COM.
+pub fn target(path: &Path) -> Option<PathBuf> {
+    const LONGEST: usize = 32 * 1024;
+    if !path.extension()?.eq_ignore_ascii_case("lnk") || origin(path).is_some() {
+        return None;
+    }
+    let mut text = vec![0; LONGEST];
+    let long = |text: &[u16]| text.iter().position(|c| *c == 0).unwrap_or(text.len());
+    // SAFETY: the texts live through their calls, and Windows knows the size of the one that it writes.
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        link.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(path), STGM_READ).ok()?;
+        link.GetArguments(&mut text).ok()?;
+        if long(&text) > 0 {
+            return None;
+        }
+        link.GetPath(&mut text, std::ptr::null_mut(), 0).ok()?;
+    }
+    let found = PathBuf::from(OsString::from_wide(&text[..long(&text)]));
+    found.is_file().then_some(found)
+}
+
+/// What looks at a file of this PC.
+pub struct RealTools {
+    /// Where the key is kept.
+    folder: Option<PathBuf>,
+}
+
+impl RealTools {
+    /// In the thread that will use it.
+    pub fn open() -> Self {
+        // SAFETY: no pointers. The window that asks for a file needs it.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        Self { folder: Folders::of_this_pc().ok().map(|folders| folders.user) }
+    }
+}
+
+impl Tools for RealTools {
+    fn choose(&self) -> Option<PathBuf> {
+        pick(&[])
+    }
+
+    fn target(&self, path: &Path) -> Option<PathBuf> {
+        target(path)
+    }
+
+    fn read(&self, path: &Path, stop: &dyn Fn() -> bool) -> Result<Seen, ReadError> {
+        fingerprint(path, stop)
+    }
+
+    fn signed(&self, path: &Path) -> Signed {
+        Signed { signature: signature(path), origin: origin(path) }
+    }
+
+    fn scan(&self, path: &Path, stop: &dyn Fn() -> bool) -> Defender {
+        scan(path, stop)
+    }
+
+    fn ask(&self, sha256: &str, key: &Key) -> Result<Option<Known>, Trouble> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        let (status, text) = net::virustotal(sha256, key)?;
+        reply(status, &text, now)
+    }
+
+    fn show(&self, path: &Path) {
+        show(path);
+    }
+
+    fn browse(&self, url: &str) {
+        browse(url);
+    }
+
+    fn load_key(&self) -> Option<Key> {
+        key::load(self.folder.as_deref()?)
+    }
+
+    fn save_key(&self, key: Option<&Key>) -> std::io::Result<()> {
+        let folder = self.folder.as_deref().ok_or(std::io::ErrorKind::NotFound)?;
+        match key {
+            Some(key) => key::save(folder, key),
+            None => key::forget(folder),
         }
     }
 }

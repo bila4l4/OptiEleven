@@ -6,7 +6,9 @@ use std::sync::mpsc::{Sender, channel};
 use optieleven_core::history::Entry;
 use optieleven_core::link::Request;
 
+use crate::files::FileOrder;
 use crate::games::{Ask, GameOrder};
+use crate::guard::{self, Tools};
 use crate::shelf::{self, Asker, Shelf};
 use crate::state::{Message, Order, Settings};
 
@@ -22,11 +24,12 @@ pub trait Place {
     fn send(&mut self, request: Request, say: &Say);
 }
 
-/// The three threads: the changes, the games of this PC and the store.
+/// The threads: the changes, the games of this PC, the store and the check of files.
 pub struct Orders {
     place: Sender<Order>,
     shelf: Sender<GameOrder>,
     asker: Sender<Ask>,
+    guard: Sender<FileOrder>,
 }
 
 impl Orders {
@@ -35,20 +38,23 @@ impl Orders {
         let _ = match order {
             Order::Games(GameOrder::Ask(ask)) => self.asker.send(ask).is_ok(),
             Order::Games(order) => self.shelf.send(order).is_ok(),
+            Order::Files(order) => self.guard.send(order).is_ok(),
             order => self.place.send(order).is_ok(),
         };
     }
 }
 
 /// They end when the window drops the senders.
-pub fn start<P: Place>(
+pub fn start<P: Place, T: Tools>(
     open: impl FnOnce() -> P + Send + 'static,
     shelf: impl FnOnce() -> Shelf + Send + 'static,
     asker: impl FnOnce() -> Asker + Send + 'static,
+    tools: impl FnOnce() -> T + Send + 'static,
     say: impl Fn(Message) + Send + Sync + 'static,
 ) -> Orders {
     let say: Say = Arc::new(say);
     let (shelf, asker) = shelf::start(shelf, asker, say.clone());
+    let guard = guard::start(tools, say.clone());
     let (orders, received) = channel();
     std::thread::spawn(move || {
         let mut place = open();
@@ -59,9 +65,9 @@ pub fn start<P: Place>(
                 Order::ReadHistory => say(Message::HistoryRead(place.history())),
                 Order::Save(settings) => place.save(&settings),
                 // the others do it
-                Order::Games(_) => {}
+                Order::Games(_) | Order::Files(_) => {}
             }
         }
     });
-    Orders { place: orders, shelf, asker }
+    Orders { place: orders, shelf, asker, guard }
 }

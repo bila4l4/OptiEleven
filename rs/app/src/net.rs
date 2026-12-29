@@ -1,12 +1,16 @@
 //! One question to the network: GET, without cookies, without following to other places, and with a limit of size and time.
-//! It only goes to the addresses that `steam::is_allowed` accepts.
+//! It only goes to the addresses that `steam::is_allowed` accepts, and to VirusTotal with the fingerprint of a file.
 
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
+use optieleven_core::files::links::api_url;
+use optieleven_core::files::virustotal::Trouble;
 use optieleven_core::games::steam::is_allowed;
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::key::Key;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetError {
@@ -37,6 +41,20 @@ impl NetError {
             Self::NotAllowed | Self::Strange => {
                 "Steam ha respondido algo que OptiEleven no entiende."
             }
+        }
+    }
+}
+
+/// For the page of files. The rest of the answers of VirusTotal are read in `reply`.
+impl From<NetError> for Trouble {
+    fn from(error: NetError) -> Self {
+        match error {
+            NetError::Offline => Self::Offline,
+            NetError::Slow => Self::Slow,
+            NetError::Busy => Self::Limit,
+            NetError::Proxy => Self::Proxy,
+            NetError::Down => Self::Down,
+            NetError::Missing | NetError::NotAllowed | NetError::Strange => Self::Strange,
         }
     }
 }
@@ -77,13 +95,34 @@ fn from_windows(error: windows::core::Error) -> NetError {
     }
 }
 
-/// The whole answer, if it is not longer than `most`.
+/// The whole answer of Steam, if it is not longer than `most`.
 pub fn get(url: &str, most: usize) -> Result<Vec<u8>, NetError> {
-    const EACH: i32 = 10_000;
-    const ALL: Duration = Duration::from_secs(20);
     if !is_allowed(url) {
         return Err(NetError::NotAllowed);
     }
+    match ask(url, most, "")? {
+        (200, body) => Ok(body),
+        (404 | 410, _) => Err(NetError::Missing),
+        (407, _) => Err(NetError::Proxy),
+        (429, _) => Err(NetError::Busy),
+        (500.., _) => Err(NetError::Down),
+        _ => Err(NetError::Strange),
+    }
+}
+
+/// What VirusTotal says of a file: the number and the text of its answer. The key goes nowhere else.
+pub fn virustotal(sha256: &str, key: &Key) -> Result<(u32, String), NetError> {
+    // with the names that each antivirus gives to a threat
+    const MOST: usize = 4 << 20;
+    let url = api_url(sha256).ok_or(NetError::NotAllowed)?;
+    let (status, body) = ask(&url, MOST, &format!("x-apikey: {}", key.text()))?;
+    Ok((status, String::from_utf8_lossy(&body).into_owned()))
+}
+
+/// `header` is one whole line, or nothing. Every caller says first where it goes.
+fn ask(url: &str, most: usize, header: &str) -> Result<(u32, Vec<u8>), NetError> {
+    const EACH: i32 = 10_000;
+    const ALL: Duration = Duration::from_secs(20);
     let start = Instant::now();
     let rest = url.strip_prefix("https://").ok_or(NetError::NotAllowed)?;
     let slash = rest.find('/').ok_or(NetError::NotAllowed)?;
@@ -114,19 +153,14 @@ pub fn get(url: &str, most: usize) -> Result<Vec<u8>, NetError> {
             WINHTTP_OPTION_DISABLE_FEATURE,
             WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION,
         )?;
-        WinHttpSendRequest(request.0, None, None, 0, 0, 0).map_err(from_windows)?;
+        let header: Vec<u16> = header.encode_utf16().collect();
+        let header = (!header.is_empty()).then_some(&header[..]);
+        WinHttpSendRequest(request.0, header, None, 0, 0, 0).map_err(from_windows)?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(from_windows)?;
         // the other two have to stay open while this one is read
         (request, server, session)
     };
-    match status(&request.0)? {
-        200 => {}
-        404 | 410 => return Err(NetError::Missing),
-        407 => return Err(NetError::Proxy),
-        429 => return Err(NetError::Busy),
-        500.. => return Err(NetError::Down),
-        _ => return Err(NetError::Strange),
-    }
+    let status = status(&request.0)?;
     let mut body = Vec::new();
     let mut part = vec![0_u8; 64 * 1024];
     loop {
@@ -137,7 +171,7 @@ pub fn get(url: &str, most: usize) -> Result<Vec<u8>, NetError> {
         }
         .map_err(from_windows)?;
         if read == 0 {
-            return Ok(body);
+            return Ok((status, body));
         }
         body.extend_from_slice(&part[..read as usize]);
         if body.len() > most {
