@@ -118,4 +118,23 @@ jobs:
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Install3.Tests.ps1 -Output Detailed -PassThru
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 11) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 12) { exit 1 }
+
+  # the package as a release would have it. The one of the tests above reads its updates from a folder, and this one cannot
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          build\Build3.ps1 -Version v3.0.0 -Dist dist
+          # SignPath gives the zip back signed, and the installer is made again with it
+          build\Build3.ps1 -Version v3.0.0 -Dist dist -SetupOnly
+          $sums = (Get-Content dist\SHA256SUMS.txt -Raw).Trim()
+          $now = foreach ($f in 'OptiEleven.zip', 'OptiEleven-Setup.exe') { "$((Get-FileHash dist\$f).Hash.ToLower())  $f" }
+          if ($sums -ne ($now -join "`n")) { throw 'SHA256SUMS.txt is not of these files' }
+          Get-ChildItem dist\OptiEleven -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { "$((Get-AuthenticodeSignature -LiteralPath $_.FullName).Status) $($_.Name)" } | Where-Object { $_ -notmatch '^Valid' }
+          Get-ChildItem dist\OptiEleven\licenses | ForEach-Object { "$($_.Length) $($_.Name)" }
