@@ -2,12 +2,14 @@
 
 use optieleven_admin::work::Work;
 use optieleven_core::catalog;
+use optieleven_core::check::facts::From;
+use optieleven_core::check::rules::DefenderJob;
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
-use optieleven_core::system::System;
+use optieleven_core::system::{Kind, System};
 
 const SEEN: (&str, &str) =
     (r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt");
@@ -177,4 +179,64 @@ fn does_not_give_priority_to_anything_else() {
     let said = pc.apply(&["game-priority|witcher3.exe"]);
     assert!(!error_of(&said[0]).is_empty());
     assert!(pc.untouched());
+}
+
+#[test]
+fn asks_defender() {
+    let mut pc = Pc::new();
+    let ask = |job| Request::Defender { job };
+    let said = pc.ask(ask(DefenderJob::Scan));
+    assert_eq!(said, [step("defender|scan"), done("defender|scan", true), Event::End]);
+    assert_eq!(pc.work.sys.defender, [DefenderJob::Scan]);
+    pc.work.sys.fail_on.insert("defender".into());
+    let said = pc.ask(ask(DefenderJob::On));
+    assert!(
+        !error_of(&said[1]).is_empty()
+            && matches!(&said[1], Event::Done { state: Some(false), .. })
+    );
+    assert!(pc.untouched(), "nothing to undo");
+}
+
+const RUN: &str = r"HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+const APPROVED: &str =
+    r"HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+fn starts(pc: &mut Pc, name: &str, command: &str) {
+    pc.work.sys.set_reg(RUN, name, &command.into(), Kind::String).unwrap();
+}
+
+fn turn(name: &str, off: bool) -> Request {
+    Request::Startup { from: From::User, name: name.into(), off }
+}
+
+#[test]
+fn a_program_that_is_gone_does_not_open_any_more() {
+    let mut pc = Pc::new();
+    starts(&mut pc, "Example", r#""C:\OptiEleven no existe\a.exe" -min"#);
+    let id = "startup|user|Example";
+    assert_eq!(pc.ask(turn("Example", true)), [step(id), done(id, true), Event::End]);
+    let state = pc.work.sys.reg(APPROVED, "Example").unwrap();
+    assert_eq!((state.kind, &state.value[0]), (Some(Kind::Binary), &3.into()));
+    // the command stays where it was
+    assert!(pc.work.sys.reg(RUN, "Example").unwrap().exists);
+    assert_eq!(pc.ask(turn("Example", false)), [step(id), done(id, false), Event::End]);
+    assert!(!pc.work.sys.reg(APPROVED, "Example").unwrap().exists);
+    assert_eq!(pc.work.history.all().len(), 2);
+}
+
+/// The window could be lying.
+#[test]
+fn one_that_is_there_is_not_touched() {
+    let mut pc = Pc::new();
+    let program = pc.folder.path().join("a.exe");
+    std::fs::write(&program, "x").unwrap();
+    starts(&mut pc, "There", program.to_str().unwrap());
+    starts(&mut pc, "NoPath", "rundll32.exe x.dll");
+    for name in ["There", "NoPath", "Nobody", ""] {
+        let said = pc.ask(turn(name, true));
+        assert!(!error_of(&said[0]).is_empty() && said.len() == 2, "{name}: {said:?}");
+        assert!(!pc.work.sys.reg(APPROVED, name).unwrap().exists);
+    }
+    let folder = Request::Startup { from: From::UserFolder, name: "a.lnk".into(), off: true };
+    assert!(!error_of(&pc.ask(folder)[0]).is_empty());
 }

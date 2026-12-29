@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::check::rules::DefenderJob;
+
 /// The kinds of registry values, with the names that .NET gives them: the undo copies have them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Kind {
@@ -140,6 +142,8 @@ pub trait System {
 
     /// It can take a minute.
     fn restore_point(&mut self) -> Result<()>;
+    /// The scan takes some minutes.
+    fn defender(&mut self, job: DefenderJob) -> Result<()>;
 }
 
 /// The bytes that Windows keeps for this value.

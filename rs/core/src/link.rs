@@ -1,14 +1,17 @@
 //! What the window and the administrator program say to each other: one JSON object in each line.
 //!
 //! The window has no administrator rights, so what it says is not trusted: only these actions, with ids that are looked up
-//! in the catalogue, and the bare name of a program to give it priority. There is no way to name a file, a command or a
-//! value.
+//! in the catalogue, the bare name of a program to give it priority, and the name of one that opens with Windows. There is no
+//! way to name a file, a command or a value.
 
 use std::io::{BufRead, Error, ErrorKind, Read, Result, Write};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use windows::Win32::System::Com::CoCreateGuid;
+
+use crate::check::facts::From;
+use crate::check::rules::DefenderJob;
 
 const LONGEST_LINE: u64 = 64 * 1024;
 const NAME: &str = "OptiEleven-";
@@ -28,6 +31,15 @@ pub enum Request {
     Priority {
         program: String,
         on: bool,
+    },
+    Defender {
+        job: DefenderJob,
+    },
+    /// A program that opens with Windows and is not there any more: turned off, or as it was.
+    Startup {
+        from: From,
+        name: String,
+        off: bool,
     },
 }
 

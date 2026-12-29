@@ -1,7 +1,10 @@
 //! What it does with each request of the window. The window is not trusted: an id counts only if it is in the catalogue
 //! that is inside this program.
 
+use std::path::Path;
+
 use optieleven_core::catalog::Tweak;
+use optieleven_core::check::fixes::{defender_id, is_dead, startup, startup_id};
 use optieleven_core::engine::{self, Engine, Mode, Special};
 use optieleven_core::games::library::windows_folder;
 use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
@@ -50,6 +53,23 @@ impl<S: System> Work<S> {
                     None => say(refused(
                         format!("{PRIORITY}{program}"),
                         "Ese programa no es de un juego.",
+                    )),
+                }
+            }
+            Request::Defender { job } => {
+                let id = defender_id(job).to_string();
+                say(Event::Step { id: id.clone() });
+                let error = self.sys.defender(job).err().map(|e| e.message);
+                say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
+            }
+            Request::Startup { from, name, off } => {
+                let there = |path: &Path| path.try_exists().unwrap_or(true);
+                let is_dead = || is_dead(&self.sys, from, &name, &there);
+                match startup(from, &name).filter(|_| !off || is_dead()) {
+                    Some(t) => self.make(&t, if off { Mode::Apply } else { Mode::Undo }, say),
+                    None => say(refused(
+                        startup_id(from, &name),
+                        "Ese programa sigue en el PC, así que no se toca.",
                     )),
                 }
             }

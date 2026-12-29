@@ -1,10 +1,10 @@
 //! Restore points, through the `SystemRestore` class of WMI, which is the documented way.
 
 use windows::Win32::System::Variant::VARIANT;
-use windows::core::{BSTR, HRESULT, HSTRING, Result as WinResult};
+use windows::core::HRESULT;
 
 use crate::system::{Error, Result, why};
-use crate::wmi::connect;
+use crate::wmi;
 
 const CLASS: &str = "SystemRestore";
 const MODIFY_SETTINGS: i32 = 12;
@@ -32,7 +32,7 @@ pub fn make(description: &str) -> Result<()> {
 }
 
 fn call(method: &str, arguments: &[(&str, VARIANT)]) -> Result<()> {
-    match run(method, arguments) {
+    match wmi::call(r"ROOT\DEFAULT", CLASS, method, arguments) {
         Ok(0) => Ok(()),
         Ok(SERVICE_DISABLED) => Err(Error {
             message: "La Protección del sistema está desactivada en Windows.".into(),
@@ -48,41 +48,5 @@ fn call(method: &str, arguments: &[(&str, VARIANT)]) -> Result<()> {
             code: Some(e.code().0),
         }),
         Err(e) => Err(Error { message: why(&e), code: Some(e.code().0) }),
-    }
-}
-
-/// The number that the method returns.
-fn run(method: &str, arguments: &[(&str, VARIANT)]) -> WinResult<i32> {
-    let (class_name, method_name) = (BSTR::from(CLASS), BSTR::from(method));
-    // SAFETY: calls to objects of Windows that live until the end of the block.
-    unsafe {
-        let wmi = connect(r"ROOT\DEFAULT")?;
-        let mut class = None;
-        wmi.GetObject(&class_name, Default::default(), None, Some(&mut class), None)?;
-        let mut inputs = None;
-        class.ok_or_else(windows::core::Error::empty)?.GetMethod(
-            &HSTRING::from(method),
-            0,
-            &mut inputs,
-            std::ptr::null_mut(),
-        )?;
-        let inputs = inputs.ok_or_else(windows::core::Error::empty)?.SpawnInstance(0)?;
-        for (name, value) in arguments {
-            inputs.Put(&HSTRING::from(*name), 0, value, 0)?;
-        }
-        let mut output = None;
-        wmi.ExecMethod(
-            &class_name,
-            &method_name,
-            Default::default(),
-            None,
-            &inputs,
-            Some(&mut output),
-            None,
-        )?;
-        let mut result = VARIANT::default();
-        let output = output.ok_or_else(windows::core::Error::empty)?;
-        output.Get(&HSTRING::from("ReturnValue"), 0, &mut result, None, None)?;
-        i32::try_from(&result)
     }
 }

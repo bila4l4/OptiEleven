@@ -640,3 +640,53 @@ fn odd_programs() {
     assert!(odd::hides("factura.pdf.exe") && odd::hides("foto\u{202e}gpj.exe"));
     assert!(!odd::hides("foto.jpg.lnk") && !odd::hides("foto.jpg") && !odd::hides("a.b.exe"));
 }
+
+// ---------- reading this PC, without changing anything
+
+#[test]
+fn how_old_a_driver_is() {
+    let months = |date| optieleven_core::check::read::months(date, TODAY);
+    assert_eq!(months("20261220000000.000000-000"), Some(0));
+    assert_eq!(months("20251229000000.000000-000"), Some(12));
+    assert_eq!(months("20241015000000.000000-000"), Some(26));
+    assert_eq!(months("20060621000000.000000-000"), None, "the ones of Windows are made up");
+    assert_eq!(months("20270101000000.000000-000"), None, "the clock is wrong");
+    for bad in ["", "x", "20261399000000.000000-000", "ñandúñandú"] {
+        assert_eq!(months(bad), None, "{bad}");
+    }
+}
+
+/// Only what is true in any PC.
+#[test]
+fn this_pc() {
+    let parts = std::sync::Mutex::new(Vec::new());
+    let start = std::time::Instant::now();
+    let facts = optieleven_core::check::read::read(&|part| parts.lock().unwrap().push(part));
+    if std::env::var_os("SHOW_PC").is_some() {
+        println!("{:?}\n{facts:#?}", start.elapsed());
+        let words = Words::new("es");
+        for point in report(&facts).points {
+            let text: Vec<_> = point.text.iter().map(|phrase| phrase.of(&words)).collect();
+            println!(
+                "{:?} {}: {} {}",
+                point.level,
+                point.key,
+                point.title.of(&words),
+                text.join(" ")
+            );
+        }
+    }
+    let windows = facts.windows.expect("the version of Windows");
+    assert!(windows.build >= 17763 && windows.today >= TODAY, "{windows:?}");
+    assert!(facts.cpu.is_some_and(|name| name.len() > 3));
+    assert!(facts.crashes.is_some(), "the event log");
+    let disks = facts.disks.expect("the disks");
+    assert_eq!(disks.iter().filter(|disk| disk.windows).count(), 1, "{disks:?}");
+    let volume = disks[0].volumes[0];
+    assert!(volume.free > 0 && volume.free < volume.size, "{volume:?}");
+    assert!(facts.startup.is_some() && facts.odd.is_some());
+    let mut parts = parts.into_inner().unwrap();
+    parts.sort_unstable();
+    let all = [Part::Cpu, Part::Ram, Part::Gpu, Part::Disk(0), Part::Screen, Part::Windows];
+    assert_eq!(parts, all, "each one once");
+}

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::check::rules::DefenderJob;
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
 };
@@ -27,6 +28,7 @@ pub struct FakeSystem {
     pub onedrive: bool,
     pub onedrive_block: Option<String>,
     pub restore_points: usize,
+    pub defender: Vec<DefenderJob>,
 }
 
 impl FakeSystem {
@@ -217,6 +219,12 @@ impl System for FakeSystem {
     fn restore_point(&mut self) -> Result<()> {
         self.may_change("restore point")?;
         self.restore_points += 1;
+        Ok(())
+    }
+
+    fn defender(&mut self, job: DefenderJob) -> Result<()> {
+        self.may_change("defender")?;
+        self.defender.push(job);
         Ok(())
     }
 }

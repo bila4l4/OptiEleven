@@ -38,7 +38,7 @@ impl Folders {
     }
 }
 
-fn known(id: &GUID) -> Result<PathBuf> {
+pub(crate) fn known(id: &GUID) -> Result<PathBuf> {
     // SAFETY: Windows gives a text that has to be freed, also when it fails.
     unsafe {
         let text = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)

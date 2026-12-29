@@ -35,7 +35,7 @@ fn with<const N: usize>(text: &'static str, parts: [&dyn ToString; N]) -> Phrase
 }
 
 /// Without what could turn the text around or break it: names are written by anybody.
-fn clean(name: &str) -> String {
+pub(super) fn clean(name: &str) -> String {
     const MOST: usize = 80;
     let shown = name::shown(name).replace(char::is_control, " ");
     if shown.chars().count() <= MOST {
@@ -324,7 +324,7 @@ fn security(facts: &Facts, points: &mut Points) {
             points.add("updates", part, Level::Risk, title, vec![text], fix);
         } else if updates.restart && days_on >= DAYS_ON {
             let text = with(
-                "Hay una actualización a medias y el PC lleva {0} días encendido.",
+                "Hay una actualización a medias y el PC lleva {0} días sin reiniciar.",
                 [&days_on],
             );
             points.add("updates", part, Level::Better, t("Falta reiniciar"), vec![text], fix);
@@ -710,7 +710,11 @@ fn others(facts: &Facts, points: &mut Points) {
             Part::Windows,
             Level::Better,
             t("Un aparato no funciona bien"),
-            vec![with("Windows no tiene un controlador que le sirva a {0}.", [first])],
+            vec![if first.is_empty() {
+                t("Windows no sabe qué es ni tiene un controlador que le sirva.")
+            } else {
+                with("Windows no tiene un controlador que le sirva a {0}.", [first])
+            }],
             Some(Fix::Open(Place::Drivers)),
         );
     }

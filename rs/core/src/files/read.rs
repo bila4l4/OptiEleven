@@ -186,7 +186,8 @@ fn is_active() -> bool {
     })
 }
 
-fn program() -> Option<PathBuf> {
+/// The one of Defender for commands.
+pub(crate) fn program() -> Option<PathBuf> {
     const NAME: &str = "MpCmdRun.exe";
     let folder = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let first = folder("ProgramFiles")?.join("Windows Defender").join(NAME);

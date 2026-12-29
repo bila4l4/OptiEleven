@@ -1,6 +1,7 @@
 //! The real Windows.
 
 mod apps;
+mod defender;
 mod power;
 mod restore;
 
@@ -19,7 +20,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
     REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW,
-    RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::Win32::System::Services::{
     ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService,
@@ -37,6 +38,7 @@ use windows::core::{BSTR, HSTRING, PCWSTR, PWSTR};
 
 pub use apps::onedrive_block;
 
+use crate::check::rules::DefenderJob;
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode, why,
 };
@@ -301,6 +303,10 @@ impl System for RealSystem {
         }
         made
     }
+
+    fn defender(&mut self, job: DefenderJob) -> Result<()> {
+        defender::run(job)
+    }
 }
 
 /// `C:\Windows\System32`, asked to Windows: the variables of the environment can be changed by the person.
@@ -354,6 +360,11 @@ fn is_missing(e: &windows::core::Error) -> bool {
 /// The names of the keys right below. None is also what comes out when the key is not there or cannot be read.
 pub fn subkeys(path: &str) -> Vec<String> {
     Key::open(path, false).ok().flatten().map_or_else(Vec::new, |key| key.names())
+}
+
+/// The names of the values of a key, in the same way.
+pub(crate) fn values(path: &str) -> Vec<String> {
+    Key::open(path, false).ok().flatten().map_or_else(Vec::new, |key| key.values())
 }
 
 struct Key(HKEY);
@@ -412,6 +423,19 @@ impl Key {
             // SAFETY: `length` is the size of `name`, and both live through the call.
             let result =
                 unsafe { RegEnumKeyExW(self.0, index, place, &mut length, None, None, None, None) };
+            result.is_ok().then(|| String::from_utf16_lossy(&name[..length as usize]))
+        };
+        (0..).map_while(one).collect()
+    }
+
+    fn values(&self) -> Vec<String> {
+        let one = |index| {
+            let mut name = vec![0_u16; 16_384]; // the longest that Windows allows, and its end
+            let mut length = 16_384;
+            let place = Some(PWSTR(name.as_mut_ptr()));
+            // SAFETY: `length` is the size of `name`, and both live through the call.
+            let result =
+                unsafe { RegEnumValueW(self.0, index, place, &mut length, None, None, None, None) };
             result.is_ok().then(|| String::from_utf16_lossy(&name[..length as usize]))
         };
         (0..).map_while(one).collect()
