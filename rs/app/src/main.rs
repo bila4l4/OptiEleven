@@ -31,6 +31,10 @@ fn main() -> ExitCode {
     if start.demo && !cfg!(feature = "demo") {
         return ExitCode::SUCCESS;
     }
+    #[cfg(feature = "demo")]
+    if start.demo && start.bar {
+        return ended(&optieleven_app::demo_bar::run(start.language.as_deref().unwrap_or("en")));
+    }
     let opened = match start.does {
         Does::Window => return window(start),
         Does::Check => {

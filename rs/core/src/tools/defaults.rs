@@ -40,6 +40,18 @@ impl Kind {
     pub const ALL: [Self; 6] =
         [Self::Browser, Self::Mail, Self::Pdf, Self::Photos, Self::Videos, Self::Music];
 
+    /// In Spanish, like all the texts in the code.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Browser => "Navegador",
+            Self::Mail => "Correo",
+            Self::Pdf => "Archivos PDF",
+            Self::Photos => "Fotos",
+            Self::Videos => "Vídeos",
+            Self::Music => "Música",
+        }
+    }
+
     fn asked(self) -> Asked<'static> {
         match self {
             Self::Browser => Asked::Scheme("https"),

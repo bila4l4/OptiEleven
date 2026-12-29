@@ -4,12 +4,14 @@
 #![windows_subsystem = "windows"]
 
 mod menu;
+mod watch;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+use optieleven_bar::{Bar, Button, Place, Said};
 use optieleven_core::folders::Folders;
 use optieleven_core::icon::{Screen, Wants, Watch, set_start, starts, startup_folder};
 use optieleven_core::install::removal::{QUIET, REMOVE, remove};
@@ -18,6 +20,8 @@ use optieleven_core::live::memory;
 use optieleven_core::ours::{self, Lock};
 use optieleven_core::real::{RealSystem, system_folder};
 use optieleven_core::session::person::trim;
+use optieleven_core::tools::defaults::{self, Kept, Kind};
+use optieleven_core::tools::toolbox::Tool;
 use optieleven_core::words::{Words, language, windows_language};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -26,19 +30,24 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_NONE, NIM_ADD, NIM_DELETE,
-    NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFY_ICON_DATA_FLAGS, NOTIFYICON_VERSION_4,
-    NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIM_MODIFY, NIM_SETVERSION, NIN_BALLOONUSERCLICK, NIN_SELECT, NOTIFY_ICON_DATA_FLAGS,
+    NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 use menu::Choice;
+use watch::Popups;
 
 /// What the icon sends to its window.
 const ICON: u32 = WM_APP + 1;
 /// The same as `NIN_SELECT`, with the keyboard.
 const KEY_SELECT: u32 = NIN_SELECT | 1;
 const TIMER: usize = 1;
+/// While there are windows to look at.
+const SOON: usize = 2;
+/// While the bar is there.
+const PULSE: usize = 3;
 const KEYS: i32 = 1;
 
 struct Tray {
@@ -51,6 +60,11 @@ struct Tray {
     /// Windows sends it when the taskbar starts again, without any icon.
     taskbar: u32,
     changed: u32,
+    popups: Option<Popups>,
+    /// With what it says of each button.
+    bar: Option<(Bar, [String; 3])>,
+    /// The page that a click on the last notice opens.
+    about: Option<&'static str>,
 }
 
 thread_local! {
@@ -140,15 +154,26 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
         }
         // the low part is what happened
         ICON => match l.0 as u32 & 0xffff {
-            NIN_SELECT | KEY_SELECT => open("--small"),
+            NIN_SELECT | KEY_SELECT => open(&["--small"]),
+            NIN_BALLOONUSERCLICK => {
+                let mut page = None;
+                with(|tray| page = tray.about.take());
+                if let Some(page) = page {
+                    open(&["--page", page]);
+                }
+            }
             WM_CONTEXTMENU => {
                 let at = (w.0 as u16 as i16, (w.0 >> 16) as u16 as i16);
                 ask(window, at.0.into(), at.1.into());
             }
             _ => {}
         },
-        WM_HOTKEY => open("--small"),
-        WM_TIMER => with(Tray::look),
+        WM_HOTKEY => open(&["--small"]),
+        WM_TIMER => with(|tray| match w.0 {
+            SOON => tray.soon(),
+            PULSE => tray.pulse(),
+            _ => tray.look(),
+        }),
         _ => with(|tray| {
             if message == tray.taskbar {
                 tray.add();
@@ -180,8 +205,8 @@ fn ask(window: HWND, x: i32, y: i32) {
     let Some((lines, right_to_left)) = lines else { return };
     // without keeping the tray: while the menu is open, other messages come
     match menu::open(window, &lines, right_to_left, x, y) {
-        Some(Choice::Small) => open("--small"),
-        Some(Choice::Whole) => open(""),
+        Some(Choice::Small) => open(&["--small"]),
+        Some(Choice::Whole) => open(&[]),
         Some(Choice::Start) => {
             let program = std::env::current_exe().unwrap_or_default();
             let done = startup_folder()
@@ -211,11 +236,10 @@ fn system() -> RealSystem {
 }
 
 /// If it is open already, the new one brings it to the front and leaves.
-fn open(which: &str) {
+fn open(which: &[&str]) {
     ours::let_others_show();
     let program = std::env::current_exe().map(|own| own.with_file_name("OptiEleven.exe"));
     if let Ok(program) = program {
-        let which = (!which.is_empty()).then_some(which);
         let _ = Command::new(program).args(which).spawn();
     }
 }
@@ -233,6 +257,9 @@ impl Tray {
             since: Instant::now(),
             taskbar,
             changed: ours::changed(),
+            popups: None,
+            bar: None,
+            about: None,
         }
     }
 
@@ -248,6 +275,107 @@ impl Tray {
                 let both = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
                 let _ = RegisterHotKey(Some(self.window), KEYS, both, 'B'.into());
             }
+        }
+        self.start_popups();
+        self.start_bar();
+        self.look_at_defaults();
+    }
+
+    fn start_popups(&mut self) {
+        let Some(folder) = self.folder.as_deref().filter(|_| self.wants.popups) else {
+            self.popups = None;
+            return;
+        };
+        match &mut self.popups {
+            Some(popups) => popups.read(),
+            none => *none = Popups::start(folder),
+        }
+    }
+
+    /// One that has just appeared, or that came to the front.
+    fn appeared(&mut self, window: HWND, front: bool) {
+        if self.popups.as_mut().is_some_and(|popups| popups.appeared(window, front)) {
+            // SAFETY: the window is of this thread.
+            unsafe { SetTimer(Some(self.window), SOON, 250, None) };
+        }
+    }
+
+    fn soon(&mut self) {
+        if !self.popups.as_mut().is_some_and(Popups::tick) {
+            // SAFETY: the window is of this thread.
+            let _ = unsafe { KillTimer(Some(self.window), SOON) };
+        }
+    }
+
+    fn start_bar(&mut self) {
+        if !self.wants.bar {
+            self.bar = None;
+            // SAFETY: the window is of this thread.
+            let _ = unsafe { KillTimer(Some(self.window), PULSE) };
+            return;
+        }
+        let texts = ["Liberar memoria", "Recortar la pantalla", "Abrir la ventana pequeña"]
+            .map(|text| self.words.t(text));
+        // another language
+        if self.bar.as_ref().is_some_and(|(_, old)| *old == texts) {
+            return;
+        }
+        self.bar = None;
+        let file = self.folder.as_deref().map(|folder| folder.join("bar.json"));
+        let place: Option<Place> = file
+            .as_deref()
+            .and_then(|file| std::fs::read_to_string(file).ok())
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let say = move |said| match said {
+            Said::Pressed(Button::Free) => {
+                std::thread::spawn(trim);
+            }
+            Said::Pressed(Button::Cut) => {
+                Tool::Cut.open();
+            }
+            Said::Pressed(Button::Open) => open(&["--small"]),
+            Said::Moved(place) => {
+                if let (Some(file), Ok(text)) = (&file, serde_json::to_string(&place)) {
+                    let _ = std::fs::write(file, text);
+                }
+            }
+        };
+        let bar = Bar::open(place, texts.clone(), used(), Box::new(say)).ok();
+        self.bar = bar.map(|bar| (bar, texts));
+        // SAFETY: the window is of this thread.
+        unsafe { SetTimer(Some(self.window), PULSE, 2_000, None) };
+        self.pulse();
+    }
+
+    fn pulse(&self) {
+        if let Some((bar, _)) = &self.bar {
+            bar.hide(Screen::now() == Screen::Busy);
+            bar.tell(used());
+        }
+    }
+
+    /// Whether another app opens now what one that the person chose opened.
+    fn look_at_defaults(&mut self) {
+        let Some(folder) = self.folder.clone().filter(|_| self.wants.defaults) else { return };
+        let mut kept = Kept::load(&folder);
+        let old = kept.clone();
+        let now = defaults::read();
+        let changed = kept.look(&now, &defaults::is_there);
+        if kept != old {
+            let _ = kept.save(&folder);
+        }
+        let text = |kind: &Kind| {
+            let (now, before) = (now.get(kind)?, kept.before.get(kind)?);
+            let what = self.words.t(kind.name());
+            Some(
+                self.words
+                    .with("{0}: ahora es {1}. Antes era {2}.", &[&what, &now.name, &before.name]),
+            )
+        };
+        let texts: Vec<_> = changed.iter().filter_map(text).collect();
+        if !texts.is_empty() {
+            self.say(&texts.join("\n"));
+            self.about = Some("tools");
         }
     }
 
@@ -280,7 +408,8 @@ impl Tray {
         }
     }
 
-    fn say(&self, text: &str) {
+    fn say(&mut self, text: &str) {
+        self.about = None;
         let mut data = self.data(NIF_INFO);
         write(&mut data.szInfoTitle, "OptiEleven");
         write(&mut data.szInfo, text);
@@ -290,7 +419,7 @@ impl Tray {
     }
 
     /// Only once, also for who comes from 2.9: the same file says so.
-    fn welcome(&self) {
+    fn welcome(&mut self) {
         let Some(folder) = self.folder.as_deref().and_then(|folder| folder.parent()) else {
             return;
         };
@@ -311,13 +440,12 @@ impl Tray {
 
     /// Each minute.
     fn look(&mut self) {
-        let memory = memory();
-        if !self.wants.low_memory || memory.total == 0 {
+        self.look_at_defaults();
+        if !self.wants.low_memory {
             self.watch = Watch::default();
             return;
         }
-        let used = 1.0 - memory.free as f64 / memory.total as f64;
-        if self.watch.is_due(used, Screen::now(), self.since.elapsed()) {
+        if self.watch.is_due(used(), Screen::now(), self.since.elapsed()) {
             // it looks at every program: the menu does not wait for that
             std::thread::spawn(trim);
         }
@@ -327,6 +455,12 @@ impl Tray {
         // SAFETY: `data` lives through the call.
         let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &self.data(NOTIFY_ICON_DATA_FLAGS(0))) };
     }
+}
+
+/// The part of the memory in use, from 0 to 1.
+fn used() -> f64 {
+    let memory = memory();
+    if memory.total == 0 { 0.0 } else { 1.0 - memory.free as f64 / memory.total as f64 }
 }
 
 /// What fits, and a zero at the end.

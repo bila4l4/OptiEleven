@@ -179,6 +179,7 @@ name = "optieleven-app"
 version = "3.0.0"
 dependencies = [
  "optieleven-admin",
+ "optieleven-bar",
  "optieleven-core",
  "serde",
  "serde_json",
@@ -197,6 +198,15 @@ dependencies = [
  "optieleven-core",
  "windows",
  "winresource",
+]
+
+[[package]]
+name = "optieleven-bar"
+version = "3.0.0"
+dependencies = [
+ "serde",
+ "windows",
+ "windows-numerics",
 ]
 
 [[package]]
@@ -234,7 +244,9 @@ dependencies = [
 name = "optieleven-tray"
 version = "3.0.0"
 dependencies = [
+ "optieleven-bar",
  "optieleven-core",
+ "serde_json",
  "windows",
  "winresource",
 ]

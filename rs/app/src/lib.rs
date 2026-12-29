@@ -7,6 +7,8 @@ pub mod clean;
 #[cfg(feature = "demo")]
 pub mod demo;
 #[cfg(feature = "demo")]
+pub mod demo_bar;
+#[cfg(feature = "demo")]
 pub mod demo_check;
 #[cfg(feature = "demo")]
 pub mod demo_files;

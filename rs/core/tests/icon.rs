@@ -13,7 +13,7 @@ fn the_icon_reads_what_the_window_saved() {
     let text = r#"{"language":"fr","low_memory":true,"keys":false,"details":true}"#;
     std::fs::write(folder.path().join("settings.json"), text).unwrap();
     let wants = Wants::load(folder.path());
-    assert_eq!(wants, Wants { language: Some("fr".into()), low_memory: true, keys: false });
+    assert_eq!(wants, Wants { language: Some("fr".into()), low_memory: true, ..Wants::default() });
 }
 
 #[test]
@@ -26,7 +26,8 @@ fn what_was_chosen_in_2_9_counts_until_3_0_saves_something() {
     std::fs::write(folder.path().join("keys.txt"), "").unwrap();
     std::fs::write(folder.path().join("auto.txt"), "").unwrap();
     std::fs::write(data.join("lang.txt"), "\u{feff}ar\r\n").unwrap();
-    let old = Wants { language: Some("ar".into()), low_memory: true, keys: true };
+    let old =
+        Wants { language: Some("ar".into()), low_memory: true, keys: true, ..Wants::default() };
     assert_eq!(Wants::load(&data), old);
     std::fs::write(data.join("settings.json"), "{}").unwrap();
     assert_eq!(Wants::load(&data), Wants::default());

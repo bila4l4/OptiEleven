@@ -24,6 +24,8 @@ pub struct Start {
     pub demo: bool,
     /// The small window, of the icon next to the clock.
     pub small: bool,
+    /// The floating bar alone, to see it. Only the made-up one takes it: the real one is of the icon.
+    pub bar: bool,
     pub page: Option<Page>,
     /// Only the made-up one takes it.
     pub language: Option<String>,
@@ -38,6 +40,7 @@ impl Start {
             match word.to_lowercase().as_str() {
                 "--demo" => start.demo = true,
                 "--small" => start.small = true,
+                "--bar" => start.bar = true,
                 "--check" => start.does = Does::Check,
                 "--page" | "-page" => {
                     start.page = words.next().and_then(|name| Page::named(&name));

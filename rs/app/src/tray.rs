@@ -46,3 +46,9 @@ impl Tray {
         self.wanted.take().is_some_and(|wanted| wanted != starts)
     }
 }
+
+/// What each button of the floating bar does, in its order.
+pub fn bar_texts(words: &optieleven_core::words::Words) -> [String; 3] {
+    ["Liberar memoria", "Recortar la pantalla", "Abrir la ventana pequeña"]
+        .map(|text| words.t(text))
+}

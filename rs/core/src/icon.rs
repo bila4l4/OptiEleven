@@ -32,6 +32,12 @@ pub struct Wants {
     pub low_memory: bool,
     /// Ctrl + Alt + B opens the small window.
     pub keys: bool,
+    /// The floating bar.
+    pub bar: bool,
+    /// To note the windows that open by themselves, and close the ones that the person chose.
+    pub popups: bool,
+    /// To say when another app opens the web pages, the PDF files...
+    pub defaults: bool,
 }
 
 impl Wants {
@@ -44,7 +50,12 @@ impl Wants {
         }
         let language = read("lang.txt");
         let language = language.map(|text| text.trim_start_matches('\u{feff}').trim().to_string());
-        Self { language, low_memory: of_2_9(folder, "auto.txt"), keys: of_2_9(folder, "keys.txt") }
+        Self {
+            language,
+            low_memory: of_2_9(folder, "auto.txt"),
+            keys: of_2_9(folder, "keys.txt"),
+            ..Self::default()
+        }
     }
 }
 
