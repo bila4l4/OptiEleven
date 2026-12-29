@@ -1,6 +1,7 @@
 //! A Windows in memory, for tests.
 
 use std::collections::{BTreeMap, HashSet};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,12 +11,14 @@ use crate::check::facts::From;
 use crate::check::fixes::startup;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::network::Adapter;
 use crate::programs::copies::{Back, Copy, Taken};
 use crate::programs::installed::{Program, Root};
 use crate::programs::left::{Facts, Left};
 use crate::programs::run::{Ended, How};
 use crate::programs::winget::Outcome;
 use crate::programs::{Change, Programs};
+use crate::repair::{Ending, Going, Repair};
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
 };
@@ -44,6 +47,10 @@ pub struct FakeSystem {
     pub defender: Vec<DefenderJob>,
     /// What there is to clean.
     pub junk: BTreeMap<Junk, u64>,
+    pub repaired: Vec<Repair>,
+    /// How they end. The rest find nothing wrong.
+    pub endings: BTreeMap<Repair, Ending>,
+    pub adapters: Vec<Adapter>,
 }
 
 impl FakeSystem {
@@ -265,6 +272,24 @@ impl System for FakeSystem {
         gone(bytes / 2);
         gone(bytes);
         Ok(bytes)
+    }
+
+    fn repair(&mut self, repair: Repair, going: &mut dyn FnMut(Going)) -> Result<Ending> {
+        self.may_change(&repair.id())?;
+        going(Going { step: 1, steps: 1, percent: 50 });
+        self.repaired.push(repair);
+        Ok(self.endings.get(&repair).copied().unwrap_or(Ending::Nothing))
+    }
+
+    fn adapters(&self) -> Vec<Adapter> {
+        self.adapters.clone()
+    }
+
+    fn set_dns(&mut self, guid: &str, servers: &[IpAddr]) -> Result<()> {
+        self.may_change(guid)?;
+        let one = self.adapters.iter_mut().find(|one| one.guid == guid);
+        one.ok_or_else(|| Error::new("Ese adaptador no existe."))?.own = servers.into();
+        Ok(())
     }
 }
 

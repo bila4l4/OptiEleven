@@ -1,17 +1,21 @@
 //! The tools on a made-up PC.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use optieleven_core::check::facts::From;
 use optieleven_core::clean::{Junk, Side};
-use optieleven_core::disk::kinds::Kind;
+use optieleven_core::disk::kinds::Kind as FileKind;
 use optieleven_core::disk::same::{Found, first_the_one_that_stays, largest};
 use optieleven_core::disk::{Drive, File, Folder, Going, Tree};
 use optieleven_core::fake::FakePrograms;
+use optieleven_core::network::Adapter;
+use optieleven_core::network::dns::Dns;
 use optieleven_core::opening::{self, Opens};
 use optieleven_core::programs::Programs;
 use optieleven_core::programs::copies::Copy;
@@ -19,11 +23,15 @@ use optieleven_core::programs::installed::{Program, Root};
 use optieleven_core::programs::left::{Kind as LeftKind, Left, Sure, What};
 use optieleven_core::programs::list::find;
 use optieleven_core::programs::winget::Update;
+use optieleven_core::repair::battery::Battery;
+use optieleven_core::repair::crashes::{Crash, DAYS, Kind, Level, Report};
+use optieleven_core::repair::{Ending, Repair};
 
 use crate::hands::{Hands, Opening};
 use crate::icon;
 use crate::programs::{Installed, Origin, logo};
 use crate::space::Where;
+use crate::speed::{Phase, Speed};
 
 pub struct DemoHands {
     pace: Duration,
@@ -32,13 +40,84 @@ pub struct DemoHands {
     /// Of the administrator program. What it takes away is not in this PC any more.
     windows: Arc<FakePrograms>,
     apps: Mutex<Vec<&'static str>>,
+    /// The servers of names in use: the administrator program changes them.
+    dns: Arc<Mutex<Vec<IpAddr>>>,
+    /// So that the numbers that come and go are not always the same.
+    beat: AtomicU64,
 }
 
 impl DemoHands {
     pub fn new(pace: Duration, windows: Arc<FakePrograms>) -> Self {
         let apps = Mutex::new(vec!["Spotify", "WhatsApp", "Solitaire & Casual Games"]);
-        Self { pace, cleaned: Mutex::default(), programs: programs(pace, true), windows, apps }
+        Self {
+            pace,
+            cleaned: Mutex::default(),
+            programs: programs(pace, true),
+            windows,
+            apps,
+            dns: Arc::default(),
+            beat: AtomicU64::new(7),
+        }
     }
+
+    pub fn sharing(self, dns: Arc<Mutex<Vec<IpAddr>>>) -> Self {
+        Self { dns, ..self }
+    }
+
+    /// From 0 to 1, as if by chance.
+    fn chance(&self) -> f64 {
+        let mut now = self.beat.fetch_add(0x9E37_79B9_7F4A_7C15, Relaxed);
+        now = (now ^ (now >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        now = (now ^ (now >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((now ^ (now >> 31)) % 1000) as f64 / 1000.0
+    }
+}
+
+/// The Wi-Fi of the made-up PC.
+pub fn adapter() -> Adapter {
+    let router: IpAddr = [192, 168, 1, 1].into();
+    Adapter {
+        guid: "{demo}".into(),
+        name: "Wi-Fi".into(),
+        about: "Intel(R) Wi-Fi 6E AX211 160MHz".into(),
+        wifi: true,
+        speed: 1_201_000_000,
+        gateway: Some(router),
+        dns: vec![router],
+        own: Vec::new(),
+    }
+}
+
+fn crashes() -> Report {
+    const DAY: u64 = 24 * 60;
+    let today = 20_816 * DAY; // 2026-12-29
+    let row = |kind, name: &str, module: Option<&str>, count, ago| Crash {
+        kind,
+        name: name.into(),
+        module: module.map(Into::into),
+        count,
+        last: today - ago * DAY,
+    };
+    let rows = vec![
+        row(Kind::Blue(0x7A), "", None, 1, 3),
+        row(Kind::Graphics, "", None, 2, 3),
+        row(Kind::Power, "", None, 1, 17),
+        row(Kind::Program, "Baldurs Gate 3", Some("nvwgf2umx.dll"), 4, 3),
+        row(Kind::Program, "explorer", None, 1, 11),
+        row(Kind::Program, "Notas", Some("Notas.exe"), 1, 24),
+    ];
+    let mut days = vec![Level::Fine; DAYS];
+    for (ago, level) in [
+        (3, Level::Bad),
+        (4, Level::Program),
+        (9, Level::Warning),
+        (11, Level::Program),
+        (17, Level::Warning),
+        (24, Level::Program),
+    ] {
+        days[DAYS - 1 - ago] = level;
+    }
+    Report { rows, days, ahead: 60 }
 }
 
 /// The pictures are of programs that are in every Windows.
@@ -240,7 +319,7 @@ fn tree(files: &[&(&str, u64)]) -> Tree {
         } else {
             let file = File { name: name.into(), bytes, length: bytes, written: 0, made: 0 };
             folder.files.push(file);
-            tree.kinds[Kind::of(name) as usize] += bytes;
+            tree.kinds[FileKind::of(name) as usize] += bytes;
         }
         let count = if name == "*" { megas * 7 } else { 1 };
         let mut at = Some(at);
@@ -441,4 +520,80 @@ impl Hands for DemoHands {
         self.apps.lock().expect("nobody panics").retain(|name| *name != package);
         Ok(())
     }
+
+    fn repair(&self, _: Repair) -> Result<Ending, String> {
+        std::thread::sleep(self.pace * 4);
+        Ok(Ending::Done)
+    }
+
+    fn battery(&self) -> Option<Battery> {
+        let past = (0..24_u8).map(|week| {
+            let (month, day) = (week / 4 + 7, week % 4 * 7 + 1);
+            (format!("2026-{month:02}-{day:02}"), 100 - week / 2)
+        });
+        Some(Battery { design: 57_000, full: 50_730, cycles: Some(98), past: past.collect() })
+    }
+
+    fn adapters(&self) -> (Vec<Adapter>, Vec<IpAddr>) {
+        let own = self.dns.lock().expect("nobody panics").clone();
+        let dns = if own.is_empty() { adapter().dns } else { own.clone() };
+        (vec![Adapter { own, dns, ..adapter() }], Vec::new())
+    }
+
+    fn ping(&self, to: IpAddr) -> Option<f64> {
+        let (usual, jump, lost) =
+            if to == IpAddr::from([192, 168, 1, 1]) { (2.0, 6.0, 0.0) } else { (14.0, 28.0, 0.03) };
+        let time = usual + self.chance().powi(6) * jump + self.chance() * 2.0;
+        (self.chance() >= lost).then_some(time)
+    }
+
+    fn dns_time(&self, server: IpAddr) -> Option<f64> {
+        std::thread::sleep(self.pace / 2);
+        let known = Dns::ALL.into_iter().find(|dns| dns.servers().contains(&server));
+        Some(match known {
+            Some(Dns::Cloudflare) => 9.0,
+            Some(Dns::Google) => 17.0,
+            Some(Dns::Quad9) => 23.0,
+            _ => 31.0,
+        })
+    }
+
+    fn speed(&self, stop: &AtomicBool, say: &dyn Fn(Speed)) -> Result<Option<Speed>, String> {
+        let mut speed = Speed { phase: Phase::Ping, ..Speed::default() };
+        for i in 0..76_u8 {
+            if stop.load(Relaxed) {
+                return Ok(None);
+            }
+            say(speed.clone());
+            std::thread::sleep(self.pace / 6);
+            speed.done = f64::from(i) / 76.0;
+            (speed.ping, speed.jitter) = (Some(14.0), Some(2.1));
+            let full = |from: u8| 1.0 - (-f64::from(i - from) / 5.0).exp() * 0.9;
+            let now = 0.92 + self.chance() * 0.1;
+            match i {
+                0..6 => {}
+                6..42 => {
+                    speed.phase = Phase::Down;
+                    speed.down = Some(612.0 * now * full(6));
+                }
+                _ => {
+                    speed.phase = Phase::Up;
+                    speed.down = Some(604.0);
+                    speed.up = Some(318.0 * now * full(42));
+                }
+            }
+        }
+        Ok(Some(Speed { done: 1.0, up: Some(311.0), busy: Some(52.0), ..speed }))
+    }
+
+    fn crashes(&self) -> Option<Report> {
+        std::thread::sleep(self.pace);
+        Some(crashes())
+    }
+
+    fn copy(&self, _: &str) -> bool {
+        true
+    }
+
+    fn reliability(&self) {}
 }

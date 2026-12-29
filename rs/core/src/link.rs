@@ -14,10 +14,12 @@ use windows::Win32::System::Com::CoCreateGuid;
 use crate::check::facts::From;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::network::dns::Dns;
 use crate::programs::Change;
 use crate::programs::installed::Root;
 use crate::programs::left::Left;
 use crate::programs::run::How;
+use crate::repair::{Ending, Going, Repair};
 
 const LONGEST_LINE: u64 = 64 * 1024;
 const NAME: &str = "OptiEleven-";
@@ -75,6 +77,14 @@ pub enum Request {
     Forget {
         copy: String,
     },
+    /// Windows repairs something of itself.
+    Repair {
+        repair: Repair,
+    },
+    /// The servers of names, of a closed list.
+    Dns {
+        to: Dns,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +112,16 @@ pub enum Event {
     Freed {
         id: String,
         bytes: u64,
+    },
+    /// How far a repair is.
+    Going {
+        id: String,
+        going: Going,
+    },
+    /// What it found. Its `Done` comes after.
+    Repaired {
+        id: String,
+        ending: Ending,
     },
     /// It has to be done without rights, and the window does it.
     AsPerson {

@@ -1,10 +1,14 @@
 //! The door to Windows. The engine only goes through here, so tests can use a fake one.
 
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::network::Adapter;
+use crate::repair::{Ending, Going, Repair};
 
 /// The kinds of registry values, with the names that .NET gives them: the undo copies have them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +151,11 @@ pub trait System {
     fn defender(&mut self, job: DefenderJob) -> Result<()>;
     /// Deletes what is of Windows. Says how many bytes are gone while it works, and at the end.
     fn clean(&mut self, junk: Junk, gone: &mut dyn FnMut(u64)) -> Result<u64>;
+    fn repair(&mut self, repair: Repair, going: &mut dyn FnMut(Going)) -> Result<Ending>;
+    /// The ones that go to the Internet.
+    fn adapters(&self) -> Vec<Adapter>;
+    /// Without servers, the router says which.
+    fn set_dns(&mut self, guid: &str, servers: &[IpAddr]) -> Result<()>;
 }
 
 /// The bytes that Windows keeps for this value.

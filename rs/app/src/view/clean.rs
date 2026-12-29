@@ -9,13 +9,14 @@ use optieleven_core::size::size;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, big, card, quiet, space, strong, title};
+use super::{Look, big, card, quiet, space, strong, tabs, title};
 
 pub fn page(look: &Look) -> View {
     let tab = look.state.space().tab();
+    let pick = |tab| Message::Space(SpaceMessage::Tab(tab));
     let mut parts = vec![
         KeyedView::new("title", title(look.t(Page::Clean.name()))),
-        KeyedView::new("tabs", tabs(look, tab)),
+        KeyedView::new("tabs", tabs(look, &CleanTab::ALL, CleanTab::name, tab, pick)),
     ];
     match tab {
         CleanTab::Junk => {
@@ -32,23 +33,6 @@ pub fn page(look: &Look) -> View {
         _ => parts.extend(space::parts(look, tab)),
     }
     StackPanel::new().spacing(14.0).keyed_children(parts).into()
-}
-
-fn tabs(look: &Look, now: CleanTab) -> View {
-    let names = CleanTab::ALL.map(|tab| (tab, look.t(tab.name())));
-    let items = names.clone().map(|(tab, name)| {
-        let item = SelectorBarItem::new().text(name).is_selected(tab == now);
-        KeyedView::new(format!("{tab:?}"), item)
-    });
-    let picked = look.context.callback(move |text: Option<std::rc::Rc<str>>| {
-        let tab = names.iter().find(|(_, name)| text.as_deref() == Some(name.as_str()));
-        match tab {
-            Some((tab, _)) if *tab != now => Event::State(Message::Space(SpaceMessage::Tab(*tab))),
-            _ => Event::Nothing,
-        }
-    });
-    let bar = SelectorBar::new().keyed_items(items).on_selected_text_changed(picked);
-    bar.margin(Thickness::new(-12.0, -6.0, 0.0, 0.0)).into()
 }
 
 pub fn written(look: &Look, bytes: u64) -> String {

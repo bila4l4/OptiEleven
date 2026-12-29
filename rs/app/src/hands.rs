@@ -1,5 +1,6 @@
 //! What the pages of the tools ask to Windows that needs no administrator. Each thing in its own thread: none waits for another.
 
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -10,17 +11,25 @@ use std::time::{Duration, Instant};
 use optieleven_core::clean::{Junk, Side};
 use optieleven_core::disk::same::{Found, largest};
 use optieleven_core::disk::{Drive, Going, Tree};
+use optieleven_core::network::Adapter;
+use optieleven_core::network::dns::Dns;
+use optieleven_core::network::lag::stretch;
 use optieleven_core::opening::Opens;
 use optieleven_core::programs::Programs;
 use optieleven_core::programs::copies::{Back, Copy};
 use optieleven_core::programs::run::{Ended, How};
 use optieleven_core::programs::winget::{Outcome, Update, Why};
+use optieleven_core::repair::battery::Battery;
+use optieleven_core::repair::crashes::Report;
+use optieleven_core::repair::{Ending, Repair};
 use optieleven_core::system::Error;
 
 use crate::clean::CleanMessage;
 use crate::icon::Icon;
 use crate::programs::{Installed, ProgramMessage, ProgramWork};
+use crate::repair::{Beat, RepairMessage, RepairWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
+use crate::speed::Speed;
 use crate::state::Message;
 use crate::worker::Say;
 
@@ -55,6 +64,7 @@ pub enum HandOrder {
     /// That file, in the Explorer.
     Show(PathBuf),
     Program(ProgramWork),
+    Repair(RepairWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -86,6 +96,19 @@ pub trait Hands: Send + Sync + 'static {
     fn has(&self) -> Result<Vec<String>, String>;
     fn updates(&self) -> Result<Vec<Update>, String>;
     fn remove_app(&self, package: &str) -> Result<(), String>;
+    /// One of the repairs that are of the person.
+    fn repair(&self, repair: Repair) -> Result<Ending, String>;
+    fn battery(&self) -> Option<Battery>;
+    /// The ones in use, and the servers of names that the person had before.
+    fn adapters(&self) -> (Vec<Adapter>, Vec<IpAddr>);
+    /// In milliseconds.
+    fn ping(&self, to: IpAddr) -> Option<f64>;
+    fn dns_time(&self, server: IpAddr) -> Option<f64>;
+    /// `Ok(None)`: it was stopped.
+    fn speed(&self, stop: &AtomicBool, say: &dyn Fn(Speed)) -> Result<Option<Speed>, String>;
+    fn crashes(&self) -> Option<Report>;
+    fn copy(&self, text: &str) -> bool;
+    fn reliability(&self);
 }
 
 /// It ends when the window drops the sender.
@@ -94,6 +117,8 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
     spawn(move || {
         let hands = Arc::new(open());
         let mut going = Arc::new(Going::default());
+        let mut watch = Arc::new(AtomicBool::new(false));
+        let mut test = Arc::new(AtomicBool::new(false));
         for order in received {
             let (hands, say) = (hands.clone(), say.clone());
             // only one look at a time
@@ -105,6 +130,17 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 going = Arc::new(Going::default());
             }
             let going = going.clone();
+            let which = match &order {
+                HandOrder::Repair(RepairWork::Watch { .. } | RepairWork::Rest) => Some(&mut watch),
+                HandOrder::Repair(RepairWork::Speed | RepairWork::StopSpeed) => Some(&mut test),
+                _ => None,
+            };
+            // the one of before ends, and the new one has its own
+            let stop = which.map_or_else(Arc::default, |which| {
+                which.store(true, Relaxed);
+                *which = Arc::default();
+                which.clone()
+            });
             spawn(move || match order {
                 HandOrder::Openings => say(Message::Openings(hands.openings())),
                 HandOrder::Measure => {
@@ -175,6 +211,9 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                         say(message);
                     }
                 }
+                HandOrder::Repair(work) => {
+                    of_repairs(&*hands, work, &stop, &|message| say(Message::Repair(message)));
+                }
             });
         }
     });
@@ -242,6 +281,74 @@ pub fn of_programs(
             let back = programs.forget(&copy).map(|()| Back::default());
             ended(copy, back)
         }
+    }
+}
+
+/// Who answers on the Internet to the signals.
+const INTERNET: IpAddr = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
+
+fn of_repairs(
+    hands: &dyn Hands,
+    work: RepairWork,
+    stop: &AtomicBool,
+    say: &(dyn Fn(RepairMessage) + Sync),
+) {
+    let both = |router: Option<IpAddr>| {
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| router.and_then(|router| hands.ping(router)));
+            let internet = hands.ping(INTERNET);
+            Beat { router: first.join().unwrap_or(None), internet }
+        })
+    };
+    match work {
+        RepairWork::Repair(repair) => say(RepairMessage::Ended(repair, hands.repair(repair))),
+        RepairWork::Battery => say(RepairMessage::Battery(hands.battery())),
+        RepairWork::Adapters => {
+            let (adapters, had) = hands.adapters();
+            say(RepairMessage::Adapters(adapters, had));
+        }
+        RepairWork::Watch { watch, router } => {
+            while !stop.load(Relaxed) {
+                let start = Instant::now();
+                let beat = both(router);
+                say(RepairMessage::Beat(watch, beat));
+                std::thread::sleep(Duration::from_secs(1).saturating_sub(start.elapsed()));
+            }
+        }
+        RepairWork::Rest | RepairWork::StopSpeed => {}
+        RepairWork::DnsTimes(own) => {
+            for dns in Dns::ALL {
+                // the ones of the router are only known while they are in use
+                let servers = if dns == Dns::Auto { own.clone() } else { dns.servers() };
+                let first = servers.into_iter().find(IpAddr::is_ipv4);
+                say(RepairMessage::DnsTime(dns, first.and_then(|server| hands.dns_time(server))));
+            }
+        }
+        RepairWork::Lag { router } => {
+            const ALL: Duration = Duration::from_secs(20);
+            const EACH: Duration = Duration::from_millis(200);
+            let (mut first, mut second) = (Vec::new(), Vec::new());
+            let start = Instant::now();
+            while start.elapsed() < ALL {
+                let begin = Instant::now();
+                say(RepairMessage::LagGoing((ALL - start.elapsed()).as_secs_f64().ceil() as u8));
+                let beat = both(router);
+                if router.is_some() {
+                    first.push(beat.router);
+                }
+                second.push(beat.internet);
+                std::thread::sleep(EACH.saturating_sub(begin.elapsed()));
+            }
+            say(RepairMessage::LagEnded(stretch(&first), stretch(&second)));
+        }
+        RepairWork::Speed => match hands.speed(stop, &|speed| say(RepairMessage::Speed(speed))) {
+            Ok(Some(speed)) => say(RepairMessage::SpeedEnded(Ok(speed))),
+            Ok(None) => {}
+            Err(why) => say(RepairMessage::SpeedEnded(Err(why))),
+        },
+        RepairWork::Crashes => say(RepairMessage::Crashes(hands.crashes())),
+        RepairWork::Copy(text) => say(RepairMessage::Copied(hands.copy(&text))),
+        RepairWork::Reliability => hands.reliability(),
     }
 }
 

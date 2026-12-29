@@ -18,13 +18,17 @@ use windows_reactor::*;
 
 use super::clean::written;
 use super::shell::Event;
-use super::{Look, big, card, picture, quiet, strong, title};
+use super::{Look, big, card, picture, quiet, strong, tabs, title};
 
 pub fn page(look: &Look) -> View {
     let programs = look.state.programs();
+    let pick = |tab| Message::Programs(ProgramMessage::Tab(tab));
     let mut parts = vec![
         KeyedView::new("title", title(look.t(Page::Programs.name()))),
-        KeyedView::new("tabs", tabs(look, programs.tab())),
+        KeyedView::new(
+            "tabs",
+            tabs(look, &ProgramTab::ALL, ProgramTab::name, programs.tab(), pick),
+        ),
     ];
     match programs.tab() {
         ProgramTab::Install => install(look, programs, &mut parts),
@@ -39,25 +43,6 @@ pub fn page(look: &Look) -> View {
 
 fn does(look: &Look, message: ProgramMessage) -> Callback<()> {
     look.does(Message::Programs(message))
-}
-
-fn tabs(look: &Look, now: ProgramTab) -> View {
-    let names = ProgramTab::ALL.map(|tab| (tab, look.t(tab.name())));
-    let items = names.clone().map(|(tab, name)| {
-        let item = SelectorBarItem::new().text(name).is_selected(tab == now);
-        KeyedView::new(format!("{tab:?}"), item)
-    });
-    let picked = look.context.callback(move |text: Option<Rc<str>>| {
-        let tab = names.iter().find(|(_, name)| text.as_deref() == Some(name.as_str()));
-        match tab {
-            Some((tab, _)) if *tab != now => {
-                Event::State(Message::Programs(ProgramMessage::Tab(*tab)))
-            }
-            _ => Event::Nothing,
-        }
-    });
-    let bar = SelectorBar::new().keyed_items(items).on_selected_text_changed(picked);
-    bar.margin(Thickness::new(-12.0, -6.0, 0.0, 0.0)).into()
 }
 
 /// The search of a tab, and a list of choices beside it.
@@ -95,7 +80,7 @@ fn tools(
 }
 
 /// What a tab is for, in one line, with what can be done at its end.
-fn head(look: &Look, first: impl Into<View>, text: String, end: impl Into<View>) -> View {
+pub fn head(look: &Look, first: impl Into<View>, text: String, end: impl Into<View>) -> View {
     let live = quiet(text).automation_live_setting(AutomationLiveSetting::Polite);
     let texts = StackPanel::new().children((first.into(), live));
     let end = Border::new().vertical_alignment(VerticalAlignment::Center).content(end);
@@ -112,7 +97,7 @@ fn head(look: &Look, first: impl Into<View>, text: String, end: impl Into<View>)
     card(inside).padding(Thickness::new(20.0, 14.0, 20.0, 18.0)).into()
 }
 
-fn ring(size: f64) -> ProgressRing {
+pub fn ring(size: f64) -> ProgressRing {
     ProgressRing::new()
         .is_active(true)
         .width(size)
@@ -120,7 +105,7 @@ fn ring(size: f64) -> ProgressRing {
         .vertical_alignment(VerticalAlignment::Center)
 }
 
-fn waiting(look: &Look, text: &str) -> View {
+pub fn waiting(look: &Look, text: &str) -> View {
     let text = quiet(look.t(text))
         .vertical_alignment(VerticalAlignment::Center)
         .automation_live_setting(AutomationLiveSetting::Polite);
@@ -128,7 +113,7 @@ fn waiting(look: &Look, text: &str) -> View {
     row.children((ring(20.0), text)).into()
 }
 
-fn bad(text: String) -> TextBlock {
+pub fn bad(text: String) -> TextBlock {
     TextBlock::new()
         .text(text)
         .font_size(13.0)

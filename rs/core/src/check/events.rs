@@ -20,7 +20,11 @@ impl Event {
         self.data.first().map_or("", |(_, text)| text)
     }
 
-    fn number(&self, name: &str) -> u64 {
+    pub fn piece(&self, at: usize) -> &str {
+        self.data.get(at).map_or("", |(_, text)| text)
+    }
+
+    pub fn number(&self, name: &str) -> u64 {
         let piece = self.data.iter().find(|(own, _)| own == name);
         piece.and_then(|(_, text)| text.parse().ok()).unwrap_or(0)
     }
@@ -47,7 +51,7 @@ pub fn read(xml: &str) -> Option<Event> {
 }
 
 /// Since 1970. For a date that is right.
-pub(super) fn days(year: u64, month: u64, day: u64) -> u64 {
+pub(crate) fn days(year: u64, month: u64, day: u64) -> u64 {
     // the year starts in March, so that the odd day is the last one
     let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
     let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day;
@@ -61,23 +65,12 @@ fn plain(text: &str) -> String {
 
 pub fn crashes(events: &[Event]) -> Crashes {
     let mut crashes = Crashes::default();
-    let mut blue: Vec<(u64, u32)> = Vec::new();
     let mut programs: Vec<(String, u32)> = Vec::new();
     for event in events {
         match (event.provider.as_str(), event.id) {
             ("Microsoft-Windows-Kernel-Power", 41) => {
-                let code = event.number("BugcheckCode") as u32;
-                if code != 0 {
-                    blue.push((event.minute, code));
-                } else if event.number("PowerButtonTimestamp") == 0 {
-                    crashes.power += 1;
-                }
-            }
-            ("Microsoft-Windows-WER-SystemErrorReporting", 1001) => {
-                let code = event.first().split_whitespace().next().unwrap_or_default();
-                if let Ok(code) = u32::from_str_radix(code.trim_start_matches("0x"), 16) {
-                    blue.push((event.minute, code));
-                }
+                let alone = ["BugcheckCode", "PowerButtonTimestamp"];
+                crashes.power += u32::from(alone.iter().all(|name| event.number(name) == 0));
             }
             ("disk", 7 | 52) => {
                 let Some(number) = disk(event.first()) else { continue };
@@ -103,8 +96,24 @@ pub fn crashes(events: &[Event]) -> Crashes {
     crashes.reads.sort_unstable();
     programs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     crashes.programs = programs;
-    crashes.blue = once(blue);
+    let blue = blues(events).into_iter();
+    crashes.blue = blue.map(|(_, code)| Blue { code, cause: cause(code) }).collect();
     crashes
+}
+
+/// The minute and the code of each blue screen, the oldest first.
+pub(crate) fn blues(events: &[Event]) -> Vec<(u64, u32)> {
+    let code = |event: &Event| match (event.provider.as_str(), event.id) {
+        ("Microsoft-Windows-Kernel-Power", 41) => {
+            Some(event.number("BugcheckCode") as u32).filter(|code| *code != 0)
+        }
+        ("Microsoft-Windows-WER-SystemErrorReporting", 1001) => {
+            let code = event.first().split_whitespace().next()?;
+            u32::from_str_radix(code.trim_start_matches("0x"), 16).ok()
+        }
+        _ => None,
+    };
+    once(events.iter().filter_map(|event| Some((event.minute, code(event)?))).collect())
 }
 
 fn add<T>(list: &mut Vec<(T, u32)>, same: impl Fn(&T) -> bool, new: T) {
@@ -115,7 +124,7 @@ fn add<T>(list: &mut Vec<(T, u32)>, same: impl Fn(&T) -> bool, new: T) {
 }
 
 /// Windows writes each blue screen in two places when it starts again.
-fn once(mut all: Vec<(u64, u32)>) -> Vec<Blue> {
+fn once(mut all: Vec<(u64, u32)>) -> Vec<(u64, u32)> {
     const SAME_MINUTES: u64 = 15;
     all.sort_unstable();
     let mut kept: Vec<(u64, u32)> = Vec::new();
@@ -125,7 +134,7 @@ fn once(mut all: Vec<(u64, u32)>) -> Vec<Blue> {
             kept.push((minute, code));
         }
     }
-    kept.into_iter().map(|(_, code)| Blue { code, cause: cause(code) }).collect()
+    kept
 }
 
 /// What each code usually comes from. For the rest it can be anything, most of the times a driver.

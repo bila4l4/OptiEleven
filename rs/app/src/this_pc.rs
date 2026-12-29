@@ -25,13 +25,18 @@ use optieleven_core::real::RealSystem;
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use windows::Win32::Foundation::SYSTEMTIME;
-use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
+use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GlobalFree, HANDLE};
 use windows::Win32::Globalization::{DATE_LONGDATE, LOCALE_ALLOW_NEUTRAL_NAMES};
 use windows::Win32::Globalization::{GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, IPersistFile, STGM_READ,
 };
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, IShellLinkW,
@@ -480,5 +485,42 @@ pub fn long_date(date: &str, language: &str) -> String {
     match usize::try_from(long) {
         Ok(long) if long > 1 => String::from_utf16_lossy(&text[..long - 1]),
         _ => date.into(),
+    }
+}
+
+/// Puts a text where the person can paste it from.
+pub fn copy(text: &str) -> bool {
+    let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    // SAFETY: the memory has the size of the text, and it belongs to Windows only when `SetClipboardData` takes it.
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return false;
+        }
+        let put = || -> windows::core::Result<()> {
+            EmptyClipboard()?;
+            let memory = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2)?;
+            let place = GlobalLock(memory).cast::<u16>();
+            if place.is_null() {
+                let _ = GlobalFree(Some(memory));
+                return Err(windows::core::Error::from_thread());
+            }
+            place.copy_from_nonoverlapping(text.as_ptr(), text.len());
+            let _ = GlobalUnlock(memory);
+            SetClipboardData(CF_UNICODETEXT.0.into(), Some(HANDLE(memory.0))).map(drop).inspect_err(
+                |_| {
+                    let _ = GlobalFree(Some(memory));
+                },
+            )
+        };
+        let done = put().is_ok();
+        let _ = CloseClipboard();
+        done
+    }
+}
+
+/// The page of Windows with what failed each day.
+pub fn reliability() {
+    if let Ok(folder) = optieleven_core::real::system_folder() {
+        let _ = std::process::Command::new(folder.join("perfmon.exe")).arg("/rel").spawn();
     }
 }

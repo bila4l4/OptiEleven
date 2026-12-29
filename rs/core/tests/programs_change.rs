@@ -164,8 +164,11 @@ fn keys_values_services_and_tasks_go_and_come_back() {
     let task = tasks.iter().find(|(path, _)| path == r"\OptiElevenTest\Notas").expect("it is new");
     assert_eq!(task.1, r"C:\Notas\a.exe");
 
+    // with its long name: the runner gives a short one, and a short one is taken for a link
     let copies = tempfile::tempdir().unwrap();
-    let programs = RealPrograms { side: Side::Windows, copies: copies.path().into() };
+    let root = std::fs::canonicalize(copies.path()).unwrap();
+    let root = PathBuf::from(root.to_string_lossy().trim_start_matches(r"\\?\"));
+    let programs = RealPrograms { side: Side::Windows, copies: root };
     let value = Left { name: Some("OptiElevenTest".into()), ..left(Kind::Value, RUN) };
     let all = [
         left(Kind::Key, KEY),

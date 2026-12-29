@@ -1,8 +1,9 @@
 //! One question to the network: without cookies, without following to other places, and with a limit of size and time. It
-//! only goes to the addresses that `steam::is_allowed` accepts, to VirusTotal with the fingerprint of a file, and to the AI
-//! with the text that the person has seen.
+//! only goes to the addresses that `steam::is_allowed` accepts, to VirusTotal with the fingerprint of a file, to the AI
+//! with the text that the person has seen, and to Cloudflare for the speed test, when the person starts it.
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use optieleven_core::check::ai::{self, Left, Model, claude_reply, our_reply};
@@ -251,6 +252,135 @@ fn ask(url: &str, question: &Question) -> Result<(u32, Vec<u8>), NetError> {
         if start.elapsed() > question.all {
             return Err(NetError::Slow);
         }
+    }
+}
+
+/// A connection for the speed test: it reads or writes many bytes and keeps none. Nothing of the person goes in it.
+pub struct Pipe {
+    server: Handle,
+    // it closes after the one above
+    _session: Handle,
+    part: Vec<u8>,
+}
+
+impl Pipe {
+    pub fn to(host: &str) -> Result<Self, NetError> {
+        const EACH: i32 = 5_000;
+        // SAFETY: every text lives through its call.
+        unsafe {
+            let session = Handle::new(WinHttpOpen(
+                w!("OptiEleven"),
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                PCWSTR::null(),
+                PCWSTR::null(),
+                0,
+            ))?;
+            WinHttpSetTimeouts(session.0, EACH, EACH, EACH, EACH).map_err(from_windows)?;
+            let host = HSTRING::from(host);
+            let server =
+                Handle::new(WinHttpConnect(session.0, &host, INTERNET_DEFAULT_HTTPS_PORT, 0))?;
+            // they are not zeros, which something in the middle could make smaller
+            let mut seed = 0x9E37_79B9_u32;
+            let part = std::iter::repeat_with(|| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            });
+            Ok(Self { server, _session: session, part: part.take(64 * 1024).collect() })
+        }
+    }
+
+    fn open(&self, verb: PCWSTR, path: &str) -> Result<Handle, NetError> {
+        let path = HSTRING::from(path);
+        // SAFETY: every text lives through its call.
+        let request = unsafe {
+            let (server, none) = (self.server.0, PCWSTR::null());
+            let types = std::ptr::null();
+            WinHttpOpenRequest(server, verb, &path, none, none, types, WINHTTP_FLAG_SECURE)
+        };
+        let request = Handle::new(request)?;
+        request.set(WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER)?;
+        request.set(
+            WINHTTP_OPTION_DISABLE_FEATURE,
+            WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION,
+        )?;
+        Ok(request)
+    }
+
+    /// Until the end of the page, or until `stop`. `got` gets the bytes of each piece.
+    pub fn read(
+        &mut self,
+        path: &str,
+        stop: &AtomicBool,
+        got: &mut dyn FnMut(usize),
+    ) -> Result<(), NetError> {
+        let request = self.open(w!("GET"), path)?;
+        // SAFETY: the request is open, and has no body.
+        unsafe {
+            WinHttpSendRequest(request.0, None, None, 0, 0, 0).map_err(from_windows)?;
+            WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(from_windows)?;
+        }
+        answered(&request)?;
+        while !stop.load(Relaxed) {
+            let mut read = 0;
+            let part = &mut self.part;
+            // SAFETY: `part` has the size that is said, and both live through the call.
+            unsafe {
+                WinHttpReadData(request.0, part.as_mut_ptr().cast(), part.len() as u32, &mut read)
+            }
+            .map_err(from_windows)?;
+            if read == 0 {
+                break;
+            }
+            got(read as usize);
+        }
+        Ok(())
+    }
+
+    /// Sends that many bytes of nothing.
+    pub fn write(
+        &mut self,
+        path: &str,
+        size: u32,
+        stop: &AtomicBool,
+        gone: &mut dyn FnMut(usize),
+    ) -> Result<(), NetError> {
+        let request = self.open(w!("POST"), path)?;
+        let headers: Vec<u16> = "content-type: application/octet-stream".encode_utf16().collect();
+        // SAFETY: the headers live through the call.
+        unsafe { WinHttpSendRequest(request.0, Some(&headers), None, 0, size, 0) }
+            .map_err(from_windows)?;
+        let mut left = size as usize;
+        while left > 0 {
+            // the request closes in the middle: the other side only sees that it ended
+            if stop.load(Relaxed) {
+                return Ok(());
+            }
+            let part = &self.part[..left.min(self.part.len())];
+            let mut wrote = 0;
+            // SAFETY: `part` has the size that is said, and both live through the call.
+            unsafe {
+                let data = Some(part.as_ptr().cast());
+                WinHttpWriteData(request.0, data, part.len() as u32, &mut wrote)
+            }
+            .map_err(from_windows)?;
+            left -= wrote as usize;
+            gone(wrote as usize);
+        }
+        // SAFETY: the request is open.
+        unsafe { WinHttpReceiveResponse(request.0, std::ptr::null_mut()) }.map_err(from_windows)?;
+        answered(&request)
+    }
+}
+
+fn answered(request: &Handle) -> Result<(), NetError> {
+    match status(request)? {
+        200 => Ok(()),
+        407 => Err(NetError::Proxy),
+        429 => Err(NetError::Busy),
+        500.. => Err(NetError::Down),
+        _ => Err(NetError::Strange),
     }
 }
 

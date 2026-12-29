@@ -102,6 +102,7 @@ fn open(person: String) -> Result<(Work<RealSystem>, Option<String>)> {
             copies: folders.secure.join("uninstall"),
         }),
         left: None,
+        names: folders.secure.join("dns.json"),
         specials: special,
         today: || time::now()[..10].into(),
         waiting: None,

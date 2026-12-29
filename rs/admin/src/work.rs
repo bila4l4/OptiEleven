@@ -1,22 +1,26 @@
 //! What it does with each request of the window. The window is not trusted: an id counts only if it is in the catalogue
 //! that is inside this program.
 
+use std::net::IpAddr;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use optieleven_core::catalog::Tweak;
 use optieleven_core::check::fixes::{defender_id, startup, startup_id};
 use optieleven_core::clean::{Junk, Side};
-use optieleven_core::engine::{self, Engine, Mode, Special};
+use optieleven_core::engine::{self, Change, Engine, Mode, Special};
 use optieleven_core::games::library::windows_folder;
 use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
 use optieleven_core::history::{Entry, History};
 use optieleven_core::link::{Event, Request};
+use optieleven_core::network::dns::{self, Dns};
 use optieleven_core::opening::is_there;
 use optieleven_core::programs::installed::{Program, Root, id_of};
 use optieleven_core::programs::left::{Facts, Left};
 use optieleven_core::programs::run::How;
 use optieleven_core::programs::winget::{Outcome, is_id};
-use optieleven_core::programs::{Change, Programs, app_id, copy_id, list};
+use optieleven_core::programs::{Change as Wanted, Programs, app_id, copy_id, list};
+use optieleven_core::repair::{Ending, Repair};
 use optieleven_core::restore;
 use optieleven_core::store::Store;
 use optieleven_core::system::System;
@@ -35,6 +39,8 @@ pub struct Work<S: System> {
     pub programs: Box<dyn Programs>,
     /// The last program that was looked at, and what it left.
     pub left: Option<(Program, Facts, Vec<Left>)>,
+    /// The servers of names that somebody had written: `dns.json`, where only administrators write.
+    pub names: PathBuf,
     pub specials: fn(&str) -> Option<Box<dyn Special>>,
     pub today: fn() -> String,
     /// Tweaks to apply when the person says that it can be without a restore point.
@@ -88,6 +94,8 @@ impl<S: System> Work<S> {
                 let error = self.programs.forget(&copy).err().map(|e| e.message);
                 say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
             }
+            Request::Repair { repair } => self.repair(repair, say),
+            Request::Dns { to } => self.dns(to, say),
             Request::Startup { from, name, off } => {
                 match startup(from, &name).filter(|_| !off || is_there(&self.sys, from, &name)) {
                     Some(t) => self.make(&t, if off { Mode::Apply } else { Mode::Undo }, say),
@@ -124,11 +132,71 @@ impl<S: System> Work<S> {
         }
     }
 
-    fn program(&mut self, change: Change, id: &str, say: &mut dyn FnMut(Event)) {
+    fn repair(&mut self, repair: Repair, say: &mut dyn FnMut(Event)) {
+        let id = repair.id();
+        if repair.side() != Side::Windows {
+            return say(refused(id, "Esa reparación no es de Windows."));
+        }
+        say(Event::Step { id: id.clone() });
+        let ended =
+            self.sys.repair(repair, &mut |going| say(Event::Going { id: id.clone(), going }));
+        let (error, reboot) = match ended {
+            Ok(ending) => {
+                say(Event::Repaired { id: id.clone(), ending });
+                (None, ending == Ending::Restart)
+            }
+            Err(e) => (Some(e.message), false),
+        };
+        self.note("repair", "repair", &id, repair.text(), error.clone(), Vec::new());
+        say(Event::Done { id, state: Some(error.is_none()), error, reboot });
+    }
+
+    /// In each way out to the Internet. If one fails, the rest are changed too.
+    fn dns(&mut self, to: Dns, say: &mut dyn FnMut(Event)) {
+        let id = to.id();
+        say(Event::Step { id: id.clone() });
+        let mut kept = dns::kept(&self.names);
+        let adapters = self.sys.adapters();
+        let mut problems = Vec::new();
+        if adapters.is_empty() {
+            problems.push("No hay ninguna conexión.".to_string());
+        }
+        let mut changes = Vec::new();
+        for one in adapters {
+            // the ones that only the person knows, like the ones of a company
+            if Dns::known(&one.own).is_none() {
+                kept.insert(one.guid.clone(), one.own.clone());
+                if dns::keep(&self.names, &kept).is_err() {
+                    problems.push(format!("{}: No se pudo guardar cómo estaba.", one.name));
+                    continue;
+                }
+            }
+            let servers = match to {
+                Dns::Own => match kept.get(&one.guid) {
+                    Some(own) => own.clone(),
+                    None => continue,
+                },
+                to => to.servers(),
+            };
+            match self.sys.set_dns(&one.guid, &servers) {
+                Ok(()) => changes.push(Change {
+                    what: format!("DNS {}", one.name),
+                    before: written(&one.own),
+                    after: written(&servers),
+                }),
+                Err(e) => problems.push(format!("{}: {}", one.name, e.message)),
+            }
+        }
+        let error = (!problems.is_empty()).then(|| problems.join("\n"));
+        self.note("network", "dns", &id, to.text(), error.clone(), changes);
+        say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
+    }
+
+    fn program(&mut self, change: Wanted, id: &str, say: &mut dyn FnMut(Event)) {
         let name = app_id(id);
         let known = match change {
-            Change::Install => list::find(id).is_some(),
-            Change::Upgrade => is_id(id),
+            Wanted::Install => list::find(id).is_some(),
+            Wanted::Upgrade => is_id(id),
         };
         if !known {
             return say(refused(name, "OptiEleven no conoce ese programa."));
@@ -145,9 +213,9 @@ impl<S: System> Work<S> {
             Outcome::Done | Outcome::Already | Outcome::Reboot => None,
         };
         if outcome != Outcome::Already {
-            let action = if change == Change::Install { "install" } else { "upgrade" };
+            let action = if change == Wanted::Install { "install" } else { "upgrade" };
             let shown = list::find(id).map_or(id, |app| app.name);
-            self.note(action, &name, shown, error.clone());
+            self.note("programs", action, &name, shown, error.clone(), Vec::new());
         }
         let reboot = outcome == Outcome::Reboot;
         say(Event::Done { id: name, state: Some(error.is_none()), error, reboot });
@@ -180,7 +248,7 @@ impl<S: System> Work<S> {
             say(Event::Uninstalled { id: id.clone(), gone });
             let name = program.name.clone();
             if gone || error.is_some() {
-                self.note("uninstall", &id, &name, error.clone());
+                self.note("programs", "uninstall", &id, &name, error.clone(), Vec::new());
             }
             if !gone {
                 return say(Event::Done { id, state: Some(false), error, reboot });
@@ -221,7 +289,7 @@ impl<S: System> Work<S> {
             say(Event::Took { id: id.clone(), item: numbers[at], error: Some(why) });
         }
         if taken.copy.is_some() {
-            self.note("leftovers", &id, &program.name, None);
+            self.note("programs", "leftovers", &id, &program.name, None, Vec::new());
         }
         // what stays can be tried again, with the same numbers
         self.left = Some((program, facts, left));
@@ -239,20 +307,28 @@ impl<S: System> Work<S> {
             Ok(back) => (Some(back.stay.join("\n")), back.reboot),
             Err(e) => (Some(e.message), false),
         };
-        self.note("restore", &id, &name, error.clone());
+        self.note("programs", "restore", &id, &name, error.clone(), Vec::new());
         say(Event::Done { id, state: Some(error.is_none()), error, reboot });
     }
 
-    fn note(&self, action: &str, id: &str, name: &str, error: Option<String>) {
+    fn note(
+        &self,
+        source: &str,
+        action: &str,
+        id: &str,
+        name: &str,
+        error: Option<String>,
+        changes: Vec<Change>,
+    ) {
         self.history.add(&Entry {
             time: time::now(),
-            source: "programs".into(),
+            source: source.into(),
             action: action.into(),
             id: id.into(),
             text: name.into(),
             ok: error.is_none(),
             error,
-            changes: Vec::new(),
+            changes,
         });
     }
 
@@ -308,6 +384,14 @@ impl<S: System> Work<S> {
             });
         }
     }
+}
+
+/// As 2.9 writes them.
+fn written(servers: &[IpAddr]) -> String {
+    if servers.is_empty() {
+        return "automático".into();
+    }
+    servers.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")
 }
 
 fn refused(id: String, why: &str) -> Event {

@@ -42,6 +42,8 @@ pub use apps::onedrive_block;
 
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::network::Adapter;
+use crate::repair::{Ending, Going, Repair};
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode, why,
 };
@@ -352,10 +354,22 @@ impl System for RealSystem {
     fn clean(&mut self, junk: Junk, gone: &mut dyn FnMut(u64)) -> Result<u64> {
         clean::run(junk, gone)
     }
+
+    fn repair(&mut self, repair: Repair, going: &mut dyn FnMut(Going)) -> Result<Ending> {
+        crate::repair::run::run(repair, going)
+    }
+
+    fn adapters(&self) -> Vec<Adapter> {
+        crate::network::adapters()
+    }
+
+    fn set_dns(&mut self, guid: &str, servers: &[std::net::IpAddr]) -> Result<()> {
+        crate::network::dns::set(guid, servers)
+    }
 }
 
 /// `C:\Windows\System32`, asked to Windows: the variables of the environment can be changed by the person.
-pub(crate) fn system_folder() -> Result<PathBuf> {
+pub fn system_folder() -> Result<PathBuf> {
     let mut buffer = [0_u16; 260];
     // SAFETY: the buffer lives through the call.
     let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
@@ -367,7 +381,7 @@ pub(crate) fn system_folder() -> Result<PathBuf> {
 
 /// Runs a program of Windows, without a window, and waits for it, but not for what it leaves running: that is why its
 /// output is not read.
-fn run_program(program: &Path, args: &[&str]) -> Result<()> {
+pub(crate) fn run_program(program: &Path, args: &[&str]) -> Result<()> {
     const NO_WINDOW: u32 = 0x0800_0000;
     let name = program.file_name().unwrap_or_default().to_string_lossy();
     let status = Command::new(program)
@@ -585,7 +599,7 @@ impl Service {
     }
 }
 
-fn is_service_running(name: &str) -> bool {
+pub(crate) fn is_service_running(name: &str) -> bool {
     let mut status = SERVICE_STATUS::default();
     // SAFETY: the handle is open and `status` lives through the call.
     Service::open(name, SERVICE_QUERY_STATUS)
@@ -647,6 +661,18 @@ fn stop_one(name: &str) -> windows::core::Result<()> {
         }
     }
     Ok(())
+}
+
+/// It and what depends on it.
+pub(crate) fn stop_service(name: &str) -> windows::core::Result<()> {
+    for service in dependents(name) {
+        let _ = stop_one(&service);
+    }
+    stop_one(name)
+}
+
+pub(crate) fn start_service(name: &str) -> windows::core::Result<()> {
+    Service::open(name, SERVICE_START)?.start()
 }
 
 /// The running services that need this one, in the order to stop them.

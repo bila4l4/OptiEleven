@@ -444,12 +444,79 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         .chain(junk)
         .chain(kinds)
         .chain(TOOLS)
+        .chain(repairs())
         .collect();
     for language in ["en", "fr", "ar"] {
         let words = optieleven_core::words::Words::new(language);
         let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();
         assert!(missing.is_empty(), "{language}: {missing:#?}");
     }
+}
+
+fn repairs() -> Vec<&'static str> {
+    use optieleven_app::{repair, spots};
+    use optieleven_core::network::dns::Dns;
+    use optieleven_core::network::lag::Verdict;
+    use optieleven_core::repair::crashes::{Crash, Kind};
+    use optieleven_core::repair::{Ending, Repair};
+    let mut all: Vec<_> = repair::RepairTab::ALL.map(repair::RepairTab::name).into();
+    let endings = [Ending::Nothing, Ending::Fixed, Ending::Stays, Ending::Restart, Ending::Done];
+    for one in Repair::ALL {
+        all.extend(repair::words(one));
+        all.push(one.text());
+        all.extend(endings.map(|ending| repair::result(one, ending)));
+    }
+    let verdicts = [Verdict::Fine, Verdict::NoInternet, Verdict::Nobody, Verdict::Unknown];
+    all.extend(verdicts.map(repair::says));
+    all.extend([Verdict::Outside, Verdict::Wifi, Verdict::Cable].map(repair::says));
+    all.extend([0.0, 40.0, 90.0].map(repair::busy));
+    all.extend(spots::all().into_iter().map(|(name, ..)| name));
+    for dns in Dns::ALL.into_iter().chain([Dns::Own]) {
+        all.extend([dns.text(), spots::dns_words(dns)[1]]);
+    }
+    let blues = [0x116, 0x124, 0x1A, 0x7A, 0xA, 1].map(Kind::Blue);
+    let rest = [Kind::Hardware, Kind::Disk, Kind::Graphics, Kind::Power, Kind::Held, Kind::Memory];
+    let modules = [None, Some("nvwgf2.dll"), Some("overlay.dll"), Some("a.dll"), Some("ntdll.dll")];
+    let kinds = blues.into_iter().chain(rest).map(|kind| (kind, None));
+    for (kind, module) in kinds.chain(modules.map(|module| (Kind::Program, module))) {
+        let module = module.map(Into::into);
+        let told = repair::tell(&Crash { kind, name: "a".into(), module, count: 1, last: 0 });
+        all.extend(told.title.map(|(title, _)| title));
+        all.push(told.text.0);
+    }
+    all.extend([
+        "Automático",
+        "Los que tenías",
+        "Reparado",
+        "Cambiado",
+        "Copiado",
+        "Hoy",
+        "Ayer",
+        "Arreglar",
+        "Repetir",
+        "Medir",
+        "Parar",
+        "Usar",
+        "Copiar",
+        "Subida",
+        "Descarga",
+        "Ping",
+        "Jitter",
+        "Router",
+        "sin respuesta",
+        "Esa reparación no es de Windows.",
+        "Windows no pudo comprobar sus archivos. Reinicia y prueba otra vez.",
+        "Windows no pudo restablecer la red.",
+        "Windows no encontró archivos buenos con los que reparar. Comprueba tu Internet y prueba otra vez.",
+        "Windows tiene cambios a medias. Reinicia y prueba otra vez.",
+        "No queda sitio en el disco.",
+        "Windows no pudo reparar sus archivos. Reinicia y prueba otra vez.",
+        "No hay ninguna conexión.",
+        "No se pudo guardar cómo estaba.",
+        "Cloudflare ha recibido demasiadas pruebas seguidas. Espera unos minutos.",
+        "No se pudo conectar con Cloudflare. Comprueba tu Internet y prueba otra vez.",
+    ]);
+    all
 }
 
 #[test]

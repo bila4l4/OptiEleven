@@ -9,11 +9,14 @@ use optieleven_core::clean::Junk;
 use optieleven_core::fake::{FakePrograms, FakeSystem};
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
+use optieleven_core::network::Adapter;
+use optieleven_core::network::dns::Dns;
 use optieleven_core::programs::Change;
 use optieleven_core::programs::installed::{self, Program, Root};
 use optieleven_core::programs::left::{Kind as LeftKind, Left, Sure, What};
 use optieleven_core::programs::run::How;
 use optieleven_core::programs::winget::{Outcome, Why};
+use optieleven_core::repair::{Ending, Going, Repair};
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use optieleven_core::system::{Kind, System};
@@ -37,6 +40,7 @@ impl Pc {
             other_account: false,
             programs: Box::new(FakePrograms::default()),
             left: None,
+            names: folder.path().join("dns.json"),
             specials: special,
             today: || "2026-12-28".into(),
             waiting: None,
@@ -412,4 +416,58 @@ fn never_runs_with_rights_what_the_person_can_write() {
     // and then there is nothing to look for, nor to take away
     assert_eq!(pc.ask(Request::LookForLeft), [Event::End]);
     assert_eq!(pc.ask(Request::Remove { items: vec![0] }), [Event::End]);
+}
+
+#[test]
+fn repairs_and_says_how_it_goes() {
+    let mut pc = Pc::new();
+    pc.work.sys.endings.insert(Repair::Network, Ending::Restart);
+    pc.work.sys.fail_on.insert(Repair::Disk.id());
+    let ask = |repair| Request::Repair { repair };
+    let id = Repair::Network.id();
+    let going = Event::Going { id: id.clone(), going: Going { step: 1, steps: 1, percent: 50 } };
+    let ended = Event::Done { id: id.clone(), state: Some(true), error: None, reboot: true };
+    let repaired = Event::Repaired { id: id.clone(), ending: Ending::Restart };
+    assert_eq!(pc.ask(ask(Repair::Network)), [step(&id), going, repaired, ended, Event::End]);
+    assert!(error_of(&pc.ask(ask(Repair::Disk))[1]).contains("denegado"));
+    // of the person: the window does it
+    assert!(matches!(&pc.ask(ask(Repair::Icons))[0], Event::Done { error: Some(_), .. }));
+    assert_eq!(pc.work.sys.repaired, [Repair::Network]);
+    let all = pc.work.history.all();
+    let all: Vec<_> = all.iter().map(|entry| (entry.source.as_str(), entry.ok)).collect();
+    assert_eq!(all, [("repair", true), ("repair", false)]);
+}
+
+#[test]
+fn changes_the_dns_and_can_give_back_the_ones_of_the_person() {
+    let mut pc = Pc::new();
+    let own = ["192.168.1.5".parse().unwrap()];
+    let adapter = |guid: &str, own: &[std::net::IpAddr]| Adapter {
+        guid: guid.into(),
+        name: guid.into(),
+        about: String::new(),
+        wifi: false,
+        speed: 0,
+        gateway: None,
+        dns: Vec::new(),
+        own: own.into(),
+    };
+    pc.work.sys.adapters = vec![adapter("Cable", &own), adapter("Wi-Fi", &[])];
+    let ask = |to| Request::Dns { to };
+    let now =
+        |pc: &Pc| pc.work.sys.adapters.iter().map(|one| Dns::known(&one.own)).collect::<Vec<_>>();
+    assert_eq!(pc.ask(ask(Dns::Google))[1], done("dns|google", true));
+    assert_eq!(now(&pc), [Some(Dns::Google); 2]);
+    pc.ask(ask(Dns::Quad9));
+    pc.ask(ask(Dns::Own));
+    assert_eq!(pc.work.sys.adapters[0].own, own);
+    // that one had none of its own: it stays
+    assert_eq!(now(&pc), [None, Some(Dns::Quad9)]);
+    pc.work.sys.fail_on.insert("Wi-Fi".into());
+    let said = pc.ask(ask(Dns::Auto));
+    assert!(error_of(&said[1]).starts_with("Wi-Fi: "));
+    assert_eq!(now(&pc), [Some(Dns::Auto), Some(Dns::Quad9)]);
+    let first = pc.work.history.all().remove(0);
+    let changes: Vec<_> = first.changes.iter().map(|one| one.before.as_str()).collect();
+    assert_eq!(changes, ["192.168.1.5", "automático"]);
 }

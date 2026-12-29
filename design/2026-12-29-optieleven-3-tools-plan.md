@@ -52,3 +52,10 @@ Each one ends with its tests, its texts in four languages, a look at the window 
 - An uninstaller outside Program Files and Windows is run without rights, and Windows asks. The other way, any program could leave its own file there and wait.
 - Only what is surely of the program is ticked. Of a part that others may need (Visual C++, .NET, drivers), nothing is.
 - The installer for another PC of 2.9 needs its stub and comes back with the installer of 3.0 (step 8).
+
+**Repair.**
+- The page starts from what goes wrong ("Updates fail or get stuck"), not from the name of the tool.
+- Three tabs: repairs and battery, network and Internet, crashes and restarts.
+- The network reset, Windows Update and the icons ask before they start, because something of the person closes or is lost.
+- Emptying the DNS cache goes through the administrator program, like the other repairs of Windows.
+- The search also finds the parts of the tools, by the name and by the problem ("bsod", "mbps").

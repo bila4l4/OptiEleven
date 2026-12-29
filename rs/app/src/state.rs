@@ -13,6 +13,8 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
+use optieleven_core::repair::Repair;
+use optieleven_core::repair::crashes::Crash;
 use optieleven_core::size::size;
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
@@ -26,7 +28,9 @@ use crate::games::{
 };
 use crate::hands::{HandOrder, Opening};
 use crate::programs::{Origin, ProgramMessage, ProgramOrder, Programs, is_of_programs};
+use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
+use crate::spots::{self, Spot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -36,18 +40,20 @@ pub enum Page {
     Files,
     Clean,
     Programs,
+    Repair,
     History,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Check,
         Self::Optimize,
         Self::Games,
         Self::Files,
         Self::Clean,
         Self::Programs,
+        Self::Repair,
         Self::History,
         Self::Settings,
     ];
@@ -61,6 +67,7 @@ impl Page {
             Self::Files => "Comprobar un archivo",
             Self::Clean => "Limpiar",
             Self::Programs => "Programas",
+            Self::Repair => "Reparar",
             Self::History => "Historial",
             Self::Settings => "Configuración",
         }
@@ -120,6 +127,7 @@ pub enum Message {
     Clean(CleanMessage),
     Space(SpaceMessage),
     Programs(ProgramMessage),
+    Repair(RepairMessage),
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
@@ -254,6 +262,8 @@ pub enum Dialog {
     EmptyBin,
     /// To the bin.
     Recycle(Vec<Thing>),
+    /// One that has something to know before.
+    Repair(Repair),
     /// A program that goes, by its id.
     Uninstall {
         id: String,
@@ -284,6 +294,7 @@ pub struct Notice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
     Page(Page),
+    Spot(Spot),
     Tweak(String),
     Game(String),
 }
@@ -431,6 +442,7 @@ pub struct State {
     clean: Clean,
     space: Space,
     programs: Programs,
+    repairs: Repairs,
     /// `None`: not read yet.
     openings: Option<Vec<Opening>>,
 }
@@ -449,6 +461,7 @@ impl State {
             clean: Clean::default(),
             space: Space::default(),
             programs: Programs::default(),
+            repairs: Repairs::default(),
             openings: None,
             settings,
             page: Page::Optimize,
@@ -547,6 +560,10 @@ impl State {
         &self.programs
     }
 
+    pub fn repairs(&self) -> &Repairs {
+        &self.repairs
+    }
+
     pub fn openings(&self) -> Option<&[Opening]> {
         self.openings.as_deref()
     }
@@ -635,7 +652,11 @@ impl State {
             text: self.words.of(&t.name),
             target: Target::Tweak(t.id.clone()),
         });
-        pages.chain(games.take(MOST / 2)).chain(tweaks).take(MOST).collect()
+        let spots = spots::all().into_iter().map(|(name, more, spot)| (self.t(name), more, spot));
+        let spots = spots.filter(|(name, more, _)| has(name) || has(more));
+        let spots = spots.map(|(text, _, spot)| Suggestion { text, target: Target::Spot(spot) });
+        let first = pages.chain(games.take(MOST / 2)).chain(spots.take(MOST / 2));
+        first.chain(tweaks).take(MOST).collect()
     }
 
     /// The newest first.
@@ -668,6 +689,8 @@ impl State {
                     "uninstall" => "Desinstalado",
                     "leftovers" => "Restos borrados",
                     "restore" => "Recuperado",
+                    "repair" => "Reparado",
+                    "dns" => "Cambiado",
                     _ => "Aplicado",
                 },
                 ok: entry.ok,
@@ -736,6 +759,7 @@ impl State {
             Message::Clean(message) => return self.of_clean(message),
             Message::Space(message) => return self.of_space(message),
             Message::Programs(message) => return self.of_programs(message),
+            Message::Repair(message) => return self.of_repairs(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
             Message::Openings(all) => {
                 for one in &all {
@@ -749,19 +773,10 @@ impl State {
             Message::Go(page) => {
                 self.page = page;
                 self.only = None;
-                match page {
-                    Page::Games => return wrap(self.games.enter()),
-                    Page::Optimize => return self.look_at_openings(),
-                    Page::Clean => {
-                        let orders = self.clean.enter();
-                        return self.do_clean(orders);
-                    }
-                    Page::Programs => {
-                        let orders = self.programs.enter();
-                        return self.do_programs(orders);
-                    }
-                    _ => {}
-                }
+                let left = self.repairs.leave();
+                let mut orders = self.do_repairs(left);
+                orders.extend(self.enter(page));
+                return orders;
             }
             Message::Pick(tab) => {
                 self.tab = tab;
@@ -818,6 +833,82 @@ impl State {
             }
         }
         Vec::new()
+    }
+
+    fn enter(&mut self, page: Page) -> Vec<Order> {
+        match page {
+            Page::Games => wrap(self.games.enter()),
+            Page::Optimize => self.look_at_openings(),
+            Page::Clean => {
+                let orders = self.clean.enter();
+                self.do_clean(orders)
+            }
+            Page::Programs => {
+                let orders = self.programs.enter();
+                self.do_programs(orders)
+            }
+            Page::Repair => {
+                let orders = self.repairs.enter();
+                self.do_repairs(orders)
+            }
+            Page::Check | Page::Files | Page::History | Page::Settings => Vec::new(),
+        }
+    }
+
+    fn of_repairs(&mut self, message: RepairMessage) -> Vec<Order> {
+        // these have something that the person has to know before
+        if let RepairMessage::Run(one @ (Repair::Network | Repair::Updates | Repair::Icons)) =
+            message
+        {
+            let is_free = !matches!(self.repairs.state(one), repair::State::Doing(_));
+            self.dialog = is_free.then_some(Dialog::Repair(one));
+            return Vec::new();
+        }
+        let message = match message {
+            RepairMessage::Ended(one, Err(why)) => {
+                RepairMessage::Ended(one, Err(self.explained(&why)))
+            }
+            RepairMessage::SpeedEnded(Err(why)) => RepairMessage::SpeedEnded(Err(self.t(&why))),
+            other => other,
+        };
+        let orders = self.repairs.update(message);
+        self.do_repairs(orders)
+    }
+
+    fn do_repairs(&mut self, orders: Vec<RepairOrder>) -> Vec<Order> {
+        let mut all = Vec::new();
+        for order in orders {
+            match order {
+                RepairOrder::Work(work) => all.push(Order::Hand(HandOrder::Repair(work))),
+                RepairOrder::Ask(id, request) => {
+                    let job = Job { ids: vec![id], mode: Mode::Apply, request: Some(request) };
+                    all.extend(self.line_up(job));
+                }
+                RepairOrder::Restart => self.restart = true,
+            }
+        }
+        all
+    }
+
+    /// What failed, to paste it somewhere. It has no folders, and not the name of the PC nor of the person.
+    pub fn crashes_text(&self) -> String {
+        let Some(Some(report)) = self.repairs.crashes() else { return String::new() };
+        let mut lines = vec![format!("OptiEleven: {}", self.t("fallos de los últimos 30 días"))];
+        lines.extend(report.rows.iter().map(|row| {
+            let [title, text] = self.crash(row);
+            format!("{title} x{}, {}: {text}", row.count, row.date(report.ahead))
+        }));
+        lines.join("\r\n")
+    }
+
+    /// The name of what failed and what it means.
+    pub fn crash(&self, row: &Crash) -> [String; 2] {
+        let filled = |(text, hole): (&str, Option<String>)| match hole {
+            Some(hole) => self.with(text, &[&hole]),
+            None => self.t(text),
+        };
+        let told = repair::tell(row);
+        [told.title.map_or_else(|| row.name.clone(), filled), filled(told.text)]
     }
 
     fn of_clean(&mut self, message: CleanMessage) -> Vec<Order> {
@@ -966,6 +1057,18 @@ impl State {
         self.wanted.clear();
         match found.target {
             Target::Page(page) => self.update(Message::Go(page)),
+            Target::Spot(spot) => {
+                let (page, tab) = match spot {
+                    Spot::Repair(tab) => (Page::Repair, Message::Repair(RepairMessage::Tab(tab))),
+                    Spot::Clean(tab) => (Page::Clean, Message::Space(SpaceMessage::Tab(tab))),
+                    Spot::Programs(tab) => {
+                        (Page::Programs, Message::Programs(ProgramMessage::Tab(tab)))
+                    }
+                };
+                let mut orders = self.update(Message::Go(page));
+                orders.extend(self.update(tab));
+                orders
+            }
             Target::Tweak(id) => {
                 self.page = Page::Optimize;
                 self.only = Some(id);
@@ -1153,6 +1256,10 @@ impl State {
                 self.do_clean(orders)
             }
             Some(Dialog::Recycle(things)) => hand(self.space.recycle(things)),
+            Some(Dialog::Repair(one)) => {
+                let orders = self.repairs.update(RepairMessage::Run(one));
+                self.do_repairs(orders)
+            }
             Some(Dialog::Uninstall { id, .. }) => {
                 let orders = self.programs.update(ProgramMessage::Uninstall(id));
                 self.do_programs(orders)
@@ -1244,6 +1351,20 @@ impl State {
             {
                 return self.heard_of_programs(event);
             }
+            Event::Step { ref id }
+            | Event::Done { ref id, .. }
+            | Event::Going { ref id, .. }
+            | Event::Repaired { ref id, .. }
+                if is_of_repairs(id) =>
+            {
+                let mut event = event;
+                if let Event::Done { error, reboot, .. } = &mut event {
+                    *error = error.as_deref().map(|error| self.explained(error));
+                    self.restart |= *reboot;
+                }
+                let orders = self.repairs.heard(event);
+                return self.do_repairs(orders);
+            }
             Event::Ready { note, .. } => {
                 if let Some(note) = note {
                     self.notice = Some(Notice { text: self.t(&note), undo: None });
@@ -1291,8 +1412,10 @@ impl State {
                 }
             }
             Event::End => return self.end(),
-            // only of the programs
-            Event::AsPerson { .. }
+            // only of the programs and of the repairs
+            Event::Going { .. }
+            | Event::Repaired { .. }
+            | Event::AsPerson { .. }
             | Event::Found { .. }
             | Event::Uninstalled { .. }
             | Event::Took { .. } => {}
@@ -1411,6 +1534,10 @@ impl State {
         match job.request {
             Some(Request::Clean { .. }) => {
                 self.of_clean(CleanMessage::SideEnded(Side::Windows, why))
+            }
+            Some(ref request @ (Request::Repair { .. } | Request::Dns { .. })) => {
+                self.repairs.stopped(request, why);
+                vec![Order::ReadHistory]
             }
             Some(ref request) => {
                 let orders = self.programs.stopped(request, why);

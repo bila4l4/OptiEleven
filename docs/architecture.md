@@ -113,3 +113,12 @@ Inside the window:
 - `limits.rs` says what can never go: the folders of Windows and of the person, the ones of other people, the keys that several programs share, and whatever another installed program uses.
 - `copies.rs` moves instead of deleting, in the format of 2.9, so each version can put back what the other took away. Keys are copied with `reg.exe`, as 2.9 does. Before one is put back, its file is read to be sure that it writes only that key.
 - The tests that move or delete are in `tests/programs_change.rs`, run only on GitHub and in made-up folders.
+
+## Repairs and the connection in 3.0 (`rs/core/src/repair`, `rs/core/src/network`)
+
+- The repairs are the tools of Windows, started by their full path and without a console: `Dism.exe`, `sfc.exe`, `chkdsk.exe` and `netsh.exe`. The administrator program runs them and tells the window the step and the percentage. It only accepts a repair from a closed list. What SFC found is read in `CBS.log`, because its text is in the language of Windows.
+- Starting Windows Update again puts its folders aside, so that Windows makes new ones. The cache of the Store (`wsreset.exe`) and the pictures of the icons belong to the person, so the window does them without rights, and they leave no line in the history.
+- Changing the DNS servers changes every adapter by cable or Wi-Fi that has a router, never a VPN. The servers that somebody had written are kept in `dns.json`, in the folder that only an administrator can write, and can be put back. The time of each server is that of a real question for a name.
+- While the page is open, the window sends one signal a second to the router and to `1.1.1.1`. The speed test talks to `speed.cloudflare.com`, only when the person starts it, and it can be stopped. Neither sends anything about the PC.
+- What failed in the last 30 days comes from the event log of Windows. The text to copy has no folders, nor the name of the PC or of the person.
+- The battery comes from `powercfg.exe /batteryreport`, read and deleted.

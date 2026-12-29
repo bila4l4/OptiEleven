@@ -36,7 +36,7 @@ pub fn word(level: Level) -> &'static str {
 }
 
 /// On the dark of the drawing, whatever the theme is.
-fn color(light: Light) -> Color {
+pub fn color(light: Light) -> Color {
     match light {
         Light::Is(Level::Risk) => Color::rgb(0xff, 0x6b, 0x61),
         Light::Is(Level::Better) => Color::rgb(0xff, 0xc9, 0x4d),

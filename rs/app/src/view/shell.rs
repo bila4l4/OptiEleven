@@ -15,11 +15,12 @@ use optieleven_app::state::{
 use optieleven_app::worker::Orders;
 use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
+use optieleven_core::repair::Repair;
 use optieleven_core::size::size;
 use windows_reactor::*;
 
 use super::{
-    Look, check, clean, files, games, history, optimize, programs, quiet, settings, strong,
+    Look, check, clean, files, games, history, optimize, programs, quiet, repair, settings, strong,
 };
 
 /// What the command line said.
@@ -199,6 +200,7 @@ impl Component for Shell {
             Page::Files => files::page(&look),
             Page::Clean => clean::page(&look),
             Page::Programs => programs::page(&look),
+            Page::Repair => repair::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
@@ -215,6 +217,7 @@ impl Component for Shell {
         let inside = match state.page() {
             Page::Optimize => format!("{:?}{}", state.tab(), state.is_one_result()),
             Page::Clean => format!("{:?}", state.space().tab()),
+            Page::Repair => format!("{:?}", state.repairs().tab()),
             Page::Programs => {
                 let programs = state.programs();
                 format!("{:?}{}", programs.tab(), programs.removal().is_some())
@@ -246,11 +249,12 @@ impl Component for Shell {
             .open_pane_length(MENU)
             .keyed_menu_items([
                 item(&look, Page::Check, Icon::font("\u{E9D9}")),
-                item(&look, Page::Optimize, Symbol::Repair),
+                item(&look, Page::Optimize, Icon::font("\u{EC4A}")),
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),
                 item(&look, Page::Files, Icon::font("\u{EA18}")),
                 item(&look, Page::Clean, Icon::font("\u{EA99}")),
                 item(&look, Page::Programs, Icon::font("\u{E71D}")),
+                item(&look, Page::Repair, Icon::font("\u{E90F}")),
                 item(&look, Page::History, Symbol::Clock),
             ])
             .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
@@ -269,8 +273,8 @@ impl Component for Shell {
 fn bar(look: &Look) -> View {
     let found = look.state.suggestions().into_iter().map(|found| found.text);
     let search = AutoSuggestBox::new()
-        .placeholder_text(look.t("Buscar un ajuste o un juego"))
-        .automation_name(look.t("Buscar un ajuste o un juego"))
+        .placeholder_text(look.t("Buscar un ajuste, un juego o un problema"))
+        .automation_name(look.t("Buscar un ajuste, un juego o un problema"))
         .query_icon(Symbol::Find)
         .items_source(found)
         .text(look.state.search())
@@ -480,6 +484,21 @@ fn dialog(look: &Look) -> ContentDialog {
             };
             base.title(state.with("¿Desinstalar {0}?", &[name]))
                 .primary_button_text(look.t("Desinstalar"))
+                .content(quiet(look.t(more)))
+        }
+        Dialog::Repair(one) => {
+            let more = match one {
+                Repair::Network => {
+                    "Hará falta reiniciar el PC, y puede que tengas que conectarte otra vez al Wi-Fi. Si escribiste una IP a mano, se borra."
+                }
+                Repair::Icons => {
+                    "Las carpetas que tengas abiertas se cierran y el escritorio desaparece un momento."
+                }
+                _ => "Las descargas de Windows Update que estén a medias empiezan de cero.",
+            };
+            base.title(look.t(one.text()))
+                .primary_button_text(look.t("Arreglar"))
+                .default_button(ContentDialogButton::Primary)
                 .content(quiet(look.t(more)))
         }
         Dialog::Forget { name, .. } => base

@@ -8,6 +8,7 @@ mod history;
 mod optimize;
 mod pc;
 mod programs;
+mod repair;
 mod settings;
 mod shell;
 mod space;
@@ -41,6 +42,30 @@ impl Look<'_> {
     fn does(&self, message: optieleven_app::state::Message) -> Callback<()> {
         self.context.message(Event::State(message))
     }
+}
+
+/// The parts of a page.
+fn tabs<T: Copy + PartialEq + std::fmt::Debug + 'static>(
+    look: &Look,
+    all: &[T],
+    name: fn(T) -> &'static str,
+    now: T,
+    pick: fn(T) -> optieleven_app::state::Message,
+) -> View {
+    let names: Vec<_> = all.iter().map(|tab| (*tab, look.t(name(*tab)))).collect();
+    let items = names.clone().into_iter().map(|(tab, name)| {
+        let item = SelectorBarItem::new().text(name).is_selected(tab == now);
+        KeyedView::new(format!("{tab:?}"), item)
+    });
+    let bar = SelectorBar::new().keyed_items(items);
+    let picked = look.context.callback(move |text: Option<std::rc::Rc<str>>| {
+        let tab = names.iter().find(|(_, name)| text.as_deref() == Some(name.as_str()));
+        match tab {
+            Some((tab, _)) if *tab != now => Event::State(pick(*tab)),
+            _ => Event::Nothing,
+        }
+    });
+    bar.on_selected_text_changed(picked).margin(Thickness::new(-12.0, -6.0, 0.0, 0.0)).into()
 }
 
 fn title(text: String) -> TextBlock {

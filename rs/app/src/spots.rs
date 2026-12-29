@@ -1,0 +1,76 @@
+//! What the search finds besides the pages: the parts of the tools, by their name and by what the person sees going wrong.
+
+use optieleven_core::network::dns::Dns;
+use optieleven_core::repair::Repair;
+
+use crate::programs::ProgramTab;
+use crate::repair::{self, RepairTab};
+use crate::space::CleanTab;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    Repair(RepairTab),
+    Clean(CleanTab),
+    Programs(ProgramTab),
+}
+
+/// The name in Spanish, other words for it, and where it is.
+pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
+    use Spot::{Clean, Programs, Repair as Fix};
+    let (fix, net) = (Fix(RepairTab::Fix), Fix(RepairTab::Net));
+    let mut all = vec![
+        ("Test de velocidad", "internet megas mbps descarga subida speed bandwidth", net),
+        (
+            "Prueba de lag",
+            "ping latencia jitter perdida paquetes cortes tirones online packet loss",
+            net,
+        ),
+        ("Servidores DNS", "cloudflare google quad9 1.1.1.1 8.8.8.8", net),
+        (
+            "Fallos y reinicios",
+            "pantalla azul pantallazo bsod crash cierra apaga solo blue screen",
+            Fix(RepairTab::Crashes),
+        ),
+        ("Estado de la batería", "portatil capacidad ciclos battery laptop", fix),
+        ("Archivos grandes", "pesados espacio big large files", Clean(CleanTab::Large)),
+        ("Archivos repetidos", "duplicados copias duplicate", Clean(CleanTab::Same)),
+        ("Qué ocupa el disco", "espacio lleno almacenamiento storage full", Clean(CleanTab::Disk)),
+        ("Papelera de reciclaje", "vaciar recycle bin trash", Clean(CleanTab::Junk)),
+        (
+            "Instalar programas",
+            "winget chrome discord steam install apps",
+            Programs(ProgramTab::Install),
+        ),
+        ("Actualizar programas", "winget versiones update upgrade", Programs(ProgramTab::Update)),
+        (
+            "Desinstalar programas",
+            "quitar restos bloatware uninstall remove",
+            Programs(ProgramTab::Remove),
+        ),
+    ];
+    all.extend(Repair::ALL.map(|one| {
+        let more = match one {
+            Repair::Files => "sfc scannow dism reparar windows corrupto",
+            Repair::Network => "winsock tcp ip wifi restablecer reset network",
+            Repair::Updates => "windows update softwaredistribution error 0x80070002 0x800f0831",
+            Repair::Disk => "chkdsk sectores disk check",
+            Repair::Components => "winsxs dism limpiar component store",
+            Repair::Names => "dns flushdns cache",
+            Repair::Store => "wsreset xbox tienda",
+            Repair::Icons => "iconcache escritorio icons blank",
+        };
+        (repair::words(one)[0], more, if one == Repair::Names { net } else { fix })
+    }));
+    all
+}
+
+/// The name of the servers and what they are for. In Spanish.
+pub fn dns_words(dns: Dns) -> [&'static str; 2] {
+    match dns {
+        Dns::Auto => ["Automático", "Los del router o tu operador"],
+        Dns::Cloudflare => ["Cloudflare", "Rápido y sin registro de consultas"],
+        Dns::Google => ["Google", "Estable en casi cualquier país"],
+        Dns::Quad9 => ["Quad9", "Bloquea dominios de malware"],
+        Dns::Own => ["Los que tenías", "Escritos a mano antes de cambiarlos aquí"],
+    }
+}

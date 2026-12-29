@@ -1,6 +1,8 @@
 //! The tools on this PC.
 
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use optieleven_core::clean::places::Places;
 use optieleven_core::clean::{self, Junk, Side};
@@ -8,21 +10,29 @@ use optieleven_core::disk::bin::recycle;
 use optieleven_core::disk::same::{Found, same};
 use optieleven_core::disk::{self, Drive, Going, Tree};
 use optieleven_core::folders::Folders;
+use optieleven_core::network::{self, Adapter, dns};
 use optieleven_core::opening;
 use optieleven_core::programs::copies::{self, Copy};
 use optieleven_core::programs::winget::{self, Update};
 use optieleven_core::programs::{Programs, RealPrograms, installed, store};
+use optieleven_core::repair::battery::Battery;
+use optieleven_core::repair::crashes::Report;
+use optieleven_core::repair::{self, Ending, Repair};
 
 use crate::hands::{Hands, Opening};
+use crate::net::NetError;
 use crate::programs::{Installed, Origin};
 use crate::space::Where;
-use crate::{icon, this_pc};
+use crate::speed::Speed;
+use crate::{icon, speed, this_pc};
 
 pub struct RealHands {
     /// Only what is of this person, without rights.
     programs: RealPrograms,
     /// Where the administrator program keeps its copies. Everyone can read them.
     windows: Option<PathBuf>,
+    /// And where it keeps the servers of names that the person had.
+    names: Option<PathBuf>,
 }
 
 impl RealHands {
@@ -31,6 +41,7 @@ impl RealHands {
         let of_person = folders.as_ref().map(|folders| folders.user.join("uninstall"));
         Self {
             programs: RealPrograms { side: Side::Person, copies: of_person.unwrap_or_default() },
+            names: folders.as_ref().map(|folders| folders.secure.join("dns.json")),
             windows: folders.map(|folders| folders.secure.join("uninstall")),
         }
     }
@@ -144,6 +155,58 @@ impl Hands for RealHands {
 
     fn remove_app(&self, package: &str) -> Result<(), String> {
         store::remove(package).map_err(|e| e.message)
+    }
+
+    fn repair(&self, repair: Repair) -> Result<Ending, String> {
+        repair::person::run(repair).map_err(|e| e.message)
+    }
+
+    fn battery(&self) -> Option<Battery> {
+        repair::battery::read(&std::env::temp_dir())
+    }
+
+    fn adapters(&self) -> (Vec<Adapter>, Vec<IpAddr>) {
+        let all = network::adapters();
+        let kept = self.names.as_deref().map(dns::kept).unwrap_or_default();
+        let had = all.first().and_then(|one| kept.get(&one.guid)).cloned();
+        (all, had.unwrap_or_default())
+    }
+
+    fn ping(&self, to: IpAddr) -> Option<f64> {
+        if let IpAddr::V4(to) = to { network::ping(to) } else { None }
+    }
+
+    fn dns_time(&self, server: IpAddr) -> Option<f64> {
+        // the first question can wake up the network, and a single one can be chance
+        let mut times: Vec<f64> = (0..5)
+            .filter_map(|_| dns::answer_time((server, 53).into(), "www.microsoft.com"))
+            .collect();
+        network::middle(&mut times)
+    }
+
+    fn speed(&self, stop: &AtomicBool, say: &dyn Fn(Speed)) -> Result<Option<Speed>, String> {
+        speed::test(stop, say).map_err(|e| {
+            match e {
+                NetError::Proxy => e.why(),
+                NetError::Busy => {
+                    "Cloudflare ha recibido demasiadas pruebas seguidas. Espera unos minutos."
+                }
+                _ => "No se pudo conectar con Cloudflare. Comprueba tu Internet y prueba otra vez.",
+            }
+            .into()
+        })
+    }
+
+    fn crashes(&self) -> Option<Report> {
+        repair::crashes::read()
+    }
+
+    fn copy(&self, text: &str) -> bool {
+        this_pc::copy(text)
+    }
+
+    fn reliability(&self) {
+        this_pc::reliability();
     }
 }
 

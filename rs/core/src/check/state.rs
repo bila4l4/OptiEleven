@@ -46,8 +46,12 @@ use crate::wmi;
 
 // ---------- the event log
 
-/// Of the last 30 days.
 pub(super) fn crashes() -> Option<Crashes> {
+    Some(events::crashes(&events()?))
+}
+
+/// What went wrong in the last 30 days.
+pub(crate) fn events() -> Option<Vec<Event>> {
     let mut events = Vec::new();
     for (provider, which) in [
         ("Microsoft-Windows-Kernel-Power", "EventID=41"),
@@ -65,7 +69,7 @@ pub(super) fn crashes() -> Option<Crashes> {
     {
         events.extend(written("Application", provider, id)?);
     }
-    Some(events::crashes(&events))
+    Some(events)
 }
 
 /// A question or an event of the log.
