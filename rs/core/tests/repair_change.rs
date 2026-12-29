@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use optieleven_core::network::{adapters, dns};
 use optieleven_core::real::RealSystem;
 use optieleven_core::repair::person::pictures;
-use optieleven_core::repair::run::{run, set_aside};
+use optieleven_core::repair::run::{run, set_all_aside, set_aside};
 use optieleven_core::repair::{Ending, Going, Repair};
 use optieleven_core::system::System;
 
@@ -31,6 +31,34 @@ fn a_folder_goes_aside_and_the_one_of_before_goes() {
     assert_eq!(std::fs::read_dir(all.path()).unwrap().count(), 1);
     // nothing to do is not a problem
     set_aside(&folder).unwrap();
+}
+
+#[test]
+#[ignore = "moves folders: only on GitHub runners"]
+fn a_folder_that_windows_takes_again_is_tried_again_and_the_other_only_once() {
+    only_on_a_runner();
+    let all = tempfile::tempdir().unwrap();
+    let folders = [all.path().join("free"), all.path().join("busy")];
+    for folder in &folders {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("first"), "").unwrap();
+    }
+    let mut busy = Some(std::fs::File::open(folders[1].join("first")).unwrap());
+    let mut times = 0;
+    let done = set_all_aside(&folders, &mut || {
+        times += 1;
+        if times == 3 {
+            busy = None;
+        }
+        if times == 2 {
+            // Windows makes a new one meanwhile
+            std::fs::create_dir(&folders[0]).unwrap();
+        }
+    });
+    assert!(done);
+    assert_eq!(times, 3);
+    assert!(all.path().join(r"free.old\first").exists(), "the good copy is still the first one");
+    assert!(all.path().join(r"busy.old\first").exists());
 }
 
 #[test]

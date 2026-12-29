@@ -5,6 +5,7 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use super::{Ending, Going, Repair};
 use crate::real::{is_service_running, start_service, stop_service, system_folder};
@@ -186,20 +187,39 @@ fn network() -> Result<Ending> {
 fn updates(windows: &Path) -> Result<Ending> {
     let services = ["wuauserv", "bits", "cryptsvc", "msiserver"];
     let running: Vec<&str> = services.into_iter().filter(|name| is_service_running(name)).collect();
-    for name in services {
-        let _ = stop_service(name);
-    }
     let folders = [windows.join("SoftwareDistribution"), windows.join(r"System32\catroot2")];
-    let all: Vec<std::io::Result<()>> = folders.iter().map(|folder| set_aside(folder)).collect();
+    let all_aside = set_all_aside(&folders, &mut || {
+        for name in services {
+            let _ = stop_service(name);
+        }
+    });
     for name in running {
         let _ = start_service(name);
     }
-    if all.iter().any(std::io::Result::is_err) {
+    if !all_aside {
         return Err(Error::new(
             "Windows estaba usando esas carpetas. Reinicia y, antes de abrir nada, prueba otra vez.",
         ));
     }
     Ok(Ending::Done)
+}
+
+/// Windows starts those services again whenever a program needs them, so once is not always enough. The folders that are
+/// done are not touched again: by then there can be a new one in their place.
+pub fn set_all_aside(folders: &[PathBuf], stop: &mut dyn FnMut()) -> bool {
+    const TIMES: u32 = 8;
+    let mut left: Vec<&PathBuf> = folders.iter().collect();
+    for time in 0..TIMES {
+        if time > 0 {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        stop();
+        left.retain(|folder| set_aside(folder).is_err());
+        if left.is_empty() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Gives it the name `.old`. The one of the last time goes only when the new one is safe.
