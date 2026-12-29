@@ -2,12 +2,14 @@
 
 use optieleven_core::network::dns::Dns;
 use optieleven_core::repair::Repair;
+use optieleven_core::tools::toolbox::Tool;
 
 use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::{self, RepairTab};
 use crate::space::CleanTab;
 use crate::state::Page;
+use crate::tools::{self, ToolTab};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
@@ -15,6 +17,7 @@ pub enum Spot {
     Repair(RepairTab),
     Clean(CleanTab),
     Programs(ProgramTab),
+    Tools(ToolTab),
     /// What the PC is made of.
     Parts,
     /// Something of a page that has no parts.
@@ -61,6 +64,21 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
         ),
         ("Liberar memoria", "ram free memory lento", In(Page::Home)),
         (
+            "Ventanas molestas",
+            "anuncios emergentes publicidad avisos bloquear popups ads block",
+            Spot::Tools(ToolTab::Popups),
+        ),
+        (
+            "Apps predeterminadas",
+            "navegador pdf correo abrir con cambiado default apps browser",
+            Spot::Tools(ToolTab::Defaults),
+        ),
+        (
+            "Barra flotante",
+            "widget memoria escritorio floating bar toolbar",
+            Spot::Tools(ToolTab::Shortcuts),
+        ),
+        (
             "Icono junto al reloj",
             "bandeja tray ventana pequeña atajo teclas inicio boost shortcut",
             In(Page::Settings),
@@ -102,6 +120,10 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
             Programs(ProgramTab::Remove),
         ),
     ];
+    all.extend(Tool::ALL.map(|tool| {
+        let [name, more] = tools::words(tool);
+        (name, more, Spot::Tools(ToolTab::Shortcuts))
+    }));
     all.extend(Repair::ALL.map(|one| {
         let more = match one {
             Repair::Files => "sfc scannow dism reparar windows corrupto",

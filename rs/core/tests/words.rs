@@ -65,7 +65,7 @@ fn every_text_of_the_programs_is_translated() {
     .unwrap();
     let mut texts = BTreeSet::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for folder in ["core/src", "admin/src", "app/src"] {
+    for folder in ["core/src", "admin/src", "app/src", "tray/src", "bar/src"] {
         for file in sources(&root.join(folder)) {
             let code = std::fs::read_to_string(&file).unwrap();
             // the tests of a file are at its end

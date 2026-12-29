@@ -43,6 +43,7 @@ pub mod spots;
 pub mod start;
 pub mod state;
 pub mod this_pc;
+pub mod tools;
 pub mod tray;
 pub mod updates;
 pub mod worker;

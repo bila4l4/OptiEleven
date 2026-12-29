@@ -281,6 +281,8 @@ A new page, **Tools**, between Repair and History, with three tabs: Shortcuts, P
 - **Pop-up windows** (`core::popups`): the icon hears from Windows when a window appears, and notes the ones that came by themselves: small, that cannot be resized, of a program that the person was not using. The person chooses which ones to block. The next time, that window is asked to close (`WM_CLOSE`), like with its own X. No program is ended, and one that does not close is left alone and the page says so.
   - Never noted or blocked: windows of Windows, ours, the ones of programs with administrator rights, large ones, and any that opens while the person uses that program.
   - The page says that blocking the ones of an antivirus can hide a real warning.
-  - At most 30 are remembered. Turning it off deletes them.
+  - At most 30 are remembered. Turning it off deletes them, and what the person chose to block.
 - **Default apps** (`core::defaults`): browser, mail, PDF, photos, videos and music, read with the public functions of Windows. If one changes, the icon says it once and the page shows the one of before. Windows does not let any program put it back, and we do not go around that: the button opens the right page of Settings.
 - **Floating bar** (`rs/bar`): a small bar at the edge of the screen with the memory in use and buttons to free it, to cut the screen and to open the small window. It can be dragged and remembers where it is. It never takes the keyboard, and it hides with a game or a video on the whole screen. It is drawn without WinUI, so that the icon stays small. Everything that it does is also in the small window, which works with the keyboard and with a screen reader.
+
+The page only looks at the files of the icon while the person is in that tab (`app/src/tools.rs`). Turning any of the three on opens the icon if it is not there, and the page says so when the icon does not open with Windows.

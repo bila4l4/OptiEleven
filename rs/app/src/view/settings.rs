@@ -95,7 +95,7 @@ fn line(look: &Look, drawing: &str, name: &str, more: String, end: impl Into<Vie
 }
 
 /// The same, with the name already in its language.
-fn line_named(drawing: &str, name: String, more: String, end: impl Into<View>) -> View {
+pub fn line_named(drawing: &str, name: String, more: String, end: impl Into<View>) -> View {
     let mut texts = vec![KeyedView::new("name", strong(name))];
     if !more.is_empty() {
         texts.push(KeyedView::new("more", quiet(more)));
@@ -252,7 +252,7 @@ fn details(look: &Look) -> View {
     line(look, "code", name, more, switch(look, name, "details", on, Message::Details))
 }
 
-fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Message) -> View {
+pub fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Message) -> View {
     ToggleSwitch::new()
         .is_on(on)
         .on_content("")

@@ -1,6 +1,9 @@
 //! The drawings of the window: a white one of Solar (480 Design, CC BY 4.0) on a square of colour. The files are in
 //! `assets/icons`.
 
+use optieleven_core::tools::defaults::Kind;
+use optieleven_core::tools::toolbox::Tool;
+
 use crate::state::Page;
 
 static ICONS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
@@ -21,8 +24,37 @@ pub fn of_page(page: Page) -> &'static str {
         Page::Clean => "broom",
         Page::Programs => "package",
         Page::Repair => "hammer",
+        Page::Tools => "tools",
         Page::History => "history",
         Page::Settings => "gear",
+    }
+}
+
+pub fn of_tool(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Cut => "scissors",
+        Tool::Calculator => "calculator",
+        Tool::Tasks => "list",
+        Tool::Volume => "volume",
+        Tool::NightLight => "moon",
+        Tool::Notes => "notes",
+        Tool::Magnifier => "magnifier",
+        Tool::Captions => "subtitles",
+        Tool::Keyboard => "keyboard",
+        Tool::Info => "laptop",
+        Tool::Monitor => "speed",
+        Tool::Devices => "chip",
+    }
+}
+
+pub fn of_kind(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Browser => "globe",
+        Kind::Mail => "mail",
+        Kind::Pdf => "document",
+        Kind::Photos => "picture",
+        Kind::Videos => "film",
+        Kind::Music => "music",
     }
 }
 
@@ -97,6 +129,15 @@ mod tests {
         let names: BTreeSet<_> = Page::ALL.map(of_page).into();
         assert_eq!(names.len(), Page::ALL.len());
         assert!(names.iter().all(|name| file(name).is_some()));
+    }
+
+    #[test]
+    fn each_tool_and_each_kind_has_its_own_drawing() {
+        let names: BTreeSet<_> = Tool::ALL.map(of_tool).into();
+        assert_eq!(names.len(), Tool::ALL.len());
+        let kinds: BTreeSet<_> = Kind::ALL.map(of_kind).into();
+        assert_eq!(kinds.len(), Kind::ALL.len());
+        assert!(names.iter().chain(&kinds).all(|name| file(name).is_some()));
     }
 
     #[test]

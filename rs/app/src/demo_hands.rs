@@ -34,6 +34,10 @@ use optieleven_core::sheet::{self, Card, Module, Sheet};
 use optieleven_core::session::Kept;
 use optieleven_core::session::person::{Closed, Mine, Running};
 use optieleven_core::time;
+use optieleven_core::tools::defaults::{App, Apps, Kept as KeptApps, Kind as Opened};
+use optieleven_core::tools::popups::{Blocked, Key, Notes, Seen as SeenWindow};
+use optieleven_core::tools::toolbox::Tool;
+use tempfile::TempDir;
 
 use crate::hands::{Hands, Opening};
 use crate::icon;
@@ -65,12 +69,17 @@ pub struct DemoHands {
     /// So that the numbers that come and go are not always the same.
     beat: AtomicU64,
     starts: AtomicBool,
+    /// Where the icon would write what it notes.
+    notes: TempDir,
 }
 
 impl DemoHands {
     pub fn new(pace: Duration, windows: Arc<FakePrograms>) -> Self {
         let apps = Mutex::new(vec!["Spotify", "WhatsApp", "Solitaire & Casual Games"]);
+        let notes = tempfile::tempdir().expect("the temporary folder can be written");
+        note(notes.path());
         Self {
+            notes,
             pace,
             cleaned: Mutex::default(),
             programs: programs(pace, true),
@@ -95,6 +104,46 @@ impl DemoHands {
         now = (now ^ (now >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         ((now ^ (now >> 31)) % 1000) as f64 / 1000.0
     }
+}
+
+fn app(id: &str, name: &str) -> App {
+    App { id: id.into(), name: name.into() }
+}
+
+fn apps_of_now() -> Apps {
+    [
+        (Opened::Browser, app("MSEdgeHTM", "Microsoft Edge")),
+        (Opened::Mail, app("Outlook.URL.mailto.15", "Outlook")),
+        (Opened::Pdf, app("MSEdgePDF", "Microsoft Edge")),
+        (Opened::Photos, app("AppX43hnxtbyyps62jhe9sqpdzxn1790zetc", "Fotos")),
+        (Opened::Videos, app("VLC.mp4", "VLC media player")),
+        (Opened::Music, app("Spotify", "Spotify")),
+    ]
+    .into()
+}
+
+/// What the icon would have noted: some windows, one of them blocked, and a browser that changed by itself.
+fn note(folder: &Path) {
+    let one = |program: &str, name: &str, title: &str, last: &str, times, closed, stays| {
+        let key = Key { program: program.into(), class: "Popup".into(), title: title.into() };
+        let last = match last.split_once('T') {
+            Some(("today", hour)) => format!("{}T{hour}:00", &time::now()[..10]),
+            _ => format!("2026-12-{last}:00"),
+        };
+        SeenWindow { key, name: name.into(), title: title.into(), last, times, closed, stays }
+    };
+    let seen = vec![
+        one("cleaner.exe", "PC Cleaner Pro", "Oferta de fin de año", "todayT08:42", 6, 4, false),
+        one("nova.exe", "Nova Antivirus", "Renueva hoy con un 60 %", "todayT08:15", 3, 0, false),
+        one("turbo.exe", "Turbo Booster", "", "28T21:15", 9, 0, true),
+        one("storehub.exe", "StoreHub", "Novedades", "27T19:30", 1, 0, false),
+    ];
+    let blocked = seen.iter().filter(|one| one.closed > 0 || one.stays);
+    let blocked = Blocked { keys: blocked.map(|one| one.key.clone()).collect() };
+    let known = apps_of_now();
+    let before = [(Opened::Browser, app("FirefoxURL", "Firefox"))].into();
+    let written = blocked.save(folder).and_then(|()| Notes { seen }.save(folder));
+    written.and_then(|()| KeptApps { known, before }.save(folder)).expect("the folder is ours");
 }
 
 /// The Wi-Fi of the made-up PC.
@@ -632,6 +681,36 @@ impl Hands for DemoHands {
     }
 
     fn open_window(&self, _: bool) {}
+
+    fn tools(&self) -> Vec<Tool> {
+        Tool::ALL.into()
+    }
+
+    /// Only the calculator does not open, to see how that looks.
+    fn open_tool(&self, tool: Tool) -> bool {
+        tool != Tool::Calculator
+    }
+
+    fn notes(&self) -> Option<&Path> {
+        Some(self.notes.path())
+    }
+
+    fn apps(&self) -> Apps {
+        apps_of_now()
+    }
+
+    fn has_app(&self, _: &App) -> bool {
+        true
+    }
+
+    fn choose_app(&self, _: Opened, _: Option<&App>) {}
+
+    /// The icon would start to note.
+    fn wake_icon(&self) {
+        note(self.notes.path());
+    }
+
+    fn tell_icon(&self) {}
 
     fn around(&self) -> Around {
         let version = env!("CARGO_PKG_VERSION").into();

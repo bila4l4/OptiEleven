@@ -14,6 +14,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
 '@
         $script:Window = Join-Path $env:OE_WINDOW3 'OptiEleven.exe'
         $script:Admin = Join-Path $env:OE_WINDOW3 'OptiEleven-Admin.exe'
@@ -49,6 +50,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         function Get-Switch([string]$Id) { "$((Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState)" }
         function Push-Switch([string]$Id) { (Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
         function Read-Value([string]$Path, [string]$Name) { (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue).$Name }
+        function Read-Settings { Get-Content (Join-Path $env:LOCALAPPDATA 'OptiEleven\data\settings.json') -Raw | ConvertFrom-Json }
         # a page of the menu or a part of a page
         function Select-One([string]$Name) {
             $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Name
@@ -360,7 +362,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
 
     It 'says the name of everything that the keyboard reaches' {
         $kind = { "$($_.ControlType.ProgrammaticName -replace 'ControlType.')" }
-        $bad = foreach ($page in 'Home', 'Check my PC', 'Optimize', 'Gaming', 'Check a file', 'Clean', 'Programs', 'Repair', 'History', 'Settings') {
+        $bad = foreach ($page in 'Home', 'Check my PC', 'Optimize', 'Gaming', 'Check a file', 'Clean', 'Programs', 'Repair', 'Tools', 'History', 'Settings') {
             Select-One $page
             Start-Sleep -Milliseconds 1500
             $all = $Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current } |
@@ -377,6 +379,85 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $second = Start-Process $Window -PassThru
         $second.WaitForExit(20000) | Should -BeTrue
         @(Get-Process OptiEleven | Where-Object Path -eq $Window).Id | Should -Be $Process.Id
+    }
+
+    It 'shows the tools of Windows, and the floating bar comes and goes' {
+        Select-One 'Tools'
+        Find-Id 'tool-Tasks' | Should -Not -BeNullOrEmpty
+        Get-Switch 'bar' | Should -Be 'Off'
+        Push-Switch 'bar'
+        $bar = Wait-For { $one = [OE.Old]::FindWindow('OptiElevenBar', 'OptiEleven Bar'); if ([OE.Old]::IsWindowVisible($one)) { $one } }
+        Start-Sleep 1
+        Save-Picture 'tools-bar'
+        $bar | Should -Not -BeNullOrEmpty
+        Push-Switch 'bar'
+        Wait-For { [OE.Old]::FindWindow('OptiElevenBar', 'OptiEleven Bar') -eq [IntPtr]::Zero } | Should -BeTrue
+    }
+
+    It 'the icon closes the windows that the person blocked, and forgets them' {
+        $data = Join-Path $env:LOCALAPPDATA 'OptiEleven\data'
+        $seen = Join-Path $data 'popups-seen.json'
+        # a program with a small window that nobody asked for. Here everything has administrator rights, and the icon leaves those alone
+        $program = Join-Path $env:RUNNER_TEMP 'BigSale.exe'
+        Add-Type -OutputAssembly $program -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Windows.Forms;
+class BigSale { [STAThread] static void Main() { Application.Run(new Form { Text = "Big sale", Size = new Size(360, 220),
+    FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen }); } }
+'@
+        function Open-Sale {
+            Start-Sleep 4   # it must not look as if the person had just opened it
+            $said = foreach ($more in @('/machine:amd64'), @()) {
+                & "$env:windir\System32\runas.exe" @more '/trustlevel:0x20000' $program 2>&1
+                $sale = Wait-For { Get-Process BigSale -ErrorAction SilentlyContinue } 5
+                if ($sale) { return $sale }
+            }
+            throw "it does not open: $said"
+        }
+
+        Select-One 'Pop-up windows'
+        Push-Switch 'popups'
+        Wait-For { (Read-Settings).popups } | Should -BeTrue
+        $sale = Open-Sale
+        $block = Wait-For { Find-Button 'Block' }
+        Save-Picture 'tools-popups'
+        if (-not $block) { throw "it was not noted: $(Get-Content $seen -Raw -ErrorAction SilentlyContinue)" }
+        Push-Button $block
+        Wait-For { Find-Button 'Allow' } | Should -Not -BeNullOrEmpty
+        # the one that was open stays: only the next ones are closed
+        $sale.HasExited | Should -BeFalse
+        $sale | Stop-Process
+        $sale = Open-Sale
+        $sale.WaitForExit(10000) | Should -BeTrue
+        $noted = Wait-For { $one = @((Get-Content $seen -Raw | ConvertFrom-Json).seen)[0]; if ($one.closed) { $one } }
+        $noted.title | Should -Be 'Big sale'
+        $noted.closed | Should -Be 1
+        $noted.stays | Should -BeFalse
+
+        # everything at once: it has to stay small
+        Select-One 'Default apps'
+        Push-Switch 'defaults'
+        Select-One 'Shortcuts'
+        Push-Switch 'bar'
+        Wait-For { Test-Path (Join-Path $data 'defaults.json') } | Should -BeTrue
+        Start-Sleep 5
+        $icon = Get-Process OptiEleven-Tray
+        $size = [Math]::Round($icon.PrivateMemorySize64 / 1MB, 1)
+        "the icon with everything on uses $size MB" | ForEach-Object { Write-Host $_; Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $_ -Encoding utf8 }
+        $size | Should -BeLessThan 40
+        Push-Switch 'bar'
+        Select-One 'Default apps'
+        Save-Picture 'tools-defaults'
+        Push-Switch 'defaults'
+        Wait-For { -not (Test-Path (Join-Path $data 'defaults.json')) } | Should -BeTrue
+        Select-One 'Pop-up windows'
+        Push-Switch 'popups'
+        Wait-For { -not (Test-Path $seen) -and -not (Test-Path (Join-Path $data 'popups.json')) } | Should -BeTrue
+        $sale = Open-Sale
+        Start-Sleep 3
+        $sale.HasExited | Should -BeFalse
+        $sale | Stop-Process
+        Test-Path $seen | Should -BeFalse
+        Select-One 'Home'
     }
 
     It 'the icon next to the clock opens its small window, and leaves when it is told' {

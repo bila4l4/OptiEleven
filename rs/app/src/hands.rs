@@ -2,9 +2,9 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::spawn;
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,9 @@ use optieleven_core::session::Kept;
 use optieleven_core::session::person::{Closed, Mine, Running};
 use optieleven_core::sheet::Sheet;
 use optieleven_core::system::Error;
+use optieleven_core::tools::defaults::{App, Apps, Kept as KeptApps, Kind};
+use optieleven_core::tools::popups::{Blocked, Notes};
+use optieleven_core::tools::toolbox::Tool;
 
 use crate::clean::CleanMessage;
 use crate::home::HomeMessage;
@@ -41,6 +44,7 @@ use crate::sheet::{SheetMessage, SheetWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::speed::Speed;
 use crate::state::Message;
+use crate::tools::{ToolMessage, ToolWork};
 use crate::tray::{TrayMessage, TrayWork};
 use crate::updates::{Around, UpdateMessage, UpdateWork};
 use crate::worker::Say;
@@ -77,6 +81,7 @@ pub enum HandOrder {
     Show(PathBuf),
     Program(ProgramWork),
     Repair(RepairWork),
+    Tools(ToolWork),
     Play(PlayWork),
     /// How the PC is, again and again until it is told that nobody looks.
     Pulse(bool),
@@ -167,6 +172,20 @@ pub trait Hands: Send + Sync + 'static {
     /// Downloads the installer of the newest version and opens it.
     fn installer(&self, say: &dyn Fn(u8)) -> Result<(), String>;
     fn close_window(&self);
+    /// The tools of Windows that are there.
+    fn tools(&self) -> Vec<Tool>;
+    /// Says if Windows opened it.
+    fn open_tool(&self, tool: Tool) -> bool;
+    /// Where the icon writes what it notes.
+    fn notes(&self) -> Option<&Path>;
+    /// The app that opens each thing.
+    fn apps(&self) -> Apps;
+    fn has_app(&self, app: &App) -> bool;
+    fn choose_app(&self, kind: Kind, app: Option<&App>);
+    /// The icon next to the clock, if it is not there.
+    fn wake_icon(&self);
+    /// What the person chose is written: it reads it again.
+    fn tell_icon(&self);
 }
 
 /// It ends when the window drops the sender.
@@ -179,6 +198,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
         let mut test = Arc::new(AtomicBool::new(false));
         let mut game = Arc::new(AtomicBool::new(false));
         let mut pulse = Arc::new(AtomicBool::new(false));
+        let mut tools = Arc::new(AtomicBool::new(false));
         for order in received {
             let (hands, say) = (hands.clone(), say.clone());
             // only one look at a time
@@ -195,6 +215,13 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 HandOrder::Repair(RepairWork::Speed | RepairWork::StopSpeed) => Some(&mut test),
                 HandOrder::Play(PlayWork::Watch | PlayWork::Rest(_)) => Some(&mut game),
                 HandOrder::Pulse(_) => Some(&mut pulse),
+                HandOrder::Tools(
+                    ToolWork::Popups
+                    | ToolWork::Defaults { .. }
+                    | ToolWork::Rest
+                    | ToolWork::ForgetPopups
+                    | ToolWork::ForgetDefaults,
+                ) => Some(&mut tools),
                 _ => None,
             };
             // the one of before ends, and the new one has its own
@@ -276,6 +303,9 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 }
                 HandOrder::Repair(work) => {
                     of_repairs(&*hands, work, &stop, &|message| say(Message::Repair(message)));
+                }
+                HandOrder::Tools(work) => {
+                    of_tools(&*hands, work, &stop, &|message| say(Message::Tools(message)));
                 }
                 HandOrder::Profile(work) => {
                     let message = match work {
@@ -414,6 +444,102 @@ fn of_play(hands: &dyn Hands, work: PlayWork, stop: &AtomicBool) -> Option<PlayM
 
 /// Who answers on the Internet to the signals.
 const INTERNET: IpAddr = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
+
+/// How often the page looks at what the icon noted.
+const LOOKS: Duration = Duration::from_secs(2);
+
+/// Says what there is each time that it changes, until it is told to stop.
+fn while_it_changes<T: PartialEq>(stop: &AtomicBool, read: impl Fn() -> T, say: impl Fn(&T)) {
+    let mut last = None;
+    loop {
+        let new = {
+            let _one = files_of_tools();
+            // the one that stopped it is going to delete the file, and has to be the last one that touches it
+            if stop.load(Relaxed) {
+                return;
+            }
+            read()
+        };
+        if last.as_ref() != Some(&new) {
+            say(&new);
+            last = Some(new);
+        }
+        std::thread::sleep(LOOKS);
+    }
+}
+
+/// Two threads that read a file, change it and write it would lose the change of one.
+fn files_of_tools() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn of_tools(hands: &dyn Hands, work: ToolWork, stop: &AtomicBool, say: &dyn Fn(ToolMessage)) {
+    let folder = hands.notes();
+    let popups = || folder.map_or_else(Default::default, |at| (Notes::load(at), Blocked::load(at)));
+    let defaults = |keeps: bool| {
+        let now = hands.apps();
+        let Some(folder) = folder.filter(|_| keeps) else { return (now, Apps::new()) };
+        let mut kept = KeptApps::load(folder);
+        let old = kept.clone();
+        kept.look(&now, &|app| hands.has_app(app));
+        if kept != old {
+            let _ = kept.save(folder);
+        }
+        (now, kept.before)
+    };
+    let say_popups = |(notes, blocked)| say(ToolMessage::Popups(notes, blocked));
+    let say_defaults = |(now, before)| say(ToolMessage::Defaults(now, before));
+    match work {
+        ToolWork::There => say(ToolMessage::There(hands.tools())),
+        ToolWork::Open(tool) => {
+            if !hands.open_tool(tool) {
+                say(ToolMessage::Failed(tool));
+            }
+        }
+        ToolWork::Popups => while_it_changes(stop, popups, |seen| say_popups(seen.clone())),
+        ToolWork::Defaults { keeps } => {
+            while_it_changes(stop, || defaults(keeps), |apps| say_defaults(apps.clone()));
+        }
+        ToolWork::Rest => {}
+        ToolWork::Block(key, block) => {
+            let one = files_of_tools();
+            if let Some(folder) = folder {
+                let mut blocked = Blocked::load(folder);
+                blocked.set(&key, block);
+                let _ = blocked.save(folder);
+            }
+            // what is really written, also when it could not be
+            say_popups(popups());
+            drop(one);
+            hands.tell_icon();
+        }
+        ToolWork::Accept(kind) => {
+            let _one = files_of_tools();
+            if let Some(folder) = folder {
+                let mut kept = KeptApps::load(folder);
+                kept.accept(kind);
+                let _ = kept.save(folder);
+            }
+            say_defaults(defaults(true));
+        }
+        ToolWork::Choose(kind, app) => hands.choose_app(kind, app.as_ref()),
+        ToolWork::ForgetPopups => {
+            let _one = files_of_tools();
+            if let Some(folder) = folder {
+                Notes::forget(folder);
+                Blocked::forget(folder);
+            }
+        }
+        ToolWork::ForgetDefaults => {
+            let _one = files_of_tools();
+            if let Some(folder) = folder {
+                KeptApps::forget(folder);
+            }
+        }
+        ToolWork::Wake => hands.wake_icon(),
+    }
+}
 
 fn of_repairs(
     hands: &dyn Hands,

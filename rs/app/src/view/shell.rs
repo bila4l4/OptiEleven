@@ -26,7 +26,7 @@ use windows_reactor::*;
 
 use super::{
     Look, check, clean, files, games, history, home, optimize, programs, quiet, repair, settings,
-    small, strong,
+    small, strong, tools,
 };
 
 /// What the command line said.
@@ -176,6 +176,8 @@ impl Component for Shell {
             Settings {
                 language: options.language.clone(),
                 steam: Some(true),
+                popups: true,
+                defaults: true,
                 ..Settings::default()
             }
         } else {
@@ -288,6 +290,7 @@ impl Component for Shell {
             Page::Clean => clean::page(&look),
             Page::Programs => programs::page(&look),
             Page::Repair => repair::page(&look),
+            Page::Tools => tools::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
@@ -305,6 +308,7 @@ impl Component for Shell {
             Page::Optimize => format!("{:?}{}", state.tab(), state.is_one_result()),
             Page::Clean => format!("{:?}", state.space().tab()),
             Page::Repair => format!("{:?}", state.repairs().tab()),
+            Page::Tools => format!("{:?}", state.tools().tab()),
             Page::Programs => {
                 let programs = state.programs();
                 format!("{:?}{}", programs.tab(), programs.removal().is_some())
@@ -343,6 +347,7 @@ impl Component for Shell {
                 item(&look, Page::Clean),
                 item(&look, Page::Programs),
                 item(&look, Page::Repair),
+                item(&look, Page::Tools),
                 item(&look, Page::History),
             ])
             .keyed_footer_menu_items([item(&look, Page::Settings)])

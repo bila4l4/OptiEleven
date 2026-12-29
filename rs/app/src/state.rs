@@ -38,6 +38,7 @@ use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
 use crate::sheet::{Parts, SheetMessage};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
 use crate::spots::{self, Spot};
+use crate::tools::{self, On, ToolMessage, ToolWork, Tools};
 use crate::tray::{Tray, TrayMessage, TrayWork};
 use crate::updates::{Do, UpdateMessage, UpdateWork, Updates};
 
@@ -51,6 +52,7 @@ pub enum Page {
     Clean,
     Programs,
     Repair,
+    Tools,
     History,
     Settings,
 }
@@ -67,6 +69,7 @@ impl Page {
             Self::Clean => "clean",
             Self::Programs => "programs",
             Self::Repair => "repair",
+            Self::Tools => "tools",
             Self::History => "history",
             Self::Settings => "settings",
         }
@@ -83,13 +86,14 @@ impl Page {
             "clean" | "cleanup" | "disk" | "bigfiles" => Self::Clean,
             "programs" | "install" | "uninstall" => Self::Programs,
             "repair" | "network" => Self::Repair,
+            "tools" => Self::Tools,
             "history" => Self::History,
             "settings" => Self::Settings,
             _ => return None,
         })
     }
 
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Home,
         Self::Check,
         Self::Optimize,
@@ -98,6 +102,7 @@ impl Page {
         Self::Clean,
         Self::Programs,
         Self::Repair,
+        Self::Tools,
         Self::History,
         Self::Settings,
     ];
@@ -113,6 +118,7 @@ impl Page {
             Self::Clean => "Limpiar",
             Self::Programs => "Programas",
             Self::Repair => "Reparar",
+            Self::Tools => "Herramientas",
             Self::History => "Historial",
             Self::Settings => "Configuración",
         }
@@ -183,6 +189,7 @@ pub enum Message {
     Space(SpaceMessage),
     Programs(ProgramMessage),
     Repair(RepairMessage),
+    Tools(ToolMessage),
     Play(PlayMessage),
     Openings(Vec<Opening>),
     /// A page of Windows.
@@ -422,6 +429,12 @@ pub struct Settings {
     pub low_memory: bool,
     /// Ctrl + Alt + B opens the small window.
     pub keys: bool,
+    /// The floating bar. This one and the next two are of the icon too.
+    pub bar: bool,
+    /// The windows that open by themselves are noted, and the ones that the person chose are closed.
+    pub popups: bool,
+    /// The person wants to know when another app opens the web pages, the PDF files...
+    pub defaults: bool,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -462,6 +475,9 @@ impl Settings {
             details: false,
             low_memory: of_2_9(folder, "auto.txt"),
             keys: of_2_9(folder, "keys.txt"),
+            bar: false,
+            popups: false,
+            defaults: false,
         }
     }
 
@@ -517,6 +533,7 @@ pub struct State {
     space: Space,
     programs: Programs,
     repairs: Repairs,
+    tools: Tools,
     play: Play,
     /// `None`: not read yet.
     openings: Option<Vec<Opening>>,
@@ -542,6 +559,7 @@ impl State {
             space: Space::default(),
             programs: Programs::default(),
             repairs: Repairs::default(),
+            tools: Tools::default(),
             play: Play::new(settings.session.clone().unwrap_or_default()),
             openings: None,
             settings,
@@ -668,6 +686,10 @@ impl State {
 
     pub fn repairs(&self) -> &Repairs {
         &self.repairs
+    }
+
+    pub fn tools(&self) -> &Tools {
+        &self.tools
     }
 
     pub fn openings(&self) -> Option<&[Opening]> {
@@ -973,6 +995,7 @@ impl State {
             Message::Space(message) => return self.of_space(message),
             Message::Programs(message) => return self.of_programs(message),
             Message::Repair(message) => return self.of_repairs(message),
+            Message::Tools(message) => return self.of_tools(message),
             Message::Play(message) => return self.of_play(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
             Message::Openings(all) => {
@@ -989,6 +1012,7 @@ impl State {
                 self.only = None;
                 let left = self.repairs.leave();
                 let mut orders = self.do_repairs(left);
+                orders.extend(do_tools(self.tools.leave()));
                 orders.extend(self.enter(page));
                 return orders;
             }
@@ -1072,6 +1096,12 @@ impl State {
                 let orders = self.repairs.enter();
                 self.do_repairs(orders)
             }
+            Page::Tools => {
+                let mut orders = do_tools(self.tools.enter(self.tools_on()));
+                // without the icon nothing of this works
+                orders.push(Order::Hand(HandOrder::Tray(TrayWork::Look)));
+                orders
+            }
             // what was found goes first
             Page::Check => self.of_sheet(SheetMessage::Show(false)),
             Page::Settings => vec![
@@ -1122,6 +1152,31 @@ impl State {
             TrayMessage::Whole => TrayWork::Whole,
         };
         vec![Order::Hand(HandOrder::Tray(work))]
+    }
+
+    fn tools_on(&self) -> On {
+        On { popups: self.settings.popups, defaults: self.settings.defaults }
+    }
+
+    fn of_tools(&mut self, message: ToolMessage) -> Vec<Order> {
+        let mut orders = Vec::new();
+        let kept = match message {
+            ToolMessage::Bar(on) => Some((&mut self.settings.bar, on)),
+            ToolMessage::WatchPopups(on) => Some((&mut self.settings.popups, on)),
+            ToolMessage::WatchDefaults(on) => Some((&mut self.settings.defaults, on)),
+            _ => None,
+        };
+        if let Some((kept, on)) = kept {
+            *kept = on;
+            orders = self.save();
+        }
+        if let ToolMessage::Failed(tool) = message {
+            let name = self.t(tools::words(tool)[0]);
+            let text = self.with("No se pudo abrir: {0}", &[&name]);
+            self.notice = Some(Notice { text, undo: None });
+        }
+        orders.extend(do_tools(self.tools.update(message, self.tools_on())));
+        orders
     }
 
     fn of_profile(&mut self, message: ProfileMessage) -> Vec<Order> {
@@ -1455,6 +1510,7 @@ impl State {
                     Spot::Games(tab) => (Page::Games, Message::Play(PlayMessage::Tab(tab))),
                     Spot::Repair(tab) => (Page::Repair, Message::Repair(RepairMessage::Tab(tab))),
                     Spot::Clean(tab) => (Page::Clean, Message::Space(SpaceMessage::Tab(tab))),
+                    Spot::Tools(tab) => (Page::Tools, Message::Tools(ToolMessage::Tab(tab))),
                     Spot::Programs(tab) => {
                         (Page::Programs, Message::Programs(ProgramMessage::Tab(tab)))
                     }
@@ -2021,6 +2077,10 @@ fn wrap(orders: Vec<GameOrder>) -> Vec<Order> {
 
 fn hand(orders: Vec<HandOrder>) -> Vec<Order> {
     orders.into_iter().map(Order::Hand).collect()
+}
+
+fn do_tools(works: Vec<ToolWork>) -> Vec<Order> {
+    works.into_iter().map(|work| Order::Hand(HandOrder::Tools(work))).collect()
 }
 
 fn do_updates(all: Vec<Do>) -> Vec<Order> {

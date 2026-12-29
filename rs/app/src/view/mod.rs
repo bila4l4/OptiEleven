@@ -18,6 +18,7 @@ mod shell;
 mod small;
 mod space;
 mod startup;
+mod tools;
 
 use optieleven_app::state::State;
 use windows_reactor::*;

@@ -48,7 +48,8 @@ impl Tray {
 }
 
 /// What each button of the floating bar does, in its order.
+pub const BAR: [&str; 3] = ["Liberar memoria", "Recortar la pantalla", "Abrir la ventana pequeña"];
+
 pub fn bar_texts(words: &optieleven_core::words::Words) -> [String; 3] {
-    ["Liberar memoria", "Recortar la pantalla", "Abrir la ventana pequeña"]
-        .map(|text| words.t(text))
+    BAR.map(|text| words.t(text))
 }

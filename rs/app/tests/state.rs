@@ -459,12 +459,24 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         .chain(TOOLS)
         .chain(repairs())
         .chain(play())
+        .chain(tools())
         .collect();
     for language in ["en", "fr", "ar"] {
         let words = optieleven_core::words::Words::new(language);
         let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();
         assert!(missing.is_empty(), "{language}: {missing:#?}");
     }
+}
+
+/// Of the page of tools and of the floating bar.
+fn tools() -> Vec<&'static str> {
+    use optieleven_app::tools::{ToolTab, words};
+    use optieleven_core::tools::{defaults, toolbox::Tool};
+    let mut all: Vec<_> = ToolTab::ALL.map(ToolTab::name).into();
+    all.extend(defaults::Kind::ALL.map(defaults::Kind::name));
+    all.extend(Tool::ALL.map(|tool| words(tool)[0]));
+    all.extend(optieleven_app::tray::BAR);
+    all
 }
 
 fn play() -> Vec<&'static str> {

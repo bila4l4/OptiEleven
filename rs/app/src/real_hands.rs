@@ -29,6 +29,8 @@ use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{self, Ending, Repair};
 use optieleven_core::sheet::Sheet;
+use optieleven_core::tools::defaults::{self, App as Opener, Apps, Kind};
+use optieleven_core::tools::toolbox::Tool;
 
 use optieleven_core::session::person::{self, Closed, Mine, Running};
 use optieleven_core::session::{self, App, Kept};
@@ -257,6 +259,38 @@ impl Hands for RealHands {
 
     fn open_window(&self, small: bool) {
         this_pc::open_window(small);
+    }
+
+    fn tools(&self) -> Vec<Tool> {
+        Tool::ALL.into_iter().filter(|tool| tool.is_there()).collect()
+    }
+
+    fn open_tool(&self, tool: Tool) -> bool {
+        tool.open()
+    }
+
+    fn notes(&self) -> Option<&Path> {
+        self.own.as_deref()
+    }
+
+    fn apps(&self) -> Apps {
+        defaults::read()
+    }
+
+    fn has_app(&self, app: &Opener) -> bool {
+        defaults::is_there(app)
+    }
+
+    fn choose_app(&self, kind: Kind, app: Option<&Opener>) {
+        defaults::choose(kind, app);
+    }
+
+    fn wake_icon(&self) {
+        this_pc::open_icon();
+    }
+
+    fn tell_icon(&self) {
+        ours::tell_icon();
     }
 
     fn sheet(&self) -> Sheet {

@@ -190,6 +190,10 @@ impl Blocked {
         super::save(folder, BLOCKED, self)
     }
 
+    pub fn forget(folder: &Path) {
+        super::forget(folder, BLOCKED);
+    }
+
     pub fn has(&self, key: &Key) -> bool {
         self.keys.contains(key)
     }
