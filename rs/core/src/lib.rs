@@ -36,6 +36,7 @@ pub mod special;
 pub mod store;
 pub mod system;
 pub mod time;
+pub mod tools;
 pub mod web;
 mod wmi;
 pub mod words;

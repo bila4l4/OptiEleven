@@ -270,3 +270,17 @@ The owner asked for real pictures of the games, better drawings in Optimize and 
 - Optimize: cards in two columns, and a ring with how many are applied.
 - The window with the made-up system uses 63 to 72 MB (it was 62 to 67).
 - The pictures of the website still show the earlier look. They are taken again when the owner accepts this one.
+
+## Tools (2026-12-29)
+
+The owner looked at Microsoft PC Manager and chose four things that it has and we did not. The code, the drawings and the texts are ours: PC Manager was only looked at from outside, and nothing of it was taken apart.
+
+A new page, **Tools**, between Repair and History, with three tabs: Shortcuts, Pop-up windows and Default apps. Everything that watches is off until the person turns it on, lives in `OptiEleven-Tray.exe` (no new program, no service, no administrator rights) and keeps its notes only in the folder of the person.
+
+- **Shortcuts** (`core::toolbox`): a grid with tools that Windows already has (cut the screen, calculator, volume of each app, night light, magnifier, live captions, task manager...). A fixed list: nothing that comes from outside is opened. The switch of the floating bar is here too.
+- **Pop-up windows** (`core::popups`): the icon hears from Windows when a window appears, and notes the ones that came by themselves: small, that cannot be resized, of a program that the person was not using. The person chooses which ones to block. The next time, that window is asked to close (`WM_CLOSE`), like with its own X. No program is ended, and one that does not close is left alone and the page says so.
+  - Never noted or blocked: windows of Windows, ours, the ones of programs with administrator rights, large ones, and any that opens while the person uses that program.
+  - The page says that blocking the ones of an antivirus can hide a real warning.
+  - At most 30 are remembered. Turning it off deletes them.
+- **Default apps** (`core::defaults`): browser, mail, PDF, photos, videos and music, read with the public functions of Windows. If one changes, the icon says it once and the page shows the one of before. Windows does not let any program put it back, and we do not go around that: the button opens the right page of Settings.
+- **Floating bar** (`rs/bar`): a small bar at the edge of the screen with the memory in use and buttons to free it, to cut the screen and to open the small window. It can be dragged and remembers where it is. It never takes the keyboard, and it hides with a game or a video on the whole screen. It is drawn without WinUI, so that the icon stays small. Everything that it does is also in the small window, which works with the keyboard and with a screen reader.
