@@ -70,6 +70,12 @@ The helper of 2.9 changes the folders, starts `OptiEleven.exe -Page home` as adm
 - The C library goes inside the programs (`crt-static`), only in the package: a clean Windows does not have `VCRUNTIME140.dll`.
 - `irm optieleven.app | iex` downloads the installer, checks it and opens it, instead of doing the same work by its own.
 
+## Not tried yet
+
+- An account with User Account Control on: the machines of GitHub have it off, so there Windows never asks. The question, the task without a question and "Always notify" were only tried in parts.
+- A real release on GitHub: the tests read the new versions from a folder. The package of a release has no code for that.
+- SignPath: `.signpath/app3-configuration.xml` has to be put in the project of SignPath as `app3` before the first tag `v3`.
+
 ## Plan
 
 Each task ends with the checks of `rs` in green. What moves folders, makes tasks or installs runs only on GitHub, never on the PC of the owner.
