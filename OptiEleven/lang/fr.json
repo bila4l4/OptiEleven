@@ -2451,7 +2451,10 @@
     "Abrir el icono con Windows": "Ouvrir l’icône avec Windows",
     "Solo el icono: ocupa muy poco y no abre ninguna ventana.": "Seulement l’icône : elle prend très peu et n’ouvre aucune fenêtre.",
     "Se cerrarán: {0}": "Seront fermés : {0}",
-    "Falta un archivo de OptiEleven.": "Il manque un fichier d’OptiEleven."
+    "Falta un archivo de OptiEleven.": "Il manque un fichier d’OptiEleven.",
+    "No hay nada que cambiar.": "Il n’y a rien à changer.",
+    "Cierra OptiEleven y prueba otra vez.": "Fermez OptiEleven et réessayez.",
+    "No se aplica desde aquí": "Non appliqué depuis ici"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

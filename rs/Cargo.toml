@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "admin", "app", "tray"]
+members = ["core", "admin", "app", "tray", "console"]
 exclude = ["reactor"]
 resolver = "3"
 
@@ -10,6 +10,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+optieleven-admin = { path = "admin" }
 optieleven-core = { path = "core" }
 regex-lite = "0.1"
 serde = { version = "1.0.230", features = ["derive"] }

@@ -1,0 +1,22 @@
+[package]
+name = "optieleven-console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "OptiEleven-Console"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+optieleven-admin.workspace = true
+optieleven-core.workspace = true
+
+[dependencies.windows]
+workspace = true
+features = ["Win32_System_LibraryLoader", "Win32_UI_Shell"]
+
+[build-dependencies]
+winresource.workspace = true

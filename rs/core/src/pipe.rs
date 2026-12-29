@@ -30,6 +30,8 @@ use windows::Win32::System::Threading::{
 use windows::core::{Error as WinError, HSTRING, PWSTR, Result as WinResult};
 
 use crate::link::is_pipe_name;
+use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+
 use crate::security::{Descriptor, account_of};
 use crate::system::{Error, Result, why};
 
@@ -241,4 +243,18 @@ impl Drop for Handle {
         // SAFETY: this is the only owner.
         let _ = unsafe { CloseHandle(self.0) };
     }
+}
+
+/// The account whose desktop is on the screen, as text (SID): not always the one of this program.
+pub fn person_at_the_desk() -> Result<String> {
+    let find = || {
+        let mut id = 0;
+        // SAFETY: Windows writes the number, and the process stays open during the call.
+        unsafe {
+            GetWindowThreadProcessId(GetShellWindow(), Some(&mut id));
+            let shell = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).map(Handle)?;
+            account_of(shell.0)
+        }
+    };
+    find().map_err(|e| failed(&e))
 }

@@ -153,3 +153,17 @@ Inside the window:
 - **One of each.** A named lock for each window and for the icon, different in each folder. The second one brings the first to the front and leaves. `--demo` does not count.
 - **What it does by itself.** Two things, off until the person turns them on in Settings: free up memory when more than 85% is in use twice in a row (once every half hour, never with something in full screen), and Ctrl + Alt + B. It needs no administrator for either. What was chosen in 2.9 counts.
 - **How they talk.** The window saves `settings.json` and sends the icon a message, and the icon reads the file again. *Exit OptiEleven* closes the windows as their X does.
+
+## OptiEleven from the terminal in 3.0 (`rs/console`)
+
+`OptiEleven-Console.exe` does without a window what 2.9 did with `-Status`, `-Preset` and `-Config`, and it understands those words too, so a script only has to change the name of the program:
+
+```text
+OptiEleven-Console --status                        the state of each tweak, changes nothing
+OptiEleven-Console --preset recommended|advanced   turns on what is off (as administrator)
+OptiEleven-Console --profile profile.json          the file that Settings saves (as administrator)
+```
+
+It uses the same engine, copies and history as the window. It only turns on what can be undone, and says what it left out. Without a restore point it changes nothing. It does not work while the window is open, because both would write the same copies. It answers 0 when all went well, 1 when it could not begin, 2 without a restore point and 3 when a tweak failed.
+
+`OptiEleven.exe --page games` opens the window in that page. The names of 2.9 (`cleanup`, `network`...) go to the place where that is now.

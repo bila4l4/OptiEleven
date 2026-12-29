@@ -55,6 +55,23 @@ pub enum Page {
 }
 
 impl Page {
+    /// By the name that is written after `--page`: its own, or the one that 2.9 had for the same place.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name.to_lowercase().as_str() {
+            "home" => Self::Home,
+            "check" | "hardware" | "crashes" => Self::Check,
+            "optimize" | "tweaks" | "startup" | "privacy" => Self::Optimize,
+            "games" | "booster" | "canrun" | "fps" => Self::Games,
+            "files" | "filecheck" => Self::Files,
+            "clean" | "cleanup" | "disk" | "bigfiles" => Self::Clean,
+            "programs" | "install" | "uninstall" => Self::Programs,
+            "repair" | "network" => Self::Repair,
+            "history" => Self::History,
+            "settings" => Self::Settings,
+            _ => return None,
+        })
+    }
+
     pub const ALL: [Self; 10] = [
         Self::Home,
         Self::Check,

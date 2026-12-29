@@ -4,7 +4,7 @@
 
 mod view;
 
-use optieleven_app::state::Accent;
+use optieleven_app::state::{Accent, Page};
 use optieleven_app::this_pc;
 use optieleven_core::ours::{self, Lock};
 use view::{Options, Shell};
@@ -22,11 +22,19 @@ const TEAL: [(u8, u8, u8); 7] = [
 ];
 
 fn main() -> windows_core::Result<()> {
-    let (words, language): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|argument| argument.starts_with("--"));
-    let has = |word: &str| words.iter().any(|one| one == word);
-    let (demo, small) = (has("--demo"), has("--small"));
-    let language = language.into_iter().next();
+    let (mut demo, mut small, mut page, mut language) = (false, false, None, None);
+    let mut arguments = std::env::args().skip(1);
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--demo" => demo = true,
+            "--small" => small = true,
+            "--page" => {
+                page = arguments.next().and_then(|name| Page::named(&name));
+            }
+            // only the made-up one takes it
+            _ => language = Some(argument),
+        }
+    }
     if demo && !cfg!(feature = "demo") {
         return Ok(());
     }
@@ -43,5 +51,5 @@ fn main() -> windows_core::Result<()> {
     if demo || this_pc::settings().accent == Accent::Ours {
         let _ = ACCENT.set(TEAL.map(|(r, g, b)| Color { a: 255, r, g, b }));
     }
-    App::run_component::<Shell>(Options { demo, language, small })
+    App::run_component::<Shell>(Options { demo, language, small, page })
 }

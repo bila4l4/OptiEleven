@@ -34,6 +34,8 @@ pub struct Options {
     pub language: Option<String>,
     /// `--small`: the one of the icon next to the clock.
     pub small: bool,
+    /// `--page games`: where it opens.
+    pub page: Option<Page>,
 }
 
 #[derive(Clone, Debug)]
@@ -179,7 +181,7 @@ impl Component for Shell {
         orders.send(Order::Games(GameOrder::Find));
         orders.send(Order::Files(FileOrder::LookForKey));
         orders.send(Order::Check(CheckOrder::LookAround));
-        for order in state.update(Message::Go(Page::Home)) {
+        for order in state.update(Message::Go(options.page.unwrap_or(Page::Home))) {
             orders.send(order);
         }
         Self::with(state, orders, 1180.0)

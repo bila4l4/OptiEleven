@@ -2309,7 +2309,10 @@
     "Abrir el icono con Windows": "Open the icon with Windows",
     "Solo el icono: ocupa muy poco y no abre ninguna ventana.": "Only the icon: it takes very little and opens no window.",
     "Se cerrarán: {0}": "These will close: {0}",
-    "Falta un archivo de OptiEleven.": "A file of OptiEleven is missing."
+    "Falta un archivo de OptiEleven.": "A file of OptiEleven is missing.",
+    "No hay nada que cambiar.": "There is nothing to change.",
+    "Cierra OptiEleven y prueba otra vez.": "Close OptiEleven and try again.",
+    "No se aplica desde aquí": "Not applied from here"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],
