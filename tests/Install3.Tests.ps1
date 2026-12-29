@@ -32,7 +32,7 @@ BeforeAll {
         foreach ($log in 'update.log', 'update.json') { Get-Content (Join-Path $data $log) -Tail 20 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ } }
     }
     function Get-Ours { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith((Split-Path $app), 'OrdinalIgnoreCase') } }
-    function Stop-Ours { Get-Ours | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+    function Stop-Ours { Wait-For { Get-Ours | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1; -not (Get-Ours) } 20 'nothing of the app running' }
     function Get-Version([string]$Folder) { $f = Join-Path $Folder 'version.txt'; if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllText($f).Trim() } }
     # not the hidden one, of a new version that is being tried in its own folder
     function Get-Window { Get-Ours | Where-Object { $_.Path -eq (Join-Path $app 'OptiEleven.exe') -and $_.MainWindowTitle -eq 'OptiEleven' } | Select-Object -First 1 }
@@ -182,6 +182,8 @@ Describe 'From 2.9.0' {
     It 'comes back to 2.9.0 when 3.0 does not open' {
         Update-FromOld (New-Release 'v3.0.0' -Broken) 'v3.0.0'
         Wait-For { (Test-Path (Join-Path $app '.update-skip')) -and (Get-Version $app) -eq 'v2.9.0' } 120 '2.9.0 again'
+        # it opens by itself. An open one would also keep its folder in the next test
+        Wait-For { Get-Window } 60 'the window of 2.9.0'
         Stop-Ours
         Remove-Item -LiteralPath (Join-Path $app '.update-skip'), (Join-Path $app '.update-helper') -Force -ErrorAction SilentlyContinue
     }
