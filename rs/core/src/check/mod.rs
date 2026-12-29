@@ -1,0 +1,7 @@
+//! Check my PC: what is read, the rules that join it, and what the AI gets. Nothing here changes anything.
+
+pub mod events;
+pub mod facts;
+pub mod odd;
+pub mod rules;
+pub mod startup;
