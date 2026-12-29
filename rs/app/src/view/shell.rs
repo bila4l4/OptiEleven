@@ -15,13 +15,15 @@ use optieleven_app::state::{
 use optieleven_app::worker::Orders;
 use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
+use optieleven_core::ours;
 use optieleven_core::repair::Repair;
 use optieleven_core::size::size;
+use optieleven_core::words::windows_language;
 use windows_reactor::*;
 
 use super::{
     Look, check, clean, files, games, history, home, optimize, programs, quiet, repair, settings,
-    strong,
+    small, strong,
 };
 
 /// What the command line said.
@@ -30,6 +32,8 @@ pub struct Options {
     pub demo: bool,
     /// `--demo ar`: in that language, because the made-up Windows keeps no preferences.
     pub language: Option<String>,
+    /// `--small`: the one of the icon next to the clock.
+    pub small: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -78,6 +82,49 @@ impl Shell {
         self.width >= 1000.0
     }
 
+    fn with(state: State, orders: Orders, width: f64) -> Self {
+        Self {
+            state,
+            orders,
+            dark: false,
+            width,
+            menu: true,
+            menu_over: false,
+            notices: 0,
+            timer: None,
+            over: false,
+            search: ElementRef::new(),
+        }
+    }
+
+    fn small(&self, visuals: WindowVisuals, context: &mut ViewContext<Self>) -> View {
+        context.window_title(ours::SMALL);
+        let mut visuals = visuals
+            .client_size(small::WIDTH, small::HEIGHT)
+            .minimizable(false)
+            .maximizable(false)
+            .constraints(WindowConstraints {
+                min_width: Some(360.0),
+                min_height: Some(400.0),
+                ..WindowConstraints::default()
+            });
+        if let Some(place) = small::beside_the_clock() {
+            visuals = visuals.initial_placement(place);
+        }
+        context.window_visuals(visuals);
+        let room = self.width - 32.0;
+        let state = &self.state;
+        let look = Look { state, dark: self.dark, narrow: true, over: false, room, context };
+        let page = Border::new().padding(Thickness::new(16.0, 4.0, 16.0, 16.0));
+        let page = ScrollViewer::new().content(page.content(small::page(&look)));
+        let page = Grid::new().grid_row(1).children((page, corner(&look)));
+        let bar = TitleBar::new().title("OptiEleven").icon(logo(look.dark));
+        Grid::new()
+            .rows([GridLength::Auto, GridLength::STAR])
+            .children((bar, page))
+            .content_dialog(dialog(&look))
+    }
+
     fn act(&mut self, message: Message) {
         for order in self.state.update(message) {
             self.orders.send(order);
@@ -118,7 +165,13 @@ impl Component for Shell {
         } else {
             this_pc::settings()
         };
-        let mut state = State::new(built_in().tweaks, settings, &this_pc::windows_language());
+        let mut state = State::new(built_in().tweaks, settings, &windows_language());
+        if options.small {
+            for order in state.update(Message::Small) {
+                orders.send(order);
+            }
+            return Self::with(state, orders, small::WIDTH);
+        }
         let ids = state.tweaks().iter().map(|t| t.id.clone()).collect();
         orders.send(Order::Read(ids));
         orders.send(Order::ReadHistory);
@@ -129,18 +182,7 @@ impl Component for Shell {
         for order in state.update(Message::Go(Page::Home)) {
             orders.send(order);
         }
-        Self {
-            state,
-            orders,
-            dark: false,
-            width: 1180.0,
-            menu: true,
-            menu_over: false,
-            notices: 0,
-            timer: None,
-            over: false,
-            search: ElementRef::new(),
-        }
+        Self::with(state, orders, 1180.0)
     }
 
     fn update(&mut self, event: Event, context: &ComponentContext<Self>) {
@@ -179,27 +221,27 @@ impl Component for Shell {
         }
     }
 
-    fn view(&self, _: &Options, context: &mut ViewContext<Self>) -> View {
+    fn view(&self, options: &Options, context: &mut ViewContext<Self>) -> View {
         let state = &self.state;
-        context.window_title("OptiEleven");
         context.on_color_scheme(context.callback(Event::Scheme));
         context.on_window_size(context.callback(Event::Size));
-        context.window_visuals(
-            WindowVisuals::new()
-                .client_size(1180.0, 760.0)
-                .constraints(WindowConstraints {
-                    min_width: Some(500.0),
-                    min_height: Some(400.0),
-                    ..WindowConstraints::default()
-                })
-                .backdrop(SystemBackdrop::Mica)
-                .right_to_left(state.words().right_to_left())
-                .theme(match state.settings().theme {
-                    Theme::System => WindowTheme::System,
-                    Theme::Light => WindowTheme::Light,
-                    Theme::Dark => WindowTheme::Dark,
-                }),
-        );
+        let visuals = WindowVisuals::new()
+            .backdrop(SystemBackdrop::Mica)
+            .right_to_left(state.words().right_to_left())
+            .theme(match state.settings().theme {
+                Theme::System => WindowTheme::System,
+                Theme::Light => WindowTheme::Light,
+                Theme::Dark => WindowTheme::Dark,
+            });
+        if options.small {
+            return self.small(visuals, context);
+        }
+        context.window_title(ours::WINDOW);
+        context.window_visuals(visuals.client_size(1180.0, 760.0).constraints(WindowConstraints {
+            min_width: Some(500.0),
+            min_height: Some(400.0),
+            ..WindowConstraints::default()
+        }));
         let narrow = self.width < 720.0;
         let edge = if narrow { 16.0 } else { 36.0 };
         let menu = match self.width {
@@ -293,6 +335,14 @@ impl Component for Shell {
     }
 }
 
+fn logo(dark: bool) -> Icon {
+    Icon::image_svg(EncodedImage::from_static(if dark {
+        include_bytes!("logo-dark.svg")
+    } else {
+        include_bytes!("../../../../OptiEleven/assets/logo.svg")
+    }))
+}
+
 fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
     let found = look.state.suggestions().into_iter().map(|found| found.text);
     let search = AutoSuggestBox::new()
@@ -316,11 +366,7 @@ fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
         .preferred_height(WindowTitleBarHeight::Tall)
         .is_pane_toggle_button_visible(true)
         .on_pane_toggle_requested(look.context.message(Event::Menu))
-        .icon(Icon::image_svg(EncodedImage::from_static(if look.dark {
-            include_bytes!("logo-dark.svg")
-        } else {
-            include_bytes!("../../../../OptiEleven/assets/logo.svg")
-        })))
+        .icon(logo(look.dark))
         .content(search)
         .into()
 }

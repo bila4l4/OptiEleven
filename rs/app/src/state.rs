@@ -13,6 +13,7 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::engine::Change;
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
+use optieleven_core::icon::of_2_9;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::repair::Repair;
 use optieleven_core::repair::crashes::Crash;
@@ -37,6 +38,7 @@ use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
 use crate::sheet::{Parts, SheetMessage};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
 use crate::spots::{self, Spot};
+use crate::tray::{Tray, TrayMessage, TrayWork};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -132,6 +134,9 @@ pub enum Message {
     AdminGone(Gone),
     Home(HomeMessage),
     Sheet(SheetMessage),
+    Tray(TrayMessage),
+    /// This window is the small one, of the icon next to the clock.
+    Small,
     Profile(ProfileMessage),
     /// A restore point, now.
     Point,
@@ -378,6 +383,10 @@ pub struct Settings {
     pub session: Option<Picks>,
     /// The keys, the services and the tasks under each tweak and in the history.
     pub details: bool,
+    /// The icon next to the clock frees memory by itself when there is little.
+    pub low_memory: bool,
+    /// Ctrl + Alt + B opens the small window.
+    pub keys: bool,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -416,6 +425,8 @@ impl Settings {
             model: Model::default(),
             session: None,
             details: false,
+            low_memory: of_2_9(folder, "auto.txt"),
+            keys: of_2_9(folder, "keys.txt"),
         }
     }
 
@@ -464,6 +475,7 @@ pub struct State {
     restart: bool,
     home: Home,
     parts: Parts,
+    tray: Tray,
     point: Restore,
     games: Games,
     files: Files,
@@ -487,6 +499,7 @@ impl State {
             words: Rc::new(words),
             home: Home::default(),
             parts: Parts::default(),
+            tray: Tray::default(),
             point: Restore::default(),
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
@@ -573,6 +586,10 @@ impl State {
     /// What the PC is made of.
     pub fn parts(&self) -> &Parts {
         &self.parts
+    }
+
+    pub fn tray(&self) -> &Tray {
+        &self.tray
     }
 
     pub fn home(&self) -> &Home {
@@ -888,6 +905,15 @@ impl State {
             Message::Home(message) => return self.of_home(message),
             Message::Profile(message) => return self.of_profile(message),
             Message::Sheet(message) => return self.of_sheet(message),
+            Message::Tray(message) => return self.of_tray(message),
+            Message::Small => {
+                self.home.enter();
+                let clean = self.clean.enter();
+                let mut orders = self.do_clean(clean);
+                let play = self.play.enter_small();
+                orders.extend(self.do_play(play));
+                return orders;
+            }
             Message::Point if self.point == Restore::Making => {}
             Message::Point => {
                 self.point = Restore::Making;
@@ -1006,7 +1032,8 @@ impl State {
             }
             // what was found goes first
             Page::Check => self.of_sheet(SheetMessage::Show(false)),
-            Page::Files | Page::History | Page::Settings => Vec::new(),
+            Page::Settings => vec![Order::Hand(HandOrder::Tray(TrayWork::Look))],
+            Page::Files | Page::History => Vec::new(),
         }
     }
 
@@ -1023,6 +1050,33 @@ impl State {
     fn of_sheet(&mut self, message: SheetMessage) -> Vec<Order> {
         let work = self.parts.update(message, &self.words);
         work.into_iter().map(|work| Order::Hand(HandOrder::Sheet(work))).collect()
+    }
+
+    fn of_tray(&mut self, message: TrayMessage) -> Vec<Order> {
+        let work = match message {
+            TrayMessage::Starts(on) => {
+                if self.tray.heard(on) {
+                    let text = self.t("No se pudo cambiar el inicio con Windows.");
+                    self.notice = Some(Notice { text, undo: None });
+                }
+                return Vec::new();
+            }
+            TrayMessage::Start(on) => {
+                self.tray.want(on);
+                TrayWork::Start(on)
+            }
+            TrayMessage::LowMemory(on) => {
+                self.settings.low_memory = on;
+                return self.save();
+            }
+            TrayMessage::Keys(on) => {
+                self.settings.keys = on;
+                return self.save();
+            }
+            TrayMessage::Small => TrayWork::Small,
+            TrayMessage::Whole => TrayWork::Whole,
+        };
+        vec![Order::Hand(HandOrder::Tray(work))]
     }
 
     fn of_profile(&mut self, message: ProfileMessage) -> Vec<Order> {

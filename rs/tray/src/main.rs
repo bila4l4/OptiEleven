@@ -1,0 +1,307 @@
+//! `OptiEleven-Tray.exe`: the icon next to the clock. It has no administrator rights, draws nothing and stays small: its window
+//! is `OptiEleven.exe --small`, another program that only lives while it is open.
+
+#![windows_subsystem = "windows"]
+
+mod menu;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Instant;
+
+use optieleven_core::folders::Folders;
+use optieleven_core::icon::{Screen, Wants, Watch, set_start, starts, startup_folder};
+use optieleven_core::live::memory;
+use optieleven_core::ours::{self, Lock};
+use optieleven_core::real::{RealSystem, system_folder};
+use optieleven_core::session::person::trim;
+use optieleven_core::words::{Words, language, windows_language};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+};
+use windows::Win32::UI::Shell::{
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_NONE, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFY_ICON_DATA_FLAGS, NOTIFYICON_VERSION_4,
+    NOTIFYICONDATAW, Shell_NotifyIconW,
+};
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, PCWSTR, w};
+
+use menu::Choice;
+
+/// What the icon sends to its window.
+const ICON: u32 = WM_APP + 1;
+/// The same as `NIN_SELECT`, with the keyboard.
+const KEY_SELECT: u32 = NIN_SELECT | 1;
+const TIMER: usize = 1;
+const KEYS: i32 = 1;
+
+struct Tray {
+    window: HWND,
+    words: Words,
+    folder: Option<PathBuf>,
+    watch: Watch,
+    wants: Wants,
+    since: Instant,
+    /// Windows sends it when the taskbar starts again, without any icon.
+    taskbar: u32,
+    changed: u32,
+}
+
+thread_local! {
+    static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+}
+
+fn main() -> windows::core::Result<()> {
+    let Some(_only) = Lock::take(ours::ICON) else { return Ok(()) };
+    // Windows does not let anybody rename the folder where a program is, and an update has to
+    if let Ok(folder) = system_folder() {
+        let _ = std::env::set_current_dir(folder);
+    }
+    let class = w!("OptiElevenTray");
+    // SAFETY: the texts are fixed, and the window lives until its messages end.
+    unsafe {
+        let program: HINSTANCE = GetModuleHandleW(None)?.into();
+        let about = WNDCLASSW {
+            lpfnWndProc: Some(heard),
+            hInstance: program,
+            lpszClassName: class,
+            ..Default::default()
+        };
+        RegisterClassW(&about);
+        // Hidden, and not one of only messages: those do not hear that the taskbar started again.
+        let window = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            class,
+            &HSTRING::from(ours::ICON),
+            WS_OVERLAPPED,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(program),
+            None,
+        )?;
+        let mut tray = Tray::new(window);
+        tray.read();
+        tray.add();
+        tray.welcome();
+        TRAY.set(Some(tray));
+        SetTimer(Some(window), TIMER, 60_000, None);
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).as_bool() {
+            DispatchMessageW(&message);
+        }
+    }
+    Ok(())
+}
+
+unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match message {
+        WM_DESTROY => {
+            // SAFETY: no pointers.
+            unsafe { PostQuitMessage(0) };
+            return LRESULT(0);
+        }
+        WM_CLOSE => {
+            with(|tray| tray.leave());
+            // SAFETY: it is the one of this program.
+            let _ = unsafe { DestroyWindow(window) };
+            return LRESULT(0);
+        }
+        // the low part is what happened
+        ICON => match l.0 as u32 & 0xffff {
+            NIN_SELECT | KEY_SELECT => open("--small"),
+            WM_CONTEXTMENU => {
+                let at = (w.0 as u16 as i16, (w.0 >> 16) as u16 as i16);
+                ask(window, at.0.into(), at.1.into());
+            }
+            _ => {}
+        },
+        WM_HOTKEY => open("--small"),
+        WM_TIMER => with(Tray::look),
+        _ => with(|tray| {
+            if message == tray.taskbar {
+                tray.add();
+            } else if message == tray.changed {
+                tray.read();
+            }
+        }),
+    }
+    // SAFETY: what Windows sent goes on to Windows.
+    unsafe { DefWindowProcW(window, message, w, l) }
+}
+
+/// Nothing while the window is being made, or if a menu is open and this came in the middle.
+fn with(what: impl FnOnce(&mut Tray)) {
+    TRAY.with(|tray| {
+        if let Ok(mut tray) = tray.try_borrow_mut()
+            && let Some(tray) = tray.as_mut()
+        {
+            what(tray);
+        }
+    });
+}
+
+/// The menu, and what the person chose in it.
+fn ask(window: HWND, x: i32, y: i32) {
+    let link = startup_folder().is_ok_and(|folder| starts(&system(), &folder));
+    let mut lines = None;
+    with(|tray| lines = Some((menu::lines(&tray.words, link), tray.words.right_to_left())));
+    let Some((lines, right_to_left)) = lines else { return };
+    // without keeping the tray: while the menu is open, other messages come
+    match menu::open(window, &lines, right_to_left, x, y) {
+        Some(Choice::Small) => open("--small"),
+        Some(Choice::Whole) => open(""),
+        Some(Choice::Start) => {
+            let program = std::env::current_exe().unwrap_or_default();
+            let done = startup_folder()
+                .and_then(|folder| set_start(&mut system(), &folder, &program, !link));
+            if let Err(e) = done {
+                with(|tray| {
+                    let text = tray.words.t("No se pudo cambiar el inicio con Windows.");
+                    tray.say(&format!("{text}\n{}", tray.words.t(&e.message)));
+                });
+            }
+        }
+        Some(Choice::Exit) => {
+            for title in [ours::SMALL, ours::WINDOW] {
+                if let Some(window) = ours::find(title) {
+                    window.close();
+                }
+            }
+            // SAFETY: it is the one of this program.
+            let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        }
+        None => {}
+    }
+}
+
+fn system() -> RealSystem {
+    RealSystem::new(Box::new(|_, _| {}))
+}
+
+/// If it is open already, the new one brings it to the front and leaves.
+fn open(which: &str) {
+    ours::let_others_show();
+    let program = std::env::current_exe().map(|own| own.with_file_name("OptiEleven.exe"));
+    if let Ok(program) = program {
+        let which = (!which.is_empty()).then_some(which);
+        let _ = Command::new(program).args(which).spawn();
+    }
+}
+
+impl Tray {
+    fn new(window: HWND) -> Self {
+        // SAFETY: the text is fixed.
+        let taskbar = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+        Self {
+            window,
+            words: Words::new("en"),
+            folder: Folders::of_this_pc().ok().map(|folders| folders.user),
+            watch: Watch::default(),
+            wants: Wants::default(),
+            since: Instant::now(),
+            taskbar,
+            changed: ours::changed(),
+        }
+    }
+
+    /// The preferences, at the start and when the window changes them.
+    fn read(&mut self) {
+        self.wants = self.folder.as_deref().map(Wants::load).unwrap_or_default();
+        self.words = Words::new(language(self.wants.language.as_deref(), &windows_language()));
+        // SAFETY: the window is of this thread.
+        unsafe {
+            let _ = UnregisterHotKey(Some(self.window), KEYS);
+            if self.wants.keys {
+                // if another program has them already, they stay with it
+                let both = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+                let _ = RegisterHotKey(Some(self.window), KEYS, both, 'B'.into());
+            }
+        }
+    }
+
+    fn data(&self, flags: NOTIFY_ICON_DATA_FLAGS) -> NOTIFYICONDATAW {
+        NOTIFYICONDATAW {
+            cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: self.window,
+            uID: 1,
+            uFlags: flags,
+            uCallbackMessage: ICON,
+            ..Default::default()
+        }
+    }
+
+    fn add(&self) {
+        let mut data = self.data(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
+        write(&mut data.szTip, "OptiEleven");
+        // SAFETY: the picture is inside of this program, and `data` lives through the calls.
+        unsafe {
+            let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+            let program = GetModuleHandleW(None).unwrap_or_default();
+            // the number that the build gives to the icon of a program
+            let name = PCWSTR(std::ptr::without_provenance(1));
+            let picture =
+                LoadImageW(Some(program.into()), name, IMAGE_ICON, width, height, LR_SHARED);
+            data.hIcon = picture.map(|picture| HICON(picture.0)).unwrap_or_default();
+            let _ = Shell_NotifyIconW(NIM_ADD, &data);
+            data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+            let _ = Shell_NotifyIconW(NIM_SETVERSION, &data);
+        }
+    }
+
+    fn say(&self, text: &str) {
+        let mut data = self.data(NIF_INFO);
+        write(&mut data.szInfoTitle, "OptiEleven");
+        write(&mut data.szInfo, text);
+        data.dwInfoFlags = NIIF_NONE;
+        // SAFETY: `data` lives through the call.
+        let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
+    }
+
+    /// Only once, also for who comes from 2.9: the same file says so.
+    fn welcome(&self) {
+        let Some(folder) = self.folder.as_deref().and_then(|folder| folder.parent()) else {
+            return;
+        };
+        let note = folder.join("tray.txt");
+        if !note.exists() {
+            let _ = std::fs::create_dir_all(folder);
+            let _ = std::fs::write(note, "");
+            self.say(&self.words.t("Haz clic en este icono para liberar memoria. Si no lo ves, está dentro de la flecha junto al reloj: arrástralo fuera."));
+        }
+    }
+
+    /// Each minute.
+    fn look(&mut self) {
+        let memory = memory();
+        if !self.wants.low_memory || memory.total == 0 {
+            self.watch = Watch::default();
+            return;
+        }
+        let used = 1.0 - memory.free as f64 / memory.total as f64;
+        if self.watch.is_due(used, Screen::now(), self.since.elapsed()) {
+            // it looks at every program: the menu does not wait for that
+            std::thread::spawn(trim);
+        }
+    }
+
+    fn leave(&self) {
+        // SAFETY: `data` lives through the call.
+        let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &self.data(NOTIFY_ICON_DATA_FLAGS(0))) };
+    }
+}
+
+/// What fits, and a zero at the end.
+fn write(place: &mut [u16], text: &str) {
+    let most = place.len() - 1;
+    let text: Vec<u16> = text.encode_utf16().take(most).collect();
+    place[..text.len()].copy_from_slice(&text);
+    place[text.len()] = 0;
+}

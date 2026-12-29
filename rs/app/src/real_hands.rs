@@ -12,6 +12,7 @@ use optieleven_core::disk::same::{Found, forgotten, same};
 use optieleven_core::disk::{self, Drive, Going, Tree};
 use optieleven_core::folders::Folders;
 use optieleven_core::fps::{self, Measure};
+use optieleven_core::icon::{self as beside_clock, startup_folder};
 use optieleven_core::live::{self, Seen};
 use optieleven_core::meter::{Meter, Pulse};
 use optieleven_core::network::{self, Adapter, dns};
@@ -20,6 +21,7 @@ use optieleven_core::profile;
 use optieleven_core::programs::copies::{self, Copy};
 use optieleven_core::programs::winget::{self, Update};
 use optieleven_core::programs::{Programs, RealPrograms, installed, store};
+use optieleven_core::real::RealSystem;
 use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{self, Ending, Repair};
@@ -63,6 +65,10 @@ impl RealHands {
             windows: folders.map(|folders| folders.secure.join("uninstall")),
         }
     }
+}
+
+fn system() -> RealSystem {
+    RealSystem::new(Box::new(|_, _| {}))
 }
 
 impl Hands for RealHands {
@@ -225,6 +231,21 @@ impl Hands for RealHands {
 
     fn crashes(&self) -> Option<Report> {
         repair::crashes::read()
+    }
+
+    fn starts(&self) -> bool {
+        startup_folder().is_ok_and(|folder| beside_clock::starts(&system(), &folder))
+    }
+
+    fn set_start(&self, on: bool) {
+        // how it ends is seen when it is looked at again
+        if let (Ok(folder), Some(program)) = (startup_folder(), this_pc::beside(this_pc::TRAY)) {
+            let _ = beside_clock::set_start(&mut system(), &folder, &program, on);
+        }
+    }
+
+    fn open_window(&self, small: bool) {
+        this_pc::open_window(small);
     }
 
     fn sheet(&self) -> Sheet {

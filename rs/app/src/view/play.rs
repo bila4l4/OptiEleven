@@ -85,7 +85,7 @@ fn doing(look: &Look, doing: Doing) -> Option<String> {
     Some(look.t(text))
 }
 
-fn start(look: &Look, session: &Session) -> View {
+pub fn start(look: &Look, session: &Session) -> View {
     let busy = doing(look, session.doing());
     let end: View = match busy {
         Some(_) => ring(24.0).into(),
@@ -177,7 +177,7 @@ fn moment(look: &Look, time: &str) -> String {
     format!("{}, {hour}", long_date(date, look.state.words().language()))
 }
 
-fn going(look: &Look, session: &Session, on: &On) -> View {
+pub fn going(look: &Look, session: &Session, on: &On) -> View {
     let busy = doing(look, session.doing());
     let end: View = match busy {
         Some(_) => ring(24.0).into(),
@@ -265,7 +265,7 @@ pub fn fps(look: &Look, parts: &mut Vec<KeyedView>) {
     parts.push(KeyedView::new("forget", forget));
 }
 
-fn measure(look: &Look, fps: &Fps) -> View {
+pub fn measure(look: &Look, fps: &Fps) -> View {
     let now = fps.now();
     let text = match now {
         Measuring::Idle | Measuring::Failed(_) => look
@@ -336,7 +336,7 @@ fn chip(look: &Look, change: Option<(f64, Verdict)>) -> Option<View> {
     Some(chip.children((dot, text)).into())
 }
 
-fn result(look: &Look, fps: &Fps, one: &Measure) -> View {
+pub fn result(look: &Look, fps: &Fps, one: &Measure) -> View {
     let mut under = moment(look, &one.time);
     if let Some(tweaks) = one.tweaks {
         under += " · ";

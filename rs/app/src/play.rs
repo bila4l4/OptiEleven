@@ -444,6 +444,13 @@ impl Play {
         work(PlayWork::Look)
     }
 
+    /// The small window shows the session and the last measure at once.
+    pub(crate) fn enter_small(&self) -> Vec<PlayOrder> {
+        let mut orders = work(PlayWork::Look);
+        orders.extend(work(PlayWork::Measures));
+        orders
+    }
+
     pub fn enter(&mut self) -> Vec<PlayOrder> {
         match self.tab {
             GameTab::Mine => Vec::new(),

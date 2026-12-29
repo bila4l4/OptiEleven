@@ -40,7 +40,7 @@ pub fn written(look: &Look, bytes: u64) -> String {
 }
 
 /// What the page is for, in one number.
-fn amount(look: &Look, clean: &Clean) -> View {
+pub fn amount(look: &Look, clean: &Clean) -> View {
     let (number, text) = if clean.is_working() {
         (clean.freed(), look.t("liberados"))
     } else if clean.has_ended() && clean.freed() > 0 {

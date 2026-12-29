@@ -61,6 +61,11 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
         ),
         ("Liberar memoria", "ram free memory lento", In(Page::Home)),
         (
+            "Icono junto al reloj",
+            "bandeja tray ventana pequeña atajo teclas inicio boost shortcut",
+            In(Page::Settings),
+        ),
+        (
             "Punto de restauración",
             "copia seguridad sistema volver atras backup restore point",
             In(Page::Settings),

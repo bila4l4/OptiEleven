@@ -43,7 +43,7 @@ impl From {
     }
 
     /// Where the Task Manager writes which ones the person turned off.
-    fn approved(self) -> String {
+    pub(crate) fn approved(self) -> String {
         let (root, name) = match self {
             Self::User => ("HKCU", "Run"),
             Self::Machine => ("HKLM", "Run"),

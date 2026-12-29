@@ -14,6 +14,7 @@ mod repair;
 mod settings;
 mod sheet;
 mod shell;
+mod small;
 mod space;
 mod startup;
 

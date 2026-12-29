@@ -6,12 +6,11 @@ use std::process::Command;
 use optieleven_app::doctor::Doctor;
 use optieleven_app::guard::Tools;
 use optieleven_app::icon;
-use optieleven_app::this_pc::{
-    RealDoctor, RealTools, installation, long_date, target, windows_language,
-};
+use optieleven_app::this_pc::{RealDoctor, RealTools, installation, long_date, target};
 use optieleven_core::check::ai;
 use optieleven_core::check::rules::report;
 use optieleven_core::words::Words;
+use optieleven_core::words::windows_language;
 
 #[test]
 fn dates_in_the_language_of_the_window() {

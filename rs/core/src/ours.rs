@@ -1,0 +1,153 @@
+//! The windows of OptiEleven that are open. A copy in another folder is another program, and has its own.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, WPARAM,
+};
+use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::WindowsAndMessaging::{
+    ASFW_ANY, AllowSetForegroundWindow, EnumWindows, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, PostMessageW, RegisterWindowMessageW, SW_RESTORE, SW_SHOW, SetForegroundWindow,
+    ShowWindow, WM_CLOSE,
+};
+use windows::core::{BOOL, HSTRING, w};
+
+use crate::processes::Handle;
+
+/// The titles of each one, the same in every language.
+pub const WINDOW: &str = "OptiEleven";
+pub const SMALL: &str = "OptiEleven Boost";
+/// Nobody sees this window: it is the one that has the icon.
+pub const ICON: &str = "OptiEleven Icon";
+
+fn folder() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(PathBuf::from)
+}
+
+/// While it lives, nobody else in this folder can have the one with the same name.
+pub struct Lock(HANDLE);
+
+impl Lock {
+    pub fn take(name: &str) -> Option<Self> {
+        let folder = folder().unwrap_or_default().to_string_lossy().to_lowercase();
+        // short, and without the bars that Windows does not take in a name
+        let folder = folder.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        let name = HSTRING::from(format!(r"Local\OptiEleven-{folder:x}-{name}"));
+        // SAFETY: the name lives through the calls, and the handle is closed with the lock.
+        unsafe {
+            let handle = CreateMutexW(None, false, &name).ok()?;
+            let was_there = GetLastError() == ERROR_ALREADY_EXISTS;
+            let lock = Self(handle);
+            (!was_there).then_some(lock)
+        }
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // SAFETY: it is open, and nobody uses it after this.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window(isize);
+
+/// The one with that title, of a program in the same folder as this one.
+pub fn find(title: &str) -> Option<Window> {
+    struct Search<'a> {
+        title: &'a str,
+        folder: PathBuf,
+        found: Option<Window>,
+    }
+    unsafe extern "system" fn one(window: HWND, search: LPARAM) -> BOOL {
+        // SAFETY: it is the one of below, that waits until this ends.
+        let search = unsafe { &mut *(search.0 as *mut Search) };
+        let mut text = [0; 64];
+        // SAFETY: the text lives through the call.
+        let length = unsafe { GetWindowTextW(window, &mut text) }.max(0) as usize;
+        if String::from_utf16_lossy(&text[..length]) != search.title {
+            return true.into();
+        }
+        let mut process = 0;
+        // SAFETY: the place lives through the call.
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        let program = Handle::to_look(process).and_then(|handle| handle.path());
+        let is_ours = program.as_deref().and_then(|program| program.parent()).is_some_and(|own| {
+            own.to_string_lossy().eq_ignore_ascii_case(&search.folder.to_string_lossy())
+        });
+        if is_ours {
+            search.found = Some(Window(window.0 as isize));
+        }
+        (!is_ours).into()
+    }
+    let mut search = Search { title, folder: folder()?, found: None };
+    // SAFETY: the search lives through the call. That it stops before the end is not a failure.
+    let _ = unsafe { EnumWindows(Some(one), LPARAM(&raw mut search as isize)) };
+    search.found
+}
+
+/// The one that has the lock can be still opening.
+pub fn show_soon(title: &str) -> bool {
+    const LONG: Duration = Duration::from_secs(10);
+    let start = Instant::now();
+    loop {
+        if let Some(window) = find(title) {
+            window.show();
+            return true;
+        }
+        if start.elapsed() > LONG {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The program that this one opens now can put its window in front.
+pub fn let_others_show() {
+    // SAFETY: no pointers. If Windows says no, the window opens behind.
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+/// The preferences changed: the icon reads them again.
+pub fn tell_icon() {
+    if let Some(window) = find(ICON) {
+        window.post(changed());
+    }
+}
+
+/// The number of the message that `tell_icon` sends.
+pub fn changed() -> u32 {
+    // SAFETY: the text is fixed.
+    unsafe { RegisterWindowMessageW(w!("OptiEleven.Changed")) }
+}
+
+impl Window {
+    fn handle(self) -> HWND {
+        HWND(self.0 as _)
+    }
+
+    /// In front of the rest, also if it was minimized.
+    pub fn show(self) {
+        // SAFETY: a window that is not there any more only makes them fail.
+        unsafe {
+            let how = if IsIconic(self.handle()).as_bool() { SW_RESTORE } else { SW_SHOW };
+            let _ = ShowWindow(self.handle(), how);
+            let _ = SetForegroundWindow(self.handle());
+        }
+    }
+
+    /// As its X does.
+    pub fn close(self) {
+        self.post(WM_CLOSE);
+    }
+
+    fn post(self, message: u32) {
+        // SAFETY: a window that is not there any more only makes it fail.
+        let _ = unsafe { PostMessageW(Some(self.handle()), message, WPARAM(0), LPARAM(0)) };
+    }
+}

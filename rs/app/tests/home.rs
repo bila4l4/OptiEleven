@@ -71,7 +71,7 @@ fn it_is_the_first_page_and_only_asks_while_it_is_seen() {
     assert_eq!(s.update(Message::Home(HomeMessage::Now(now.clone()))), []);
     assert_eq!(*s.home().pulse(), now);
     assert!(s.update(Message::Go(Page::History)).contains(&hand(HandOrder::Pulse(false))));
-    assert_eq!(s.update(Message::Go(Page::Settings)), []);
+    assert_eq!(s.update(Message::Go(Page::Files)), []);
     // also when the way out is not the menu
     s.update(Message::Go(Page::Home));
     s.update(Message::Search("historial".into()));

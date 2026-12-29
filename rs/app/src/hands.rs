@@ -41,6 +41,7 @@ use crate::sheet::{SheetMessage, SheetWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::speed::Speed;
 use crate::state::Message;
+use crate::tray::{TrayMessage, TrayWork};
 use crate::worker::Say;
 
 /// How often a long work says how it goes.
@@ -80,6 +81,7 @@ pub enum HandOrder {
     Pulse(bool),
     Profile(ProfileWork),
     Sheet(SheetWork),
+    Tray(TrayWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -126,6 +128,11 @@ pub trait Hands: Send + Sync + 'static {
     fn crashes(&self) -> Option<Report>;
     /// What the PC is made of.
     fn sheet(&self) -> Sheet;
+    /// The icon next to the clock opens with Windows.
+    fn starts(&self) -> bool;
+    fn set_start(&self, on: bool);
+    /// The small window, or the whole one.
+    fn open_window(&self, small: bool);
     fn copy(&self, text: &str) -> bool;
     fn reliability(&self);
     /// The programs that a session can close, and the session that was left on.
@@ -270,6 +277,16 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                         }
                     };
                     message.into_iter().for_each(|message| say(Message::Profile(message)));
+                }
+                HandOrder::Tray(work) => {
+                    match work {
+                        TrayWork::Look => {}
+                        TrayWork::Start(on) => hands.set_start(on),
+                        TrayWork::Small | TrayWork::Whole => {
+                            return hands.open_window(work == TrayWork::Small);
+                        }
+                    }
+                    say(Message::Tray(TrayMessage::Starts(hands.starts())));
                 }
                 HandOrder::Sheet(work) => say(Message::Sheet(match work {
                     SheetWork::Read => SheetMessage::Read(Box::new(hands.sheet())),

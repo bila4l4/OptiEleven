@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "admin", "app"]
+members = ["core", "admin", "app", "tray"]
 exclude = ["reactor"]
 resolver = "3"
 

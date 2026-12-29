@@ -2440,7 +2440,18 @@
     "{0} núcleos y {1} hilos": "{0} نواة و{1} خيط معالجة",
     "Driver {0}": "‏‏برنامج التشغيل {0}",
     "Driver {0}, del {1}": "‏‏برنامج التشغيل {0}، بتاريخ {1}",
-    "Aislamiento del núcleo": "عزل النواة"
+    "Aislamiento del núcleo": "عزل النواة",
+    "Icono junto al reloj": "الأيقونة بجانب الساعة",
+    "Ventana pequeña": "النافذة الصغيرة",
+    "Se abre con un clic en el icono: memoria, sesión de juego, FPS y limpieza.": "تُفتح بنقرة على الأيقونة: الذاكرة وجلسة اللعب ومعدل الإطارات والتنظيف.",
+    "La abren desde cualquier sitio, también desde un juego.": "تفتحها من أي مكان، حتى من داخل لعبة.",
+    "Teclas Ctrl + Alt + B": "‏‏مفاتيح Ctrl + Alt + B",
+    "Liberar memoria sin preguntar": "تحرير الذاكرة دون سؤال",
+    "Si pasa del 85 %, y nunca con un juego o un vídeo a pantalla completa.": "عندما تتجاوز 85٪، وليس أبدًا أثناء لعبة أو فيديو بملء الشاشة.",
+    "Abrir el icono con Windows": "‏‏فتح الأيقونة مع Windows",
+    "Solo el icono: ocupa muy poco y no abre ninguna ventana.": "الأيقونة فقط: تستهلك القليل جدًا ولا تفتح أي نافذة.",
+    "Se cerrarán: {0}": "‏‏سيتم إغلاق: {0}",
+    "Falta un archivo de OptiEleven.": "‏‏ينقص ملف من ملفات OptiEleven."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

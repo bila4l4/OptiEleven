@@ -5,6 +5,7 @@ use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
 use optieleven_app::profile::{ProfileMessage, Restore};
 use optieleven_app::state::{Accent, Message, Page, Row, Theme};
+use optieleven_app::tray::TrayMessage;
 use optieleven_core::check::ai::Model;
 use optieleven_core::words::{LANGUAGE_NAMES, LANGUAGES};
 use windows_reactor::*;
@@ -53,6 +54,13 @@ pub fn page(look: &Look) -> View {
         profile(look),
         folder(look),
     ));
+    let icon = StackPanel::new().spacing(5.0).children((
+        group(look, "Icono junto al reloj"),
+        small(look),
+        keys(look),
+        low_memory(look),
+        starts(look),
+    ));
     let advanced =
         StackPanel::new().spacing(5.0).children((group(look, "Avanzado"), details(look)));
     StackPanel::new()
@@ -60,6 +68,7 @@ pub fn page(look: &Look) -> View {
         .children((
             title(look.t(Page::Settings.name())),
             looks,
+            icon,
             internet,
             copies,
             advanced,
@@ -134,19 +143,59 @@ fn folder(look: &Look) -> View {
     line(look, "Carpeta de OptiEleven", look.t("Tus preferencias y tus medidas."), button)
 }
 
+fn small(look: &Look) -> View {
+    let button = Button::new()
+        .automation_id("small")
+        .on_click(look.does(Message::Tray(TrayMessage::Small)))
+        .content(look.t("Abrir"));
+    let more = look.t("Se abre con un clic en el icono: memoria, sesión de juego, FPS y limpieza.");
+    line(look, "Ventana pequeña", more, button)
+}
+
+fn keys(look: &Look) -> View {
+    let more = look.t("La abren desde cualquier sitio, también desde un juego.");
+    let on = look.state.settings().keys;
+    let says = |on| Message::Tray(TrayMessage::Keys(on));
+    let name = "Teclas Ctrl + Alt + B";
+    line(look, name, more, switch(look, name, "keys", on, says))
+}
+
+fn low_memory(look: &Look) -> View {
+    let more = look.t("Si pasa del 85 %, y nunca con un juego o un vídeo a pantalla completa.");
+    let on = look.state.settings().low_memory;
+    let says = |on| Message::Tray(TrayMessage::LowMemory(on));
+    let name = "Liberar memoria sin preguntar";
+    line(look, name, more, switch(look, name, "low-memory", on, says))
+}
+
+fn starts(look: &Look) -> View {
+    let name = "Abrir el icono con Windows";
+    let more = look.t("Solo el icono: ocupa muy poco y no abre ninguna ventana.");
+    let says = |on| Message::Tray(TrayMessage::Start(on));
+    match look.state.tray().starts() {
+        Some(on) => line(look, name, more, switch(look, name, "starts", on, says)),
+        None => line(look, name, more, Border::new()),
+    }
+}
+
 fn details(look: &Look) -> View {
     let name = "Mostrar detalles técnicos";
-    let switch = ToggleSwitch::new()
-        .is_on(look.state.settings().details)
+    let more = look.t("Las claves, los servicios y las tareas que cambia cada ajuste.");
+    let on = look.state.settings().details;
+    line(look, name, more, switch(look, name, "details", on, Message::Details))
+}
+
+fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Message) -> View {
+    ToggleSwitch::new()
+        .is_on(on)
         .on_content("")
         .off_content("")
         .automation_name(look.t(name))
-        .automation_id("details")
+        .automation_id(id)
         .min_width(0.0)
         .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
-        .on_toggled(look.context.callback(|on| Event::State(Message::Details(on))));
-    let more = look.t("Las claves, los servicios y las tareas que cambia cada ajuste.");
-    line(look, name, more, switch)
+        .on_toggled(look.context.callback(move |on| Event::State(says(on))))
+        .into()
 }
 
 fn choice(

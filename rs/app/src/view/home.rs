@@ -133,6 +133,11 @@ fn said(look: &Look, glyph: &str, text: String, more: String, does: Does) -> Vie
 
 /// The four rings.
 fn now(look: &Look) -> View {
+    card(cells(look, rings(look))).padding(Thickness::new(16.0, 18.0, 16.0, 16.0)).into()
+}
+
+/// The processor, the graphics card, the memory and the disk.
+pub fn rings(look: &Look) -> Vec<View> {
     let pulse = look.state.home().pulse();
     let percent = |part: u64, all: u64| (all > 0).then_some(100.0 * part as f64 / all as f64);
     let memory = pulse.memory;
@@ -141,7 +146,7 @@ fn now(look: &Look) -> View {
     let heat = of_card.and_then(|card| card.heat).map(|heat| format!("{heat} °C"));
     let left = |free: u64| look.state.with("{0} libres", &[&written(look, free)]);
     let disk = pulse.disk;
-    let all = vec![
+    vec![
         ring(look, "Procesador", pulse.processor, String::new()),
         ring(look, "Gráfica", of_card.and_then(|card| card.busy), heat.unwrap_or_default()),
         ring(
@@ -156,8 +161,7 @@ fn now(look: &Look) -> View {
             disk.and_then(|disk| percent(disk.size - disk.free, disk.size)),
             disk.map(|disk| left(disk.free)).unwrap_or_default(),
         ),
-    ];
-    card(cells(look, all)).padding(Thickness::new(16.0, 18.0, 16.0, 16.0)).into()
+    ]
 }
 
 fn ring(look: &Look, name: &'static str, percent: Option<f64>, more: String) -> View {

@@ -20,14 +20,14 @@ use optieleven_core::files::virustotal::{Known, Trouble, reply};
 use optieleven_core::folders::Folders;
 use optieleven_core::history::{Entry, History};
 use optieleven_core::link::{Request, new_pipe_name, receive, send};
+use optieleven_core::ours;
 use optieleven_core::pipe::{Connection, Listener, Writer};
 use optieleven_core::real::RealSystem;
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GlobalFree, HANDLE};
-use windows::Win32::Globalization::{DATE_LONGDATE, LOCALE_ALLOW_NEUTRAL_NAMES};
-use windows::Win32::Globalization::{GetDateFormatEx, GetUserDefaultUILanguage, LCIDToLocaleName};
+use windows::Win32::Globalization::{DATE_LONGDATE, GetDateFormatEx};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, IPersistFile, STGM_READ,
@@ -78,6 +78,33 @@ impl ThisPc {
             admin: None,
         }
     }
+}
+
+/// The program of the icon next to the clock.
+pub const TRAY: &str = "OptiEleven-Tray.exe";
+
+/// A program of OptiEleven, that is always in the folder of this one.
+pub fn beside(name: &str) -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.with_file_name(name))
+}
+
+fn open_beside(name: &str, arguments: &[&str]) {
+    let folder = optieleven_core::real::system_folder().ok();
+    if let Some((program, folder)) = beside(name).filter(|program| program.is_file()).zip(folder) {
+        // not in our folder: an update could not change its name
+        let _ = std::process::Command::new(program).args(arguments).current_dir(folder).spawn();
+    }
+}
+
+/// If it is open already, the new one leaves at once.
+pub fn open_icon() {
+    open_beside(TRAY, &[]);
+}
+
+/// If it is open already, it comes to the front.
+pub fn open_window(small: bool) {
+    ours::let_others_show();
+    open_beside("OptiEleven.exe", if small { &["--small"] } else { &[] });
 }
 
 /// The preferences, also the ones of older versions.
@@ -430,6 +457,7 @@ impl Place for ThisPc {
         // a preference that cannot be kept is not worth a message: it counts until the window closes
         if let Some(folders) = &self.folders {
             let _ = settings.save(&folders.user);
+            ours::tell_icon();
         }
     }
 
@@ -490,20 +518,6 @@ fn launch() -> Result<Connection, Gone> {
         let _ = CloseHandle(what.hProcess);
     }
     listener.wait(LIMIT).map_err(|_| Gone::Lost)
-}
-
-/// The language of Windows, like `es-ES`.
-pub fn windows_language() -> String {
-    let mut name = [0; 85];
-    // SAFETY: the buffer is of the size that Windows says that is enough.
-    let long = unsafe {
-        LCIDToLocaleName(
-            GetUserDefaultUILanguage().into(),
-            Some(&mut name),
-            LOCALE_ALLOW_NEUTRAL_NAMES,
-        )
-    };
-    String::from_utf16_lossy(&name[..usize::try_from(long).unwrap_or(1).saturating_sub(1)])
 }
 
 /// `2026-12-28` as it is written in that language, or as it is if it is not a date.

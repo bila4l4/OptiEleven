@@ -145,3 +145,11 @@ Inside the window:
 - The restore point that the person asks for is the request `Point`. It is also the one of the day, so the first change after it does not make another.
 - "Show technical details" adds to each tweak its keys, services and tasks (`Tweak::technical`), and to each line of the history what changed.
 - Ctrl+K goes to the search from any page.
+
+## The icon next to the clock in 3.0 (`rs/tray`, `rs/core/src/icon.rs`, `rs/core/src/ours.rs`)
+
+`OptiEleven-Tray.exe` is only the icon and its menu, drawn by Windows. The window starts it, and it can open with Windows through the same shortcut as 2.9 (`OptiEleven Boost.lnk`). A click opens `OptiEleven.exe --small`: the same program and the same code as the whole window, with memory, the game session, FPS and cleaning. It ends when it is closed, so nothing big stays in memory.
+
+- **One of each.** A named lock for each window and for the icon, different in each folder. The second one brings the first to the front and leaves. `--demo` does not count.
+- **What it does by itself.** Two things, off until the person turns them on in Settings: free up memory when more than 85% is in use twice in a row (once every half hour, never with something in full screen), and Ctrl + Alt + B. It needs no administrator for either. What was chosen in 2.9 counts.
+- **How they talk.** The window saves `settings.json` and sends the icon a message, and the icon reads the file again. *Exit OptiEleven* closes the windows as their X does.

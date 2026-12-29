@@ -19,6 +19,7 @@ features = [
     "Management_Deployment",
     "Wdk_Graphics_Direct3D",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",

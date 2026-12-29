@@ -2440,7 +2440,18 @@
     "{0} núcleos y {1} hilos": "{0} cœurs et {1} threads",
     "Driver {0}": "Pilote {0}",
     "Driver {0}, del {1}": "Pilote {0}, du {1}",
-    "Aislamiento del núcleo": "Isolation du noyau"
+    "Aislamiento del núcleo": "Isolation du noyau",
+    "Icono junto al reloj": "Icône près de l’horloge",
+    "Ventana pequeña": "Petite fenêtre",
+    "Se abre con un clic en el icono: memoria, sesión de juego, FPS y limpieza.": "Elle s’ouvre d’un clic sur l’icône : mémoire, session de jeu, FPS et nettoyage.",
+    "La abren desde cualquier sitio, también desde un juego.": "Elles l’ouvrent de partout, même depuis un jeu.",
+    "Teclas Ctrl + Alt + B": "Touches Ctrl + Alt + B",
+    "Liberar memoria sin preguntar": "Libérer la mémoire sans demander",
+    "Si pasa del 85 %, y nunca con un juego o un vídeo a pantalla completa.": "Au-delà de 85 %, et jamais avec un jeu ou une vidéo en plein écran.",
+    "Abrir el icono con Windows": "Ouvrir l’icône avec Windows",
+    "Solo el icono: ocupa muy poco y no abre ninguna ventana.": "Seulement l’icône : elle prend très peu et n’ouvre aucune fenêtre.",
+    "Se cerrarán: {0}": "Seront fermés : {0}",
+    "Falta un archivo de OptiEleven.": "Il manque un fichier d’OptiEleven."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

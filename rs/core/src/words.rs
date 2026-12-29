@@ -5,6 +5,9 @@ use std::collections::HashMap;
 
 use regex_lite::{Captures, Regex};
 use serde::Deserialize;
+use windows::Win32::Globalization::{
+    GetUserDefaultUILanguage, LCIDToLocaleName, LOCALE_ALLOW_NEUTRAL_NAMES,
+};
 
 use crate::catalog::Text;
 
@@ -126,4 +129,18 @@ pub fn language(saved: Option<&str>, windows: &str) -> &'static str {
     let find = |code: &str| LANGUAGES.into_iter().find(|l| l.eq_ignore_ascii_case(code));
     let windows = windows.split('-').next().unwrap_or_default();
     saved.and_then(find).or_else(|| find(windows)).unwrap_or("en")
+}
+
+/// The language of Windows, like `es-ES`.
+pub fn windows_language() -> String {
+    let mut name = [0; 85];
+    // SAFETY: the buffer is of the size that Windows says that is enough.
+    let long = unsafe {
+        LCIDToLocaleName(
+            GetUserDefaultUILanguage().into(),
+            Some(&mut name),
+            LOCALE_ALLOW_NEUTRAL_NAMES,
+        )
+    };
+    String::from_utf16_lossy(&name[..usize::try_from(long).unwrap_or(1).saturating_sub(1)])
 }

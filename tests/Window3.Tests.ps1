@@ -13,6 +13,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Add-Type -Namespace OE -Name Old -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
 '@
         $script:Window = Join-Path $env:OE_WINDOW3 'OptiEleven.exe'
         $script:Admin = Join-Path $env:OE_WINDOW3 'OptiEleven-Admin.exe'
@@ -159,8 +160,9 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     }
 
     It 'Ctrl+K goes to the search from any page' {
+        # no AppActivate here: it gives the keyboard to the frame of the window, outside its content, which no person can do
         Select-One 'History'
-        (New-Object -ComObject WScript.Shell).AppActivate($Process.Id) | Should -BeTrue
+        [Windows.Automation.AutomationElement]::FocusedElement.Current.ProcessId | Should -Be $Process.Id
         $box = Find-Now ([Windows.Automation.AutomationElement]::ClassNameProperty) 'TextBox'
         $box.Current.HasKeyboardFocus | Should -BeFalse
         $at = { $one = [Windows.Automation.AutomationElement]::FocusedElement.Current; "$($one.ClassName) '$($one.Name)'" }
@@ -354,6 +356,37 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Push-Button (Find-Id 'fps-cancel')
         [void](Find-Id 'fps-measure')
         Wait-For { -not (Get-Process PresentMon* -ErrorAction SilentlyContinue) } | Should -BeTrue
+    }
+
+    It 'opens only once' {
+        $second = Start-Process $Window -PassThru
+        $second.WaitForExit(20000) | Should -BeTrue
+        @(Get-Process OptiEleven | Where-Object Path -eq $Window).Id | Should -Be $Process.Id
+    }
+
+    It 'the icon next to the clock opens its small window, and leaves when it is told' {
+        $icon = Wait-For { Get-Process OptiEleven-Tray -ErrorAction SilentlyContinue }
+        @($icon).Count | Should -Be 1
+        "the icon uses $([Math]::Round($icon.PrivateMemorySize64 / 1MB, 1)) MB" | ForEach-Object { Write-Host $_; Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $_ -Encoding utf8 }
+        $hidden = [OE.Old]::FindWindow('OptiElevenTray', 'OptiEleven Icon')
+        $hidden | Should -Not -Be ([IntPtr]::Zero)
+        # what Windows sends with a click on the icon
+        [void][OE.Old]::PostMessage($hidden, 0x8001, [IntPtr]::Zero, [IntPtr]0x400)
+        $is = [Windows.Automation.AutomationElement]
+        $small = Wait-For { $is::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition $is::NameProperty, 'OptiEleven Boost')) }
+        $small | Should -Not -BeNullOrEmpty
+        $whole = Wait-For { $small.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition $is::AutomationIdProperty, 'whole')) }
+        Start-Sleep 2
+        Save-Picture 'small'
+        $whole | Should -Not -BeNullOrEmpty
+        # the menu, as the person sees it
+        [void][OE.Old]::PostMessage($hidden, 0x8001, [IntPtr]((800 -shl 16) -bor 1500), [IntPtr]0x7b)
+        Start-Sleep 1
+        Save-Picture 'icon-menu'
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Get-Process -Id $small.Current.ProcessId | ForEach-Object { [void]$_.CloseMainWindow(); $_.WaitForExit(10000) | Should -BeTrue }
+        [void][OE.Old]::PostMessage($hidden, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+        $icon.WaitForExit(10000) | Should -BeTrue
     }
 
     It 'the administrator program does not answer another program' {

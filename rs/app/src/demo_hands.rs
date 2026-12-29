@@ -63,6 +63,7 @@ pub struct DemoHands {
     measures: Mutex<Vec<Measure>>,
     /// So that the numbers that come and go are not always the same.
     beat: AtomicU64,
+    starts: AtomicBool,
 }
 
 impl DemoHands {
@@ -78,6 +79,7 @@ impl DemoHands {
             closed: Mutex::default(),
             measures: Mutex::new(measures()),
             beat: AtomicU64::new(7),
+            starts: AtomicBool::new(true),
         }
     }
 
@@ -619,6 +621,16 @@ impl Hands for DemoHands {
         std::thread::sleep(self.pace);
         Some(crashes())
     }
+
+    fn starts(&self) -> bool {
+        self.starts.load(Relaxed)
+    }
+
+    fn set_start(&self, on: bool) {
+        self.starts.store(on, Relaxed);
+    }
+
+    fn open_window(&self, _: bool) {}
 
     fn sheet(&self) -> Sheet {
         let module = Module { bytes: 16 << 30, kind: "DDR5", speed: 4800 };

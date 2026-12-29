@@ -38,4 +38,5 @@ pub mod speed;
 pub mod spots;
 pub mod state;
 pub mod this_pc;
+pub mod tray;
 pub mod worker;
