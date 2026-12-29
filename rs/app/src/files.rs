@@ -358,6 +358,8 @@ impl Files {
                 if !matches!(file.defender, Some(Defender::Threat(_))) {
                     file.defender = Some(Defender::Threat(None));
                 }
+                // without its fingerprint there is nothing to ask
+                file.asked = Some(Asked::NoKey);
             }
             Part::Seen(Err(error)) => {
                 self.open = None;

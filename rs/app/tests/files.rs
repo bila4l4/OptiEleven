@@ -75,6 +75,9 @@ fn a_file_that_windows_does_not_let_open_because_of_a_virus_is_a_threat() {
     // Defender knows its name, and nothing takes the threat away
     give(&mut files, number, vec![Part::Scanned(Defender::Failed), signed()]);
     assert_eq!(files.checked().unwrap().answer().unwrap().word, Word::Dangerous);
+    // nobody will ask the antivirus programs: without reading it there is no fingerprint
+    assert_eq!(files.checked().unwrap().asked, Some(Asked::NoKey));
+    assert_eq!(files.update(M::AskAgain), []);
 }
 
 #[test]

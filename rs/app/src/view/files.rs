@@ -271,7 +271,7 @@ fn buttons(look: &Look, checked: &Checked) -> View {
         all.push(KeyedView::new("page", see));
     }
     let failed = matches!(checked.asked, Some(Asked::Trouble(_) | Asked::NoKey));
-    if failed && look.state.files().has_key() == Some(true) {
+    if failed && checked.seen.is_some() && look.state.files().has_key() == Some(true) {
         let again = button("Preguntar otra vez", FileMessage::AskAgain);
         all.push(KeyedView::new("again", again));
     }
