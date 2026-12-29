@@ -404,14 +404,74 @@ using System; using System.Drawing; using System.Windows.Forms;
 class BigSale { [STAThread] static void Main() { Application.Run(new Form { Text = "Big sale", Size = new Size(360, 220),
     FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, StartPosition = FormStartPosition.CenterScreen }); } }
 '@
+        Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal; using System.Text;
+public static class Limited {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Startup { public int cb; public string a, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, more; public IntPtr b, i, o, e; }
+    [StructLayout(LayoutKind.Sequential)] struct Made { public IntPtr process, thread; public int id, tid; }
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int l, t, r, b; }
+    [StructLayout(LayoutKind.Sequential)] struct Last { public int size; public uint time; }
+    [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int needs);
+    [DllImport("advapi32", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int kind, IntPtr value, int size);
+    [DllImport("advapi32", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr token, uint flags, int n1, IntPtr p1, int n2, IntPtr p2, int n3, IntPtr p3, out IntPtr made);
+    [DllImport("advapi32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUserW(IntPtr token, string program, StringBuilder line, IntPtr a, IntPtr b, bool inherit, uint flags, IntPtr env, string folder, ref Startup startup, out Made made);
+    [DllImport("user32")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] static extern bool GetWindowRect(IntPtr window, out Rect place);
+    [DllImport("user32", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr window, int what);
+    [DllImport("user32")] static extern bool GetLastInputInfo(ref Last last);
+    public static bool IsElevated(IntPtr process) {
+        IntPtr token; int value, needs;
+        if (!OpenProcessToken(process, 8, out token) || !GetTokenInformation(token, 20, out value, 4, out needs)) throw new Win32Exception();
+        return value != 0;
+    }
+    public static string About(IntPtr window) {
+        Rect r; GetWindowRect(window, out r);
+        var last = new Last { size = 8 }; GetLastInputInfo(ref last);
+        return string.Format("window {0} of {1}x{2}, style {3:x}, in front {4}, idle {5} ms", window, r.r - r.l, r.b - r.t, GetWindowLong(window, -16), GetForegroundWindow(), (uint)Environment.TickCount - last.time);
+    }
+    // the rights that a person without administrator rights has
+    public static int Start(string program) {
+        IntPtr mine, token;
+        if (!OpenProcessToken(System.Diagnostics.Process.GetCurrentProcess().Handle, 0xF01FF, out mine)) throw new Win32Exception();
+        if (!CreateRestrictedToken(mine, 4, 0, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, out token)) throw new Win32Exception();
+        // it has to be able to open what it makes
+        var who = new RawAcl(2, 3);
+        foreach (var sid in new[] { WindowsIdentity.GetCurrent().User, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
+            who.InsertAce(who.Count, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, 0x10000000, sid, false, null));
+        var bytes = new byte[who.BinaryLength]; who.GetBinaryForm(bytes, 0);
+        IntPtr acl = Marshal.AllocHGlobal(bytes.Length + IntPtr.Size);
+        Marshal.WriteIntPtr(acl, IntPtr.Add(acl, IntPtr.Size)); Marshal.Copy(bytes, 0, IntPtr.Add(acl, IntPtr.Size), bytes.Length);
+        if (!SetTokenInformation(token, 6, acl, bytes.Length + IntPtr.Size)) throw new Win32Exception();
+        // medium
+        var sidOf = new SecurityIdentifier("S-1-16-8192"); var level = new byte[sidOf.BinaryLength]; sidOf.GetBinaryForm(level, 0);
+        IntPtr label = Marshal.AllocHGlobal(level.Length + 2 * IntPtr.Size);
+        Marshal.WriteIntPtr(label, IntPtr.Add(label, 2 * IntPtr.Size)); Marshal.WriteIntPtr(label, IntPtr.Size, (IntPtr)0x20); Marshal.Copy(level, 0, IntPtr.Add(label, 2 * IntPtr.Size), level.Length);
+        if (!SetTokenInformation(token, 25, label, level.Length + 2 * IntPtr.Size)) throw new Win32Exception();
+        var startup = new Startup(); startup.cb = Marshal.SizeOf(startup); Made made;
+        if (!CreateProcessAsUserW(token, program, null, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref startup, out made)) throw new Win32Exception();
+        return made.id;
+    }
+}
+'@
+        $ways = [ordered]@{
+            'a limited token' = { [void][Limited]::Start($program) }
+            'runas'           = { & "$env:windir\System32\runas.exe" /machine:amd64 /trustlevel:0x20000 $program }
+        }
         function Open-Sale {
             Start-Sleep 4   # it must not look as if the person had just opened it
-            $said = foreach ($more in @('/machine:amd64'), @()) {
-                & "$env:windir\System32\runas.exe" @more '/trustlevel:0x20000' $program 2>&1
-                $sale = Wait-For { Get-Process BigSale -ErrorAction SilentlyContinue } 5
-                if ($sale) { return $sale }
+            $said = @()
+            foreach ($way in @($ways.Keys)) {
+                try { $said += & $ways[$way] 2>&1 } catch { $said += "${way}: $_" }
+                $sale = Wait-For { Get-Process BigSale -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle.ToInt64() } } 5
+                if (-not $sale) { $said += "${way}: it does not open"; continue }
+                if (-not [Limited]::IsElevated($sale.Handle)) { return $sale }
+                $said += "${way}: it has administrator rights"
+                $sale | Stop-Process
+                $sale.WaitForExit()
+                $ways.Remove($way)
             }
-            throw "it does not open: $said"
+            throw "no way to open it: $said"
         }
 
         Select-One 'Pop-up windows'
@@ -420,7 +480,9 @@ class BigSale { [STAThread] static void Main() { Application.Run(new Form { Text
         $sale = Open-Sale
         $block = Wait-For { Find-Button 'Block' }
         Save-Picture 'tools-popups'
-        if (-not $block) { throw "it was not noted: $(Get-Content $seen -Raw -ErrorAction SilentlyContinue)" }
+        if (-not $block) {
+            throw "it was not noted: $([Limited]::About($sale.MainWindowHandle)). $(Get-Content $seen -Raw -ErrorAction SilentlyContinue)"
+        }
         Push-Button $block
         Wait-For { Find-Button 'Allow' } | Should -Not -BeNullOrEmpty
         # the one that was open stays: only the next ones are closed
