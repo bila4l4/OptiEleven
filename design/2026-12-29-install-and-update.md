@@ -20,11 +20,14 @@ Only administrators write in `Program Files\OptiEleven`. Nothing that runs as ad
 
 | Program | Role |
 |---|---|
-| `OptiEleven-Setup.exe` | Carries the zip of its release. Unpacks it in a temporary folder and opens its `OptiEleven.exe --setup`, which is the window of the installer. With `--elevated` it unpacks its own zip again, in Program Files, and puts it in place. With `-Quiet` there is no window |
-| `OptiEleven-Admin.exe <pipe>` | As until now, and two requests more: download the new version, and ask every time or not |
+| `OptiEleven-Setup.exe` | Carries the zip of its release. Unpacks it in a temporary folder and opens its `OptiEleven.exe --setup`, which is the window of the installer. With `--elevated` it unpacks its own zip again, in Program Files, and puts it in place. With `-Quiet` there is no window. With `-Uninstall` it takes OptiEleven out |
+| `OptiEleven-Admin.exe <pipe>` | As until now, and three requests more: download the new version, open again with it, and ask every time or not |
 | `OptiEleven-Admin.exe -FromTask <pipe>` | The same, started by the task |
-| `OptiEleven-Admin.exe --swap`, `--remove` | A copy of it outside the app folder changes the folders or takes everything out |
+| `OptiEleven-Admin.exe`, a copy outside the app folder | Changes the folders when the window has closed |
 | `OptiEleven-Admin.exe --first` | The first start after the updater of 2.9 |
+| `OptiEleven-Admin.exe --remove` | The part of taking it out that needs an administrator |
+| `OptiEleven-Tray.exe --remove`, a copy in the temporary folder | The part of the person: shortcuts, preferences and the entry of Settings > Apps |
+| `OptiEleven.exe --check` | Opens its window where nobody sees it and says if it could |
 | `OptiEleven.ps1` | Only opens `OptiEleven.exe`. The updater of 2.9 does not accept a release without it |
 
 The rules are in `core::install`. The programs only call them.
@@ -42,8 +45,10 @@ There is no task for a copy outside Program Files, for who has User Account Cont
 1. The window opens. Behind, once a day or with "Check now", it asks GitHub for the newest version (the redirect of `releases/latest`).
 2. If there is one and this copy can open the administrator program without a question, it asks it to download it. If Windows would ask, a notice says that there is a new version, and nothing happens until the person presses it.
 3. The administrator program downloads the zip and `SHA256SUMS.txt` of that version from GitHub, checks the hash, the version, the signatures and the paths, and leaves it in `app.next`.
-4. When the window closes, a copy of `OptiEleven-Admin.exe` closes the icon, changes the folders and opens the icon again. With "Restart", also the window.
-5. The new version is on trial until its window has opened. If it closes before that, the old one comes back and that version is not tried again.
+4. It tries it there: the new `OptiEleven.exe --check` has a minute to open its window, hidden and without administrator rights. If it cannot, that version is deleted, its number goes to `.update-skip`, and it is not tried again.
+5. When the window closes, a copy of `OptiEleven-Admin.exe` closes the icon, changes the folders and opens the icon again. With "Restart", also the window.
+
+Who turns the updates off gets none by itself, not even one that was already waiting. "Check now" and the button of the notice still work.
 
 A copy in a folder of the person downloads the installer of the new version instead, checks it and opens it.
 
@@ -51,14 +56,18 @@ Signatures: a signed copy only takes a release with all its programs signed by t
 
 ## Coming from 2.9
 
-The helper of 2.9 changes the folders, starts `OptiEleven.exe -Page home` as administrator, and brings 2.9 back if that program ends while `.update-trial` is there. So 3.0, when it starts as administrator with that mark, does not open a window: it runs `OptiEleven-Admin.exe --first`, which opens the window without administrator rights, waits until it is on the screen and answers, takes away the mark and the copy of 2.9, and puts the entry of Settings > Apps, the shortcuts and the task right. If the window does not come, it ends, and 2.9 comes back.
+The helper of 2.9 changes the folders, starts `OptiEleven.exe -Page home` as administrator, and brings 2.9 back if that program ends while `.update-trial` is there. So 3.0, when it starts as administrator with that mark, does not open a window: it runs `OptiEleven-Admin.exe --first`, which does the hidden check without administrator rights, takes away the mark and the copy of 2.9, puts the task right and opens the window. The window puts the entry of Settings > Apps and the shortcuts right. If the check fails, it ends with the mark there, and 2.9 comes back.
 
 ## Decisions
 
 - The update goes in when the window closes, not before it opens as in 2.9: 3.0 opens in 0.2 seconds and an update is some 25 MB. Cost if wrong: who never closes the window gets it later.
 - One installer window, made with the window of the app, instead of another one made apart. Cost: the installer unpacks its files twice.
 - The languages of WinUI that OptiEleven does not have are left out of the package.
-- The C library goes inside the programs (`crt-static`): a clean Windows does not have `VCRUNTIME140.dll`.
+- A new version is tried before it goes in, not after as in 2.9: the person never sees one that does not open.
+- The entry of Settings > Apps and the shortcuts are of the person, so the window writes them, without administrator rights.
+- If the task does not answer while OptiEleven looks for a new version by itself, it does not ask Windows: nobody asked for anything.
+- The small program that takes OptiEleven out stays in the temporary folder, because a program cannot delete itself.
+- The C library goes inside the programs (`crt-static`), only in the package: a clean Windows does not have `VCRUNTIME140.dll`.
 - `irm optieleven.app | iex` downloads the installer, checks it and opens it, instead of doing the same work by its own.
 
 ## Plan

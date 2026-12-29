@@ -20,6 +20,16 @@ Brand logos are trademarks of their respective owners and are used only to ident
 
 https://github.com/GameTechDev/PresentMon · MIT License · Copyright (C) 2017-2024 Intel Corporation. Not included in OptiEleven: Measure FPS downloads it from its own releases the first time you use it, if you agree.
 
+In 3.0 (not released yet) it is included, without changes, with its license in `licenses/PresentMon.txt`.
+
+## Windows App SDK (3.0, not released yet)
+
+https://github.com/microsoft/WindowsAppSDK · Copyright (c) Microsoft Corporation. The libraries of the window (WinUI) are Microsoft's own files, unchanged and signed by Microsoft, and ship beside the programs.
+
+## Rust libraries (3.0, not released yet)
+
+The package has the name, the version and the license of each one in `licenses/rust.txt`.
+
 ## OptiEleven logo
 
 Original work, released with the project under the MIT License (`OptiEleven/assets/logo*.svg`, `optieleven.ico`).

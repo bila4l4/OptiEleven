@@ -136,6 +136,16 @@ Inside the window:
 - Meanwhile the window looks at what is in front, how much each program works, the memory and the heat of the graphics card. Both halves together make a measure (`fps/mod.rs`). They are kept in `fps.json`, in the folder of the preferences; the first time, the ones of 2.9 are read.
 - The administrator program reads the pipe in a thread of its own, so that `Stop` is heard while a measure is being made.
 
+## Installing and updating in 3.0 (`rs/core/src/install`, `rs/setup`)
+
+The design is [install and update](../design/2026-12-29-install-and-update.md).
+
+- The rules are in `core/src/install`: the version and the hash of a release, unpacking, the folders, the task, the shortcuts, taking it out. The programs only call them.
+- The folders and marks are the ones of 2.9 (`app`, `app.next`, `app.prev`, `.update-trial`, `.update-skip`), because its updater is what puts 3.0 there.
+- The window asks for a new version once a day (`rs/app/src/updates.rs`). The administrator program downloads it, checks it and tries it with `OptiEleven.exe --check` (`rs/admin/src/update.rs`). It goes in when the window closes.
+- `rs/setup` is `OptiEleven-Setup.exe`. Its window is the one of the app (`rs/app/src/setup.rs`), from the zip that it carries.
+- `build/Build3.ps1` makes the package. `tests/Install3.Tests.ps1` installs it, updates it, comes from the public 2.9.0 and takes it out, only on a machine of GitHub.
+
 ## The first page and the settings in 3.0 (`rs/core/src/meter.rs`, `rs/core/src/profile.rs`)
 
 - `Meter` reads the processor (`GetSystemTimes`), the graphics card (the counters of Windows, summed for each part of the card, and the busiest part counts, like in the Task Manager), the memory and the disk of Windows. A reading takes about 3 ms. The window asks each 1.5 s, each 5 s when another window is in front, and not at all when another page is open.
