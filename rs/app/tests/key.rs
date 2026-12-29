@@ -91,8 +91,13 @@ fn the_key_of_2_9_goes_on_working() {
         "ConvertFrom-SecureString (ConvertTo-SecureString '{}' -AsPlainText -Force)",
         claude()
     );
-    let made =
-        Command::new("powershell").args(["-NoProfile", "-Command", &order]).output().unwrap();
+    // started from PowerShell 7, as on GitHub, it would look for its modules in the ones of 7
+    let made = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &order])
+        .env_remove("PSModulePath")
+        .output()
+        .unwrap();
+    assert!(!made.stdout.is_empty(), "{}", String::from_utf8_lossy(&made.stderr));
     fs::write(&old, made.stdout).unwrap();
     assert_eq!(key::load(&folder, Claude), Key::new(Claude, &claude()));
     assert!(load(&folder).is_none());
