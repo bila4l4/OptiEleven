@@ -35,7 +35,7 @@ fn with<const N: usize>(text: &'static str, parts: [&dyn ToString; N]) -> Phrase
 }
 
 /// Without what could turn the text around or break it: names are written by anybody.
-pub(super) fn clean(name: &str) -> String {
+pub fn clean(name: &str) -> String {
     const MOST: usize = 80;
     let shown = name::shown(name).replace(char::is_control, " ");
     if shown.chars().count() <= MOST {

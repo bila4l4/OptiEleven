@@ -13,6 +13,7 @@ use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use tempfile::TempDir;
 
+use crate::demo_check::DemoDoctor;
 use crate::demo_files::DemoTools;
 use crate::demo_games;
 use crate::state::{Message, Settings};
@@ -95,6 +96,7 @@ pub fn start(pace: Duration, say: impl Fn(Message) + Send + Sync + 'static) -> O
         move || demo_games::shelf(&folder),
         move || demo_games::asker(pace),
         move || DemoTools::new(pace),
+        move || DemoDoctor::new(pace),
         say,
     )
 }

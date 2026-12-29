@@ -6,12 +6,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use optieleven_core::catalog::Tweak;
+use optieleven_core::check::ai::Model;
+use optieleven_core::check::fixes::{defender_id, defender_of, startup_id, startup_of};
+use optieleven_core::check::rules::{DefenderJob, Fix, Level, Part, Point, clean};
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
+use crate::check::{Check, CheckMessage, CheckOrder};
 use crate::files::{FileMessage, FileOrder, Files};
 use crate::games::{
     GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
@@ -20,6 +24,7 @@ use crate::games::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Check,
     Optimize,
     Games,
     Files,
@@ -28,12 +33,13 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 5] =
-        [Self::Optimize, Self::Games, Self::Files, Self::History, Self::Settings];
+    pub const ALL: [Self; 6] =
+        [Self::Check, Self::Optimize, Self::Games, Self::Files, Self::History, Self::Settings];
 
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Check => "Revisar mi PC",
             Self::Optimize => "Optimizar",
             Self::Games => "Juegos",
             Self::Files => "Comprobar un archivo",
@@ -87,6 +93,7 @@ pub enum Message {
     AdminGone(Gone),
     Games(GameMessage),
     Files(FileMessage),
+    Check(CheckMessage),
     Go(Page),
     Pick(Tab),
     Search(String),
@@ -140,6 +147,8 @@ pub enum Order {
     Games(GameOrder),
     /// For the ones that look at a file.
     Files(FileOrder),
+    /// For the ones that check the PC and ask the AI.
+    Check(CheckOrder),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,10 +198,25 @@ pub struct Steps {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dialog {
-    NoWayBack { name: String },
-    Restart { name: String },
-    Several { names: Vec<String>, restart: bool },
-    NoPoint { why: String },
+    NoWayBack {
+        name: String,
+    },
+    Restart {
+        name: String,
+    },
+    Several {
+        names: Vec<String>,
+        restart: bool,
+    },
+    NoPoint {
+        why: String,
+    },
+    /// What goes to the AI, word for word. `sends`: when the person says yes. If not, it is only to look at it.
+    Sent {
+        question: String,
+        text: String,
+        sends: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -260,6 +284,10 @@ pub struct Settings {
     pub steam: Option<bool>,
     /// `Some(false)`: the person does not want to be asked for a key of VirusTotal.
     pub virustotal: Option<bool>,
+    /// Sending the report of the check to the AI. `None`: the person has not said yes.
+    pub ai: Option<bool>,
+    /// Of Claude, for who has a key.
+    pub model: Model,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -294,6 +322,8 @@ impl Settings {
             accent: Accent::Ours,
             steam: old_permission(folder),
             virustotal: None,
+            ai: None,
+            model: Model::default(),
         }
     }
 
@@ -342,6 +372,7 @@ pub struct State {
     restart: bool,
     games: Games,
     files: Files,
+    check: Check,
 }
 
 impl State {
@@ -354,6 +385,7 @@ impl State {
             words: Rc::new(words),
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
+            check: Check::default(),
             settings,
             page: Page::Optimize,
             tab: Tab::Recommended,
@@ -435,6 +467,27 @@ impl State {
         &self.files
     }
 
+    pub fn check(&self) -> &Check {
+        &self.check
+    }
+
+    /// How the fix of a point goes, if it is one that OptiEleven makes.
+    pub fn fix_row(&self, key: &str) -> Option<&Row> {
+        self.rows.get(&fix_id(self.check.fix(key)?)?)
+    }
+
+    /// The worst of a part of the PC that is not fixed yet.
+    pub fn level(&self, part: Part) -> Option<Level> {
+        let points = self.check.report()?.points.iter().filter(|point| point.part == part);
+        let level =
+            |point: &Point| if self.is_fixed(&point.key) { Level::Fine } else { point.level };
+        points.map(level).min()
+    }
+
+    pub fn is_fixed(&self, key: &str) -> bool {
+        self.fix_row(key).is_some_and(|row| row.on == Some(true))
+    }
+
     /// `id` is one of the catalogue, or a setting of a game that was looked at.
     pub fn row(&self, id: &str) -> &Row {
         &self.rows[id]
@@ -510,7 +563,7 @@ impl State {
             let tweak = self.tweaks.iter().find(|t| t.id == entry.id);
             let applied = entry.action == "apply" && entry.ok;
             let can_undo = applied
-                && (tweak.is_some_and(|t| t.reversible) || setting_of(&entry.id).is_some())
+                && self.is_reversible(&entry.id)
                 && self.rows.get(&entry.id).is_some_and(|row| row.on == Some(true))
                 && undone.insert(&entry.id);
             let line = Line {
@@ -518,7 +571,7 @@ impl State {
                 time: time.get(..5).unwrap_or(time).into(),
                 name: match tweak {
                     Some(t) => self.words.of(&t.name),
-                    None if setting_of(&entry.id).is_some() => self.name(&entry.id),
+                    None if self.is_reversible(&entry.id) => self.name(&entry.id),
                     None if entry.text.is_empty() => entry.id.clone(),
                     None => self.t(&entry.text),
                 },
@@ -541,11 +594,16 @@ impl State {
             let game = self.games.owner(id).unwrap_or(file);
             return self.with("{0}: {1}", &[game, &self.t(setting_words(setting)[0])]);
         }
+        if let Some((_, name)) = startup_of(id) {
+            return self.with("«{0}» ya no se abre con Windows", &[&clean(name)]);
+        }
         self.find(id).map_or_else(|| id.into(), |t| self.words.of(&t.name))
     }
 
     fn is_reversible(&self, id: &str) -> bool {
-        setting_of(id).is_some() || self.find(id).is_some_and(|t| t.reversible)
+        setting_of(id).is_some()
+            || startup_of(id).is_some()
+            || self.find(id).is_some_and(|t| t.reversible)
     }
 
     fn find(&self, id: &str) -> Option<&Tweak> {
@@ -564,11 +622,15 @@ impl State {
                     }
                 }
             }
-            Message::HistoryRead(entries) => self.entries = entries,
+            Message::HistoryRead(entries) => {
+                self.entries = entries;
+                return self.look_at_new();
+            }
             Message::Admin(event) => return self.heard(event),
             Message::AdminGone(gone) => return self.gone(gone),
             Message::Games(message) => return self.of_games(message),
             Message::Files(message) => return self.of_files(message),
+            Message::Check(message) => return self.of_check(message),
             Message::Go(page) => {
                 self.page = page;
                 self.only = None;
@@ -632,6 +694,16 @@ impl State {
         Vec::new()
     }
 
+    /// The programs of the history that stopped opening with Windows: only Windows knows if they are still so.
+    fn look_at_new(&mut self) -> Vec<Order> {
+        let ids = self.entries.iter().map(|entry| &entry.id).filter(|id| startup_of(id).is_some());
+        let mut new: Vec<String> = ids.filter(|id| !self.rows.contains_key(*id)).cloned().collect();
+        new.sort();
+        new.dedup();
+        self.rows.extend(new.iter().map(|id| (id.clone(), Row::default())));
+        if new.is_empty() { Vec::new() } else { vec![Order::Read(new)] }
+    }
+
     fn save(&self) -> Vec<Order> {
         vec![Order::Save(self.settings.clone())]
     }
@@ -674,6 +746,71 @@ impl State {
     /// The card that offers to add a key: only while it helps.
     pub fn offers_key(&self) -> bool {
         self.files.wants_key() && self.settings.virustotal != Some(false)
+    }
+
+    fn of_check(&mut self, mut message: CheckMessage) -> Vec<Order> {
+        match &mut message {
+            // what was fixed is looked at again
+            CheckMessage::Start if !self.check.is_looking() => {
+                self.rows.retain(|id, row| defender_of(id).is_none() || row.busy);
+                for (_, row) in self.rows.iter_mut().filter(|(id, _)| startup_of(id).is_some()) {
+                    row.problem = None;
+                }
+            }
+            CheckMessage::Read { facts, .. } => facts.tweaks = self.left().count(),
+            CheckMessage::Fix(key) => return self.fix(key),
+            CheckMessage::Explain => return self.talk(String::new(), true),
+            CheckMessage::Ask => {
+                let question = self.check.question().trim().to_string();
+                return if question.is_empty() { Vec::new() } else { self.talk(question, true) };
+            }
+            CheckMessage::SeeSent => {
+                let question = self.check.question().trim().to_string();
+                return self.talk(question, false);
+            }
+            CheckMessage::WantKey => self.page = Page::Check,
+            CheckMessage::Model(model) => {
+                self.settings.model = *model;
+                return self.save();
+            }
+            CheckMessage::Forbid => {
+                self.settings.ai = None;
+                return self.save();
+            }
+            _ => {}
+        }
+        self.check.update(message).into_iter().map(Order::Check).collect()
+    }
+
+    /// The first time, the person reads what goes out and says yes.
+    fn talk(&mut self, question: String, sends: bool) -> Vec<Order> {
+        let Some(text) = self.check.sent(&self.words, &question) else { return Vec::new() };
+        if sends && self.settings.ai == Some(true) {
+            return vec![Order::Check(self.check.say(question, text, self.settings.model))];
+        }
+        self.dialog = Some(Dialog::Sent { question, text, sends });
+        Vec::new()
+    }
+
+    fn fix(&mut self, key: &str) -> Vec<Order> {
+        let Some(fix) = self.check.fix(key).cloned() else { return Vec::new() };
+        if let Some(id) = fix_id(&fix) {
+            self.rows.entry(id.clone()).or_default();
+            return self.start(Job { ids: vec![id], mode: Mode::Apply });
+        }
+        match fix {
+            Fix::Open(place) => vec![Order::Check(CheckOrder::Open(place))],
+            Fix::Site(maker) => vec![Order::Check(CheckOrder::Site(maker))],
+            Fix::File(path) => {
+                self.page = Page::Files;
+                self.of_files(FileMessage::Picked(Some(path)))
+            }
+            Fix::Tweaks => {
+                (self.page, self.tab, self.only) = (Page::Optimize, Tab::Recommended, None);
+                Vec::new()
+            }
+            Fix::Steps(_) | Fix::Defender(_) | Fix::Startup { .. } => Vec::new(),
+        }
     }
 
     fn of_games(&mut self, message: GameMessage) -> Vec<Order> {
@@ -744,6 +881,14 @@ impl State {
     fn yes(&mut self) -> Vec<Order> {
         match self.dialog.take() {
             Some(Dialog::NoPoint { .. }) => vec![Order::Send(Request::GoOnWithoutPoint)],
+            Some(Dialog::Sent { question, text, sends: true }) => {
+                self.settings.ai = Some(true);
+                let mut orders = self.save();
+                let say = self.check.say(question, text, self.settings.model);
+                orders.push(Order::Check(say));
+                orders
+            }
+            Some(Dialog::Sent { sends: false, .. }) => Vec::new(),
             Some(_) => self.asked.take().map_or_else(Vec::new, |job| self.start(job)),
             None => Vec::new(),
         }
@@ -778,11 +923,15 @@ impl State {
         self.failed = 0;
         self.steps = (job.ids.len() > 1).then(|| self.steps_of(&job));
         let ids = job.ids.clone();
+        let on = job.mode == Mode::Apply;
         let request = match job.mode {
-            mode if ids[0].starts_with(PRIORITY) => Request::Priority {
-                program: ids[0][PRIORITY.len()..].into(),
-                on: mode == Mode::Apply,
-            },
+            _ if let Some(job) = defender_of(&ids[0]) => Request::Defender { job },
+            _ if let Some((from, name)) = startup_of(&ids[0]) => {
+                Request::Startup { from, name: name.into(), off: on }
+            }
+            _ if ids[0].starts_with(PRIORITY) => {
+                Request::Priority { program: ids[0][PRIORITY.len()..].into(), on }
+            }
             Mode::Apply => Request::Apply { ids },
             Mode::Undo => Request::Undo { ids },
         };
@@ -872,6 +1021,11 @@ impl State {
         let on = job.mode == Mode::Apply;
         let text = match (&self.done[..], self.failed, on) {
             ([], ..) => return None, // the row says why
+            ([id], ..) if let Some(job) = defender_of(id) => self.t(match job {
+                DefenderJob::On => "Microsoft Defender está encendido.",
+                DefenderJob::Update => "El antivirus está al día.",
+                DefenderJob::Scan => "Microsoft Defender ya no ve ninguna amenaza.",
+            }),
             ([id], 0, true) => self.with("Aplicado: {0}", &[&self.name(id)]),
             ([id], 0, false) => self.with("Deshecho: {0}", &[&self.name(id)]),
             (ids, 0, true) => self.with("{0} ajustes aplicados", &[&ids.len().to_string()]),
@@ -925,6 +1079,15 @@ impl State {
                 *row = Row { on: row.on, ..Row::default() };
             }
         }
+    }
+}
+
+/// The id of a fix that the administrator program makes.
+fn fix_id(fix: &Fix) -> Option<String> {
+    match fix {
+        Fix::Defender(job) => Some(defender_id(*job).into()),
+        Fix::Startup { from, name } => Some(startup_id(*from, name)),
+        _ => None,
     }
 }
 

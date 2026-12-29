@@ -308,7 +308,7 @@ fn mode(device: &DISPLAY_DEVICEW, which: ENUM_DISPLAY_SETTINGS_MODE) -> Option<D
         .then_some(mode)
 }
 
-fn shape() -> Option<Shape> {
+pub fn shape() -> Option<Shape> {
     let [kind] = wmi::read(CIM, "Win32_ComputerSystem", ["PCSystemType"]).ok()?;
     if number(&kind) == Some(2) {
         return Some(Shape::Laptop);

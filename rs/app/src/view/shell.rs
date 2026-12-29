@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use optieleven_app::check::CheckOrder;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
 use optieleven_app::state::{
@@ -14,7 +15,7 @@ use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
 use windows_reactor::*;
 
-use super::{Look, files, games, history, optimize, quiet, settings, strong};
+use super::{Look, check, files, games, history, optimize, quiet, settings, strong};
 
 /// What the command line said.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -95,6 +96,7 @@ impl Component for Shell {
                 this_pc::shelf,
                 this_pc::asker,
                 this_pc::RealTools::open,
+                this_pc::RealDoctor::open,
                 say,
             )
         });
@@ -110,6 +112,7 @@ impl Component for Shell {
         // the search of the title bar finds them too
         orders.send(Order::Games(GameOrder::Find));
         orders.send(Order::Files(FileOrder::LookForKey));
+        orders.send(Order::Check(CheckOrder::LookAround));
         Self {
             state,
             orders,
@@ -184,6 +187,7 @@ impl Component for Shell {
         let room = (self.width - menu).min(PAGE) - 2.0 * edge;
         let look = Look { state, dark: self.dark, narrow, over: self.over, room, context };
         let page = match state.page() {
+            Page::Check => check::page(&look),
             Page::Optimize => optimize::page(&look),
             Page::Games => games::page(&look),
             Page::Files => files::page(&look),
@@ -224,6 +228,7 @@ impl Component for Shell {
             .always_show_header(false)
             .open_pane_length(MENU)
             .keyed_menu_items([
+                item(&look, Page::Check, Icon::font("\u{E9D9}")),
                 item(&look, Page::Optimize, Symbol::Repair),
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),
                 item(&look, Page::Files, Icon::font("\u{EA18}")),
@@ -430,6 +435,29 @@ fn dialog(look: &Look) -> ContentDialog {
                 "{why}\n\n{}",
                 look.t("Cada ajuste guarda su propia copia para deshacer, así que puedes seguir.")
             ))),
+        Dialog::Sent { text, sends, .. } => {
+            let more = if *sends {
+                "Esto es todo lo que se envía a la IA. No lleva tu nombre, el del PC ni carpetas."
+            } else {
+                "Esto es lo que se enviaría ahora."
+            };
+            let text = TextBlock::new()
+                .text(text)
+                .font_family("Consolas")
+                .font_size(12.0)
+                .is_text_selection_enabled(true)
+                .text_wrapping(TextWrapping::Wrap);
+            let text = ScrollViewer::new().max_height(300.0).content(text);
+            let base = base
+                .title(look.t("Lo que se envía"))
+                .content(StackPanel::new().spacing(12.0).children((strong(look.t(more)), text)));
+            if *sends {
+                base.primary_button_text(look.t("Enviar"))
+                    .default_button(ContentDialogButton::Primary)
+            } else {
+                base.close_button_text(look.t("Cerrar"))
+            }
+        }
         Dialog::Several { names, restart } => {
             let count = names.len().to_string();
             let more = if *restart {

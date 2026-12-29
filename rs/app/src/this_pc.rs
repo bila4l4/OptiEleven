@@ -7,6 +7,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use optieleven_core::catalog::{Tweak, built_in};
+use optieleven_core::check::ai::{Left, Model, Trouble as AiTrouble};
+use optieleven_core::check::facts::{Facts, Maker, Shape};
+use optieleven_core::check::fixes;
+use optieleven_core::check::read;
+use optieleven_core::check::rules::{Part, Place as Settings11};
 use optieleven_core::engine::Engine;
 use optieleven_core::files::answer::Defender;
 use optieleven_core::files::read::{ReadError, Seen, fingerprint, origin, scan};
@@ -36,6 +41,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{HSTRING, Interface, PCWSTR, w};
 
+use crate::check::Brain;
+use crate::doctor::Doctor;
 use crate::files::Signed;
 use crate::guard::Tools;
 use crate::key::{self, Key, Whose};
@@ -223,6 +230,112 @@ impl Tools for RealTools {
     }
 }
 
+/// What checks this PC.
+pub struct RealDoctor {
+    folder: Option<PathBuf>,
+}
+
+impl RealDoctor {
+    /// In the thread that will use it.
+    pub fn open() -> Self {
+        // SAFETY: no pointers. Opening a page of Windows needs it.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        Self { folder: Folders::of_this_pc().ok().map(|folders| folders.user) }
+    }
+
+    fn key(&self) -> Option<Key> {
+        key::load(self.folder.as_deref()?, Whose::Claude)
+    }
+}
+
+impl Doctor for RealDoctor {
+    fn shape(&self) -> Option<Shape> {
+        read::shape()
+    }
+
+    fn look(&self, looked: &dyn Fn(Part)) -> Facts {
+        read::read(looked)
+    }
+
+    fn private(&self) -> Vec<String> {
+        let folder = std::env::var_os("USERPROFILE").map(PathBuf::from);
+        let folder = folder.and_then(|f| Some(f.file_name()?.to_string_lossy().into_owned()));
+        let names = ["USERNAME", "COMPUTERNAME", "USERDOMAIN"];
+        names.into_iter().filter_map(|name| std::env::var(name).ok()).chain(folder).collect()
+    }
+
+    fn brain(&self) -> Brain {
+        match net::SERVER {
+            _ if self.key().is_some() => Brain::Own,
+            Some(_) => Brain::Ours,
+            None => Brain::None,
+        }
+    }
+
+    fn ask(&self, text: &str, model: Model) -> Result<(String, Option<Left>), AiTrouble> {
+        if let Some(key) = self.key() {
+            return net::claude(&key, model, text).map(|said| (said, None));
+        }
+        let server = net::SERVER.ok_or(AiTrouble::Key)?;
+        let installation = self.folder.as_deref().and_then(installation);
+        let (said, left) = net::ours(server, &installation.ok_or(AiTrouble::Down)?, text)?;
+        Ok((said, Some(left)))
+    }
+
+    fn open(&self, place: Settings11) {
+        open_settings(place);
+    }
+
+    fn site(&self, maker: Maker) {
+        browse(match maker {
+            Maker::Nvidia => "https://www.nvidia.com/en-us/drivers/",
+            Maker::Amd => "https://www.amd.com/en/support/download/drivers.html",
+            Maker::Intel => "https://www.intel.com/content/www/us/en/support/detect.html",
+        });
+    }
+
+    fn browse(&self, url: &str) {
+        browse(url);
+    }
+
+    fn save_key(&self, key: Option<&Key>) -> std::io::Result<()> {
+        let folder = self.folder.as_deref().ok_or(std::io::ErrorKind::NotFound)?;
+        match key {
+            Some(key) => key::save(folder, key),
+            None => key::forget(folder, Whose::Claude),
+        }
+    }
+}
+
+/// A random number, made the first time, with which our server counts the questions of the week. It says nothing of the PC.
+pub fn installation(folder: &Path) -> Option<String> {
+    let file = folder.join("installation.txt");
+    let is_one = |text: &str| text.len() == 32 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    if let Some(known) = std::fs::read_to_string(&file).ok().filter(|text| is_one(text)) {
+        return Some(known);
+    }
+    let new = new_pipe_name().rsplit('-').next()?.to_string();
+    std::fs::create_dir_all(folder).ok()?;
+    std::fs::write(file, &new).ok()?;
+    Some(new)
+}
+
+/// Only these pages of Windows.
+fn open_settings(place: Settings11) {
+    let page = match place {
+        Settings11::Updates => w!("ms-settings:windowsupdate"),
+        Settings11::Drivers => w!("ms-settings:windowsupdate-optionalupdates"),
+        Settings11::Security => w!("windowsdefender:"),
+        Settings11::Storage => w!("ms-settings:storagesense"),
+        Settings11::Screen => w!("ms-settings:display-advanced"),
+        Settings11::StartupApps => w!("ms-settings:startupapps"),
+    };
+    // SAFETY: the texts are constants.
+    unsafe {
+        ShellExecuteW(None, w!("open"), page, None, None, SW_SHOWNORMAL);
+    }
+}
+
 impl Place for ThisPc {
     fn read(&mut self, ids: &[String], say: &Say) {
         // the first ones are on the screen while a slow one is read
@@ -238,7 +351,11 @@ impl Place for ThisPc {
         };
         let mut states = Vec::new();
         let mut said = Instant::now();
-        for t in self.catalog.iter().filter(|t| ids.contains(&t.id)) {
+        // the ones of the check are not in the catalogue
+        let more = ids.iter().filter_map(|id| fixes::startup_of(id));
+        let more: Vec<_> = more.filter_map(|(from, name)| fixes::startup(from, name)).collect();
+        let known = self.catalog.iter().filter(|t| ids.contains(&t.id));
+        for t in known.chain(&more) {
             states.push((t.id.clone(), engine.check(t).ok().flatten()));
             if said.elapsed() > PAUSE {
                 say(Message::Read(std::mem::take(&mut states)));

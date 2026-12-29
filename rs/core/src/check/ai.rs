@@ -221,7 +221,7 @@ impl Trouble {
             Self::Key => "Claude no acepta tu clave. Cámbiala en Configuración.",
             Self::Credit => "Tu cuenta de Claude no tiene saldo.",
             Self::Busy => "La IA tiene mucho trabajo ahora. Prueba en unos minutos.",
-            Self::Yours => "Ya has usado la IA de esta semana. Lo de tu PC sigue aquí abajo.",
+            Self::Yours => "Ya has usado la IA de esta semana. El informe sigue aquí.",
             Self::Everybody => "La IA gratis de hoy se ha acabado para todos. Vuelve mañana.",
             Self::Refused => "La IA no ha querido responder a eso. Pregúntalo de otra forma.",
             Self::Offline => "No hay conexión con la IA. Comprueba tu Internet y prueba otra vez.",
