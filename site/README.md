@@ -20,3 +20,4 @@ Before that, check that what the page says is true:
 - 29 MB, 0.2 seconds and 45 MB of memory: measure the package of the release again (`rs/measure.ps1`).
 - The blue window of Windows: take that part out if the release is signed.
 - The README has a Privacy part for 3.0, because the page links to it.
+- The pictures of Measure FPS and of the games show the names of two real games (Cyberpunk 2077 and Fortnite) with made-up numbers and a drawn cover. The page says so. Take them again with invented names if that is not enough.
