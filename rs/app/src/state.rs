@@ -13,6 +13,7 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
+use optieleven_core::size::size;
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +25,7 @@ use crate::games::{
     setting_words,
 };
 use crate::hands::{HandOrder, Opening};
+use crate::space::{CleanTab, Space, SpaceMessage, Thing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -112,6 +114,7 @@ pub enum Message {
     Files(FileMessage),
     Check(CheckMessage),
     Clean(CleanMessage),
+    Space(SpaceMessage),
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
@@ -244,6 +247,8 @@ pub enum Dialog {
     },
     /// The bin is among what is cleaned.
     EmptyBin,
+    /// To the bin.
+    Recycle(Vec<Thing>),
     /// What goes to the AI, word for word. `sends`: when the person says yes. If not, it is only to look at it.
     Sent {
         question: String,
@@ -407,6 +412,7 @@ pub struct State {
     files: Files,
     check: Check,
     clean: Clean,
+    space: Space,
     /// `None`: not read yet.
     openings: Option<Vec<Opening>>,
 }
@@ -423,6 +429,7 @@ impl State {
             files: Files::default(),
             check: Check::default(),
             clean: Clean::default(),
+            space: Space::default(),
             openings: None,
             settings,
             page: Page::Optimize,
@@ -511,6 +518,10 @@ impl State {
 
     pub fn clean(&self) -> &Clean {
         &self.clean
+    }
+
+    pub fn space(&self) -> &Space {
+        &self.space
     }
 
     pub fn openings(&self) -> Option<&[Opening]> {
@@ -692,6 +703,7 @@ impl State {
             Message::Files(message) => return self.of_files(message),
             Message::Check(message) => return self.of_check(message),
             Message::Clean(message) => return self.of_clean(message),
+            Message::Space(message) => return self.of_space(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
             Message::Openings(all) => {
                 for one in &all {
@@ -779,6 +791,30 @@ impl State {
         }
         let orders = self.clean.update(message);
         self.do_clean(orders)
+    }
+
+    fn of_space(&mut self, message: SpaceMessage) -> Vec<Order> {
+        let things = match &message {
+            SpaceMessage::Recycle => self.space.picked(),
+            SpaceMessage::RecycleOne(thing) => vec![thing.clone()],
+            _ => Vec::new(),
+        };
+        if !things.is_empty() && !self.space.is_working() {
+            self.dialog = Some(Dialog::Recycle(things));
+        }
+        let ended = message == SpaceMessage::RecycleEnded;
+        let junk = message == SpaceMessage::Tab(CleanTab::Junk);
+        let mut orders = hand(self.space.update(message));
+        if ended && self.space.gone() > 0 {
+            let bytes = size(self.space.gone(), self.words.language());
+            let text = self.with("{0} en la Papelera. Se liberan al vaciarla.", &[&bytes]);
+            self.notice = Some(Notice { text, undo: None });
+        }
+        if junk {
+            let more = self.clean.enter();
+            orders.extend(self.do_clean(more));
+        }
+        orders
     }
 
     fn do_clean(&mut self, orders: Vec<CleanOrder>) -> Vec<Order> {
@@ -1013,6 +1049,7 @@ impl State {
                 let orders = self.clean.update(CleanMessage::Start);
                 self.do_clean(orders)
             }
+            Some(Dialog::Recycle(things)) => hand(self.space.recycle(things)),
             Some(Dialog::Sent { question, text, sends: true }) => {
                 self.settings.ai = Some(true);
                 let mut orders = self.save();
@@ -1268,4 +1305,8 @@ fn fix_id(fix: &Fix) -> Option<String> {
 
 fn wrap(orders: Vec<GameOrder>) -> Vec<Order> {
     orders.into_iter().map(Order::Games).collect()
+}
+
+fn hand(orders: Vec<HandOrder>) -> Vec<Order> {
+    orders.into_iter().map(Order::Hand).collect()
 }

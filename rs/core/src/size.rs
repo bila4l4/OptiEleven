@@ -18,9 +18,36 @@ pub fn size(bytes: u64, language: &str) -> String {
     format!("{text} {letter}{unit}")
 }
 
+/// `12.345` in Spanish, `12,345` in English, `12 345` in French.
+pub fn count(number: u64, language: &str) -> String {
+    let digits = number.to_string();
+    let between = match language {
+        "es" => '.',
+        "fr" => '\u{202f}',
+        _ => ',',
+    };
+    let mut text = String::new();
+    for (place, digit) in digits.chars().enumerate() {
+        if place > 0 && (digits.len() - place).is_multiple_of(3) {
+            text.push(between);
+        }
+        text.push(digit);
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use super::size;
+    use super::{count, size};
+
+    #[test]
+    fn a_large_number_in_threes() {
+        assert_eq!(count(7, "es"), "7");
+        assert_eq!(count(123, "es"), "123");
+        assert_eq!(count(1_234_567, "es"), "1.234.567");
+        assert_eq!(count(1234, "en"), "1,234");
+        assert_eq!(count(1234, "fr"), "1\u{202f}234");
+    }
 
     #[test]
     fn as_a_person_reads_it() {

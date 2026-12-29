@@ -274,3 +274,50 @@ fn defender_answers() {
         }
     }
 }
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn cleans_what_is_of_windows() {
+    use optieleven_core::clean::Junk;
+    use std::time::{Duration, SystemTime};
+    only_on_a_runner();
+    let temp = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap()).join("Temp");
+    let (old, new) = (temp.join("OptiEleven-old.tmp"), temp.join("OptiEleven-new.tmp"));
+    for path in [&old, &new] {
+        std::fs::write(path, vec![7; 5000]).unwrap();
+    }
+    let week_ago = SystemTime::now() - Duration::from_secs(7 * 24 * 3600);
+    std::fs::File::options().write(true).open(&old).unwrap().set_modified(week_ago).unwrap();
+    let mut sys = real();
+    assert!(sys.clean(Junk::WindowsTemp, &mut |_| {}).unwrap() >= 5000);
+    assert!(!old.exists() && new.exists(), "what is of today stays");
+    std::fs::remove_file(new).unwrap();
+    for junk in [Junk::Delivery, Junk::Dumps, Junk::Updates] {
+        let answer = sys.clean(junk, &mut |_| {});
+        println!("{junk:?}: {answer:?}");
+        if let Err(error) = answer {
+            assert!(error.message.ends_with('.') && !error.message.contains("0x"), "{error:?}");
+        }
+    }
+    // what Windows Update needs is on again
+    let update = sys.service("wuauserv").unwrap().unwrap();
+    assert_ne!(update.start, 4, "{update:?}");
+}
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn a_file_goes_to_the_recycle_bin() {
+    use optieleven_core::disk::bin::recycle;
+    only_on_a_runner();
+    let home = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap());
+    let folder = home.join("OptiEleven-test");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("one.bin"), vec![1; 3000]).unwrap();
+    std::fs::write(folder.join("two.bin"), vec![2; 3000]).unwrap();
+    recycle(&folder.join("one.bin")).unwrap();
+    assert!(!folder.join("one.bin").exists() && folder.join("two.bin").exists());
+    recycle(&folder).unwrap();
+    assert!(!folder.exists());
+    assert!(recycle(&home.join("AppData")).is_err(), "what the programs need is never sent");
+    assert!(home.join("AppData").exists());
+}

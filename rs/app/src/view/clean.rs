@@ -2,30 +2,56 @@
 
 use optieleven_app::clean::{Amount, Clean, CleanMessage, Item, words};
 use optieleven_app::palette::color;
+use optieleven_app::space::{CleanTab, SpaceMessage};
 use optieleven_app::state::{Message, Page};
 use optieleven_core::clean::Junk;
 use optieleven_core::size::size;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, big, card, quiet, strong, title};
+use super::{Look, big, card, quiet, space, strong, title};
 
 pub fn page(look: &Look) -> View {
-    let clean = look.state.clean();
-    let items = clean.items().iter().map(|item| KeyedView::new(item.junk.id(), one(look, item)));
-    let items = StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(items);
-    let parts = [
+    let tab = look.state.space().tab();
+    let mut parts = vec![
         KeyedView::new("title", title(look.t(Page::Clean.name()))),
-        KeyedView::new("amount", amount(look, clean)),
-        KeyedView::new("items", items),
+        KeyedView::new("tabs", tabs(look, tab)),
     ];
+    match tab {
+        CleanTab::Junk => {
+            let clean = look.state.clean();
+            let items = clean.items().iter();
+            let items = items.map(|item| KeyedView::new(item.junk.id(), one(look, item)));
+            let items = StackPanel::new()
+                .spacing(5.0)
+                .children_transitions([ThemeTransition::Entrance])
+                .keyed_children(items);
+            parts.push(KeyedView::new("amount", amount(look, clean)));
+            parts.push(KeyedView::new("items", items));
+        }
+        _ => parts.extend(space::parts(look, tab)),
+    }
     StackPanel::new().spacing(14.0).keyed_children(parts).into()
 }
 
-fn written(look: &Look, bytes: u64) -> String {
+fn tabs(look: &Look, now: CleanTab) -> View {
+    let names = CleanTab::ALL.map(|tab| (tab, look.t(tab.name())));
+    let items = names.clone().map(|(tab, name)| {
+        let item = SelectorBarItem::new().text(name).is_selected(tab == now);
+        KeyedView::new(format!("{tab:?}"), item)
+    });
+    let picked = look.context.callback(move |text: Option<std::rc::Rc<str>>| {
+        let tab = names.iter().find(|(_, name)| text.as_deref() == Some(name.as_str()));
+        match tab {
+            Some((tab, _)) if *tab != now => Event::State(Message::Space(SpaceMessage::Tab(*tab))),
+            _ => Event::Nothing,
+        }
+    });
+    let bar = SelectorBar::new().keyed_items(items).on_selected_text_changed(picked);
+    bar.margin(Thickness::new(-12.0, -6.0, 0.0, 0.0)).into()
+}
+
+pub fn written(look: &Look, bytes: u64) -> String {
     size(bytes, look.state.words().language())
 }
 

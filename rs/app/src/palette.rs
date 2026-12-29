@@ -19,3 +19,32 @@ const COLORS: [(u8, u8, u8); 12] = [
 pub fn color(index: usize) -> (u8, u8, u8) {
     COLORS[index % COLORS.len()]
 }
+
+/// The same colour with white text on it.
+pub fn deep(index: usize) -> (u8, u8, u8) {
+    let (r, g, b) = color(index);
+    let less = |part: u8| (f64::from(part) * 0.62) as u8;
+    (less(r), less(g), less(b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COLORS, deep};
+
+    /// As WCAG counts it.
+    fn light((r, g, b): (u8, u8, u8)) -> f64 {
+        let part = |part: u8| {
+            let part = f64::from(part) / 255.0;
+            if part <= 0.03928 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b)
+    }
+
+    #[test]
+    fn white_is_read_on_all_of_them() {
+        for index in 0..COLORS.len() {
+            let contrast = 1.05 / (light(deep(index)) + 0.05);
+            assert!(contrast >= 4.5, "{index}: {contrast}");
+        }
+    }
+}

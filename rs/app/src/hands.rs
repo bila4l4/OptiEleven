@@ -1,16 +1,20 @@
 //! What the pages of the tools ask to Windows that needs no administrator. Each thing in its own thread: none waits for another.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::thread::spawn;
 use std::time::{Duration, Instant};
 
 use optieleven_core::clean::{Junk, Side};
+use optieleven_core::disk::same::{Found, largest};
+use optieleven_core::disk::{Drive, Going, Tree};
 use optieleven_core::opening::Opens;
 
 use crate::clean::CleanMessage;
-
 use crate::icon::Icon;
+use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::state::Message;
 use crate::worker::Say;
 
@@ -25,6 +29,25 @@ pub enum HandOrder {
     Measure,
     /// Deletes what is of the person.
     Clean(Vec<Junk>),
+    Drives,
+    /// What takes the space there.
+    Look {
+        look: u32,
+        place: Where,
+    },
+    StopLook,
+    /// The files that are the same.
+    Same {
+        look: u32,
+        tree: Arc<Tree>,
+    },
+    /// To the bin. `groups`: one of each always stays.
+    Recycle {
+        things: Vec<Thing>,
+        groups: Vec<Vec<Found>>,
+    },
+    /// That file, in the Explorer.
+    Show(PathBuf),
 }
 
 /// One that opens with Windows, with its picture.
@@ -40,6 +63,14 @@ pub trait Hands: Send + Sync + 'static {
     /// Says each one when it is known.
     fn measure(&self, measured: &(dyn Fn(Junk, Option<u64>) + Sync));
     fn clean(&self, junk: Junk, gone: &mut dyn FnMut(u64)) -> Result<(), String>;
+    fn drives(&self) -> Vec<Drive>;
+    /// `None`: it was stopped.
+    fn look(&self, place: &Where, going: &Going) -> Option<Tree>;
+    fn same(&self, tree: &Tree, going: &Going) -> Option<Vec<Vec<Found>>>;
+    /// It has not changed since it was looked at.
+    fn is_still(&self, file: &Found) -> bool;
+    fn recycle(&self, path: &Path) -> Result<(), String>;
+    fn show(&self, path: &Path);
 }
 
 /// It ends when the window drops the sender.
@@ -47,8 +78,18 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
     let (orders, received) = channel();
     spawn(move || {
         let hands = Arc::new(open());
+        let mut going = Arc::new(Going::default());
         for order in received {
             let (hands, say) = (hands.clone(), say.clone());
+            // only one look at a time
+            if matches!(
+                order,
+                HandOrder::Look { .. } | HandOrder::StopLook | HandOrder::Same { .. }
+            ) {
+                going.stop.store(true, Relaxed);
+                going = Arc::new(Going::default());
+            }
+            let going = going.clone();
             spawn(move || match order {
                 HandOrder::Openings => say(Message::Openings(hands.openings())),
                 HandOrder::Measure => {
@@ -73,8 +114,71 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                     }
                     say(CleanMessage::SideEnded(Side::Person, None));
                 }
+                HandOrder::Drives => say(Message::Space(SpaceMessage::Drives(hands.drives()))),
+                HandOrder::Look { look, place } => {
+                    let told = |going: &Going| SpaceMessage::Going {
+                        look,
+                        files: going.files.load(Relaxed),
+                        bytes: going.bytes.load(Relaxed),
+                    };
+                    if let Some(tree) = telling(&going, told, &say, || hands.look(&place, &going)) {
+                        // some more than what is shown: when one goes, another comes
+                        let large = largest(&tree, LARGE * 3);
+                        let tree = Arc::new(tree);
+                        say(Message::Space(SpaceMessage::Looked { look, tree, large }));
+                    }
+                }
+                HandOrder::StopLook => {}
+                HandOrder::Same { look, tree } => {
+                    let told = |going: &Going| SpaceMessage::SameGoing {
+                        look,
+                        bytes: going.bytes.load(Relaxed),
+                    };
+                    let found = telling(&going, told, &say, || hands.same(&tree, &going));
+                    // the window has to be the only one that has it, to change it without a copy
+                    drop(tree);
+                    if let Some(groups) = found {
+                        say(Message::Space(SpaceMessage::Same { look, groups }));
+                    }
+                }
+                HandOrder::Recycle { things, groups } => {
+                    let say = |message| say(Message::Space(message));
+                    let (go, stay) = really(things, &groups, &|file| hands.is_still(file));
+                    for (thing, why) in stay {
+                        say(SpaceMessage::Recycled(thing, Some(why.into())));
+                    }
+                    for thing in go {
+                        let problem = hands.recycle(thing.path()).err();
+                        say(SpaceMessage::Recycled(thing, problem));
+                    }
+                    say(SpaceMessage::RecycleEnded);
+                }
+                HandOrder::Show(path) => hands.show(&path),
             });
         }
     });
     orders
+}
+
+/// Does the work and, meanwhile, says how it goes.
+fn telling<T>(
+    going: &Going,
+    told: impl Fn(&Going) -> SpaceMessage + Sync,
+    say: &Say,
+    work: impl FnOnce() -> T,
+) -> T {
+    let ended = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !ended.load(Relaxed) {
+                std::thread::park_timeout(PACE);
+                if !going.stop.load(Relaxed) && !ended.load(Relaxed) {
+                    say(Message::Space(told(going)));
+                }
+            }
+        });
+        let done = work();
+        ended.store(true, Relaxed);
+        done
+    })
 }

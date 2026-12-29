@@ -8,12 +8,14 @@ use optieleven_app::check::CheckOrder;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
 use optieleven_app::real_hands::RealHands;
+use optieleven_app::space::Thing;
 use optieleven_app::state::{
     Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
 };
 use optieleven_app::worker::Orders;
 use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
+use optieleven_core::size::size;
 use windows_reactor::*;
 
 use super::{Look, check, clean, files, games, history, optimize, quiet, settings, strong};
@@ -436,6 +438,25 @@ fn dialog(look: &Look) -> ContentDialog {
             .title(look.t("¿Vaciar también la Papelera?"))
             .primary_button_text(look.t("Vaciar y limpiar"))
             .content(quiet(look.t("Lo que hay en ella no se podrá recuperar."))),
+        Dialog::Recycle(things) => {
+            let bytes: u64 = things.iter().map(Thing::bytes).sum();
+            let bytes = size(bytes, look.state.words().language());
+            let names = things.iter().filter_map(|thing| thing.path().file_name());
+            let mut names: Vec<_> =
+                names.map(|name| name.to_string_lossy().into_owned()).take(8).collect();
+            if things.len() > names.len() {
+                let more = (things.len() - names.len()).to_string();
+                names.push(look.state.with("y {0} más", &[&more]));
+            }
+            let more = look.t("Puedes recuperarlo desde la Papelera mientras no la vacíes.");
+            base.title(look.state.with("¿Mover {0} a la Papelera?", &[&bytes]))
+                .primary_button_text(look.t("Mover a la Papelera"))
+                .content(
+                    StackPanel::new()
+                        .spacing(10.0)
+                        .children((strong(names.join("\n")), quiet(more))),
+                )
+        }
         Dialog::NoPoint { why } => base
             .title(look.t("Windows no pudo crear un punto de restauración"))
             .primary_button_text(look.t("Seguir sin él"))

@@ -1,5 +1,6 @@
 //! The window. See `design/2026-12-28-optieleven-3.md`.
 
+pub mod blocks;
 pub mod check;
 pub mod clean;
 #[cfg(feature = "demo")]
@@ -26,6 +27,7 @@ pub mod pc;
 pub mod picture;
 pub mod real_hands;
 pub mod shelf;
+pub mod space;
 pub mod state;
 pub mod this_pc;
 pub mod worker;

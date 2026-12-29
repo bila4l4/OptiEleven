@@ -58,22 +58,22 @@ pub struct Seen {
     pub head: Vec<u8>,
 }
 
-struct Hash(BCRYPT_HASH_HANDLE);
+pub(crate) struct Hash(BCRYPT_HASH_HANDLE);
 
 impl Hash {
-    fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         let mut hash = BCRYPT_HASH_HANDLE::default();
         // SAFETY: Windows writes the handle, and `Drop` closes it.
         let done = unsafe { BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &mut hash, None, None, 0) };
         done.is_ok().then_some(Self(hash))
     }
 
-    fn add(&mut self, bytes: &[u8]) -> Option<()> {
+    pub(crate) fn add(&mut self, bytes: &[u8]) -> Option<()> {
         // SAFETY: the handle is open.
         unsafe { BCryptHashData(self.0, bytes, 0) }.is_ok().then_some(())
     }
 
-    fn end(self) -> Option<String> {
+    pub(crate) fn end(self) -> Option<String> {
         let mut sum = [0; 32];
         // SAFETY: the handle is open, and a SHA-256 has 32 bytes.
         let done = unsafe { BCryptFinishHash(self.0, &mut sum, 0) };

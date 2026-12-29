@@ -9,6 +9,7 @@ mod optimize;
 mod pc;
 mod settings;
 mod shell;
+mod space;
 mod startup;
 
 use optieleven_app::state::State;

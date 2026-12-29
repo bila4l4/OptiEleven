@@ -4,6 +4,7 @@ pub mod about;
 pub mod catalog;
 pub mod check;
 pub mod clean;
+pub mod disk;
 pub mod engine;
 pub mod fake;
 pub mod files;

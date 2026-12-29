@@ -133,9 +133,10 @@ pub fn browse(url: &str) {
 }
 
 /// The folder of the file, with the file marked. It does not open the file.
-fn show(path: &Path) {
+pub(crate) fn show(path: &Path) {
     // SAFETY: the text lives through the call, and the list is freed once.
     unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let mut item = std::ptr::null_mut();
         if SHParseDisplayName(&HSTRING::from(path), None, &mut item, 0, None).is_ok() {
             let _ = SHOpenFolderAndSelectItems(item, None, 0);

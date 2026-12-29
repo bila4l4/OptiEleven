@@ -376,7 +376,9 @@ fn the_settings_of_older_versions_are_kept() {
     assert_eq!(Settings::load(folder.path(), &[]), new);
 }
 
+use optieleven_app::space::CleanTab;
 use optieleven_core::clean::Junk;
+use optieleven_core::disk::kinds::Kind;
 
 #[test]
 fn the_texts_that_the_other_test_cannot_find_are_translated() {
@@ -402,11 +404,26 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         "Verde de OptiEleven",
         "El de Windows",
     ];
-    const TOOLS: [&str; 6] =
-        ["Encendiendo…", "Apagando…", "Se abre", "No se abre", "liberados", "Nada"];
+    const TOOLS: [&str; 8] = [
+        "Encendiendo…",
+        "Apagando…",
+        "Se abre",
+        "No se abre",
+        "liberados",
+        "Nada",
+        "Ha cambiado desde que se miró.",
+        "Es la última copia que queda.",
+    ];
+    let kinds = Kind::ALL.map(Kind::name).into_iter().chain(CleanTab::ALL.map(CleanTab::name));
     let junk = Junk::ALL.into_iter().flat_map(optieleven_app::clean::words);
-    let texts: Vec<_> =
-        names.chain(gone).chain(actions).chain(states).chain(junk).chain(TOOLS).collect();
+    let texts: Vec<_> = names
+        .chain(gone)
+        .chain(actions)
+        .chain(states)
+        .chain(junk)
+        .chain(kinds)
+        .chain(TOOLS)
+        .collect();
     for language in ["en", "fr", "ar"] {
         let words = optieleven_core::words::Words::new(language);
         let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();
