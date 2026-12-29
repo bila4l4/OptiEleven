@@ -5,7 +5,7 @@ mod clean;
 mod defender;
 mod power;
 mod restore;
-mod tasks;
+pub(crate) mod tasks;
 
 use std::cell::OnceCell;
 use std::os::windows::process::CommandExt;

@@ -5,9 +5,12 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
+use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IPersistFile,
 };
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::{
     FOLDERID_Startup, IShellLinkW, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
     SHQueryUserNotificationState, ShellLink,
@@ -111,7 +114,8 @@ pub fn set_start(sys: &mut dyn System, folder: &Path, program: &Path, on: bool) 
         if !program.is_file() {
             return Err(Error::new("Falta un archivo de OptiEleven."));
         }
-        save(&link, program).map_err(|e| Error { message: why(&e), code: Some(e.code().0) })?;
+        save_link(&link, program, "OptiEleven Boost", None)
+            .map_err(|e| Error { message: why(&e), code: Some(e.code().0) })?;
         let approved = From::UserFolder.approved();
         return if is_on(sys, From::UserFolder, LINK) {
             Ok(())
@@ -127,7 +131,13 @@ pub fn set_start(sys: &mut dyn System, folder: &Path, program: &Path, on: bool) 
     }
 }
 
-fn save(link: &Path, program: &Path) -> windows::core::Result<()> {
+/// A shortcut to that program. `id`: the one of its button in the taskbar.
+pub(crate) fn save_link(
+    link: &Path,
+    program: &Path,
+    says: &str,
+    id: Option<&str>,
+) -> windows::core::Result<()> {
     // SAFETY: the texts live through their calls.
     unsafe {
         let ready = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -136,7 +146,12 @@ fn save(link: &Path, program: &Path) -> windows::core::Result<()> {
         }
         let shortcut: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         shortcut.SetPath(&HSTRING::from(program))?;
-        shortcut.SetDescription(windows::core::w!("OptiEleven Boost"))?;
+        shortcut.SetDescription(&HSTRING::from(says))?;
+        if let Some(id) = id {
+            let more: IPropertyStore = shortcut.cast()?;
+            more.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(id))?;
+            more.Commit()?;
+        }
         shortcut.cast::<IPersistFile>()?.Save(&HSTRING::from(link), true)
     }
 }

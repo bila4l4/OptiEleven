@@ -21,6 +21,7 @@ windows-core = "0.101.0"
 windows-reactor = "0.101.0"
 windows-reactor-setup = "0.101.0"
 winresource = { version = "0.1", default-features = false }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # the published library with our additions: reactor/OPTIELEVEN.md says which
 [patch.crates-io]

@@ -1,6 +1,6 @@
 //! The windows of OptiEleven that are open. A copy in another folder is another program, and has its own.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
@@ -59,9 +59,14 @@ pub struct Window(isize);
 
 /// The one with that title, of a program in the same folder as this one.
 pub fn find(title: &str) -> Option<Window> {
+    find_in(&folder()?, title)
+}
+
+/// The same, of a program in that folder.
+pub fn find_in(folder: &Path, title: &str) -> Option<Window> {
     struct Search<'a> {
         title: &'a str,
-        folder: PathBuf,
+        folder: &'a Path,
         found: Option<Window>,
     }
     unsafe extern "system" fn one(window: HWND, search: LPARAM) -> BOOL {
@@ -85,7 +90,7 @@ pub fn find(title: &str) -> Option<Window> {
         }
         (!is_ours).into()
     }
-    let mut search = Search { title, folder: folder()?, found: None };
+    let mut search = Search { title, folder, found: None };
     // SAFETY: the search lives through the call. That it stops before the end is not a failure.
     let _ = unsafe { EnumWindows(Some(one), LPARAM(&raw mut search as isize)) };
     search.found

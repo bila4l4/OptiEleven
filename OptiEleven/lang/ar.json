@@ -2454,7 +2454,16 @@
     "Falta un archivo de OptiEleven.": "‏‏ينقص ملف من ملفات OptiEleven.",
     "No hay nada que cambiar.": "لا يوجد ما يتغيّر.",
     "Cierra OptiEleven y prueba otra vez.": "‏‏أغلق OptiEleven وحاول مرة أخرى.",
-    "No se aplica desde aquí": "لا يُطبَّق من هنا"
+    "No se aplica desde aquí": "لا يُطبَّق من هنا",
+    "La descarga de OptiEleven está dañada.": "‏‏تنزيل OptiEleven تالف.",
+    "La versión nueva de OptiEleven no está firmada por quien firmó esta.": "‏‏الإصدار الجديد من OptiEleven غير موقّع من الجهة التي وقّعت هذا الإصدار.",
+    "Windows está usando los archivos de OptiEleven. Ciérralo y prueba otra vez.": "‏‏يستخدم Windows ملفات OptiEleven. أغلقه وحاول مرة أخرى.",
+    "Esta carpeta no es de OptiEleven: {0}": "‏‏هذا المجلد لا يخص OptiEleven: {0}",
+    "No hay conexión con GitHub. Comprueba tu Internet y prueba otra vez.": "‏‏لا يوجد اتصال مع GitHub. تحقق من الإنترنت وحاول مرة أخرى.",
+    "GitHub tarda demasiado en responder. Prueba otra vez.": "‏‏يستغرق GitHub وقتًا طويلًا للرد. حاول مرة أخرى.",
+    "GitHub ha respondido algo que OptiEleven no entiende.": "‏‏ردّ GitHub بشيء لا يفهمه OptiEleven.",
+    "La versión nueva no se abre en este PC. OptiEleven se queda como está.": "‏‏الإصدار الجديد لا يفتح على هذا الكمبيوتر. يبقى OptiEleven كما هو.",
+    "Ya tienes una versión más nueva de OptiEleven.": "‏‏لديك بالفعل إصدار أحدث من OptiEleven."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

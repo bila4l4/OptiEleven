@@ -5,7 +5,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::TaskScheduler::{
     IExecAction, ITaskFolder, ITaskService, TASK_ACTION_EXEC, TASK_CREATE_OR_UPDATE,
-    TASK_ENUM_HIDDEN, TASK_LOGON_NONE, TaskScheduler,
+    TASK_ENUM_HIDDEN, TASK_LOGON_INTERACTIVE_TOKEN, TASK_LOGON_NONE, TaskScheduler,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{BSTR, Interface, Result};
@@ -85,6 +85,41 @@ pub fn delete(path: &str) -> Result<()> {
     let (folder, name) = parts(path);
     // SAFETY: COM calls on live interfaces.
     unsafe { service()?.GetFolder(&BSTR::from(folder))?.DeleteTask(&BSTR::from(name), 0) }
+}
+
+/// The same, with who can change it and who can start it, for the task and for its folder.
+pub fn register_guarded(path: &str, xml: &str, rights: &str, folder_rights: &str) -> Result<()> {
+    let (folder, name) = parts(path);
+    let (none, text) = (VARIANT::default(), |text: &str| VARIANT::from(BSTR::from(text)));
+    // SAFETY: COM calls on live interfaces.
+    unsafe {
+        let service = service()?;
+        let place = service.GetFolder(&BSTR::from(folder)).or_else(|_| {
+            let root = service.GetFolder(&BSTR::from("\\"))?;
+            root.CreateFolder(&BSTR::from(folder), &text(folder_rights))
+        })?;
+        place.RegisterTask(
+            &BSTR::from(name),
+            &BSTR::from(xml),
+            TASK_CREATE_OR_UPDATE.0,
+            &none,
+            &none,
+            TASK_LOGON_INTERACTIVE_TOKEN,
+            &text(rights),
+        )?;
+    }
+    Ok(())
+}
+
+/// Starts it now. `argument` takes the place of `$(Arg0)`.
+pub fn run(path: &str, argument: &str) -> Result<()> {
+    let (folder, name) = parts(path);
+    // SAFETY: COM calls on live interfaces.
+    unsafe {
+        let task = service()?.GetFolder(&BSTR::from(folder))?.GetTask(&BSTR::from(name))?;
+        task.Run(&VARIANT::from(BSTR::from(argument)))?;
+    }
+    Ok(())
 }
 
 /// In the folder where it was. If the folder went with its last task, it is made again.
