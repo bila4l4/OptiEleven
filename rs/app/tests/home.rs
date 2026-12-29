@@ -146,8 +146,8 @@ fn without_a_date_there_is_no_last_game() {
 #[test]
 fn it_can_open_in_any_page_by_its_name_also_by_the_ones_of_2_9() {
     let own = [
-        "home", "check", "optimize", "games", "files", "clean", "programs", "repair", "history",
-        "settings",
+        "home", "check", "optimize", "games", "files", "clean", "programs", "repair", "tools",
+        "history", "settings",
     ];
     assert_eq!(own.map(Page::named), Page::ALL.map(Some));
     assert_eq!(Page::named("Cleanup"), Some(Page::Clean));
