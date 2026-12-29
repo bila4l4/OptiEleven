@@ -120,7 +120,8 @@ impl Shell {
         let page = Border::new().padding(Thickness::new(16.0, 4.0, 16.0, 16.0));
         let page = ScrollViewer::new().content(page.content(small::page(&look)));
         let page = Grid::new().grid_row(1).children((page, corner(&look)));
-        let bar = TitleBar::new().title("OptiEleven").icon(logo(look.dark));
+        // the bar gives its text to the window too, and the icon looks for that one
+        let bar = TitleBar::new().title(ours::SMALL).icon(logo(look.dark));
         Grid::new()
             .rows([GridLength::Auto, GridLength::STAR])
             .children((bar, page))
