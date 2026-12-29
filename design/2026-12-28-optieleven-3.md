@@ -265,7 +265,7 @@ Rules for building it:
 The owner asked for real pictures of the games, better drawings in Optimize and a look that is not the one of 2.9.
 
 - Covers: first the file of Steam on the disk, then Steam, then the public list of GOG (`gamesdb.gog.com`), which also knows Fortnite, Valorant or Roblox. That list is public but not an official service: if it stops, the painted cover with the name is shown. Only names and numbers of games are sent, and only with permission. A "yes" given to 2.9 is asked again.
-- Drawings: Fluent UI System Icons and Fluent Emoji (Microsoft, MIT) in `rs/app/assets/icons`. Every setting has its own. `chip.svg` and `memory.svg` are ours.
+- Drawings: white ones of Solar (480 Design, CC BY 4.0) on squares of colour, one SVG each in `rs/app/assets/icons`. Chosen by the user on 2026-12-29 instead of the ones of Microsoft. Every setting has its own. `memory.svg` is ours.
 - Home: the one thing that matters is big and first. The last game shows its wide picture, and the ones before it show their covers.
 - Optimize: cards in two columns, and a ring with how many are applied.
 - The window with the made-up system uses 63 to 72 MB (it was 62 to 67).

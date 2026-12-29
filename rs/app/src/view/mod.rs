@@ -84,45 +84,24 @@ fn slides(bar: SelectorBar) -> View {
         .into()
 }
 
-/// One of the colour drawings of `art`. It says nothing to a screen reader: the text beside it does.
-fn art(name: &str, size: f64) -> View {
+/// One of the drawings of `art`. It says nothing to a screen reader: the text beside it does.
+fn art(name: &str, size: f64) -> Border {
     let place =
         Border::new().width(size).height(size).vertical_alignment(VerticalAlignment::Center);
-    let Some(file) = optieleven_app::art::file(name) else { return place.into() };
-    let picture = EncodedImage::from_static(file);
-    place
-        .content(if optieleven_app::art::is_svg(file) {
-            Image::new().source_svg(picture)
-        } else {
-            Image::new().source_data(picture)
-        })
-        .into()
-}
-
-/// The drawing on a soft square, as big as the texts beside it.
-fn tile(look: &Look, name: &str, size: f64) -> Border {
-    let tone = if look.dark { 255 } else { 0 };
-    Border::new()
-        .width(size)
-        .height(size)
-        .corner_radius(size / 5.0)
-        .background(Color::argb(if look.dark { 15 } else { 10 }, tone, tone, tone))
-        .vertical_alignment(VerticalAlignment::Center)
-        .content(
-            Grid::new()
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .children((art(name, size * 0.62),)),
-        )
+    match optieleven_app::art::file(name) {
+        Some(file) => place.content(Image::new().source_svg(EncodedImage::from_static(file))),
+        None => place,
+    }
 }
 
 /// A drawing, and the texts of a card beside it.
-fn beside(look: &Look, name: &str, texts: impl Into<View>) -> Grid {
+fn beside(name: &str, texts: impl Into<View>) -> Grid {
     let texts =
         Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
     Grid::new()
         .columns([GridLength::Auto, GridLength::STAR])
         .column_spacing(14.0)
-        .children((tile(look, name, 40.0), texts))
+        .children((art(name, 40.0), texts))
 }
 
 /// The top of a page: its drawing, the same one of the menu, and its name.
@@ -190,7 +169,7 @@ fn card(content: impl Into<View>) -> Border {
 
 /// A picture, what it is, and what can be done.
 fn row(look: &Look, drawing: &str, texts: impl Into<View>, end: impl Into<View>) -> View {
-    let icon = tile(look, drawing, 40.0);
+    let icon = art(drawing, 40.0);
     let texts =
         Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
     let end = Border::new().vertical_alignment(VerticalAlignment::Center).content(end);

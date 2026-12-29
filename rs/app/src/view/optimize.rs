@@ -6,7 +6,7 @@ use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, page_head, quiet, startup, strong, technical, tile};
+use super::{Look, art, card, page_head, quiet, startup, strong, technical};
 
 pub fn page(look: &Look) -> View {
     let state = look.state;
@@ -163,7 +163,7 @@ fn row(look: &Look, t: &Tweak) -> View {
         if t.reversible { switch(look, &t.id, name, row) } else { button(look, t, name, row) };
     let end = end.grid_column(2);
 
-    let first = tile(look, of_tweak(&t.id), if look.narrow { 40.0 } else { 56.0 });
+    let first = art(of_tweak(&t.id), if look.narrow { 40.0 } else { 56.0 });
     let grid = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
         .column_spacing(14.0)

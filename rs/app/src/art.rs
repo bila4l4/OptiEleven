@@ -1,81 +1,77 @@
-//! The colour drawings of the window: the ones that Windows 11 and Office use, from Fluent UI System Icons and Fluent
-//! Emoji (Microsoft, MIT). The files are in `assets/icons`.
+//! The drawings of the window: a white one of Solar (480 Design, CC BY 4.0) on a square of colour. The files are in
+//! `assets/icons`.
 
 use crate::state::Page;
 
 static ICONS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
-/// The file of a drawing: an SVG, or a PNG for the ones with effects that Windows does not draw in an SVG.
+/// The SVG of a drawing.
 pub fn file(name: &str) -> Option<&'static [u8]> {
     let place = ICONS.binary_search_by_key(&name, |(name, _)| name).ok()?;
     Some(ICONS[place].1)
 }
 
-pub fn is_svg(file: &[u8]) -> bool {
-    file.starts_with(b"<svg")
-}
-
 pub fn of_page(page: Page) -> &'static str {
     match page {
-        Page::Home => "home",
-        Page::Check => "search_sparkle",
-        Page::Optimize => "gauge",
+        Page::Home => "house",
+        Page::Check => "heart_pulse",
+        Page::Optimize => "rocket",
         Page::Games => "video_game",
-        Page::Files => "shield_checkmark",
+        Page::Files => "shield",
         Page::Clean => "broom",
-        Page::Programs => "apps",
-        Page::Repair => "wrench_screwdriver",
+        Page::Programs => "package",
+        Page::Repair => "hammer",
         Page::History => "history",
-        Page::Settings => "settings",
+        Page::Settings => "gear",
     }
 }
 
 /// Each setting of the catalogue has its own.
 pub fn of_tweak(id: &str) -> &'static str {
     match id {
-        "wu-activehours" => "calendar_clock",
-        "wu-delivery" => "share_android",
-        "wu-drivers" => "puzzle_piece",
-        "wu-feature" => "calendar_sync",
-        "app-debloat" => "apps",
-        "app-onedrive" => "cloud_dismiss",
-        "app-phonelink" => "phone_laptop",
-        "app-xbox-popup" => "alert_badge",
-        "app-xbox" => "game_chat",
-        "ui-context" => "text_bullet_list_square",
-        "ui-endtask" => "dismiss_circle",
-        "ui-ext" => "document_text",
-        "ui-taskbar" => "pin",
-        "game-dvr" => "video",
-        "game-hags" => "fast_forward_circle",
-        "game-mode" => "video_game",
-        "game-mouse" => "computer_mouse",
+        "wu-activehours" => "alarm_clock",
+        "wu-delivery" => "share",
+        "wu-drivers" => "nut",
+        "wu-feature" => "calendar",
+        "app-debloat" => "wastebasket",
+        "app-onedrive" => "cloud",
+        "app-phonelink" => "phone",
+        "app-xbox-popup" => "bell_off",
+        "app-xbox" => "console",
+        "ui-context" => "list",
+        "ui-endtask" => "stop",
+        "ui-ext" => "document",
+        "ui-taskbar" => "pushpin",
+        "game-dvr" => "video_camera",
+        "game-hags" => "cpu_bolt",
+        "game-mode" => "trophy",
+        "game-mouse" => "mouse",
         "game-sticky" => "keyboard",
-        "game-windowed" => "content_view",
-        "lat-pcie" => "high_voltage",
-        "lat-usb" => "electric_plug",
-        "priv-activity" => "history",
-        "priv-ads" => "megaphone_loud",
-        "priv-ai" => "bot_sparkle",
-        "priv-bing" => "search_visual",
-        "priv-devtools" => "code_block",
+        "game-windowed" => "desktop",
+        "lat-pcie" => "plug",
+        "lat-usb" => "usb",
+        "priv-activity" => "eye_closed",
+        "priv-ads" => "megaphone_off",
+        "priv-ai" => "magic_wand",
+        "priv-bing" => "magnifier",
+        "priv-devtools" => "code",
         "priv-edge" => "globe",
-        "priv-feedback" => "person_feedback",
-        "priv-input" => "mic",
+        "priv-feedback" => "chat",
+        "priv-input" => "microphone",
         "priv-office" => "briefcase",
-        "priv-telemetry" => "shield",
-        "priv-widgets" => "news",
-        "svc-telemetry" => "lock_shield",
-        "perf-bgapps" => "building_store",
-        "perf-faststartup" => "arrow_sync",
-        "perf-hibernate" => "crescent_moon",
-        "perf-powermode" => "gauge",
-        "perf-visual" => "design_ideas",
-        "svc-geo" => "location_ripple",
-        "svc-netdisc" => "org",
+        "priv-telemetry" => "radar",
+        "priv-widgets" => "widgets",
+        "svc-telemetry" => "lock",
+        "perf-bgapps" => "moon_sleep",
+        "perf-faststartup" => "power",
+        "perf-hibernate" => "moon",
+        "perf-powermode" => "bolt",
+        "perf-visual" => "swatches",
+        "svc-geo" => "map_pin",
+        "svc-netdisc" => "folder_files",
         "svc-print" => "printer",
-        "svc-search" => "document_folder",
-        _ => "settings",
+        "svc-search" => "folder_search",
+        _ => "gear",
     }
 }
 
@@ -91,7 +87,7 @@ mod tests {
     fn each_setting_has_its_own_drawing() {
         let shown = built_in().tweaks.into_iter().filter(|t| !t.retired);
         let names: Vec<_> = shown.map(|t| of_tweak(&t.id)).collect();
-        assert!(!names.contains(&"settings"));
+        assert!(!names.contains(&"gear"));
         assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
         assert!(names.iter().all(|name| file(name).is_some()));
     }
@@ -106,11 +102,9 @@ mod tests {
     #[test]
     fn windows_can_draw_all_of_them() {
         for (name, file) in ICONS {
-            let is_png = file.starts_with(b"\x89PNG");
-            assert!(is_svg(file) != is_png, "{name}");
             let text = String::from_utf8_lossy(file);
-            let space = "xmlns=\"http://www.w3.org/2000/svg\"";
-            assert!(is_png || text.contains(space), "{name}");
+            let start = "<svg xmlns=\"http://www.w3.org/2000/svg\"";
+            assert!(text.starts_with(start), "{name}");
             assert!(!text.contains("<filter") && !text.contains("<mask"), "{name}");
         }
     }

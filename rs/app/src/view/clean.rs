@@ -116,17 +116,17 @@ fn bar(look: &Look, clean: &Clean) -> View {
 
 fn drawing(junk: Junk) -> &'static str {
     match junk {
-        Junk::Temp => "document_text",
-        Junk::WindowsTemp => "content_view",
-        Junk::Updates => "arrow_sync",
-        Junk::Delivery => "share_android",
+        Junk::Temp => "page",
+        Junk::WindowsTemp => "window",
+        Junk::Updates => "sync",
+        Junk::Delivery => "share",
         Junk::Shaders => "video_game",
         Junk::Browsers => "globe",
         Junk::Apps => "chat",
-        Junk::Thumbnails => "image",
+        Junk::Thumbnails => "picture",
         Junk::Dumps => "warning",
-        Junk::Logs => "text_bullet_list_square",
-        Junk::Bin => "dismiss_circle",
+        Junk::Logs => "list",
+        Junk::Bin => "wastebasket",
     }
 }
 
@@ -156,7 +156,7 @@ fn one(look: &Look, item: &Item) -> View {
         .on_is_checked_changed(look.context.callback(move |on: Option<bool>| {
             Event::State(Message::Clean(CleanMessage::Pick(junk, on == Some(true))))
         }))
-        .content(beside(look, drawing(junk), texts));
+        .content(beside(drawing(junk), texts));
     let amount = match item.amount {
         _ if item.busy => look.t("Limpiando…"),
         Amount::Measuring => "…".into(),

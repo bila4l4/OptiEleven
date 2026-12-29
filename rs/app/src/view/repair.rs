@@ -61,14 +61,14 @@ const FIXES: [Repair; 7] = [
 
 fn sign(repair: Repair) -> &'static str {
     match repair {
-        Repair::Files => "wrench",
+        Repair::Files => "hammer",
         Repair::Network => "globe",
-        Repair::Updates => "arrow_sync",
-        Repair::Disk => "database",
-        Repair::Components => "puzzle_piece",
+        Repair::Updates => "sync",
+        Repair::Disk => "drive",
+        Repair::Components => "package",
         Repair::Names => "link",
-        Repair::Store => "building_store",
-        Repair::Icons => "image",
+        Repair::Store => "store",
+        Repair::Icons => "picture",
     }
 }
 
@@ -647,11 +647,11 @@ fn days(look: &Look, report: &Report) -> View {
 fn crash(look: &Look, report: &Report, row_: &Crash) -> View {
     let side = if look.narrow { HorizontalAlignment::Left } else { HorizontalAlignment::Right };
     let drawing = match row_.kind {
-        Kind::Blue(_) => "dismiss_circle",
-        Kind::Hardware => "laptop",
-        Kind::Disk => "database",
-        Kind::Graphics => "content_view",
-        Kind::Power | Kind::Held => "high_voltage",
+        Kind::Blue(_) => "stop",
+        Kind::Hardware => "code",
+        Kind::Disk => "drive",
+        Kind::Graphics => "desktop",
+        Kind::Power | Kind::Held => "plug",
         Kind::Memory => "memory",
         Kind::Program => "warning",
     };

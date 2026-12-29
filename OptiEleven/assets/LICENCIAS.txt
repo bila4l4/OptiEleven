@@ -11,11 +11,10 @@ Los SVG se han convertido a geometría de WPF (mismo dibujo, sin cambios de form
 
 Dibujos en color de la 3.0 (rs/app/assets/icons)
 
-Fluent UI System Icons 1.1.348 (los SVG, menos chip.svg y memory.svg, que son de OptiEleven)
-  https://github.com/microsoft/fluentui-system-icons - Licencia MIT, Copyright (c) Microsoft Corporation
-
-Fluent Emoji (los PNG)
-  https://github.com/microsoft/fluentui-emoji - Licencia MIT, Copyright (c) Microsoft Corporation
+Iconos de la ventana (rs/app/assets/icons), sobre placas de color de OptiEleven
+  Solar, de 480 Design - https://www.figma.com/community/file/1166831539721848736
+  Licencia Creative Commons Attribution 4.0 - https://creativecommons.org/licenses/by/4.0/
+memory.svg es de OptiEleven.
 
 Portadas de los juegos (3.0)
   No van dentro del programa: se bajan de Steam y de GOG si la persona lo permite.

@@ -22,6 +22,10 @@ https://github.com/GameTechDev/PresentMon · MIT License · Copyright (C) 2017-2
 
 In 3.0 (not released yet) it is included, without changes, with its license in `licenses/PresentMon.txt`.
 
+## Solar icons (3.0, not released yet)
+
+https://www.figma.com/community/file/1166831539721848736 · by 480 Design · [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Used in the window, in white and on squares of colour made for OptiEleven (`rs/app/assets/icons`). `memory.svg` is original work of the project.
+
 ## Windows App SDK (3.0, not released yet)
 
 https://github.com/microsoft/WindowsAppSDK · Copyright (c) Microsoft Corporation. The libraries of the window (WinUI) are Microsoft's own files, unchanged and signed by Microsoft, and ship beside the programs.

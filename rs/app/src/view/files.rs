@@ -10,7 +10,7 @@ use optieleven_core::files::answer::{Defender, Signature, Word};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, beside, card, page_head, quiet, strong, tile};
+use super::{Look, art, beside, card, page_head, quiet, strong};
 
 pub fn page(look: &Look) -> View {
     let files = look.state.files();
@@ -85,7 +85,7 @@ fn place(look: &Look) -> View {
     let texts = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR])
         .column_spacing(18.0)
-        .children((tile(look, "document_text", size), texts.grid_column(1)));
+        .children((art("page", size), texts.grid_column(1)));
     let choose = Button::new()
         .style(ButtonStyle::Accent)
         .automation_id("choose-file")
@@ -350,7 +350,7 @@ fn link(look: &Look) -> View {
         quiet(look.t("Se abre en tu navegador, en la web de VirusTotal.")),
     ));
     let mut parts = vec![
-        KeyedView::new("what", beside(look, "link", texts)),
+        KeyedView::new("what", beside("link", texts)),
         KeyedView::new(
             "row",
             Grid::new()

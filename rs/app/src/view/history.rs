@@ -34,11 +34,11 @@ fn one_day(look: &Look, day: &Day) -> View {
 /// The drawing of its setting, or else the one of the page where it is done.
 fn of_line(line: &Line) -> &'static str {
     match (of_tweak(&line.id), line.action) {
-        ("settings", "Instalado" | "Actualizado" | "Desinstalado" | "Restos borrados") => "apps",
-        ("settings", "Empezada" | "Terminada") => "video_game",
-        ("settings", "Cambiado") => "globe",
-        ("settings", "Aplicado" | "Deshecho") => "gauge",
-        ("settings", _) => "wrench",
+        ("gear", "Instalado" | "Actualizado" | "Desinstalado" | "Restos borrados") => "package",
+        ("gear", "Empezada" | "Terminada") => "video_game",
+        ("gear", "Cambiado") => "globe",
+        ("gear", "Aplicado" | "Deshecho") => "rocket",
+        ("gear", _) => "hammer",
         (own, _) => own,
     }
 }
@@ -58,7 +58,7 @@ fn one(look: &Look, line: &Line) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(texts);
-    let texts = beside(look, of_line(line), texts);
+    let texts = beside(of_line(line), texts);
     let end: View = if line.can_undo {
         Button::new()
             .on_click(look.does(Message::UndoEntry(line.id.clone())))

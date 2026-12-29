@@ -129,8 +129,8 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $title = [Windows.Automation.AutomationElement]::ClassNameProperty
         $window = $Root.Current.BoundingRectangle
         foreach ($turn in 1, 2) {
-            # one that is on the screen: the others have no place
-            $row = (Find-Id 'priv-telemetry').Current.BoundingRectangle
+            # one that is on the screen, and in the right column when there are two
+            $row = (Find-Id 'priv-ads').Current.BoundingRectangle
             $row.IsEmpty | Should -BeFalse
             ($window.Right - $row.Right) | Should -BeGreaterThan 0
             $menu = Find-Now $title 'SplitViewPane'

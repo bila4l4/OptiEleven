@@ -60,8 +60,8 @@ fn news(look: &Look) -> Option<View> {
 type Mark = (&'static str, (u8, u8, u8));
 
 const WARNING: Mark = ("warning", (245, 160, 40));
-const TIP: Mark = ("lightbulb", (250, 190, 60));
-const WELL: Mark = ("checkmark_circle", (60, 190, 130));
+const TIP: Mark = ("light_bulb", (250, 190, 60));
+const WELL: Mark = ("check_mark", (60, 190, 130));
 const PLAYING: Mark = ("trophy", (250, 190, 60));
 
 fn matter(look: &Look) -> View {

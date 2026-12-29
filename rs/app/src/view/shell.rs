@@ -401,8 +401,7 @@ fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
 
 fn item(look: &Look, page: Page) -> KeyedView {
     let file = art::file(art::of_page(page)).unwrap_or_default();
-    let icon = EncodedImage::from_static(file);
-    let icon = if art::is_svg(file) { Icon::image_svg(icon) } else { Icon::image_data(icon) };
+    let icon = Icon::image_svg(EncodedImage::from_static(file));
     let item = NavigationViewItem::new()
         .tag(page.name())
         .icon(icon)

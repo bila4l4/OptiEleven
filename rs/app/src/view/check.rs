@@ -168,9 +168,9 @@ fn looked(look: &Look) -> Vec<KeyedView> {
             Part::Cpu => "chip",
             Part::Ram => "memory",
             Part::Gpu => "video_game",
-            Part::Disk(_) => "database",
-            Part::Screen => "content_view",
-            Part::Windows => "shield",
+            Part::Disk(_) => "drive",
+            Part::Screen => "desktop",
+            Part::Windows => "window",
         };
         let sign = Border::new()
             .grid_column(1)
@@ -181,7 +181,7 @@ fn looked(look: &Look) -> Vec<KeyedView> {
         let row = Grid::new()
             .columns([GridLength::STAR, GridLength::Pixel(20.0)])
             .column_spacing(12.0)
-            .children((beside(look, drawing, texts), sign));
+            .children((beside(drawing, texts), sign));
         KeyedView::new(format!("{:?}", spot.part), card(row))
     };
     spots(check.is_laptop(), &[]).into_iter().map(row).collect()
