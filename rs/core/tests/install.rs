@@ -360,7 +360,10 @@ fn release(version: &str, more: &[(&str, &str)]) -> Cursor<Vec<u8>> {
 }
 
 fn made_up() -> (tempfile::TempDir, Paths) {
-    let home = tempfile::tempdir().unwrap();
+    // with its long name: a shortcut gives back that one, and the machines of GitHub have the short one
+    let temp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+    let temp = temp.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let home = tempfile::tempdir_in(temp).unwrap();
     let paths = Paths::of(&home.path().join("app")).unwrap();
     (home, paths)
 }
