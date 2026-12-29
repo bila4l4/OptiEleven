@@ -44,6 +44,8 @@ pub enum CheckMessage {
     Explain,
     Typing(String),
     Ask,
+    /// Enter, with what is written.
+    Entered(String),
     SeeSent,
     /// The text of the answer, and what is left of the week if it was our server.
     Said {
@@ -58,6 +60,7 @@ pub enum CheckMessage {
     GetKey,
     /// From the settings: to where the key is written.
     WantKey,
+    NotNow,
     Model(Model),
     /// Taking the permission back.
     Forbid,
@@ -113,6 +116,8 @@ pub struct Check {
     left: Option<Left>,
     brain: Option<Brain>,
     typed: Typed,
+    /// The person comes from the settings to write one.
+    adding: bool,
     key_problem: Option<&'static str>,
 }
 
@@ -198,13 +203,18 @@ impl Check {
         self.brain
     }
 
-    /// There is nobody to ask, or Claude does not accept the key.
+    /// The person is going to write one, there is nobody to ask, or Claude does not accept the one there is.
     pub fn wants_key(&self) -> bool {
         let refused = Some(Trouble::Key);
         let last = self.talks.last().and_then(|talk| talk.said.as_ref()?.as_ref().err().copied());
         let first = self.explained.as_ref().and_then(|said| said.as_ref().err().copied());
-        self.brain == Some(Brain::None)
+        self.adding
+            || self.brain == Some(Brain::None)
             || (self.brain == Some(Brain::Own) && (last == refused || first == refused))
+    }
+
+    pub fn is_adding_key(&self) -> bool {
+        self.adding
     }
 
     pub fn is_typing_key(&self) -> bool {
@@ -268,12 +278,13 @@ impl Check {
                 let first = points.into_iter().find(|point| point.part == part);
                 self.opened = first.map(|point| point.key.clone()).or(self.opened.take());
             }
-            CheckMessage::Typing(question) => {
+            CheckMessage::Typing(question) | CheckMessage::Entered(question) => {
                 self.question = question.chars().take(QUESTION_MOST).collect();
             }
             CheckMessage::Said { number, said } if number == self.number => self.said(said),
             CheckMessage::BrainIs(Ok(brain)) => {
                 self.brain = Some(brain);
+                self.adding = false;
                 self.key_problem = None;
                 self.typed = Typed::default();
                 // what was wrong with the other key is not with this one
@@ -281,6 +292,11 @@ impl Check {
                 self.talks.retain(|talk| talk.said != Some(Err(Trouble::Key)));
             }
             CheckMessage::BrainIs(Err(())) => self.key_problem = Some(NOT_SAVED),
+            CheckMessage::WantKey => self.adding = true,
+            CheckMessage::NotNow => {
+                (self.adding, self.key_problem) = (false, None);
+                self.typed = Typed::default();
+            }
             CheckMessage::Key(typed) => {
                 self.typed = typed;
                 self.key_problem = None;

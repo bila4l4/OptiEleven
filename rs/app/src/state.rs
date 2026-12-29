@@ -760,6 +760,10 @@ impl State {
             CheckMessage::Read { facts, .. } => facts.tweaks = self.left().count(),
             CheckMessage::Fix(key) => return self.fix(key),
             CheckMessage::Explain => return self.talk(String::new(), true),
+            CheckMessage::Entered(question) => {
+                self.check.update(CheckMessage::Typing(std::mem::take(question)));
+                return self.of_check(CheckMessage::Ask);
+            }
             CheckMessage::Ask => {
                 let question = self.check.question().trim().to_string();
                 return if question.is_empty() { Vec::new() } else { self.talk(question, true) };

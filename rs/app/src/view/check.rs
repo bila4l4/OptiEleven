@@ -25,7 +25,8 @@ pub fn page(look: &Look) -> View {
     let width = if beside { look.room * 0.5 } else { look.room.min(WIDTH * 0.8) };
     let drawing = pc::drawing(look, width);
     let mut talk = None;
-    if check.report().is_some_and(|report| !report.points.is_empty()) {
+    let has_points = check.report().is_some_and(|report| !report.points.is_empty());
+    if has_points || check.is_adding_key() {
         if check.wants_key() {
             talk = Some(KeyedView::new("key", key(look)));
         } else if check.brain().is_some() {
@@ -373,9 +374,9 @@ fn ask(look: &Look) -> View {
         .on_text_changed(look.context.callback(|text: Rc<str>| {
             Event::State(Message::Check(CheckMessage::Typing(text.to_string())))
         }))
-        .on_query_submitted(
-            look.context.callback(|_: Rc<str>| Event::State(Message::Check(CheckMessage::Ask))),
-        );
+        .on_query_submitted(look.context.callback(|text: Rc<str>| {
+            Event::State(Message::Check(CheckMessage::Entered(text.to_string())))
+        }));
     let send = Button::new()
         .style(ButtonStyle::Accent)
         .automation_id("ask")
@@ -393,7 +394,7 @@ fn ask(look: &Look) -> View {
 fn key(look: &Look) -> View {
     let check = look.state.check();
     let name = look.t("Clave de Claude");
-    let refused = check.brain() == Some(Brain::Own);
+    let refused = check.brain() == Some(Brain::Own) && !check.is_adding_key();
     let what =
         if refused { "Claude no acepta la clave guardada" } else { "Que una IA te lo explique" };
     let more = "Con tu clave de Claude. Cada pregunta la pagas tú, y cuesta céntimos. Se guarda cifrada en este PC.";
@@ -424,7 +425,12 @@ fn key(look: &Look) -> View {
         .on_click(does(look, CheckMessage::GetKey))
         .content(look.t("Conseguir mi clave"));
     let across = if look.narrow { Orientation::Vertical } else { Orientation::Horizontal };
-    let buttons = StackPanel::new().orientation(across).spacing(8.0).children((save, get));
+    let mut buttons = vec![KeyedView::new("save", save), KeyedView::new("get", get)];
+    if check.is_adding_key() {
+        let no = Button::new().on_click(does(look, CheckMessage::NotNow));
+        buttons.push(KeyedView::new("no", no.content(look.t("Ahora no"))));
+    }
+    let buttons = StackPanel::new().orientation(across).spacing(8.0).keyed_children(buttons);
     card(StackPanel::new().spacing(10.0).children((
         StackPanel::new().spacing(2.0).keyed_children(texts),
         write,

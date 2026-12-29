@@ -288,8 +288,9 @@ fn asks_a_question() {
     w.start();
     w.read(demo_check::facts());
     assert_eq!(w.tell(M::Ask), [], "there is no question");
-    w.tell(M::Typing("  Soy Persona  ".into()));
-    let orders = w.tell(M::Ask);
+    // Enter comes with its text: the box says late what is written in it
+    w.tell(M::Typing("  Soy".into()));
+    let orders = w.tell(M::Entered("  Soy Persona  ".into()));
     let [Order::Check(O::Say { text, .. })] = &orders[..] else { panic!("{orders:?}") };
     assert!(text.contains(r#""question": "Soy ***""#), "{text}");
     let check = w.state.check();
@@ -347,6 +348,19 @@ fn the_key_of_claude() {
     w.tell(M::BrainIs(Ok(Brain::Own)));
     assert!(!w.state.check().wants_key() && w.state.check().explained().is_none());
     assert_eq!(w.tell(M::ForgetKey), [Order::Check(O::ForgetKey)]);
+}
+
+#[test]
+fn a_key_can_be_added_before_the_check_and_with_our_server() {
+    let mut w = Window::new();
+    assert!(!w.state.check().wants_key());
+    w.tell(M::WantKey);
+    assert!(w.state.page() == Page::Check && w.state.check().wants_key());
+    w.tell(M::NotNow);
+    assert!(!w.state.check().wants_key());
+    w.tell(M::WantKey);
+    w.tell(M::BrainIs(Ok(Brain::Own)));
+    assert!(!w.state.check().wants_key());
 }
 
 #[test]
