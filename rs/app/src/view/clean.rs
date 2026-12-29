@@ -8,6 +8,7 @@ use optieleven_core::clean::Junk;
 use optieleven_core::size::size;
 use windows_reactor::*;
 
+use super::programs::beside_ring;
 use super::shell::Event;
 use super::{Look, big, card, quiet, space, strong, tabs, title};
 
@@ -58,26 +59,15 @@ pub fn amount(look: &Look, clean: &Clean) -> View {
         big(written(look, number)),
         quiet(text).automation_live_setting(AutomationLiveSetting::Polite),
     ));
-    let end: View = if clean.is_working() {
-        ProgressRing::new()
-            .is_active(true)
-            .width(28.0)
-            .height(28.0)
-            .automation_name(look.t("Limpiando…"))
-            .grid_column(1)
-            .vertical_alignment(VerticalAlignment::Center)
-            .into()
-    } else {
-        Button::new()
-            .style(ButtonStyle::Accent)
-            .automation_id("clean")
-            .is_enabled(clean.can_start())
-            .on_click(look.does(Message::Clean(CleanMessage::Start)))
-            .vertical_alignment(VerticalAlignment::Center)
-            .grid_column(1)
-            .content(look.t("Limpiar"))
-            .into()
-    };
+    let button = Button::new()
+        .style(ButtonStyle::Accent)
+        .automation_id("clean")
+        .is_enabled(clean.can_start() && !clean.is_working())
+        .on_click(look.does(Message::Clean(CleanMessage::Start)))
+        .content(look.t("Limpiar"));
+    let end = beside_ring(button, clean.is_working().then(|| look.t("Limpiando…")));
+    let end =
+        Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(end);
     let head = Grid::new()
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(16.0)

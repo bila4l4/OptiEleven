@@ -358,6 +358,21 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Wait-For { -not (Get-Process PresentMon* -ErrorAction SilentlyContinue) } | Should -BeTrue
     }
 
+    It 'says the name of everything that the keyboard reaches' {
+        $kind = { "$($_.ControlType.ProgrammaticName -replace 'ControlType.')" }
+        $bad = foreach ($page in 'Home', 'Check my PC', 'Optimize', 'Gaming', 'Check a file', 'Clean', 'Programs', 'Repair', 'History', 'Settings') {
+            Select-One $page
+            Start-Sleep -Milliseconds 1500
+            $all = $Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current } |
+                Where-Object { $_.IsKeyboardFocusable -and $_.ClassName -notlike '*ScrollViewer*' }
+            $all | Where-Object { -not "$($_.Name)".Trim() } | ForEach-Object { "${page}: no name in $(& $kind) $($_.ClassName) $($_.AutomationId)" }
+            # two buttons with the same word need something more that tells which is which
+            $all | Where-Object { (& $kind) -eq 'Button' } | Group-Object { "$($_.Name)|$($_.HelpText)" } | Where-Object Count -gt 1 | ForEach-Object { "${page}: $($_.Count) times '$($_.Name)'" }
+        }
+        "$($bad -join "`n")" | Should -BeNullOrEmpty
+        Select-One 'Home'
+    }
+
     It 'opens only once' {
         $second = Start-Process $Window -PassThru
         $second.WaitForExit(20000) | Should -BeTrue

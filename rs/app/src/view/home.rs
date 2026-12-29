@@ -144,7 +144,7 @@ type Does = Option<(&'static str, Message, Option<Message>)>;
 fn said(look: &Look, glyph: &str, id: &str, text: String, more: String, does: Does) -> View {
     let mut texts = vec![KeyedView::new(
         "text",
-        strong(text).automation_live_setting(AutomationLiveSetting::Polite),
+        strong(text.clone()).automation_live_setting(AutomationLiveSetting::Polite),
     )];
     if !more.is_empty() {
         texts.push(KeyedView::new("more", quiet(more)));
@@ -153,7 +153,8 @@ fn said(look: &Look, glyph: &str, id: &str, text: String, more: String, does: Do
     let end: View = match does {
         Some((word, first, then)) => {
             let does = look.context.callback(move |()| Event::Both(first.clone(), then.clone()));
-            Button::new().automation_id(id).on_click(does).content(look.t(word)).into()
+            let button = Button::new().automation_id(id).automation_help_text(text).on_click(does);
+            button.content(look.t(word)).into()
         }
         None => Border::new().into(),
     };
@@ -275,6 +276,7 @@ fn last(look: &Look, game: &Card) -> View {
     }
     let see = Button::new()
         .automation_id("home-game")
+        .automation_help_text(game.name.clone())
         .on_click(look.does(Message::Home(HomeMessage::Game)))
         .content(look.t("Ver"));
     buttons.push(KeyedView::new("see", see));

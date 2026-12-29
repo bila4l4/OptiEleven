@@ -1,7 +1,7 @@
 # What OptiEleven changes in this library
 
 This folder is `windows-reactor` 0.101.0 as published on crates.io (Microsoft, MIT or Apache 2.0;
-both licences are here), with five small additions that the published version does not have, and one change.
+both licences are here), with a few small additions that the published version does not have, and one change.
 `rs/Cargo.toml` puts it in the place of the published one with `[patch.crates-io]`.
 
 | Addition | Why | Where |
@@ -11,6 +11,7 @@ both licences are here), with five small additions that the published version do
 | `AutoSuggestBox::on_query_submitted` | The search opens a result with a click, with Enter and with the magnifying glass. The event that the library had is also sent when the arrows go over a suggestion | `src/generated.rs`, `src/generated_declarations.rs`, `src/native/generated.rs`, `src/native/bindings.rs` |
 | `AcceleratorKey::K` | Ctrl+K goes to the search | `src/declaration.rs`, `src/native/winui/objects.rs`, `src/native/bindings.rs` |
 | `SetFlowDirection` | The call to Windows that the first one needs | `src/native/bindings.rs` |
+| `SetAllowFocusWhenDisabled` | A button or a switch that turns off while it works keeps the keyboard. In the published version it goes to the next control | `src/native/winui/objects.rs`, `src/native/bindings.rs` |
 
 The change: a picture that no control shows any more is let go (`ImageCache::prune` in
 `src/native/winui/images.rs`). The published version keeps each one while the app has its bytes, about

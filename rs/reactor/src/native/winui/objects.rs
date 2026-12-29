@@ -21,6 +21,13 @@ impl WinUiAdapter {
                     .cast::<native::IItemsControl>()?
                     .SetItemTemplate(&self.list_template()?)?;
             }
+            // what is off while it works keeps the keyboard, instead of giving it to the next one
+            match &handle {
+                GeneratedHandle::Button(it) => Some(it.value.cast::<native::FrameworkElement>()?),
+                GeneratedHandle::ToggleSwitch(it) => Some(it.value.cast()?),
+                _ => None,
+            }
+            .map_or(Ok(()), |it| it.SetAllowFocusWhenDisabled(true))?;
             Handle::Generated(handle)
         } else {
             match kind {

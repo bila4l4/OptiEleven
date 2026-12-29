@@ -15,7 +15,7 @@ use windows_reactor::*;
 
 use super::clean::written;
 use super::pc::light;
-use super::programs::{bad, ring};
+use super::programs::{bad, beside_ring, ring};
 use super::shell::Event;
 use super::{Bar, Look, bars, big, card, cell, cells, number, quiet, row, strong};
 
@@ -87,16 +87,13 @@ fn doing(look: &Look, doing: Doing) -> Option<String> {
 
 pub fn start(look: &Look, session: &Session) -> View {
     let busy = doing(look, session.doing());
-    let end: View = match busy {
-        Some(_) => ring(24.0).into(),
-        None => Button::new()
-            .style(ButtonStyle::Accent)
-            .automation_id("session-start")
-            .is_enabled(session.can_start())
-            .on_click(does(look, PlayMessage::Start))
-            .content(look.t("Empezar"))
-            .into(),
-    };
+    let button = Button::new()
+        .style(ButtonStyle::Accent)
+        .automation_id("session-start")
+        .is_enabled(session.can_start() && busy.is_none())
+        .on_click(does(look, PlayMessage::Start))
+        .content(look.t("Empezar"));
+    let end = beside_ring(button, busy.clone());
     let text = busy.unwrap_or_else(|| look.t("Al terminar, todo vuelve a estar como estaba."));
     wide(head(look, strong(look.t("Todo el PC para tu juego")).font_size(18.0), text, end))
 }
@@ -179,15 +176,13 @@ fn moment(look: &Look, time: &str) -> String {
 
 pub fn going(look: &Look, session: &Session, on: &On) -> View {
     let busy = doing(look, session.doing());
-    let end: View = match busy {
-        Some(_) => ring(24.0).into(),
-        None => Button::new()
-            .style(ButtonStyle::Accent)
-            .automation_id("session-end")
-            .on_click(does(look, PlayMessage::End))
-            .content(look.t("Terminar y recuperar todo"))
-            .into(),
-    };
+    let button = Button::new()
+        .style(ButtonStyle::Accent)
+        .automation_id("session-end")
+        .is_enabled(busy.is_none())
+        .on_click(does(look, PlayMessage::End))
+        .content(look.t("Terminar y recuperar todo"));
+    let end = beside_ring(button, busy.clone());
     let since = look.state.with("Desde: {0}", &[&moment(look, &on.since)]);
     let title = strong(look.t("Sesión en marcha")).font_size(18.0);
     let mut parts = vec![KeyedView::new("head", head(look, title, busy.unwrap_or(since), end))];
@@ -280,20 +275,20 @@ pub fn measure(look: &Look, fps: &Fps) -> View {
         Measuring::Thinking => look.t("Mirando lo que se ha visto…"),
         Measuring::Cancelling => look.t("Cancelando…"),
     };
-    let end: View = match now {
+    let button = match now {
         Measuring::Idle | Measuring::Failed(_) => Button::new()
             .style(ButtonStyle::Accent)
             .automation_id("fps-measure")
             .on_click(does(look, PlayMessage::Measure))
-            .content(look.t("Medir"))
-            .into(),
-        Measuring::Asking | Measuring::Going(..) => Button::new()
+            .content(look.t("Medir")),
+        _ => Button::new()
             .automation_id("fps-cancel")
+            .is_enabled(matches!(now, Measuring::Asking | Measuring::Going(..)))
             .on_click(does(look, PlayMessage::Cancel))
-            .content(look.t("Cancelar"))
-            .into(),
-        Measuring::Thinking | Measuring::Cancelling => ring(24.0).into(),
+            .content(look.t("Cancelar")),
     };
+    let ends = matches!(now, Measuring::Thinking | Measuring::Cancelling);
+    let end = beside_ring(button, ends.then(|| look.t("Un momento…")));
     let title = strong(look.t("Medir un juego")).font_size(18.0);
     let mut parts = vec![KeyedView::new("head", head(look, title, text, end))];
     if let Measuring::Going(stage, left) = now {

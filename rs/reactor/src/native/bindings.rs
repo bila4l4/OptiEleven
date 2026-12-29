@@ -10550,6 +10550,15 @@ impl IFrameworkElement {
             .ok()
         }
     }
+    pub(crate) fn SetAllowFocusWhenDisabled(&self, value: bool) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetAllowFocusWhenDisabled)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
     pub(crate) fn SetFlowDirection(&self, value: i32) -> windows_core::Result<()> {
         unsafe {
             (windows_core::Interface::vtable(self).SetFlowDirection)(
@@ -10784,7 +10793,8 @@ pub struct IFrameworkElement_Vtbl {
     FocusVisualPrimaryBrush: usize,
     SetFocusVisualPrimaryBrush: usize,
     AllowFocusWhenDisabled: usize,
-    SetAllowFocusWhenDisabled: usize,
+    pub SetAllowFocusWhenDisabled:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
     Style: usize,
     pub SetStyle: unsafe extern "system" fn(
         *mut core::ffi::c_void,
