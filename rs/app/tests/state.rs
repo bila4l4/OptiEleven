@@ -290,6 +290,19 @@ fn choosing_a_result_goes_to_it() {
     assert!(s.rows().len() > 1);
 }
 
+#[test]
+fn enter_looks_for_what_is_written_also_when_the_last_letters_come_late() {
+    let mut s = state();
+    s.update(Message::Search("archivo".into()));
+    assert_eq!(s.suggestions()[0].target, Target::Page(Page::Files));
+    s.update(Message::Chosen("extensiones".into()));
+    assert_eq!(s.page(), Page::Optimize);
+    // and what nothing matches goes nowhere
+    s.update(Message::Search("historial".into()));
+    s.update(Message::Chosen("zzzz".into()));
+    assert_eq!(s.page(), Page::Optimize);
+}
+
 fn entry(id: &str, action: &str, ok: bool) -> Entry {
     Entry {
         time: "2026-12-28T10:00:00".into(),

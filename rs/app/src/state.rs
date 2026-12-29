@@ -1397,6 +1397,12 @@ impl State {
 
     fn choose(&mut self, text: &str) -> Vec<Order> {
         let mut all = self.suggestions();
+        // whoever writes fast presses Enter before the last letters have come
+        if !text.is_empty() && text != self.wanted && !all.iter().any(|found| found.text == text) {
+            text.clone_into(&mut self.wanted);
+            text.clone_into(&mut self.search);
+            all = self.suggestions();
+        }
         if all.is_empty() {
             return Vec::new();
         }

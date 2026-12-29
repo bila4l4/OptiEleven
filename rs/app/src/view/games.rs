@@ -169,7 +169,8 @@ fn grid(look: &Look, cards: &[Card]) -> View {
     let rows = cards.chunks(in_a_row(look.room)).enumerate().map(|(row, cards)| {
         let cards = cards.iter().map(|card| {
             let place =
-                Border::new().width(PLACE.0).height(PLACE.1).padding(Thickness::uniform(1.0));
+                // more with the large text of Windows
+                Border::new().width(PLACE.0).min_height(PLACE.1).padding(Thickness::uniform(1.0));
             KeyedView::new(card.id.clone(), place.content(tile(look, card)))
         });
         let cards = StackPanel::new().orientation(Orientation::Horizontal).keyed_children(cards);
