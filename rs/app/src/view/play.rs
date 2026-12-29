@@ -216,7 +216,7 @@ fn going(look: &Look, session: &Session, on: &On) -> View {
     wide(StackPanel::new().spacing(12.0).keyed_children(parts))
 }
 
-fn memory(look: &Look, session: &Session) -> View {
+pub fn memory(look: &Look, session: &Session) -> View {
     let says = match session.freed() {
         None => look.t("Recupera la que tus programas tienen y no están usando. No cierra nada."),
         Some(None) => look.t("Liberando memoria…"),

@@ -20,7 +20,8 @@ use optieleven_core::size::size;
 use windows_reactor::*;
 
 use super::{
-    Look, check, clean, files, games, history, optimize, programs, quiet, repair, settings, strong,
+    Look, check, clean, files, games, history, home, optimize, programs, quiet, repair, settings,
+    strong,
 };
 
 /// What the command line said.
@@ -34,6 +35,8 @@ pub struct Options {
 #[derive(Clone, Debug)]
 pub enum Event {
     State(Message),
+    /// One after the other.
+    Both(Message, Option<Message>),
     Scheme(ColorScheme),
     Size(WindowSize),
     /// The button of the menu.
@@ -112,7 +115,7 @@ impl Component for Shell {
         } else {
             this_pc::settings()
         };
-        let state = State::new(built_in().tweaks, settings, &this_pc::windows_language());
+        let mut state = State::new(built_in().tweaks, settings, &this_pc::windows_language());
         let ids = state.tweaks().iter().map(|t| t.id.clone()).collect();
         orders.send(Order::Read(ids));
         orders.send(Order::ReadHistory);
@@ -120,6 +123,9 @@ impl Component for Shell {
         orders.send(Order::Games(GameOrder::Find));
         orders.send(Order::Files(FileOrder::LookForKey));
         orders.send(Order::Check(CheckOrder::LookAround));
+        for order in state.update(Message::Go(Page::Home)) {
+            orders.send(order);
+        }
         Self {
             state,
             orders,
@@ -146,6 +152,10 @@ impl Component for Shell {
                     let over = Event::NoticeOver(self.notices);
                     self.timer = Some(context.set_timeout(NOTICE, over));
                 }
+            }
+            Event::Both(first, then) => {
+                self.act(first);
+                then.into_iter().for_each(|message| self.act(message));
             }
             Event::Scheme(scheme) => self.dark = scheme == ColorScheme::Dark,
             Event::Size(size) => self.width = size.width,
@@ -194,6 +204,7 @@ impl Component for Shell {
         let room = (self.width - menu).min(PAGE) - 2.0 * edge;
         let look = Look { state, dark: self.dark, narrow, over: self.over, room, context };
         let page = match state.page() {
+            Page::Home => home::page(&look),
             Page::Check => check::page(&look),
             Page::Optimize => optimize::page(&look),
             Page::Games => games::page(&look),
@@ -248,6 +259,7 @@ impl Component for Shell {
             .always_show_header(false)
             .open_pane_length(MENU)
             .keyed_menu_items([
+                item(&look, Page::Home, Icon::font("\u{E80F}")),
                 item(&look, Page::Check, Icon::font("\u{E9D9}")),
                 item(&look, Page::Optimize, Icon::font("\u{EC4A}")),
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),

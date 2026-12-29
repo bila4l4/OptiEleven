@@ -60,6 +60,8 @@ pub enum GameMessage {
     Add,
     /// A page of a store, in the browser of the person.
     Browse(String),
+    /// Starts one of Steam, by its number.
+    Play(u32),
     /// Out of the list. Nothing of the game is deleted.
     Forget(String),
 }
@@ -177,7 +179,12 @@ pub struct Games {
     first: VecDeque<Ask>,
     later: VecDeque<Ask>,
     entered: bool,
+    /// The first page is seen: it shows the last game.
+    home: bool,
 }
+
+/// What Steam understands, with the number of a game after it.
+pub const START: &str = "steam://rungameid/";
 
 // ---------- the ids of the settings of a game
 
@@ -307,9 +314,14 @@ impl Games {
         self.covers.get(id)?.as_ref()
     }
 
-    pub fn wide(&self) -> Option<&Picture> {
-        let (id, picture) = self.wide.as_ref()?;
-        (self.open.as_ref() == Some(id)).then_some(picture)
+    pub fn wide(&self, id: &str) -> Option<&Picture> {
+        self.wide.as_ref().filter(|(of, _)| of == id).map(|(_, picture)| picture)
+    }
+
+    /// The one that the person played last, if its store says it.
+    pub fn last(&self) -> Option<&Card> {
+        let played = |card: &&Card| card.game.as_ref().map_or(0, |game| game.played);
+        self.cards.iter().flatten().filter(|card| played(card) > 0).max_by_key(played)
     }
 
     /// The program of a game of this PC.
@@ -343,9 +355,27 @@ impl Games {
 
     // ---------- what happens
 
+    /// The first page only needs the last game. The list is read again: another may have been played.
+    pub(crate) fn enter_home(&mut self) -> Vec<GameOrder> {
+        self.home = true;
+        self.open = None;
+        // the first time, it is already being read
+        let orders = self.cards.iter().map(|_| GameOrder::Find).collect();
+        self.ask_last();
+        self.with_next(orders)
+    }
+
+    fn ask_last(&mut self) {
+        if let Some(card) = self.last().filter(|card| self.wide(&card.id).is_none()).cloned() {
+            self.ask_wide(&card);
+            self.queue_cover(&card);
+        }
+    }
+
     /// The person comes to the page. The list is read again: a game may have been installed.
     pub fn enter(&mut self) -> Vec<GameOrder> {
         self.entered = true;
+        self.home = false;
         // the ones that were not there: perhaps it was the network
         self.covers.retain(|_, cover| cover.is_some());
         self.open = None;
@@ -371,6 +401,9 @@ impl Games {
                 self.cards = Some(cards);
                 if self.entered {
                     self.queue_all();
+                }
+                if self.home && self.open.is_none() {
+                    self.ask_last();
                 }
             }
             GameMessage::Looked { id, exe, .. } => {
@@ -409,7 +442,8 @@ impl Games {
             }
             GameMessage::Wide { id, picture } => {
                 self.ended(|ask| matches!(ask, Ask::Wide { id: asked, .. } if *asked == id));
-                if self.open.as_ref() == Some(&id) {
+                let is_last = || self.home && self.last().is_some_and(|card| card.id == id);
+                if self.open.as_ref().map_or_else(is_last, |open| *open == id) {
                     self.wide = picture.map(|picture| (id, picture));
                 }
             }
@@ -464,6 +498,7 @@ impl Games {
             }
             GameMessage::Add => orders.push(GameOrder::Pick),
             GameMessage::Browse(url) => orders.push(GameOrder::Browse(url)),
+            GameMessage::Play(id) => orders.push(GameOrder::Browse(format!("{START}{id}"))),
             GameMessage::Forget(id) => {
                 if let Some(exe) = self.card(&id).and_then(|card| card.game.as_ref()?.exe.clone()) {
                     self.open = None;

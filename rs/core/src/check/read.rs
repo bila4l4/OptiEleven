@@ -207,14 +207,14 @@ fn cards() -> Option<Vec<Card>> {
     (!real.is_empty()).then_some(real)
 }
 
-pub(super) fn windows_folder() -> PathBuf {
+pub(crate) fn windows_folder() -> PathBuf {
     // not from the environment of the person, which anybody can change
     let root = value(r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "SystemRoot");
     let root = root.and_then(|root| root.as_str().map(PathBuf::from));
     root.unwrap_or_else(|| r"C:\Windows".into())
 }
 
-fn volume(letter: char) -> Option<Volume> {
+pub(crate) fn volume(letter: char) -> Option<Volume> {
     let root = HSTRING::from(format!(r"{letter}:\"));
     let (mut free, mut size) = (0, 0);
     // SAFETY: the text and the numbers live through the call.

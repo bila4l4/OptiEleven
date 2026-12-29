@@ -78,7 +78,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $script:Game = Join-Path $Steam 'steamapps\common\Portal 2\portal2.exe'
         [void](New-Item -ItemType Directory -Force (Split-Path $Game))
         [IO.File]::WriteAllText($Game, 'made up')
-        [IO.File]::WriteAllText((Join-Path $Steam 'steamapps\appmanifest_620.acf'), '"AppState" { "appid" "620" "name" "Portal 2" "installdir" "Portal 2" }')
+        [IO.File]::WriteAllText((Join-Path $Steam 'steamapps\appmanifest_620.acf'), '"AppState" { "appid" "620" "name" "Portal 2" "installdir" "Portal 2" "LastPlayed" "1766000000" }')
         [void](New-Item -Force 'HKCU:\Software\Valve\Steam')
         Set-ItemProperty 'HKCU:\Software\Valve\Steam' SteamPath ($Steam -replace '\\', '/')
         # a program that opens with Windows and is not there
@@ -89,13 +89,23 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $script:Handle = Wait-For { $Process.Refresh(); if (-not $Process.HasExited) { [int64]$Process.MainWindowHandle } } 60
         if (-not $Handle) { Save-Picture 'no-window'; throw "the window did not open (it ended: $($Process.HasExited), $($Process.ExitCode))" }
         $script:Root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Handle)
-        [void](Find-Id 'ui-ext')
-        Start-Sleep 1
+        [void](Find-Id 'home-check')
+        Start-Sleep 3
         Save-Picture 'open'
+        $script:Rings = @($Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::ProgressBar))) | ForEach-Object { $_.Current.Name })
+        $script:Last = [bool](Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'home-play')
+        Select-One 'Optimize'
+        [void](Find-Id 'ui-ext')
     }
     AfterAll {
         # only what this file started
         if ($Process -and -not $Process.HasExited) { $Process.Kill() }
+    }
+
+    It 'opens on how the PC is and on the last game' {
+        # a runner has no graphics card worth its name, so only the others say a number
+        foreach ($what in 'Processor', 'Memory', '(Disk|Drive)') { @($Rings) -match "^${what}: \d+ %" | Should -HaveCount 1 -Because "the rings say: $($Rings -join '; ')" }
+        $Last | Should -BeTrue
     }
 
     It 'applies and undoes <Id>' -ForEach @(

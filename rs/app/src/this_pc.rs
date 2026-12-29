@@ -49,6 +49,7 @@ use windows::core::{HSTRING, Interface, PCWSTR, w};
 use crate::check::Brain;
 use crate::doctor::Doctor;
 use crate::files::Signed;
+use crate::games::START;
 use crate::guard::Tools;
 use crate::key::{self, Key, Whose};
 use crate::net;
@@ -129,7 +130,8 @@ fn pick(kinds: &[COMDLG_FILTERSPEC]) -> Option<PathBuf> {
 
 /// Only a page of the web: this also opens programs.
 pub fn browse(url: &str) {
-    if url.starts_with("https://") {
+    let is_game = url.strip_prefix(START).is_some_and(|id| id.parse::<u32>().is_ok());
+    if url.starts_with("https://") || is_game {
         // SAFETY: the texts live through the call.
         unsafe {
             ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);

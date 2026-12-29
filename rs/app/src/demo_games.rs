@@ -117,7 +117,10 @@ pub fn shelf(folder: &Arc<TempDir>) -> Shelf {
     let steam = folder.path().join("Steam");
     for game in GAMES.iter().filter(|game| game.here) {
         let (id, name) = (game.id, game.name);
-        let text = format!("\"appid\" \"{id}\" \"name\" \"{name}\" \"installdir\" \"{name}\"");
+        let text = format!(
+            "\"appid\" \"{id}\" \"name\" \"{name}\" \"installdir\" \"{name}\" \"LastPlayed\" \"{}\"",
+            id % 9001 * 7 % 11
+        );
         write(&steam.join(format!("steamapps/appmanifest_{id}.acf")), text.as_bytes());
         write(&steam.join(format!("steamapps/common/{name}/{name}.exe")), b"made up");
         let pictures = steam.join(format!("appcache/librarycache/{id}"));

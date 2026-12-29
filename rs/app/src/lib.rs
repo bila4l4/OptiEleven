@@ -19,6 +19,7 @@ pub mod files;
 pub mod games;
 pub mod guard;
 pub mod hands;
+pub mod home;
 pub mod icon;
 pub mod key;
 pub mod net;

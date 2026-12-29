@@ -247,7 +247,7 @@ fn empty(look: &Look) -> Color {
 }
 
 /// The picture, or its name on a colour that is always the same for the same game.
-fn cover(picture: Option<&Picture>, name: &str, (width, height): (f64, f64)) -> View {
+pub fn cover(picture: Option<&Picture>, name: &str, (width, height): (f64, f64)) -> View {
     const COLORS: [(u8, u8, u8); 6] =
         [(38, 70, 83), (92, 52, 86), (52, 84, 62), (120, 66, 44), (54, 62, 110), (110, 44, 58)];
     let place = Border::new().width(width).height(height).corner_radius(6.0);
@@ -322,7 +322,7 @@ fn one(look: &Look, game: &Card) -> View {
 fn top(look: &Look, game: &Card) -> View {
     let games = look.state.games();
     let picture = games.cover(&game.id);
-    let wide = games.wide();
+    let wide = games.wide(&game.id);
     let about = games.about(&game.id);
     let mut texts =
         vec![KeyedView::new("name", title(game.name.clone()).text_wrapping(TextWrapping::Wrap))];
@@ -353,6 +353,13 @@ fn top(look: &Look, game: &Card) -> View {
         Some(About::Failed(_)) | None => {}
     }
     let mut buttons = Vec::new();
+    if let (Who::Steam(id), Some(_)) = (&game.who, &game.game) {
+        let play = Button::new()
+            .style(ButtonStyle::Accent)
+            .on_click(does(look, GameMessage::Play(*id)))
+            .content(look.t("Jugar"));
+        buttons.push(KeyedView::new("play", play));
+    }
     if let Some(link) = games.link(game) {
         let word =
             if matches!(game.who, Who::Known(_)) { "Ver su página" } else { "Ver en Steam" };

@@ -26,6 +26,7 @@ fn done(state: &mut State, id: &str, off: Option<bool>, error: Option<&str>) {
 fn it_is_read_each_time_that_the_person_goes_there() {
     let mut state = State::new(built_in().tweaks, Settings::default(), "es-ES");
     assert!(state.openings().is_none());
+    state.update(Message::Go(Page::Optimize));
     let look = [Order::Hand(HandOrder::Openings)];
     assert_eq!(state.update(Message::Pick(Tab::Startup)), look);
     assert_eq!(state.update(Message::Go(Page::History)), []);

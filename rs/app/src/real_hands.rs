@@ -2,7 +2,8 @@
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::{Duration, Instant};
 
 use optieleven_core::clean::places::Places;
 use optieleven_core::clean::{self, Junk, Side};
@@ -12,6 +13,7 @@ use optieleven_core::disk::{self, Drive, Going, Tree};
 use optieleven_core::folders::Folders;
 use optieleven_core::fps::{self, Measure};
 use optieleven_core::live::{self, Seen};
+use optieleven_core::meter::{Meter, Pulse};
 use optieleven_core::network::{self, Adapter, dns};
 use optieleven_core::opening;
 use optieleven_core::programs::copies::{self, Copy};
@@ -276,6 +278,26 @@ impl Hands for RealHands {
 
     fn sound(&self, starts: bool) {
         live::sound(starts);
+    }
+
+    fn pulse(&self, stop: &AtomicBool, say: &dyn Fn(Pulse)) {
+        const EACH: Duration = Duration::from_millis(1500);
+        /// When the person is in another window, this one leaves the PC in peace.
+        const FAR: Duration = Duration::from_secs(5);
+        let mut meter = Meter::new();
+        let mut wait = Duration::from_millis(250);
+        loop {
+            let start = Instant::now();
+            while start.elapsed() < wait {
+                if stop.load(Relaxed) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            say(meter.read());
+            let is_in_front = live::front() == Some(std::process::id());
+            wait = if is_in_front { EACH } else { FAR };
+        }
     }
 }
 

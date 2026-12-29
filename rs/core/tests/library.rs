@@ -213,3 +213,16 @@ fn a_path_is_written_as_windows_writes_it() {
         assert!(!exe.to_string_lossy().contains('/'), "{}", exe.display());
     }
 }
+
+#[test]
+fn knows_when_a_game_was_played() {
+    let disk = Disk::new();
+    let text = |id: u32, more: &str| {
+        format!("\"appid\" \"{id}\" \"name\" \"G{id}\" \"installdir\" \"G\" {more}")
+    };
+    disk.file("Steam/steamapps/appmanifest_1.acf", &text(1, "\"LastPlayed\" \"1766000000\""));
+    disk.file("Steam/steamapps/appmanifest_2.acf", &text(2, "\"LastPlayed\" \"soon\""));
+    disk.file("Steam/steamapps/appmanifest_3.acf", &text(3, ""));
+    let played: Vec<u64> = find(&disk.places()).iter().map(|game| game.played).collect();
+    assert_eq!(played, [1_766_000_000, 0, 0]);
+}

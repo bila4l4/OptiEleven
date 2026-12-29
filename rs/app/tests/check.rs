@@ -254,7 +254,7 @@ fn the_other_buttons() {
     // these only have steps
     assert_eq!(w.tell(fix("ram-speed")), []);
     assert_eq!(w.tell(fix("nobody")), []);
-    assert_eq!(w.state.page(), Page::Optimize);
+    assert_eq!(w.state.page(), Page::Home);
     assert!(matches!(w.tell(fix("odd-1"))[..], [Order::Files(_)]));
     assert_eq!(w.state.page(), Page::Files);
     assert_eq!(w.state.files().checked().unwrap().name, "a.pdf.exe");

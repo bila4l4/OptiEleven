@@ -439,6 +439,11 @@ impl Play {
     }
 
     /// Each time that the person goes to the page.
+    /// Whether a session was left on.
+    pub(crate) fn look(&self) -> Vec<PlayOrder> {
+        work(PlayWork::Look)
+    }
+
     pub fn enter(&mut self) -> Vec<PlayOrder> {
         match self.tab {
             GameTab::Mine => Vec::new(),

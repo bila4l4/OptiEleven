@@ -13,6 +13,7 @@ use optieleven_core::disk::same::{Found, largest};
 use optieleven_core::disk::{Drive, Going, Tree};
 use optieleven_core::fps::Measure;
 use optieleven_core::live::Seen;
+use optieleven_core::meter::Pulse;
 use optieleven_core::network::Adapter;
 use optieleven_core::network::dns::Dns;
 use optieleven_core::network::lag::stretch;
@@ -29,6 +30,7 @@ use optieleven_core::session::person::{Closed, Mine, Running};
 use optieleven_core::system::Error;
 
 use crate::clean::CleanMessage;
+use crate::home::HomeMessage;
 use crate::icon::Icon;
 use crate::play::{PlayMessage, PlayWork};
 use crate::programs::{Installed, ProgramMessage, ProgramWork};
@@ -71,6 +73,8 @@ pub enum HandOrder {
     Program(ProgramWork),
     Repair(RepairWork),
     Play(PlayWork),
+    /// How the PC is, again and again until it is told that nobody looks.
+    Pulse(bool),
 }
 
 /// One that opens with Windows, with its picture.
@@ -129,6 +133,8 @@ pub trait Hands: Send + Sync + 'static {
     /// Until it is told to stop.
     fn watch(&self, stop: &AtomicBool) -> Seen;
     fn sound(&self, starts: bool);
+    /// Says how the PC is until it is told to stop.
+    fn pulse(&self, stop: &AtomicBool, say: &dyn Fn(Pulse));
 }
 
 /// It ends when the window drops the sender.
@@ -140,6 +146,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
         let mut watch = Arc::new(AtomicBool::new(false));
         let mut test = Arc::new(AtomicBool::new(false));
         let mut game = Arc::new(AtomicBool::new(false));
+        let mut pulse = Arc::new(AtomicBool::new(false));
         for order in received {
             let (hands, say) = (hands.clone(), say.clone());
             // only one look at a time
@@ -155,6 +162,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 HandOrder::Repair(RepairWork::Watch { .. } | RepairWork::Rest) => Some(&mut watch),
                 HandOrder::Repair(RepairWork::Speed | RepairWork::StopSpeed) => Some(&mut test),
                 HandOrder::Play(PlayWork::Watch | PlayWork::Rest(_)) => Some(&mut game),
+                HandOrder::Pulse(_) => Some(&mut pulse),
                 _ => None,
             };
             // the one of before ends, and the new one has its own
@@ -235,6 +243,10 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 }
                 HandOrder::Repair(work) => {
                     of_repairs(&*hands, work, &stop, &|message| say(Message::Repair(message)));
+                }
+                HandOrder::Pulse(false) => {}
+                HandOrder::Pulse(true) => {
+                    hands.pulse(&stop, &|pulse| say(Message::Home(HomeMessage::Now(pulse))));
                 }
                 HandOrder::Play(work) => {
                     if let Some(message) = of_play(&*hands, work, &stop) {

@@ -14,6 +14,7 @@ pub mod games;
 pub mod history;
 pub mod link;
 pub mod live;
+pub mod meter;
 pub mod network;
 pub mod opening;
 pub mod pipe;

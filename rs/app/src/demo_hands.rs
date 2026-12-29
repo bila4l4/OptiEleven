@@ -15,7 +15,8 @@ use optieleven_core::disk::same::{Found, first_the_one_that_stays, largest};
 use optieleven_core::disk::{Drive, File, Folder, Going, Tree};
 use optieleven_core::fake::FakePrograms;
 use optieleven_core::fps::{Drawn, Load, Measure};
-use optieleven_core::live::Seen;
+use optieleven_core::live::{Memory, Seen};
+use optieleven_core::meter::{Disk, Graphics, Pulse};
 use optieleven_core::network::Adapter;
 use optieleven_core::network::dns::Dns;
 use optieleven_core::opening::{self, Opens};
@@ -674,6 +675,29 @@ impl Hands for DemoHands {
     }
 
     fn sound(&self, _: bool) {}
+
+    fn pulse(&self, stop: &AtomicBool, say: &dyn Fn(Pulse)) {
+        const GB: u64 = 1 << 30;
+        for turn in 0_u32.. {
+            let wave = |fast: f64, high: f64| (f64::from(turn) * fast).sin() * high;
+            say(Pulse {
+                processor: Some(24.0 + wave(0.9, 11.0)),
+                card: Some(Graphics {
+                    name: "NVIDIA GeForce RTX 3060".into(),
+                    busy: Some(38.0 + wave(0.6, 17.0)),
+                    heat: Some(52 + turn % 4),
+                }),
+                memory: Memory { total: 16 * GB, free: 7 * GB - u64::from(turn % 5) * GB / 10 },
+                disk: Some(Disk { letter: 'C', free: 212 * GB, size: 931 * GB }),
+            });
+            for _ in 0..30 {
+                if stop.load(Relaxed) {
+                    return;
+                }
+                std::thread::sleep((self.pace / 14).max(Duration::from_millis(5)));
+            }
+        }
+    }
 }
 
 /// Open, and how many MB they use.

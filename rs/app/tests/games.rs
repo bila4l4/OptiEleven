@@ -27,6 +27,7 @@ fn game(id: &str, name: &str, steam: Option<u32>) -> Game {
         cover,
         wide,
         by_hand: false,
+        played: 0,
     }
 }
 

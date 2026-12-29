@@ -74,7 +74,7 @@ pub fn load() -> Load {
 pub struct Card {
     pub name: String,
     /// As the counters of Windows write it.
-    place: String,
+    pub(crate) place: String,
     /// Of its own. The ones inside the processor use the memory of the PC, and theirs is always full.
     pub own: bool,
     pub memory: u64,

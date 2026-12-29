@@ -5,6 +5,7 @@ mod clean;
 mod files;
 mod games;
 mod history;
+mod home;
 mod optimize;
 mod pc;
 mod play;

@@ -37,6 +37,8 @@ pub struct Game {
     pub cover: Option<PathBuf>,
     pub wide: Option<PathBuf>,
     pub by_hand: bool,
+    /// The last time, in seconds since 1970. 0: never, or its store does not say.
+    pub played: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -156,6 +158,7 @@ impl Game {
             cover: None,
             wide: None,
             by_hand: false,
+            played: 0,
         }
     }
 }
@@ -190,6 +193,7 @@ fn of_steam(steam: &Path, games: &mut Vec<Game>) {
             }
             games.push(Game {
                 steam: Some(id),
+                played: first("LastPlayed").and_then(|time| time.parse().ok()).unwrap_or(0),
                 folder: Some(library.join("steamapps/common").join(folder)),
                 cover: picture(steam, id, &["library_600x900.jpg", "library_capsule.jpg"]),
                 wide: picture(steam, id, &["library_hero.jpg"]),

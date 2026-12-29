@@ -27,6 +27,7 @@ use crate::games::{
     setting_words,
 };
 use crate::hands::{HandOrder, Opening};
+use crate::home::{Home, HomeMessage, Matter};
 use crate::play::{GameTab, Picks, Play, PlayMessage, PlayOrder, is_of_play};
 use crate::programs::{Origin, ProgramMessage, ProgramOrder, Programs, is_of_programs};
 use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
@@ -35,6 +36,7 @@ use crate::spots::{self, Spot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Home,
     Check,
     Optimize,
     Games,
@@ -47,7 +49,8 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
+        Self::Home,
         Self::Check,
         Self::Optimize,
         Self::Games,
@@ -62,6 +65,7 @@ impl Page {
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Home => "Inicio",
             Self::Check => "Revisar mi PC",
             Self::Optimize => "Optimizar",
             Self::Games => "Juegos",
@@ -122,6 +126,7 @@ pub enum Message {
     HistoryRead(Vec<Entry>),
     Admin(Event),
     AdminGone(Gone),
+    Home(HomeMessage),
     Games(GameMessage),
     Files(FileMessage),
     Check(CheckMessage),
@@ -443,6 +448,7 @@ pub struct State {
     notice: Option<Notice>,
     entries: Vec<Entry>,
     restart: bool,
+    home: Home,
     games: Games,
     files: Files,
     check: Check,
@@ -463,6 +469,7 @@ impl State {
             rows: tweaks.iter().map(|t| (t.id.clone(), Row::default())).collect(),
             tweaks: Rc::new(tweaks),
             words: Rc::new(words),
+            home: Home::default(),
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
             check: Check::default(),
@@ -473,7 +480,7 @@ impl State {
             play: Play::new(settings.session.clone().unwrap_or_default()),
             openings: None,
             settings,
-            page: Page::Optimize,
+            page: Page::Home,
             tab: Tab::Recommended,
             only: None,
             search: String::new(),
@@ -543,6 +550,10 @@ impl State {
 
     pub fn restart_pending(&self) -> bool {
         self.restart
+    }
+
+    pub fn home(&self) -> &Home {
+        &self.home
     }
 
     pub fn games(&self) -> &Games {
@@ -636,6 +647,47 @@ impl State {
             let row = self.row(&t.id);
             is_recommended(t) && row.on == Some(false) && !row.busy
         })
+    }
+
+    /// What the first page says. `None`: Windows has not answered yet.
+    pub fn matter(&self) -> Option<Matter> {
+        if self.play.session().on().is_some() {
+            return Some(Matter::Session);
+        }
+        let points = self.check.report().map(|report| &report.points[..]).unwrap_or_default();
+        let is_risk = |point: &&Point| point.level == Level::Risk && !self.is_fixed(&point.key);
+        let risks = points.iter().filter(is_risk).count();
+        if risks > 0 {
+            return Some(Matter::Risks(risks));
+        }
+        if self.tweaks.iter().all(|t| self.row(&t.id).on.is_none()) {
+            return None;
+        }
+        let undone = self.undone();
+        if !undone.is_empty() {
+            return Some(Matter::Undone(undone));
+        }
+        if let Some(disk) = self.home.pulse().disk.filter(|disk| disk.is_low()) {
+            return Some(Matter::LowDisk(disk));
+        }
+        Some(match self.recommended_left() {
+            0 if self.check.report().is_none() => Matter::NotLooked,
+            0 => Matter::Fine,
+            left => Matter::Missing(left),
+        })
+    }
+
+    /// The tweaks that the person left on and are off now: an update of Windows does that.
+    fn undone(&self) -> Vec<String> {
+        let was_on = |t: &&Tweak| {
+            let own = self.entries.iter().filter(|entry| entry.id == t.id && entry.ok);
+            own.max_by(|a, b| a.time.cmp(&b.time)).is_some_and(|last| last.action == "apply")
+        };
+        let is_off = |t: &&Tweak| {
+            let row = self.row(&t.id);
+            !t.retired && t.reversible && row.on == Some(false) && !row.busy
+        };
+        self.tweaks.iter().filter(is_off).filter(was_on).map(|t| t.id.clone()).collect()
     }
 
     pub fn suggestions(&self) -> Vec<Suggestion> {
@@ -753,6 +805,14 @@ impl State {
     // ---------- what happens
 
     pub fn update(&mut self, message: Message) -> Vec<Order> {
+        let mut orders = self.take(message);
+        // there are many ways out of the first page
+        let is_seen = self.page == Page::Home && self.home.is_entered();
+        orders.extend(self.home.seen(is_seen).map(|on| Order::Hand(HandOrder::Pulse(on))));
+        orders
+    }
+
+    fn take(&mut self, message: Message) -> Vec<Order> {
         match message {
             Message::Read(states) => {
                 for (id, on) in states {
@@ -768,6 +828,7 @@ impl State {
             }
             Message::Admin(event) => return self.heard(event),
             Message::AdminGone(gone) => return self.gone(gone),
+            Message::Home(message) => return self.of_home(message),
             Message::Games(message) => return self.of_games(message),
             Message::Files(message) => return self.of_files(message),
             Message::Check(message) => return self.of_check(message),
@@ -853,6 +914,13 @@ impl State {
 
     fn enter(&mut self, page: Page) -> Vec<Order> {
         match page {
+            Page::Home => {
+                self.home.enter();
+                let mut orders = wrap(self.games.enter_home());
+                let more = self.play.look();
+                orders.extend(self.do_play(more));
+                orders
+            }
             Page::Games => {
                 let mut orders = wrap(self.games.enter());
                 let more = self.play.enter();
@@ -874,6 +942,31 @@ impl State {
             }
             Page::Check | Page::Files | Page::History | Page::Settings => Vec::new(),
         }
+    }
+
+    fn of_home(&mut self, message: HomeMessage) -> Vec<Order> {
+        match message {
+            HomeMessage::Now(pulse) => {
+                self.home.heard(pulse);
+                Vec::new()
+            }
+            HomeMessage::Check => {
+                let mut orders = self.update(Message::Go(Page::Check));
+                orders.extend(self.of_check(CheckMessage::Start));
+                orders
+            }
+            HomeMessage::Again => self.start(Job::new(self.undone(), true)),
+            HomeMessage::Game => {
+                let last = self.games.last().map(|card| card.id.clone());
+                last.map_or_else(Vec::new, |id| self.open_game(id))
+            }
+        }
+    }
+
+    fn open_game(&mut self, id: String) -> Vec<Order> {
+        let mut orders = self.update(Message::Go(Page::Games));
+        orders.extend(self.of_games(GameMessage::Open(id)));
+        orders
     }
 
     fn of_play(&mut self, message: PlayMessage) -> Vec<Order> {
@@ -1146,10 +1239,7 @@ impl State {
                 self.only = Some(id);
                 Vec::new()
             }
-            Target::Game(id) => {
-                self.page = Page::Games;
-                self.of_games(GameMessage::Open(id))
-            }
+            Target::Game(id) => self.open_game(id),
         }
     }
 
