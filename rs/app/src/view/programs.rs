@@ -97,6 +97,21 @@ pub fn head(look: &Look, first: impl Into<View>, text: String, end: impl Into<Vi
     card(inside).padding(Thickness::new(20.0, 14.0, 20.0, 18.0)).into()
 }
 
+/// A button and the ring of what it started. It stays in its place and turns off: if it were gone, the keyboard would go to
+/// the menu.
+pub fn beside_ring(button: impl Into<View>, works: Option<String>) -> View {
+    let mut parts = Vec::new();
+    if let Some(name) = works {
+        parts.push(KeyedView::new("ring", ring(24.0).automation_name(name)));
+    }
+    parts.push(KeyedView::new("button", button));
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(12.0)
+        .keyed_children(parts)
+        .into()
+}
+
 pub fn ring(size: f64) -> ProgressRing {
     ProgressRing::new()
         .is_active(true)
@@ -145,17 +160,32 @@ fn install(look: &Look, programs: &Programs, parts: &mut Vec<KeyedView>) {
     let (first, text) = if left > 0 {
         (left, look.t("en marcha. Puedes seguir usando la ventana."))
     } else if picked > 0 {
-        (picked, look.t("elegidos. Se instalan solos, uno detrás de otro."))
+        let text = if programs.to_install() > 0 {
+            "marcados. Instálalos aquí, o crea un instalador para otro PC."
+        } else {
+            "marcados. Ya los tienes: crea un instalador para otro PC."
+        };
+        (picked, look.t(text))
     } else {
         (GROUPS.iter().map(|g| g.apps.len()).sum(), look.t("programas. Marca los que quieras."))
     };
     let button = Button::new()
         .style(ButtonStyle::Accent)
         .automation_id("install")
-        .is_enabled(picked > 0)
+        .is_enabled(programs.to_install() > 0)
         .on_click(does(look, ProgramMessage::InstallPicked))
         .content(look.t("Instalar"));
-    parts.push(KeyedView::new("head", head(look, big(first.to_string()), text, button)));
+    let carry = Button::new()
+        .automation_id("carry")
+        .is_enabled(picked > 0 && !programs.is_carrying())
+        .on_click(does(look, ProgramMessage::Carry))
+        .content(look.t("Crear instalador"))
+        .tooltip(look.t("Un archivo que instala los marcados en otro PC."));
+    let buttons = StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(8.0)
+        .children((carry, button));
+    parts.push(KeyedView::new("head", head(look, big(first.to_string()), text, buttons)));
     if let Some(problem) = programs.problem() {
         parts.push(KeyedView::new("problem", bad(problem.to_string())));
     }
@@ -167,6 +197,19 @@ fn install(look: &Look, programs: &Programs, parts: &mut Vec<KeyedView>) {
         "tools",
         tools(look, "Buscar un programa", groups, chosen, choose, "Qué programas se ven"),
     ));
+    let (words, message) = if picked > 0 {
+        ("Quitar las marcas", ProgramMessage::PickNone)
+    } else {
+        ("Marcar los que ya tengo", ProgramMessage::PickMine)
+    };
+    let marks = HyperlinkButton::new()
+        // its words begin where the other ones do
+        .margin(Thickness::new(-12.0, -6.0, 0.0, -6.0))
+        .automation_id("marks")
+        .is_enabled(picked > 0 || programs.mine().next().is_some())
+        .on_click(does(look, message))
+        .content(look.t(words));
+    parts.push(KeyedView::new("marks", marks));
     let found = programs.apps();
     if found.is_empty() {
         parts.push(KeyedView::new("none", quiet(look.t("No hay ninguno con ese nombre."))));
@@ -242,7 +285,7 @@ fn tile(look: &Look, programs: &Programs, app: &'static App) -> View {
     let id = app.id.to_string();
     let check = CheckBox::new()
         .is_checked(programs.is_picked(app.id))
-        .is_enabled(!has && !is_going)
+        .is_enabled(!is_going)
         .automation_name(app.name)
         .automation_id(app.id)
         .horizontal_alignment(HorizontalAlignment::Stretch)

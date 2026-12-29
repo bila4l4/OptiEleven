@@ -191,6 +191,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "optieleven-apps"
+version = "3.0.0"
+dependencies = [
+ "optieleven-core",
+ "windows",
+ "winresource",
+]
+
+[[package]]
 name = "optieleven-console"
 version = "3.0.0"
 dependencies = [

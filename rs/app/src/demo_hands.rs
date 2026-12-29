@@ -753,6 +753,11 @@ impl Hands for DemoHands {
 
     fn sound(&self, _: bool) {}
 
+    fn save_apps(&self, _: &[String]) -> Option<Result<String, String>> {
+        std::thread::sleep(self.pace);
+        Some(Ok("OptiEleven-Apps.exe".into()))
+    }
+
     fn save_profile(&self, _: &[String]) -> Option<Result<String, String>> {
         std::thread::sleep(self.pace);
         Some(Ok("optieleven-profile.json".into()))

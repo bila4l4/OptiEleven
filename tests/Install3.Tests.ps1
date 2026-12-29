@@ -88,7 +88,7 @@ Describe 'Install' {
     It 'puts everything in its place' {
         Invoke-Setup $setup '-Quiet' | Should -Be 0
         Get-Version $app | Should -Be 'v3.0.0'
-        foreach ($name in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'OptiEleven-Console.exe', 'Microsoft.ui.xaml.dll') { Join-Path $app $name | Should -Exist }
+        foreach ($name in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'OptiEleven-Console.exe', 'OptiEleven-Apps.exe', 'Microsoft.ui.xaml.dll') { Join-Path $app $name | Should -Exist }
         (Get-ItemProperty $entry).DisplayVersion | Should -Be '3.0.0'
         $menu | Should -Exist
         $startup | Should -Exist
@@ -157,6 +157,59 @@ Describe 'Update by itself' {
     It 'does not go back with an older installer' {
         Invoke-Setup $setup '-Quiet' | Should -Be 5
         Get-Version $app | Should -Be 'v3.0.2'
+    }
+}
+
+# the list goes at the end of the file: rs\core\src\programs\carry.rs
+Describe 'The installer for another PC' {
+    BeforeAll {
+        function New-Carrier([string]$Name, [string[]]$Ids) {
+            $list = [Text.Encoding]::UTF8.GetBytes($Ids -join "`n")
+            $file = Join-Path $env:RUNNER_TEMP $Name
+            $all = [IO.File]::ReadAllBytes((Join-Path $app 'OptiEleven-Apps.exe')) + $list + [BitConverter]::GetBytes([uint32]$list.Length) + [Text.Encoding]::ASCII.GetBytes('OPTIELEVEN-APPS3')
+            [IO.File]::WriteAllBytes($file, $all)
+            $file
+        }
+    }
+    It 'installs its programs, and says so again when they are there' {
+        $file = New-Carrier 'one.exe' 'SumatraPDF.SumatraPDF'
+        foreach ($time in 1, 2) {
+            $p = Start-Process $file '-Quiet' -PassThru; [void]$p.Handle
+            $p.WaitForExit(600000) | Should -BeTrue
+            $p.ExitCode | Should -Be 0
+        }
+        $keys = 'HKLM:', 'HKCU:' | ForEach-Object { "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" }
+        @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { "$($_.PSObject.Properties['DisplayName'].Value)" -like '*Sumatra*' }).Count | Should -BeGreaterThan 0
+    }
+    It 'says in its window how it goes and how it went' {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+        $pictures = Join-Path $env:RUNNER_TEMP 'pictures'; [void](New-Item -ItemType Directory -Force $pictures)
+        function Save-Picture([string]$Name) {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $picture = New-Object Drawing.Bitmap $b.Width, $b.Height
+            $g = [Drawing.Graphics]::FromImage($picture); $g.CopyFromScreen(0, 0, 0, 0, $picture.Size); $g.Dispose()
+            $picture.Save((Join-Path $pictures "$Name.png")); $picture.Dispose()
+        }
+        $p = Start-Process (New-Carrier 'window.exe' 'SumatraPDF.SumatraPDF', 'voidtools.Everything') -PassThru; [void]$p.Handle
+        $clock = [Diagnostics.Stopwatch]::StartNew(); $texts = @(); $going = $false
+        do {
+            Start-Sleep -Milliseconds 500; $p.Refresh()
+            if ($p.HasExited) { throw "it closed by itself with $($p.ExitCode)" }
+            if (-not $p.MainWindowHandle) { continue }
+            $root = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+            $texts = @($root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+            if (-not $going -and $texts -contains 'Installing your programs') { Start-Sleep 1; Save-Picture 'apps-going'; $going = $true }
+        } until ($texts -contains 'Done' -or $texts -contains 'Some programs were not installed' -or $clock.Elapsed.TotalMinutes -gt 8)
+        Save-Picture 'apps-ended'
+        $going | Should -BeTrue
+        $texts | Should -Contain 'Done' -Because "it says: $($texts -join ' | ')"
+        [void]$p.CloseMainWindow()
+        $p.WaitForExit(20000) | Should -BeTrue
+        $p.ExitCode | Should -Be 0
+    }
+    It 'does nothing with a program that is not of OptiEleven' {
+        $p = Start-Process (New-Carrier 'other.exe' 'Evil.Program', '--override') '-Quiet' -PassThru; [void]$p.Handle
+        $p.WaitForExit(60000) | Should -BeTrue
+        $p.ExitCode | Should -Be 255
     }
 }
 

@@ -8,7 +8,7 @@ use optieleven_app::demo::Demo;
 use optieleven_app::demo_hands::{self, DemoHands};
 use optieleven_app::hands::{HandOrder, of_programs};
 use optieleven_app::programs::{
-    ProgramMessage, ProgramTab, Programs, Progress, Removal, Sort, Step, logo,
+    ProgramMessage, ProgramTab, ProgramWork, Programs, Progress, Removal, Sort, Step, logo,
 };
 use optieleven_app::state::{Dialog, Message, Order, Page, Settings, State};
 use optieleven_app::worker::Place;
@@ -118,6 +118,31 @@ fn installs_what_was_picked_one_after_another() {
     assert_eq!(how("Spotify.Spotify"), Progress::Done);
     assert_eq!(pc.programs().has("Playnite.Playnite"), Some(true));
     assert_eq!(pc.programs().has("Mozilla.Firefox"), Some(false));
+}
+
+#[test]
+fn makes_an_installer_for_another_pc_also_with_what_this_one_has() {
+    let mut pc = Pc::new(|_| {});
+    let mine = pc.programs().mine().count();
+    assert!(mine > 0);
+    pc.page(ProgramMessage::PickMine);
+    assert_eq!((pc.programs().picked(), pc.programs().to_install()), (mine, 0));
+    // nothing of that is installed again here
+    pc.page(ProgramMessage::Pick("Playnite.Playnite".into(), true));
+    assert_eq!(pc.programs().to_install(), 1);
+    let orders = pc.state.update(Message::Programs(ProgramMessage::Carry));
+    let [Order::Hand(HandOrder::Program(ProgramWork::Carry(ids)))] = orders.as_slice() else {
+        panic!("{orders:?}")
+    };
+    assert_eq!(ids.len(), mine + 1);
+    // while Windows asks where to put it, not another one
+    assert!(pc.state.update(Message::Programs(ProgramMessage::Carry)).is_empty());
+    let done = ProgramMessage::Carried(Some(Ok("OptiEleven-Apps.exe".into())));
+    pc.page(done);
+    assert!(pc.state.notice().unwrap().text.contains("OptiEleven-Apps.exe"));
+    assert!(!pc.programs().is_carrying());
+    pc.page(ProgramMessage::InstallPicked);
+    assert_eq!((pc.asked.len(), pc.programs().picked()), (1, 0));
 }
 
 #[test]
@@ -304,10 +329,10 @@ fn a_copy_is_deleted_for_good_only_after_asking() {
 fn the_errors_of_the_other_program_are_in_the_language_of_the_person() {
     let mut pc = Pc::new(|programs| {
         programs.outcomes.insert("Playnite.Playnite".into(), Outcome::Failed(Why::Busy));
-        programs.outcomes.insert("Valve.Steam".into(), Outcome::Failed(Why::Code(-5)));
+        programs.outcomes.insert("Spotify.Spotify".into(), Outcome::Failed(Why::Code(-5)));
     });
     pc.does(Message::Language("en".into()));
-    for id in ["Playnite.Playnite", "Valve.Steam"] {
+    for id in ["Playnite.Playnite", "Spotify.Spotify"] {
         pc.page(ProgramMessage::Pick(id.into(), true));
     }
     pc.page(ProgramMessage::InstallPicked);
@@ -316,7 +341,7 @@ fn the_errors_of_the_other_program_are_in_the_language_of_the_person() {
         other => panic!("{other:?}"),
     };
     assert!(why("Playnite.Playnite").contains("installation"), "{}", why("Playnite.Playnite"));
-    assert!(why("Valve.Steam").contains("0xFFFFFFFB"), "{}", why("Valve.Steam"));
+    assert!(why("Spotify.Spotify").contains("0xFFFFFFFB"), "{}", why("Valve.Steam"));
     let taken = Event::Took { id: VLC.into(), item: 0, error: Some("Está en uso.".into()) };
     pc.uninstall(VLC);
     pc.state.update(Message::Admin(taken));

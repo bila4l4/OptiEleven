@@ -46,13 +46,13 @@ elseif (-not $SetupOnly) {
     if ($Version -ne "v$own") { throw "the programs say $own (rs\Cargo.toml), not $Version" }
     $features = 'optieleven-app/runtime'
     if ($Local) { $features += ',optieleven-app/local-releases,optieleven-admin/local-releases' }
-    Invoke-Cargo '-p', 'optieleven-app', '-p', 'optieleven-admin', '-p', 'optieleven-tray', '-p', 'optieleven-console', '--bins', '--features', $features
+    Invoke-Cargo '-p', 'optieleven-app', '-p', 'optieleven-admin', '-p', 'optieleven-tray', '-p', 'optieleven-console', '-p', 'optieleven-apps', '--bins', '--features', $features
 
     $app = Join-Path $Dist 'OptiEleven'
     if (Test-Path -LiteralPath $app) { throw "$app is there already" }
     New-Item -ItemType Directory -Path $app | Out-Null
     $built = Join-Path $target 'release'
-    foreach ($name in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'OptiEleven-Console.exe') { Copy-Item -LiteralPath (Join-Path $built $name) -Destination $app }
+    foreach ($name in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'OptiEleven-Console.exe', 'OptiEleven-Apps.exe') { Copy-Item -LiteralPath (Join-Path $built $name) -Destination $app }
     if (-not $Local) {
         # the made-up releases of the tests are read from a folder that anybody can write
         foreach ($file in Get-ChildItem -LiteralPath $app -File) {
@@ -67,7 +67,7 @@ elseif (-not $SetupOnly) {
         'if ($Page -match ''^[A-Za-z]{1,20}$'') { $a.ArgumentList = ''--page'', $Page }'
         'Start-Process @a'
     ) -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding $true))
-    # only what is ours: the rest is signed by who made it
+    # only what is ours: the rest is signed by who made it. OptiEleven-Apps.exe is not signed: each list goes at its end
     & (Join-Path $PSScriptRoot 'Sign.ps1') -Path $app
 
     Get-ChildItem -LiteralPath $built -File | Where-Object { $_.Extension -in '.dll', '.pri' } | Copy-Item -Destination $app

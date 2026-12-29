@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SignPath artifact configuration for OptiEleven 3. Paste it into the SignPath project as the "app3" artifact configuration.
      Signed: our four programs and the script that opens the app. Not signed here: the libraries of the window (Microsoft) and
-     PresentMon (Intel), which are not ours. -->
+     PresentMon (Intel), which are not ours, and OptiEleven-Apps.exe, because the app writes the list of programs at its end. -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
     <zip-file path="OptiEleven.zip">

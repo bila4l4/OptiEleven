@@ -73,7 +73,7 @@ jobs:
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Window3.Tests.ps1 -Output Detailed -PassThru
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 25) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 26) { exit 1 }
       # the public 2.9.0 on the same machine: 3.0 has to open sooner and use less
       - name: Measure
         if: ${{ !cancelled() }}
@@ -118,7 +118,13 @@ jobs:
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Install3.Tests.ps1 -Output Detailed -PassThru
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 12) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 15) { exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures of the installer for another PC
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
 
   # the package as a release would have it. The one of the tests above reads its updates from a folder, and this one cannot
   package:

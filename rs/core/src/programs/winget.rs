@@ -124,22 +124,18 @@ fn command(arguments: &[&str]) -> Result<Command, Why> {
     Ok(command)
 }
 
-fn run(arguments: &[&str]) -> Outcome {
-    let started = command(arguments).and_then(|mut it| it.spawn().map_err(|_| Why::Missing));
-    let mut child = match started {
-        Ok(child) => child,
-        Err(why) => return Outcome::Failed(why),
-    };
+fn run(arguments: &[&str]) -> Result<i32, Why> {
+    let mut child = command(arguments)?.spawn().map_err(|_| Why::Missing)?;
     let start = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return outcome(status.code().unwrap_or(-1)),
+            Ok(Some(status)) => return Ok(status.code().unwrap_or(-1)),
             Ok(None) if start.elapsed() < LONGEST => {
                 std::thread::sleep(Duration::from_millis(200));
             }
             _ => {
                 let _ = child.kill();
-                return Outcome::Failed(Why::Slow);
+                return Err(Why::Slow);
             }
         }
     }
@@ -148,16 +144,21 @@ fn run(arguments: &[&str]) -> Outcome {
 const NO_QUESTIONS: [&str; 2] = ["--accept-source-agreements", "--disable-interactivity"];
 
 pub fn install(id: &str) -> Outcome {
-    change("install", id)
+    change("install", id).map_or_else(Outcome::Failed, outcome)
+}
+
+/// The same, with the code as winget gives it: for a program that says it to another one with its own code.
+pub fn install_code(id: &str) -> i32 {
+    change("install", id).unwrap_or(-1)
 }
 
 pub fn upgrade(id: &str) -> Outcome {
-    change("upgrade", id)
+    change("upgrade", id).map_or_else(Outcome::Failed, outcome)
 }
 
-fn change(verb: &str, id: &str) -> Outcome {
+fn change(verb: &str, id: &str) -> Result<i32, Why> {
     if !is_id(id) {
-        return Outcome::Failed(Why::NotFound);
+        return Err(Why::NotFound);
     }
     // only the source of winget: the one of the Store fails where it is blocked
     let mut all = vec![verb, "--id", id, "-e", "--silent", "--source", "winget"];
@@ -178,7 +179,7 @@ pub fn installed() -> Result<Vec<String>, Why> {
     let _ = std::fs::remove_file(&file);
     match (text, ended) {
         (Ok(text), _) => Ok(exported(&text)),
-        (Err(_), Outcome::Failed(why)) => Err(why),
+        (Err(_), Err(why)) => Err(why),
         (Err(_), _) => Err(Why::Code(-1)),
     }
 }

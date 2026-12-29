@@ -20,6 +20,7 @@ use optieleven_core::network::{self, Adapter, dns};
 use optieleven_core::opening;
 use optieleven_core::ours;
 use optieleven_core::profile;
+use optieleven_core::programs::carry;
 use optieleven_core::programs::copies::{self, Copy};
 use optieleven_core::programs::winget::{self, Update};
 use optieleven_core::programs::{Programs, RealPrograms, installed, store};
@@ -353,6 +354,17 @@ impl Hands for RealHands {
         let file = this_pc::pick_new("optieleven-profile", "json")?;
         let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
         Some(profile::save(&file, ids).map(|()| name).map_err(|e| e.message))
+    }
+
+    fn save_apps(&self, ids: &[String]) -> Option<Result<String, String>> {
+        let file = this_pc::pick_new("OptiEleven-Apps", "exe")?;
+        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let program = this_pc::beside("OptiEleven-Apps.exe").and_then(|it| std::fs::read(it).ok());
+        let Some(program) = program else {
+            return Some(Err("Falta un archivo de OptiEleven. Instálalo otra vez.".into()));
+        };
+        let saved = std::fs::write(&file, carry::with_list(&program, ids));
+        Some(saved.map(|()| name).map_err(|e| optieleven_core::system::why(&e.into())))
     }
 
     fn load_profile(&self) -> Option<Result<Vec<String>, String>> {

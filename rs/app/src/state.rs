@@ -1345,6 +1345,15 @@ impl State {
             }
             _ => {}
         }
+        if let ProgramMessage::Carried(Some(ended)) = &message {
+            let text = match ended {
+                Ok(name) => {
+                    self.with("Instalador guardado: {0}. Llévalo al otro PC y ábrelo.", &[name])
+                }
+                Err(why) => self.explained(why),
+            };
+            self.notice = Some(Notice { text, undo: None });
+        }
         let message = self.in_our_words(message);
         let orders = self.programs.update(message);
         self.do_programs(orders)

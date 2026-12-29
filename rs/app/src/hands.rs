@@ -156,6 +156,8 @@ pub trait Hands: Send + Sync + 'static {
     /// The name of the file. `None`: the person closed the window that asks for it.
     fn save_profile(&self, ids: &[String]) -> Option<Result<String, String>>;
     fn load_profile(&self) -> Option<Result<Vec<String>, String>>;
+    /// The installer of these programs for another PC. The same answer as `save_profile`.
+    fn save_apps(&self, ids: &[String]) -> Option<Result<String, String>>;
     fn open_folder(&self);
     /// How this copy of OptiEleven is.
     fn around(&self) -> Around;
@@ -332,6 +334,7 @@ pub fn of_programs(
         Some(ProgramMessage::CopyEnded(copy, problem))
     };
     match work {
+        ProgramWork::Carry(ids) => Some(ProgramMessage::Carried(hands.save_apps(&ids))),
         ProgramWork::Installed => Some(ProgramMessage::Listed(hands.installed())),
         ProgramWork::Copies => Some(ProgramMessage::Copied(hands.copies())),
         ProgramWork::Has => Some(ProgramMessage::Has(hands.has())),

@@ -7,7 +7,7 @@ use optieleven_core::link::{Event, Request};
 use optieleven_core::programs::copies::Copy;
 use optieleven_core::programs::installed::{Program, Root};
 use optieleven_core::programs::left::{Facts, Left, Sure};
-use optieleven_core::programs::list::{App, GROUPS};
+use optieleven_core::programs::list::{self, App, GROUPS};
 use optieleven_core::programs::run::{Ended, How};
 use optieleven_core::programs::winget::Update;
 use optieleven_core::programs::{Change, app_id, app_of, copy_id, copy_of};
@@ -107,6 +107,8 @@ pub enum ProgramWork {
     RemoveApp(String),
     PutBack(String),
     Forget(String),
+    /// An installer of these ones for another PC.
+    Carry(Vec<String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -127,6 +129,13 @@ pub enum ProgramMessage {
     Sort(Sort),
     Pick(String, bool),
     InstallPicked,
+    /// The ones that this PC has.
+    PickMine,
+    PickNone,
+    /// To make the installer for another PC.
+    Carry,
+    /// The name of its file, or why it could not be. `None`: the person closed the window that asks for it.
+    Carried(Option<Result<String, String>>),
     Upgrade(String),
     UpgradeAll,
     /// Says that it goes, after the question.
@@ -261,6 +270,8 @@ pub struct Programs {
     /// The copies that are being put back or deleted, and why it could not be.
     copying: BTreeMap<String, Option<String>>,
     removal: Option<Removal>,
+    /// The installer for another PC is being made, or Windows is asking where to put it.
+    carrying: bool,
 }
 
 static LOGOS: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/logos.rs"));
@@ -337,12 +348,31 @@ impl Programs {
         self.updates.as_ref()?.as_ref().ok().map(Vec::as_slice)
     }
 
+    pub fn is_carrying(&self) -> bool {
+        self.carrying
+    }
+
     pub fn is_picked(&self, id: &str) -> bool {
         self.picked.contains(id)
     }
 
     pub fn picked(&self) -> usize {
         self.picked.len()
+    }
+
+    /// The marked ones that this PC does not have. The others are only for another PC.
+    pub fn to_install(&self) -> usize {
+        self.picked.iter().filter(|id| self.has(id) != Some(true)).count()
+    }
+
+    /// The ones of the list that this PC has.
+    pub fn mine(&self) -> impl Iterator<Item = &'static App> {
+        list::all().filter(|app| self.has(app.id) == Some(true))
+    }
+
+    /// The marked ones in the order of the page.
+    fn in_order(&self) -> impl Iterator<Item = &'static App> {
+        list::all().filter(|app| self.picked.contains(app.id))
     }
 
     /// How many are left, of the ones that are being installed or brought up to date.
@@ -416,12 +446,24 @@ impl Programs {
                 self.picked.remove(&id);
             }
             ProgramMessage::InstallPicked => {
-                let picked = std::mem::take(&mut self.picked);
-                // in the order of the page
-                let all = GROUPS.iter().flat_map(|group| group.apps);
-                let ids = all.filter(|app| picked.contains(app.id)).map(|app| app.id.to_string());
-                return self.start(Change::Install, ids.collect());
+                let ids = self.in_order().filter(|app| self.has(app.id) != Some(true));
+                let ids: Vec<String> = ids.map(|app| app.id.into()).collect();
+                self.picked.clear();
+                return self.start(Change::Install, ids);
             }
+            ProgramMessage::PickMine => {
+                let mine: Vec<String> = self.mine().map(|app| app.id.into()).collect();
+                self.picked.extend(mine);
+            }
+            ProgramMessage::PickNone => self.picked.clear(),
+            ProgramMessage::Carry => {
+                let ids: Vec<String> = self.in_order().map(|app| app.id.into()).collect();
+                if !ids.is_empty() && !self.carrying {
+                    self.carrying = true;
+                    return vec![ProgramOrder::Work(ProgramWork::Carry(ids))];
+                }
+            }
+            ProgramMessage::Carried(_) => self.carrying = false,
             ProgramMessage::Upgrade(id) => return self.start(Change::Upgrade, vec![id]),
             ProgramMessage::UpgradeAll => {
                 let ids = self.updates().unwrap_or_default().iter().map(|one| one.id.clone());
