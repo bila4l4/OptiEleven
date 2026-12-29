@@ -7,7 +7,7 @@ const STATS = [
     "type-unsupported",
 ];
 
-const json = (status, body) =>
+export const json = (status, body) =>
     new Response(JSON.stringify(body), {
         status,
         headers: {
@@ -16,9 +16,9 @@ const json = (status, body) =>
             "x-content-type-options": "nosniff",
         },
     });
-const wrong = (status, code, message) => json(status, { error: { code, message } });
+export const wrong = (status, code, message) => json(status, { error: { code, message } });
 // nothing about the reason goes out: it could say something of the key
-const down = () => wrong(503, "TransientError", "try later");
+export const down = () => wrong(503, "TransientError", "try later");
 
 export async function answer(request, env) {
     if (request.method !== "GET") return wrong(405, "MethodNotAllowedError", "only GET");
@@ -27,10 +27,8 @@ export async function answer(request, env) {
     if (!pathname.startsWith("/file/")) return wrong(404, "UnknownPathError", "GET /file/<sha256>");
     const sha256 = pathname.slice("/file/".length).toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(sha256)) return wrong(400, "InvalidArgumentError", "not a SHA-256");
-    const installation = request.headers.get("X-Installation") ?? "";
-    if (!/^[0-9a-f]{32}$/.test(installation)) {
-        return wrong(400, "InvalidArgumentError", "no installation");
-    }
+    const installation = installationOf(request);
+    if (!installation) return wrong(400, "InvalidArgumentError", "no installation");
     if (!env.VIRUSTOTAL_KEY || !env.IP_SECRET) return down();
     try {
         const address = await hidden(request.headers.get("CF-Connecting-IP") ?? "", env.IP_SECRET);
@@ -43,8 +41,14 @@ export async function answer(request, env) {
     }
 }
 
+/** The random number of the installation, or null. */
+export function installationOf(request) {
+    const installation = request.headers.get("X-Installation") ?? "";
+    return /^[0-9a-f]{32}$/.test(installation) ? installation : null;
+}
+
 /** The address cannot be known from this, and without the secret it cannot be tried either. */
-async function hidden(address, secret) {
+export async function hidden(address, secret) {
     const bytes = new TextEncoder();
     const kind = { name: "HMAC", hash: "SHA-256" };
     const key = await crypto.subtle.importKey("raw", bytes.encode(secret), kind, false, ["sign"]);

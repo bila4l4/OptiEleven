@@ -1,8 +1,14 @@
-// How many questions are left. VirusTotal gives 4 a minute and 500 a day for each account.
+// How many questions are left. VirusTotal gives 4 a minute and 500 a day for each account. The free AI of Cloudflare gives
+// 10,000 neurons a day, and one answer takes between 200 and 300.
 const A_MINUTE = 4;
 const A_DAY = 480;
 const EACH_INSTALLATION = 20;
 const EACH_ADDRESS = 60;
+
+const AI_A_DAY = 35;
+/** In seven days. In one house there can be several PCs. */
+const AI_EACH = { reports: 2, questions: 10 };
+const AI_ADDRESS_TIMES = 3;
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -34,10 +40,45 @@ export function take(sql, installation, address, now) {
     if (count(all.who) >= all.most) return "day";
     if (sql.exec("SELECT COUNT(*) AS n FROM recent").one().n >= A_MINUTE) return "minute";
     sql.exec("INSERT INTO recent VALUES (?)", now);
-    for (const { who } of [all, ...own]) {
-        sql.exec("INSERT INTO counts VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1", today, who);
-    }
+    for (const { who } of [all, ...own]) add(sql, today, who, 1);
     return null;
+}
+
+function add(sql, today, who, n) {
+    sql.exec("INSERT INTO counts VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n", today, who, n);
+}
+
+const aiOwn = (kind, installation, address) => [
+    { who: `ai ${kind} installation ${installation}`, most: AI_EACH[kind] },
+    { who: `ai ${kind} address ${address}`, most: AI_EACH[kind] * AI_ADDRESS_TIMES },
+];
+
+/**
+ * Counts one question to the AI if it can be asked. Gives { full, left }: `full` is null, "day" (for everybody) or "yours",
+ * and `left` what this installation still has.
+ */
+export function takeAi(sql, kind, installation, address, now) {
+    const today = day(now);
+    const ofWeek = (who) =>
+        sql.exec("SELECT TOTAL(n) AS n FROM counts WHERE day > ? AND who = ?", day(now - KEPT_DAYS * DAY), who).one().n;
+    const left = () => {
+        const each = ([name]) => {
+            const free = aiOwn(name, installation, address).map(({ who, most }) => most - ofWeek(who));
+            return [name, Math.max(0, Math.min(...free))];
+        };
+        return Object.fromEntries(Object.entries(AI_EACH).map(each));
+    };
+    const all = sql.exec("SELECT n FROM counts WHERE day = ? AND who = 'ai all'", today).toArray()[0]?.n ?? 0;
+    if (left()[kind] === 0) return { full: "yours", left: left() };
+    if (all >= AI_A_DAY) return { full: "day", left: left() };
+    add(sql, today, "ai all", 1);
+    for (const { who } of aiOwn(kind, installation, address)) add(sql, today, who, 1);
+    return { full: null, left: left() };
+}
+
+/** Not to the count of everybody: Cloudflare may have counted it. */
+export function giveBack(sql, kind, installation, address, now) {
+    for (const { who } of aiOwn(kind, installation, address)) add(sql, day(now), who, -1);
 }
 
 /** Deletes what is old, and gives how many are left. */

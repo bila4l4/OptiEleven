@@ -1,5 +1,6 @@
 //! Check my PC: what is read, the rules that join it, and what the AI gets. Nothing here changes anything.
 
+pub mod ai;
 pub mod events;
 pub mod facts;
 pub mod fixes;

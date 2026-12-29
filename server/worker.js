@@ -1,12 +1,16 @@
-// What Cloudflare runs. It asks VirusTotal for the fingerprint of a file with our key, so that the people who use
-// OptiEleven do not need one. It never sees a file, a name or a person.
+// What Cloudflare runs, so that the people who use OptiEleven do not need keys of their own: it asks VirusTotal for the
+// fingerprint of a file, and an AI about the report of Check my PC. It never sees a file or the name of a person.
 import { DurableObject } from "cloudflare:workers";
 
 import { answer } from "./answer.js";
-import { forget, open, take } from "./limits.js";
+import { check } from "./check.js";
+import { forget, giveBack, open, take, takeAi } from "./limits.js";
 
 export default {
-    fetch: (request, env) => answer(request, env),
+    fetch(request, env) {
+        const { pathname } = new URL(request.url);
+        return pathname === "/check" ? check(request, env) : answer(request, env);
+    },
 };
 
 /** The only counter, for everybody. */
@@ -20,13 +24,29 @@ export class Limits extends DurableObject {
     async take(installation, address) {
         const { storage } = this.ctx;
         const full = take(storage.sql, installation, address, Date.now());
-        if ((await storage.getAlarm()) === null) await this.#tomorrow();
+        await this.#remember();
         return full;
+    }
+
+    /** The same for the AI: { full, left }. `kind` is "reports" or "questions". */
+    async takeAi(kind, installation, address) {
+        const taken = takeAi(this.ctx.storage.sql, kind, installation, address, Date.now());
+        await this.#remember();
+        return taken;
+    }
+
+    /** The AI did not answer: it does not count for the person. */
+    async giveBack(kind, installation, address) {
+        giveBack(this.ctx.storage.sql, kind, installation, address, Date.now());
     }
 
     /** Once a day, while there is something to forget. */
     async alarm() {
         if (forget(this.ctx.storage.sql, Date.now()) > 0) await this.#tomorrow();
+    }
+
+    async #remember() {
+        if ((await this.ctx.storage.getAlarm()) === null) await this.#tomorrow();
     }
 
     #tomorrow() {

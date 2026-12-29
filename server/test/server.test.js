@@ -36,7 +36,7 @@ class Storage {
     }
 }
 
-let now, storage, asked, answers, env;
+let now, storage, asked, answers, env, said, model;
 
 beforeEach(() => {
     now = START;
@@ -48,7 +48,15 @@ beforeEach(() => {
         VIRUSTOTAL_KEY: KEY,
         IP_SECRET: "another-secret",
         LIMITS: { idFromName: (name) => name, get: () => limits },
+        AI: {
+            run: async (name, input) => {
+                said.push({ name, input });
+                return model();
+            },
+        },
     };
+    said = [];
+    model = () => ({ choices: [{ message: { content: JSON.stringify(good_answer) } }] });
     Date.now = () => now;
     globalThis.fetch = async (url, options) => {
         asked.push({ url: String(url), options });
@@ -62,6 +70,7 @@ const good = () => ({
     meaningful_name: "someone's file.exe",
     names: ["private"],
 });
+const good_answer = { summary: "Va bien.", answer: "", points: [] };
 const json = (status, body) => new Response(JSON.stringify(body), { status });
 const wrong = (status, code) => () => json(status, { error: { code, message: "x" } });
 
@@ -206,4 +215,122 @@ test("if the counter fails, nothing is asked", async () => {
     env.LIMITS.get = () => ({ take: async () => { throw new Error("over the free limit") } });
     assert.equal((await ask()).status, 503);
     assert.equal(asked.length, 0);
+});
+
+// ---------- the AI
+
+const report = (more = {}) => ({
+    language: "es",
+    question: "",
+    pc: {
+        shape: "tower", windows: "25H2", cpu: "Example", graphics: ["Example"], memory_gb: 32, disks: ["Example (SSD)"],
+        screens: ["1920x1080 60 Hz"], days_on: null, starts_with_windows: [],
+    },
+    points: [{ key: "disk-0", level: "risk", part: "disk", title: "a", text: "b", can_fix: true }],
+    ...more,
+});
+
+async function tell(body = report(), { who = "0".repeat(32), ip = "1.2.3.4", type = "application/json", method = "POST" } = {}) {
+    const headers = { "CF-Connecting-IP": ip, "content-type": type };
+    if (who) headers["X-Installation"] = who;
+    const text = typeof body === "string" ? body : JSON.stringify(body);
+    const init = { method, headers, body: method === "GET" ? undefined : text };
+    const response = await worker.fetch(new Request("https://server.test/check", init), env);
+    return { status: response.status, body: await response.json() };
+}
+
+test("gives the report to the AI, and its answer back", async () => {
+    const { status, body } = await tell();
+    assert.equal(status, 200);
+    assert.deepEqual(body, { answer: good_answer, left: { reports: 1, questions: 10 } });
+    assert.equal(said.length, 1);
+    const [system, user] = said[0].input.messages;
+    assert.equal(system.role, "system");
+    assert.ok(system.content.includes("You are the assistant inside OptiEleven"));
+    assert.deepEqual(JSON.parse(user.content), report());
+    assert.equal(asked.length, 0, "it goes nowhere else");
+});
+
+test("only a report goes through", async () => {
+    const point = report().points[0];
+    const bad = [
+        "", "Hola", "[]", "null", {}, { ...report(), more: 1 }, report({ language: "de" }), report({ question: "a".repeat(501) }),
+        report({ question: 5 }), report({ points: Array(41).fill(point) }), report({ points: [{ ...point, key: "A b" }] }),
+        report({ points: [{ ...point, level: "worst" }] }), report({ points: [{ ...point, system: "x" }] }),
+        report({ pc: { ...report().pc, note: "x" } }), report({ pc: { ...report().pc, cpu: "a".repeat(81) } }),
+        report({ pc: null }), `${JSON.stringify(report())}${" ".repeat(33 * 1024)}`,
+    ];
+    for (const body of bad) assert.equal((await tell(body)).status, 400, JSON.stringify(body).slice(0, 80));
+    for (const type of ["text/plain", "application/x-www-form-urlencoded"]) assert.equal((await tell(report(), { type })).status, 400);
+    for (const who of [null, "abc"]) assert.equal((await tell(report(), { who })).status, 400);
+    assert.equal((await tell(report(), { method: "GET" })).status, 405);
+    assert.equal(said.length, 0);
+    // and it did not count
+    assert.equal((await tell()).body.left.reports, 1);
+});
+
+test("two reports and ten questions a week for each installation", async () => {
+    const question = report({ question: "¿Por qué?" });
+    for (let i = 0; i < 2; i++) assert.equal((await tell()).status, 200);
+    const full = await tell();
+    assert.deepEqual([full.status, full.body.error.message], [429, "yours"]);
+    for (let i = 9; i >= 0; i--) assert.deepEqual((await tell(question)).body.left, { reports: 0, questions: i });
+    assert.equal((await tell(question)).status, 429);
+    now = START + 6 * DAY;
+    assert.equal((await tell()).status, 429);
+    now = START + 7 * DAY;
+    assert.deepEqual((await tell()).body.left, { reports: 1, questions: 10 });
+});
+
+test("three times that for each address, though the installation changes", async () => {
+    for (let i = 0; i < 6; i++) assert.equal((await tell(report(), { who: hex(i) })).status, 200);
+    const { status, body } = await tell(report(), { who: hex(7) });
+    assert.deepEqual([status, body.error.message], [429, "yours"]);
+});
+
+test("a total for the day of the AI, apart from the one of VirusTotal", async () => {
+    const each = (i) => tell(report(), { who: hex(i), ip: `10.0.0.${i}` });
+    let count = 0;
+    while (count < 100 && (await each(count)).status === 200) count++;
+    assert.equal(count, 35);
+    assert.equal((await each(count)).body.error.message, "day");
+    assert.equal((await ask()).status, 200);
+    now += DAY;
+    assert.equal((await each(count)).status, 200);
+});
+
+test("an answer that is not one does not count for the person", async () => {
+    const cases = [
+        [() => ({ choices: [{ message: { content: "Hola" } }] }), 503],
+        [() => ({ choices: [{ message: { content: '{"summary": ""}' } }] }), 503],
+        [() => ({}), 503],
+        [() => null, 503],
+        [() => { throw new Error("3040: Capacity temporarily exceeded") }, 503],
+        [() => { throw new Error("3036: You have used up your daily free allocation of 10,000 neurons") }, 429],
+    ];
+    for (const [answer, status] of cases) {
+        model = answer;
+        const found = await tell();
+        assert.equal(found.status, status);
+        if (status === 429) assert.equal(found.body.error.message, "day");
+    }
+    model = () => ({ response: `\`\`\`json\n${JSON.stringify(good_answer)}\n\`\`\`` });
+    assert.deepEqual(await tell(), { status: 200, body: { answer: good_answer, left: { reports: 1, questions: 10 } } });
+});
+
+test("keeps nothing of the report", async () => {
+    await tell(report({ question: "a secret question" }));
+    const rows = JSON.stringify(storage.sql.exec("SELECT * FROM counts").toArray());
+    assert.ok(rows.includes("ai questions") && !rows.includes("secret question") && !rows.includes("1.2.3.4"));
+    assert.ok(storage.alarm > now);
+});
+
+test("without the AI or the counter it says that it does not work", async () => {
+    const { AI } = env;
+    delete env.AI;
+    assert.equal((await tell()).status, 503);
+    env.AI = AI;
+    env.LIMITS.get = () => ({ takeAi: async () => { throw new Error("over the free limit") } });
+    assert.equal((await tell()).status, 503);
+    assert.equal(said.length, 0);
 });
