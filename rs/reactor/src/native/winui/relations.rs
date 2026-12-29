@@ -581,7 +581,7 @@ impl WinUiAdapter {
         }
         let template = native::XamlReader::Load(
             "<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>\
-             <Grid>\
+             <Grid AutomationProperties.Name='{Binding [Text]}'>\
              <TextBlock HorizontalAlignment='Left' Text='{Binding [Text]}' \
              Visibility='{Binding [TextVisibility]}'/>\
              <ContentPresenter Content='{Binding [Content]}'/>\

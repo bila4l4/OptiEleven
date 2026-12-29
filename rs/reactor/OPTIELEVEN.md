@@ -12,6 +12,7 @@ both licences are here), with a few small additions that the published version d
 | `AcceleratorKey::K` | Ctrl+K goes to the search | `src/declaration.rs`, `src/native/winui/objects.rs`, `src/native/bindings.rs` |
 | `SetFlowDirection` | The call to Windows that the first one needs | `src/native/bindings.rs` |
 | `SetAllowFocusWhenDisabled` | A button or a switch that turns off while it works keeps the keyboard. In the published version it goes to the next control | `src/native/winui/objects.rs`, `src/native/bindings.rs` |
+| The name of the rows of a `ListView` | A row with a drawing had no name, and a screen reader said nothing. Now it is the text of its `DataItem` | `src/native/winui/relations.rs` (`list_template`) |
 
 The change: a picture that no control shows any more is let go (`ImageCache::prune` in
 `src/native/winui/images.rs`). The published version keeps each one while the app has its bytes, about
