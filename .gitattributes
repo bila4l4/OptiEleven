@@ -4,3 +4,5 @@
 *.json -text
 # rustfmt checks that these end in LF, also where git writes CRLF by default (the runners of GitHub)
 *.rs text eol=lf
+# it goes into the program, and is compared with the one of the server
+rs/core/src/check/instructions.txt text eol=lf

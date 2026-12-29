@@ -38,7 +38,7 @@ use windows::core::{HSTRING, Interface, PCWSTR, w};
 
 use crate::files::Signed;
 use crate::guard::Tools;
-use crate::key::{self, Key};
+use crate::key::{self, Key, Whose};
 use crate::net;
 use crate::shelf::{self, Asker, Shelf};
 use crate::state::{Gone, Message, Settings};
@@ -211,14 +211,14 @@ impl Tools for RealTools {
     }
 
     fn load_key(&self) -> Option<Key> {
-        key::load(self.folder.as_deref()?)
+        key::load(self.folder.as_deref()?, Whose::VirusTotal)
     }
 
     fn save_key(&self, key: Option<&Key>) -> std::io::Result<()> {
         let folder = self.folder.as_deref().ok_or(std::io::ErrorKind::NotFound)?;
         match key {
             Some(key) => key::save(folder, key),
-            None => key::forget(folder),
+            None => key::forget(folder, Whose::VirusTotal),
         }
     }
 }

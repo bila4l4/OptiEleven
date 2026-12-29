@@ -11,7 +11,7 @@ use optieleven_core::files::virustotal::{Known, Trouble};
 
 use crate::files::Signed;
 use crate::guard::Tools;
-use crate::key::Key;
+use crate::key::{Key, Whose};
 
 struct Example {
     name: &'static str,
@@ -62,7 +62,7 @@ pub struct DemoTools {
 
 impl DemoTools {
     pub fn new(pace: Duration) -> Self {
-        let key = Mutex::new(Key::new(&"0".repeat(64)));
+        let key = Mutex::new(Key::new(Whose::VirusTotal, &"0".repeat(64)));
         Self { pace, next: AtomicUsize::new(0), key }
     }
 }

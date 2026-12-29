@@ -1,4 +1,4 @@
-use optieleven_app::key::Key;
+use optieleven_app::key::{Key, Whose};
 use optieleven_app::net::{NetError, get, virustotal};
 use optieleven_app::picture::{painted_jpeg, thumbnail};
 
@@ -79,7 +79,7 @@ fn the_real_store_answers() {
 
 #[test]
 fn only_a_fingerprint_goes_to_virustotal() {
-    let key = Key::new(&"0".repeat(64)).unwrap();
+    let key = Key::new(Whose::VirusTotal, &"0".repeat(64)).unwrap();
     for wrong in ["", "../users/me", "C:\\a.exe", &"g".repeat(64), &"0".repeat(65)] {
         assert_eq!(virustotal(wrong, &key), Err(NetError::NotAllowed), "{wrong}");
     }
@@ -90,7 +90,7 @@ fn only_a_fingerprint_goes_to_virustotal() {
 #[ignore = "it goes to the network"]
 fn the_real_virustotal_refuses_a_made_up_key() {
     use optieleven_core::files::virustotal::{Trouble, reply};
-    let key = Key::new(&"0".repeat(64)).unwrap();
+    let key = Key::new(Whose::VirusTotal, &"0".repeat(64)).unwrap();
     let (status, body) = virustotal(&"a".repeat(64), &key).unwrap();
     assert_eq!(reply(status, &body, 0), Err(Trouble::Key), "{status}: {body}");
 }

@@ -1,16 +1,25 @@
-//! One question to the network: GET, without cookies, without following to other places, and with a limit of size and time.
-//! It only goes to the addresses that `steam::is_allowed` accepts, and to VirusTotal with the fingerprint of a file.
+//! One question to the network: without cookies, without following to other places, and with a limit of size and time. It
+//! only goes to the addresses that `steam::is_allowed` accepts, to VirusTotal with the fingerprint of a file, and to the AI
+//! with the text that the person has seen.
 
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
+use optieleven_core::check::ai::{self, Left, Model, claude_reply, our_reply};
 use optieleven_core::files::links::api_url;
 use optieleven_core::files::virustotal::Trouble;
 use optieleven_core::games::steam::is_allowed;
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
-use crate::key::Key;
+use crate::key::{Key, Whose};
+
+/// Ours, for who has no key of their own: `https://…/check`. `None` until it is on the Internet.
+pub const SERVER: Option<&str> = None;
+
+/// The time of Steam and VirusTotal, and the one of an AI, which thinks before it says the first word.
+const SHORT: Duration = Duration::from_secs(20);
+const LONG: Duration = Duration::from_secs(180);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetError {
@@ -59,6 +68,19 @@ impl From<NetError> for Trouble {
     }
 }
 
+impl From<NetError> for ai::Trouble {
+    fn from(error: NetError) -> Self {
+        match error {
+            NetError::Offline => Self::Offline,
+            NetError::Slow => Self::Slow,
+            NetError::Busy => Self::Busy,
+            NetError::Proxy => Self::Proxy,
+            NetError::Down => Self::Down,
+            NetError::Missing | NetError::NotAllowed | NetError::Strange => Self::Strange,
+        }
+    }
+}
+
 struct Handle(*mut c_void);
 
 impl Handle {
@@ -100,7 +122,7 @@ pub fn get(url: &str, most: usize) -> Result<Vec<u8>, NetError> {
     if !is_allowed(url) {
         return Err(NetError::NotAllowed);
     }
-    match ask(url, most, "")? {
+    match ask(url, &Question { most, ..Question::default() })? {
         (200, body) => Ok(body),
         (404 | 410, _) => Err(NetError::Missing),
         (407, _) => Err(NetError::Proxy),
@@ -115,14 +137,60 @@ pub fn virustotal(sha256: &str, key: &Key) -> Result<(u32, String), NetError> {
     // with the names that each antivirus gives to a threat
     const MOST: usize = 4 << 20;
     let url = api_url(sha256).ok_or(NetError::NotAllowed)?;
-    let (status, body) = ask(&url, MOST, &format!("x-apikey: {}", key.text()))?;
+    let key = key.text(Whose::VirusTotal).ok_or(NetError::NotAllowed)?;
+    let headers = format!("x-apikey: {key}");
+    let (status, body) = ask(&url, &Question { headers, most: MOST, ..Question::default() })?;
     Ok((status, String::from_utf8_lossy(&body).into_owned()))
 }
 
-/// `header` is one whole line, or nothing. Every caller says first where it goes.
-fn ask(url: &str, most: usize, header: &str) -> Result<(u32, Vec<u8>), NetError> {
+/// The text of the answer of Claude to `sent`. The account of the key pays it.
+pub fn claude(key: &Key, model: Model, sent: &str) -> Result<String, ai::Trouble> {
+    let key = key.text(Whose::Claude).ok_or(ai::Trouble::Key)?;
+    let mut headers = format!("x-api-key: {key}\r\nanthropic-version: 2026-10-21\r\n{JSON}");
+    if model == Model::Opus {
+        headers += "\r\nanthropic-beta: server-side-fallback-2026-07-01";
+    }
+    let body = ai::claude_body(model, sent);
+    let (status, text) = tell("https://api.anthropic.com/v1/messages", headers, &body)?;
+    claude_reply(status, &text)
+}
+
+/// The same, to our server. `installation` is a random number: with it the server counts the questions of the week.
+pub fn ours(server: &str, installation: &str, sent: &str) -> Result<(String, Left), ai::Trouble> {
+    let headers = format!("X-Installation: {installation}\r\n{JSON}");
+    let (status, text) = tell(server, headers, sent)?;
+    our_reply(status, &text)
+}
+
+const JSON: &str = "content-type: application/json";
+
+fn tell(url: &str, headers: String, body: &str) -> Result<(u32, String), NetError> {
+    const MOST: usize = 1 << 20;
+    let question = Question { headers, body: Some(body.as_bytes()), most: MOST, all: LONG };
+    let (status, answer) = ask(url, &question)?;
+    Ok((status, String::from_utf8_lossy(&answer).into_owned()))
+}
+
+struct Question<'a> {
+    /// Whole lines, or nothing.
+    headers: String,
+    /// With one it is a POST.
+    body: Option<&'a [u8]>,
+    /// The longest answer that is read.
+    most: usize,
+    all: Duration,
+}
+
+impl Default for Question<'_> {
+    fn default() -> Self {
+        Self { headers: String::new(), body: None, most: 0, all: SHORT }
+    }
+}
+
+/// Every caller says first where it goes.
+fn ask(url: &str, question: &Question) -> Result<(u32, Vec<u8>), NetError> {
     const EACH: i32 = 10_000;
-    const ALL: Duration = Duration::from_secs(20);
+    let first_word = if question.body.is_some() { question.all.as_millis() as i32 } else { EACH };
     let start = Instant::now();
     let rest = url.strip_prefix("https://").ok_or(NetError::NotAllowed)?;
     let slash = rest.find('/').ok_or(NetError::NotAllowed)?;
@@ -137,11 +205,11 @@ fn ask(url: &str, most: usize, header: &str) -> Result<(u32, Vec<u8>), NetError>
             PCWSTR::null(),
             0,
         ))?;
-        WinHttpSetTimeouts(session.0, EACH, EACH, EACH, EACH).map_err(from_windows)?;
+        WinHttpSetTimeouts(session.0, EACH, EACH, EACH, first_word).map_err(from_windows)?;
         let server = Handle::new(WinHttpConnect(session.0, &host, INTERNET_DEFAULT_HTTPS_PORT, 0))?;
         let request = Handle::new(WinHttpOpenRequest(
             server.0,
-            w!("GET"),
+            if question.body.is_some() { w!("POST") } else { w!("GET") },
             &path,
             PCWSTR::null(),
             PCWSTR::null(),
@@ -153,9 +221,12 @@ fn ask(url: &str, most: usize, header: &str) -> Result<(u32, Vec<u8>), NetError>
             WINHTTP_OPTION_DISABLE_FEATURE,
             WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION,
         )?;
-        let header: Vec<u16> = header.encode_utf16().collect();
-        let header = (!header.is_empty()).then_some(&header[..]);
-        WinHttpSendRequest(request.0, header, None, 0, 0, 0).map_err(from_windows)?;
+        let headers: Vec<u16> = question.headers.encode_utf16().collect();
+        let headers = (!headers.is_empty()).then_some(&headers[..]);
+        let body = question.body.unwrap_or_default();
+        let long = body.len() as u32;
+        let start = question.body.map(|body| body.as_ptr().cast());
+        WinHttpSendRequest(request.0, headers, start, long, long, 0).map_err(from_windows)?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).map_err(from_windows)?;
         // the other two have to stay open while this one is read
         (request, server, session)
@@ -174,10 +245,10 @@ fn ask(url: &str, most: usize, header: &str) -> Result<(u32, Vec<u8>), NetError>
             return Ok((status, body));
         }
         body.extend_from_slice(&part[..read as usize]);
-        if body.len() > most {
+        if body.len() > question.most {
             return Err(NetError::Strange);
         }
-        if start.elapsed() > ALL {
+        if start.elapsed() > question.all {
             return Err(NetError::Slow);
         }
     }

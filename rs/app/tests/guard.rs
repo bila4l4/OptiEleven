@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use optieleven_app::files::{Asked, FileMessage, FileOrder, Part, Signed};
 use optieleven_app::guard::{Tools, start};
-use optieleven_app::key::Key;
+use optieleven_app::key::{Key, Whose};
 use optieleven_app::state::Message;
 use optieleven_core::files::answer::{Defender, Signature};
 use optieleven_core::files::read::{ReadError, Seen};
@@ -23,7 +23,7 @@ fn known() -> Known {
 }
 
 fn key() -> Key {
-    Key::new(&"0".repeat(64)).unwrap()
+    Key::new(Whose::VirusTotal, &"0".repeat(64)).unwrap()
 }
 
 impl Tools for Fake {

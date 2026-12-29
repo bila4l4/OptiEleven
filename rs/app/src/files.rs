@@ -11,7 +11,7 @@ use optieleven_core::files::name::{Trick, kind, shown, trick};
 use optieleven_core::files::read::{Origin, ReadError, Seen};
 use optieleven_core::files::virustotal::{Known, Trouble};
 
-use crate::key::Key;
+use crate::key::{Key, Whose};
 
 /// What VirusTotal said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +44,12 @@ pub enum Part {
 /// What is being written in the box of the key. `Debug` does not show it.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Typed(String);
+
+impl Typed {
+    pub(crate) fn text(&self) -> &str {
+        &self.0
+    }
+}
 
 impl From<String> for Typed {
     fn from(text: String) -> Self {
@@ -309,7 +315,7 @@ impl Files {
                 self.typed = typed;
                 self.key_problem = None;
             }
-            FileMessage::SaveKey => match Key::new(&self.typed.0) {
+            FileMessage::SaveKey => match Key::new(Whose::VirusTotal, self.typed.text()) {
                 Some(key) => return vec![FileOrder::SaveKey(key)],
                 None => self.key_problem = Some(NOT_A_KEY),
             },

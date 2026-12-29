@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use optieleven_app::files::{Asked, FileMessage as M, FileOrder as O, Files, Part, Signed};
-use optieleven_app::key::Key;
+use optieleven_app::key::{Key, Whose};
 use optieleven_core::files::answer::{Defender, Signature, Why, Word};
 use optieleven_core::files::read::{Origin, ReadError, Seen};
 use optieleven_core::files::virustotal::{Known, Trouble};
@@ -187,7 +187,7 @@ fn a_new_key_asks_for_the_file_that_is_open() {
     give(&mut files, number, parts);
     files.update(M::KeyIs(Ok(false)));
     files.update(M::Typed(format!(" {KEY} ").into()));
-    assert_eq!(files.update(M::SaveKey), [O::SaveKey(Key::new(KEY).unwrap())]);
+    assert_eq!(files.update(M::SaveKey), [O::SaveKey(Key::new(Whose::VirusTotal, KEY).unwrap())]);
     let sha256 = "a".repeat(64);
     assert_eq!(files.update(M::KeyIs(Ok(true))), [O::Ask { number, sha256 }]);
     assert!(files.checked().unwrap().answer().is_none(), "it is being asked");
