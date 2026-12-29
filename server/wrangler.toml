@@ -2,7 +2,8 @@ name = "optieleven"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
-# The two secrets are not here. They are set with `wrangler secret put VIRUSTOTAL_KEY` and `wrangler secret put IP_SECRET`.
+# The three secrets are not here. They are set with `wrangler secret put` and VIRUSTOTAL_KEY, IP_SECRET or GROQ_KEY.
+# Without GROQ_KEY there is no AI in reserve.
 
 [[durable_objects.bindings]]
 name = "LIMITS"

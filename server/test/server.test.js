@@ -318,6 +318,63 @@ test("an answer that is not one does not count for the person", async () => {
     assert.deepEqual(await tell(), { status: 200, body: { answer: good_answer, left: { reports: 1, questions: 10 } } });
 });
 
+const spare = (content) => () => json(200, { choices: [{ message: { content } }] });
+const used_up = () => { throw new Error("3036: You have used up your daily free allocation of 10,000 neurons") };
+
+test("the AI in reserve answers when the first one cannot", async () => {
+    env.GROQ_KEY = "groq-key";
+    answers = spare(JSON.stringify(good_answer));
+    for (const bad of [used_up, () => null, () => { throw new Error("3040: Capacity temporarily exceeded") }]) {
+        model = bad;
+        const { status, body } = await tell(report({ question: "¿Por qué?" }));
+        assert.deepEqual([status, body.answer], [200, good_answer]);
+    }
+    assert.equal(asked.length, 3);
+    const { url, options } = asked[0];
+    assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
+    assert.equal(options.headers.authorization, "Bearer groq-key");
+    const sent = JSON.parse(options.body);
+    assert.equal(sent.model, "openai/gpt-oss-120b");
+    assert.deepEqual(sent.messages, said[0].input.messages);
+    // neither who asks nor from where
+    assert.ok(!options.body.includes("1.2.3.4") && !options.body.includes("0".repeat(32)));
+});
+
+test("the one in reserve is not asked when the first one answers, or without its key", async () => {
+    env.GROQ_KEY = "groq-key";
+    assert.equal((await tell()).status, 200);
+    delete env.GROQ_KEY;
+    model = used_up;
+    assert.equal((await tell()).status, 429);
+    assert.equal(asked.length, 0);
+});
+
+test("when neither answers it does not count for the person", async () => {
+    env.GROQ_KEY = "groq-key";
+    for (const bad of [() => json(429, {}), () => json(200, {}), spare("Hola"), () => { throw new Error("offline") }]) {
+        answers = bad;
+        model = () => null;
+        assert.equal((await tell()).status, 503);
+        model = used_up;
+        const { status, body } = await tell();
+        assert.deepEqual([status, body.error.message], [429, "day"]);
+    }
+    model = () => ({ response: good_answer });
+    assert.deepEqual((await tell()).body.left, { reports: 1, questions: 10 });
+});
+
+test("the reserve has its own total for the day, after the one of the first", async () => {
+    env.GROQ_KEY = "groq-key";
+    answers = spare(JSON.stringify(good_answer));
+    const each = (i) => tell(report(), { who: hex(i), ip: `10.0.0.${i}` });
+    let count = 0;
+    while (count < 120 && (await each(count)).status === 200) count++;
+    assert.deepEqual([count, said.length, asked.length], [75, 35, 40]);
+    assert.equal((await each(count)).body.error.message, "day");
+    now += DAY;
+    assert.equal((await each(count)).status, 200);
+});
+
 test("keeps nothing of the report", async () => {
     await tell(report({ question: "a secret question" }));
     const rows = JSON.stringify(storage.sql.exec("SELECT * FROM counts").toArray());

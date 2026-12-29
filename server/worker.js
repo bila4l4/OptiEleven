@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import { answer } from "./answer.js";
 import { check } from "./check.js";
-import { forget, giveBack, open, take, takeAi } from "./limits.js";
+import { forget, giveBack, open, take, takeAi, takeSpare } from "./limits.js";
 
 export default {
     fetch(request, env) {
@@ -28,14 +28,19 @@ export class Limits extends DurableObject {
         return full;
     }
 
-    /** The same for the AI: { full, left }. `kind` is "reports" or "questions". */
-    async takeAi(kind, installation, address) {
-        const taken = takeAi(this.ctx.storage.sql, kind, installation, address, Date.now());
+    /** The same for the AI: { full, left, by }. `kind` is "reports" or "questions". */
+    async takeAi(kind, installation, address, hasSpare) {
+        const taken = takeAi(this.ctx.storage.sql, kind, installation, address, hasSpare, Date.now());
         await this.#remember();
         return taken;
     }
 
-    /** The AI did not answer: it does not count for the person. */
+    /** The first AI did not answer. Whether the one in reserve can. */
+    async takeSpare() {
+        return takeSpare(this.ctx.storage.sql, Date.now());
+    }
+
+    /** No AI answered: it does not count for the person. */
     async giveBack(kind, installation, address) {
         giveBack(this.ctx.storage.sql, kind, installation, address, Date.now());
     }

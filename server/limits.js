@@ -6,6 +6,8 @@ const EACH_INSTALLATION = 20;
 const EACH_ADDRESS = 60;
 
 const AI_A_DAY = 35;
+/** Groq gives 200,000 tokens and 100 questions a day, and one answer takes about 5,000 tokens. */
+const SPARE_A_DAY = 40;
 /** In seven days. In one house there can be several PCs. */
 const AI_EACH = { reports: 2, questions: 10 };
 const AI_ADDRESS_TIMES = 3;
@@ -54,10 +56,10 @@ const aiOwn = (kind, installation, address) => [
 ];
 
 /**
- * Counts one question to the AI if it can be asked. Gives { full, left }: `full` is null, "day" (for everybody) or "yours",
- * and `left` what this installation still has.
+ * Counts one question to the AI if it can be asked. Gives { full, left, by }: `full` is null, "day" (for everybody) or
+ * "yours", `left` what this installation still has, and `by` who has to answer: "first", or "spare" if there is one.
  */
-export function takeAi(sql, kind, installation, address, now) {
+export function takeAi(sql, kind, installation, address, hasSpare, now) {
     const today = day(now);
     const ofWeek = (who) =>
         sql.exec("SELECT TOTAL(n) AS n FROM counts WHERE day > ? AND who = ?", day(now - KEPT_DAYS * DAY), who).one().n;
@@ -68,15 +70,26 @@ export function takeAi(sql, kind, installation, address, now) {
         };
         return Object.fromEntries(Object.entries(AI_EACH).map(each));
     };
-    const all = sql.exec("SELECT n FROM counts WHERE day = ? AND who = 'ai all'", today).toArray()[0]?.n ?? 0;
     if (left()[kind] === 0) return { full: "yours", left: left() };
-    if (all >= AI_A_DAY) return { full: "day", left: left() };
-    add(sql, today, "ai all", 1);
+    const by = takeOne(sql, "ai all", AI_A_DAY, today) ? "first" : hasSpare && takeSpare(sql, now) ? "spare" : null;
+    if (!by) return { full: "day", left: left() };
     for (const { who } of aiOwn(kind, installation, address)) add(sql, today, who, 1);
-    return { full: null, left: left() };
+    return { full: null, left: left(), by };
 }
 
-/** Not to the count of everybody: Cloudflare may have counted it. */
+/** One more for the AI in reserve, if there are left for today. */
+export function takeSpare(sql, now) {
+    return takeOne(sql, "ai spare", SPARE_A_DAY, day(now));
+}
+
+function takeOne(sql, who, most, today) {
+    const n = sql.exec("SELECT n FROM counts WHERE day = ? AND who = ?", today, who).toArray()[0]?.n ?? 0;
+    if (n >= most) return false;
+    add(sql, today, who, 1);
+    return true;
+}
+
+/** Not to the counts of everybody: who answers may have counted it. */
 export function giveBack(sql, kind, installation, address, now) {
     for (const { who } of aiOwn(kind, installation, address)) add(sql, day(now), who, -1);
 }
