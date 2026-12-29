@@ -33,7 +33,9 @@ fn remove_with_patience(paths: &Paths) -> Result<()> {
     remove_ours(&paths.failed)?;
     for _ in 0..20 {
         if std::fs::rename(&paths.app, &paths.failed).is_ok() {
-            return remove_ours(&paths.failed);
+            // the app is out already: a file that stays is no reason to leave the rest of it there
+            let _ = remove_ours(&paths.failed);
+            return Ok(());
         }
         std::thread::sleep(Duration::from_millis(250));
     }
