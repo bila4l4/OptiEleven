@@ -76,7 +76,7 @@ fn file_name(program: &Path) -> String {
     program.file_name().unwrap_or_default().to_string_lossy().to_lowercase()
 }
 
-fn is_inside(file: &Path, folder: &Path) -> bool {
+pub(super) fn is_inside(file: &Path, folder: &Path) -> bool {
     let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
     lower(file).starts_with(lower(folder))
 }

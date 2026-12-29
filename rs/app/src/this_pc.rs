@@ -66,6 +66,7 @@ use crate::guard::Tools;
 use crate::key::{self, Key, Whose};
 use crate::net;
 use crate::shelf::{self, Asker, Shelf};
+use crate::spots::Spot;
 use crate::state::{Gone, Message, Page, Settings};
 use crate::updates::Around;
 use crate::worker::{Place, Say};
@@ -76,6 +77,8 @@ pub struct ThisPc {
     sys: RealSystem,
     catalog: Vec<Tweak>,
     admin: Option<Writer>,
+    /// The preferences, as this window knows them.
+    settings: Settings,
 }
 
 impl ThisPc {
@@ -88,6 +91,7 @@ impl ThisPc {
             sys: RealSystem::new(Box::new(|_, _| {})),
             catalog: built_in().tweaks,
             admin: None,
+            settings: settings(),
         }
     }
 }
@@ -117,6 +121,12 @@ pub fn open_icon() {
 pub fn open_window(small: bool) {
     ours::let_others_show();
     open_beside("OptiEleven.exe", if small { &["--small"] } else { &[] });
+}
+
+/// The whole one, there. One that is open already hears it from the new one, which leaves at once.
+pub fn open_at(spot: Spot) {
+    ours::let_others_show();
+    open_beside("OptiEleven.exe", &["--page", spot.word()]);
 }
 
 /// The preferences, also the ones of older versions.
@@ -468,7 +478,8 @@ impl Place for ThisPc {
     fn save(&mut self, settings: &Settings) {
         // a preference that cannot be kept is not worth a message: it counts until the window closes
         if let Some(folders) = &self.folders {
-            let _ = settings.save(&folders.user);
+            let _ = settings.save_changes(&self.settings, &folders.user);
+            self.settings = settings.clone();
             ours::tell_icon();
         }
     }

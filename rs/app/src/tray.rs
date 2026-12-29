@@ -1,5 +1,7 @@
 //! The icon next to the clock, as Settings shows it, and the small window that it opens.
 
+use crate::spots::Spot;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayMessage {
     /// Of the threads: whether it opens with Windows, now.
@@ -12,6 +14,8 @@ pub enum TrayMessage {
     Keys(bool),
     Small,
     Whole,
+    /// The whole window, there.
+    At(Spot),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +25,7 @@ pub enum TrayWork {
     Start(bool),
     Small,
     Whole,
+    At(Spot),
 }
 
 #[derive(Debug, Default)]

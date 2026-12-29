@@ -69,7 +69,7 @@ fn work(
 /// Between two of them.
 const SPACE: f64 = 8.0;
 
-fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
+pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
     let bar = work(
         look,
         [

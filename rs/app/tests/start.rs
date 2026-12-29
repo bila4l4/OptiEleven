@@ -1,7 +1,7 @@
 //! The words of the command line.
 
 use optieleven_app::start::{Does, Start};
-use optieleven_app::state::Page;
+use optieleven_app::state::{Page, Theme};
 
 fn of(words: &str) -> Start {
     Start::of(words.split_whitespace().map(str::to_string))
@@ -42,6 +42,7 @@ fn the_installer_says_where_it_is() {
 fn the_made_up_one_takes_a_language() {
     let start = of("--demo ar --page home");
     assert_eq!((start.demo, start.language.as_deref()), (true, Some("ar")));
+    assert_eq!(of("--demo en --light").theme, Theme::Light);
 }
 
 #[test]

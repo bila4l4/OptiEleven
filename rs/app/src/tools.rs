@@ -205,6 +205,10 @@ impl Tools {
 pub fn words(tool: Tool) -> [&'static str; 2] {
     match tool {
         Tool::Cut => ["Recortar la pantalla", "captura pantallazo recortes snipping screenshot"],
+        Tool::Pictures => ["Carpeta de capturas", "pantallazos imagenes screenshots folder"],
+        Tool::Recorder => ["Grabadora de sonido", "voz microfono audio sound recorder"],
+        Tool::Translator => ["Traductor", "traducir idioma bing translate"],
+        Tool::Store => ["Microsoft Store", "tienda apps descargar store"],
         Tool::Calculator => ["Calculadora", "cuentas sumar calculator"],
         Tool::Tasks => ["Administrador de tareas", "procesos colgado cerrar taskmgr task manager"],
         Tool::Volume => ["Volumen de cada app", "sonido mezclador audio volume mixer"],

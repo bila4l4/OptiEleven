@@ -1,8 +1,10 @@
 //! The tools on this PC.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use optieleven_core::clean::places::Places;
@@ -10,6 +12,8 @@ use optieleven_core::clean::{self, Junk, Side};
 use optieleven_core::disk::bin::recycle;
 use optieleven_core::disk::same::{Found, forgotten, same};
 use optieleven_core::disk::{self, Drive, Going, Tree};
+use optieleven_core::files::answer::Defender;
+use optieleven_core::files::read::quick_scan;
 use optieleven_core::folders::Folders;
 use optieleven_core::fps::{self, Measure};
 use optieleven_core::icon::{self as beside_clock, startup_folder};
@@ -30,17 +34,20 @@ use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{self, Ending, Repair};
 use optieleven_core::sheet::Sheet;
 use optieleven_core::tools::defaults::{self, App as Opener, Apps, Kind};
+use optieleven_core::tools::running;
 use optieleven_core::tools::toolbox::Tool;
 
 use optieleven_core::session::person::{self, Closed, Mine, Running};
 use optieleven_core::session::{self, App, Kept};
 use optieleven_core::time;
 
+use crate::boost::Running as OpenOne;
 use crate::hands::{Hands, Opening};
 use crate::net::NetError;
 use crate::programs::{Installed, Origin};
 use crate::space::Where;
 use crate::speed::Speed;
+use crate::spots::Spot;
 use crate::updates::Around;
 use crate::{icon, speed, this_pc};
 
@@ -57,6 +64,8 @@ pub struct RealHands {
     secure: Option<PathBuf>,
     /// And where it keeps the servers of names that the person had.
     names: Option<PathBuf>,
+    /// The pictures of the programs that were seen open.
+    icons: Mutex<BTreeMap<PathBuf, Option<icon::Icon>>>,
 }
 
 impl RealHands {
@@ -69,6 +78,7 @@ impl RealHands {
             secure: folders.as_ref().map(|folders| folders.secure.clone()),
             names: folders.as_ref().map(|folders| folders.secure.join("dns.json")),
             windows: folders.map(|folders| folders.secure.join("uninstall")),
+            icons: Mutex::default(),
         }
     }
 }
@@ -259,6 +269,27 @@ impl Hands for RealHands {
 
     fn open_window(&self, small: bool) {
         this_pc::open_window(small);
+    }
+
+    fn open_at(&self, spot: Spot) {
+        this_pc::open_at(spot);
+    }
+
+    fn open_programs(&self) -> Vec<OpenOne> {
+        let mut icons = self.icons.lock().unwrap_or_else(PoisonError::into_inner);
+        let one = |open: running::Open| {
+            let icon = icons.entry(open.program.clone()).or_insert_with(|| icon::of(&open.program));
+            OpenOne { icon: icon.clone(), open }
+        };
+        running::all().into_iter().map(one).collect()
+    }
+
+    fn close_program(&self, program: &Path, wait: bool) -> bool {
+        if wait { running::close(program) } else { running::end(program) }
+    }
+
+    fn quick_scan(&self, stop: &AtomicBool) -> Defender {
+        quick_scan(&|| stop.load(Relaxed))
     }
 
     fn tools(&self) -> Vec<Tool> {

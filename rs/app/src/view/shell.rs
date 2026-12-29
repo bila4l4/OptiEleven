@@ -5,12 +5,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use optieleven_app::art;
+use optieleven_app::boost::{BoostMessage, BoostTab};
 use optieleven_app::check::CheckOrder;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
 use optieleven_app::hands::HandOrder;
 use optieleven_app::real_hands::RealHands;
 use optieleven_app::space::Thing;
+use optieleven_app::spots::Spot;
 use optieleven_app::state::{
     Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
 };
@@ -35,10 +37,16 @@ pub struct Options {
     pub demo: bool,
     /// `--demo ar`: in that language, because the made-up Windows keeps no preferences.
     pub language: Option<String>,
+    /// `--light`: also of the made-up one.
+    pub theme: Theme,
     /// `--small`: the one of the icon next to the clock.
     pub small: bool,
     /// `--page games`: where it opens.
     pub page: Option<Page>,
+    /// `--page clean.large`: a part of it.
+    pub part: Option<Spot>,
+    /// `--small --page apps`: a part of the small one.
+    pub tab: Option<BoostTab>,
     /// `--check`: it only has to be drawn.
     pub check: bool,
 }
@@ -115,7 +123,7 @@ impl Shell {
             .minimizable(false)
             .maximizable(false)
             .constraints(WindowConstraints {
-                min_width: Some(360.0),
+                min_width: Some(440.0),
                 min_height: Some(400.0),
                 ..WindowConstraints::default()
             });
@@ -123,12 +131,20 @@ impl Shell {
             visuals = visuals.initial_placement(place);
         }
         context.window_visuals(visuals);
-        let room = self.width - 32.0;
+        let room = self.width - small::MENU - 24.0;
         let state = &self.state;
         let look = Look { state, dark: self.dark, narrow: true, over: false, room, context };
-        let page = Border::new().padding(Thickness::new(16.0, 4.0, 16.0, 16.0));
+        let page = Border::new().padding(Thickness::new(4.0, 4.0, 20.0, 16.0));
         let page = ScrollViewer::new().content(page.content(small::page(&look)));
-        let page = Grid::new().grid_row(1).children((page, corner(&look)));
+        // a new part starts at its top
+        let page = Grid::new().grid_column(1).keyed_children([
+            KeyedView::new(state.boost().tab().word(), page),
+            KeyedView::new("corner", corner(&look)),
+        ]);
+        let page = Grid::new()
+            .grid_row(1)
+            .columns([GridLength::Pixel(small::MENU), GridLength::STAR])
+            .children((small::menu(&look), page));
         // the bar gives its text to the window too, and the icon looks for that one
         let bar = TitleBar::new().title(ours::SMALL).icon(logo(look.dark));
         Grid::new()
@@ -175,6 +191,7 @@ impl Component for Shell {
         let settings = if made_up {
             Settings {
                 language: options.language.clone(),
+                theme: options.theme,
                 steam: Some(true),
                 popups: true,
                 defaults: true,
@@ -185,8 +202,11 @@ impl Component for Shell {
         };
         let mut state = State::new(built_in().tweaks, settings, &windows_language());
         if options.small {
-            for order in state.update(Message::Small) {
-                orders.send(order);
+            let tab = options.tab.map(|tab| Message::Boost(BoostMessage::Tab(tab)));
+            for message in std::iter::once(Message::Small).chain(tab) {
+                for order in state.update(message) {
+                    orders.send(order);
+                }
             }
             return Self::with(state, orders, small::WIDTH);
         }
@@ -201,8 +221,17 @@ impl Component for Shell {
         orders.send(Order::Files(FileOrder::LookForKey));
         orders.send(Order::Check(CheckOrder::LookAround));
         orders.send(Order::Hand(HandOrder::Update(UpdateWork::LookAround)));
-        for order in state.update(Message::Go(options.page.unwrap_or(Page::Home))) {
+        let first = Message::Go(options.page.unwrap_or(Page::Home));
+        for order in state.update(options.part.map_or(first, Message::Place)) {
             orders.send(order);
+        }
+        if !made_up {
+            let to = context.completion();
+            ours::hear_places(move |place| {
+                if let Some(spot) = Spot::numbered(place) {
+                    let _ = to.clone().complete(Event::State(Message::Place(spot)));
+                }
+            });
         }
         Self::with(state, orders, 1180.0)
     }

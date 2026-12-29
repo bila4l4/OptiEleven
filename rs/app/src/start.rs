@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use crate::state::Page;
+use crate::boost::BoostTab;
+use crate::spots::Spot;
+use crate::state::{Page, Theme};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Does {
@@ -27,8 +29,14 @@ pub struct Start {
     /// The floating bar alone, to see it. Only the made-up one takes it: the real one is of the icon.
     pub bar: bool,
     pub page: Option<Page>,
+    /// A part of that page.
+    pub part: Option<Spot>,
+    /// The same, in the small window.
+    pub tab: Option<BoostTab>,
     /// Only the made-up one takes it.
     pub language: Option<String>,
+    /// `--light` or `--dark`. Also of the made-up one, to take its pictures.
+    pub theme: Theme,
 }
 
 impl Start {
@@ -40,10 +48,15 @@ impl Start {
             match word.to_lowercase().as_str() {
                 "--demo" => start.demo = true,
                 "--small" => start.small = true,
+                "--light" => start.theme = Theme::Light,
+                "--dark" => start.theme = Theme::Dark,
                 "--bar" => start.bar = true,
                 "--check" => start.does = Does::Check,
                 "--page" | "-page" => {
-                    start.page = words.next().and_then(|name| Page::named(&name));
+                    let name = words.next().unwrap_or_default();
+                    start.tab = BoostTab::named(&name);
+                    start.part = Spot::named(&name);
+                    start.page = start.part.map(Spot::page).or_else(|| Page::named(&name));
                 }
                 "--setup" => {
                     if let Some(setup) = words.next() {
@@ -55,6 +68,12 @@ impl Start {
                 word if word.starts_with('-') => {}
                 word => start.language = Some(word.into()),
             }
+        }
+        // both windows have words like "home"
+        if start.small {
+            (start.page, start.part) = (None, None);
+        } else {
+            start.tab = None;
         }
         if removes {
             start.does = Does::Remove { quiet };

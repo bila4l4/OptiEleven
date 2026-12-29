@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicU64};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use optieleven_core::check::facts::From;
@@ -14,6 +14,7 @@ use optieleven_core::disk::kinds::Kind as FileKind;
 use optieleven_core::disk::same::{Found, first_the_one_that_stays, largest};
 use optieleven_core::disk::{Drive, File, Folder, Going, Tree};
 use optieleven_core::fake::FakePrograms;
+use optieleven_core::files::answer::Defender;
 use optieleven_core::fps::{Drawn, Load, Measure};
 use optieleven_core::live::{Memory, Seen};
 use optieleven_core::meter::{Disk, Graphics, Pulse};
@@ -36,14 +37,17 @@ use optieleven_core::session::person::{Closed, Mine, Running};
 use optieleven_core::time;
 use optieleven_core::tools::defaults::{App, Apps, Kept as KeptApps, Kind as Opened};
 use optieleven_core::tools::popups::{Blocked, Key, Notes, Seen as SeenWindow};
+use optieleven_core::tools::running::Open;
 use optieleven_core::tools::toolbox::Tool;
 use tempfile::TempDir;
 
+use crate::boost::Running as OpenOne;
 use crate::hands::{Hands, Opening};
 use crate::icon;
 use crate::programs::{Installed, Origin, logo};
 use crate::space::Where;
 use crate::speed::{Phase, Speed};
+use crate::spots::Spot;
 use crate::updates::Around;
 
 /// What the administrator program has changed.
@@ -69,6 +73,8 @@ pub struct DemoHands {
     /// So that the numbers that come and go are not always the same.
     beat: AtomicU64,
     starts: AtomicBool,
+    /// The programs that are open, with what they use.
+    open: Mutex<Vec<Open>>,
     /// Where the icon would write what it notes.
     notes: TempDir,
 }
@@ -80,6 +86,7 @@ impl DemoHands {
         note(notes.path());
         Self {
             notes,
+            open: Mutex::new(open_programs()),
             pace,
             cleaned: Mutex::default(),
             programs: programs(pace, true),
@@ -108,6 +115,30 @@ impl DemoHands {
 
 fn app(id: &str, name: &str) -> App {
     App { id: id.into(), name: name.into() }
+}
+
+/// Another window of the made-up PC, with the same words that opened this one. The tests have no window to open.
+fn another(what: &[&str]) {
+    let own = std::env::current_exe().ok().filter(|own| own.ends_with("OptiEleven.exe"));
+    let Some(own) = own else { return };
+    let language = std::env::args().skip(1).find(|word| !word.starts_with('-'));
+    let _ = std::process::Command::new(own).arg("--demo").args(language).args(what).spawn();
+}
+
+fn open_programs() -> Vec<Open> {
+    [
+        ("Brave", "brave.exe", 1_430_000_000),
+        ("Discord", "discord.exe", 612_000_000),
+        ("Steam", "steam.exe", 388_000_000),
+        ("Spotify", "spotify.exe", 274_000_000),
+        ("Orbit Writer", "writer.exe", 121_000_000),
+    ]
+    .map(|(name, file, bytes)| Open {
+        name: name.into(),
+        program: Path::new(r"C:\Programs").join(file),
+        bytes,
+    })
+    .into()
 }
 
 fn apps_of_now() -> Apps {
@@ -680,7 +711,39 @@ impl Hands for DemoHands {
         self.starts.store(on, Relaxed);
     }
 
-    fn open_window(&self, _: bool) {}
+    fn open_window(&self, small: bool) {
+        another(if small { &["--small"] } else { &[] });
+    }
+
+    fn open_at(&self, spot: Spot) {
+        another(&["--page", spot.word()]);
+    }
+
+    fn open_programs(&self) -> Vec<OpenOne> {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        open.into_iter().map(|open| OpenOne { icon: picture("notepad.exe"), open }).collect()
+    }
+
+    /// One stays, as if it asked whether something is saved.
+    fn close_program(&self, program: &Path, wait: bool) -> bool {
+        std::thread::sleep(self.pace * 2);
+        if wait && program.ends_with("writer.exe") {
+            return false;
+        }
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.retain(|one| one.program != program);
+        true
+    }
+
+    fn quick_scan(&self, stop: &AtomicBool) -> Defender {
+        for _ in 0..12 {
+            if stop.load(Relaxed) {
+                break;
+            }
+            std::thread::sleep(self.pace);
+        }
+        Defender::Clean
+    }
 
     fn tools(&self) -> Vec<Tool> {
         Tool::ALL.into()

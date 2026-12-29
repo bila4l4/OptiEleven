@@ -1,8 +1,16 @@
-//! The small window of the icon next to the clock: what is done in a moment, before and after playing.
+//! The small window of the icon next to the clock: everything that is done in a moment. What needs more room opens in the whole one.
 
+use optieleven_app::art;
+use optieleven_app::boost::{BoostMessage, BoostTab, Running, Scan, scan_words};
 use optieleven_app::play::Doing;
-use optieleven_app::state::Message;
+use optieleven_app::programs::ProgramTab;
+use optieleven_app::repair::RepairTab;
+use optieleven_app::space::CleanTab;
+use optieleven_app::spots::Spot;
+use optieleven_app::state::{Message, Page, Tab};
+use optieleven_app::tools::ToolTab;
 use optieleven_app::tray::TrayMessage;
+use optieleven_core::check::rules::Place;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -10,15 +18,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows_reactor::*;
 
-use super::clean::amount;
+use super::clean::{amount, written};
 use super::home::rings;
 use super::play::{going, measure, memory, result, start};
-use super::programs::bad;
-use super::{Look, card, quiet};
+use super::programs::{bad, beside_ring, waiting};
+use super::settings::switch;
+use super::shell::Event;
+use super::{Look, art as drawing, card, picture, quiet, strong, tools};
 
 /// Its content, in points. The rest of the pages use what fits.
-pub const WIDTH: f64 = 420.0;
-pub const HEIGHT: f64 = 640.0;
+pub const WIDTH: f64 = 500.0;
+pub const HEIGHT: f64 = 720.0;
+/// Its parts, one under the other.
+pub const MENU: f64 = 96.0;
 
 /// The corner of the screen where the icon is, over the taskbar.
 pub fn beside_the_clock() -> Option<WindowPlacement> {
@@ -38,19 +50,328 @@ pub fn beside_the_clock() -> Option<WindowPlacement> {
     (width > 0 && height > 0).then_some(WindowPlacement { x, y, width, height, maximized: false })
 }
 
-fn now(look: &Look) -> View {
-    // the disk is below, with what can be cleaned
+// ---------- the parts
+
+fn drawing_of(tab: BoostTab) -> &'static str {
+    art::of_page(match tab {
+        BoostTab::Home => Page::Home,
+        BoostTab::Protect => Page::Files,
+        BoostTab::Space => Page::Clean,
+        BoostTab::Apps => Page::Programs,
+        BoostTab::Tools => Page::Tools,
+        BoostTab::Play => Page::Games,
+    })
+}
+
+pub fn menu(look: &Look) -> View {
+    let one = |tab: BoostTab| {
+        let name = look.t(tab.name());
+        let text = TextBlock::new()
+            .text(name.clone())
+            .font_size(12.0)
+            .horizontal_alignment(HorizontalAlignment::Center);
+        let inside = StackPanel::new()
+            .spacing(4.0)
+            .margin(Thickness::new(0.0, 8.0, 0.0, 8.0))
+            .children((drawing(drawing_of(tab), 26.0), text));
+        DataItem::new(tab.word(), name).content(inside)
+    };
+    let list = ListView::new()
+        .automation_id("parts")
+        .automation_name(look.t("Apartados"))
+        .selection_mode(ListViewSelectionMode::Single)
+        .selected_index(BoostTab::ALL.iter().position(|tab| *tab == look.state.boost().tab()))
+        .items(BoostTab::ALL.map(one))
+        .on_selection_changed(look.context.callback(|index: Option<usize>| {
+            let tab = index.and_then(|index| BoostTab::ALL.get(index));
+            tab.map_or(Event::Nothing, |tab| Event::State(says(BoostMessage::Tab(*tab))))
+        }));
+    let settings = Button::new()
+        .automation_id("settings")
+        .automation_name(look.t("Configuración"))
+        .horizontal_alignment(HorizontalAlignment::Center)
+        .grid_row(1)
+        .margin(Thickness::new(0.0, 0.0, 0.0, 14.0))
+        .on_click(look.does(at(Spot::In(Page::Settings))))
+        .content(drawing(art::of_page(Page::Settings), 24.0))
+        .tooltip(look.t("Configuración"));
+    Grid::new().rows([GridLength::STAR, GridLength::Auto]).children((list, settings)).into()
+}
+
+fn says(message: BoostMessage) -> Message {
+    Message::Boost(message)
+}
+
+fn at(spot: Spot) -> Message {
+    Message::Tray(TrayMessage::At(spot))
+}
+
+pub fn page(look: &Look) -> View {
+    let tab = look.state.boost().tab();
+    let title = TextBlock::new()
+        .text(look.t(tab.name()))
+        .font_family("Segoe UI Variable Display")
+        .font_size(22.0)
+        .font_weight(FontWeight::SEMI_BOLD)
+        .automation_heading_level(AutomationHeadingLevel::Level1);
+    let mut parts = vec![KeyedView::new("title", title)];
+    match tab {
+        BoostTab::Home => home(look, &mut parts),
+        BoostTab::Protect => protect(look, &mut parts),
+        BoostTab::Space => space(look, &mut parts),
+        BoostTab::Apps => apps(look, &mut parts),
+        BoostTab::Tools => tools::shortcuts(look, look.state.tools(), &mut parts),
+        BoostTab::Play => play(look, &mut parts),
+    }
+    StackPanel::new().spacing(8.0).keyed_children(parts).into()
+}
+
+/// A row that takes the person somewhere: all of it can be pressed.
+fn way(look: &Look, id: &str, [icon, name, more]: [&str; 3], does: Message) -> KeyedView {
+    let (name, more) = (look.t(name), look.t(more));
+    let texts = StackPanel::new()
+        .spacing(1.0)
+        .grid_column(1)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((strong(name.clone()), quiet(more.clone())));
+    let right = look.state.words().right_to_left();
+    let arrow = FontIcon::new()
+        .glyph(if right { "\u{E76B}" } else { "\u{E76C}" })
+        .font_size(12.0)
+        .opacity(0.6)
+        .grid_column(2);
+    let inside = Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
+        .column_spacing(14.0)
+        .children((drawing(icon, 32.0), texts, arrow));
+    let button = Button::new()
+        .automation_id(id)
+        .automation_name(format!("{name}. {more}"))
+        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .horizontal_content_alignment(HorizontalAlignment::Stretch)
+        .min_height(58.0)
+        .padding(Thickness::new(14.0, 8.0, 14.0, 8.0))
+        .on_click(look.does(does))
+        .content(inside);
+    KeyedView::new(id, button)
+}
+
+/// A row with something at its end.
+fn line(icon: impl Into<View>, name: String, more: TextBlock, end: impl Into<View>) -> View {
+    let texts = StackPanel::new()
+        .spacing(1.0)
+        .grid_column(1)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((strong(name), more));
+    let end =
+        Border::new().grid_column(2).vertical_alignment(VerticalAlignment::Center).content(end);
+    let inside = Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
+        .column_spacing(14.0)
+        .children((icon.into(), texts, end));
+    card(inside).padding(Thickness::new(14.0, 10.0, 14.0, 10.0)).into()
+}
+
+fn home(look: &Look, parts: &mut Vec<KeyedView>) {
+    // the disk is in its own part
     let all = rings(look).into_iter().take(3).enumerate();
     let all = all.map(|(at, ring)| {
         KeyedView::new(at.to_string(), Border::new().grid_column(at as i32).content(ring))
     });
-    card(Grid::new().columns([GridLength::STAR; 3]).keyed_children(all)).into()
+    let now = card(Grid::new().columns([GridLength::STAR; 3]).keyed_children(all));
+    parts.push(KeyedView::new("now", now));
+    parts.push(KeyedView::new("memory", memory(look, look.state.play().session())));
+    let alone = look.t("Liberar la memoria sola");
+    let more = quiet(look.t("Cuando quede poca."));
+    let on = look.state.settings().low_memory;
+    let end = switch(look, "Liberar la memoria sola", "low-memory", on, |on| {
+        Message::Tray(TrayMessage::LowMemory(on))
+    });
+    parts.push(KeyedView::new("alone", line(drawing("bolt", 32.0), alone, more, end)));
+    parts.push(way(
+        look,
+        "check",
+        [art::of_page(Page::Check), "Revisar mi PC", "Busca problemas y te dice cómo arreglarlos."],
+        at(Spot::In(Page::Check)),
+    ));
+    let open = look.state.boost().programs().map_or(0, <[Running]>::len);
+    let count = look.state.with("Abiertos ahora: {0}", &[&open.to_string()]);
+    parts.push(way(
+        look,
+        "open-programs",
+        ["window", "Programas abiertos", &count],
+        says(BoostMessage::Tab(BoostTab::Apps)),
+    ));
+    let whole = Button::new()
+        .automation_id("whole")
+        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .on_click(look.does(Message::Tray(TrayMessage::Whole)))
+        .content(look.t("Abrir OptiEleven"));
+    parts.push(KeyedView::new("whole", whole));
 }
 
-pub fn page(look: &Look) -> View {
+fn protect(look: &Look, parts: &mut Vec<KeyedView>) {
+    let scan = look.state.boost().scan();
+    let is_going = *scan == Scan::Going;
+    let (word, does) =
+        if is_going { ("Parar", BoostMessage::StopScan) } else { ("Analizar", BoostMessage::Scan) };
+    let button =
+        Button::new().automation_id("scan").on_click(look.does(says(does))).content(look.t(word));
+    let end = beside_ring(button, is_going.then(|| look.t("Analizando…")));
+    let more =
+        quiet(look.t(scan_words(scan))).automation_live_setting(AutomationLiveSetting::Polite);
+    let row = line(drawing("shield", 32.0), look.t("Buscar virus"), more, end);
+    parts.push(KeyedView::new("scan", row));
+    let ways = [
+        (
+            "file",
+            ["document", "Revisar un archivo", "Antes de abrir algo que has descargado."],
+            at(Spot::In(Page::Files)),
+        ),
+        (
+            "security",
+            ["lock", "Seguridad de Windows", "Antivirus, firewall y cuenta."],
+            Message::Open(Place::Security),
+        ),
+        (
+            "updates",
+            ["sync", "Windows Update", "Busca actualizaciones de Windows."],
+            Message::Open(Place::Updates),
+        ),
+        (
+            "popups",
+            ["bell_off", "Ventanas molestas", "Cierra las que salen solas."],
+            at(Spot::Tools(ToolTab::Popups)),
+        ),
+        (
+            "defaults",
+            ["pushpin", "Apps predeterminadas", "Te avisa si algo las cambia."],
+            at(Spot::Tools(ToolTab::Defaults)),
+        ),
+        (
+            "net",
+            ["globe", "Internet", "Velocidad, cortes y DNS."],
+            at(Spot::Repair(RepairTab::Net)),
+        ),
+        (
+            "fix",
+            ["hammer", "Reparar Windows", "Archivos dañados, iconos, barra de tareas y más."],
+            at(Spot::Repair(RepairTab::Fix)),
+        ),
+    ];
+    parts.extend(ways.map(|(id, texts, does)| way(look, id, texts, does)));
+}
+
+fn space(look: &Look, parts: &mut Vec<KeyedView>) {
+    if let Some(disk) = look.state.home().pulse().disk.filter(|disk| disk.size > 0) {
+        let percent = (100.0 * (disk.size - disk.free) as f64 / disk.size as f64).round();
+        let left = look.state.with("{0} libres", &[&written(look, disk.free)]);
+        let name = look.t("Disco");
+        let bar = ProgressBar::new()
+            .maximum(100.0)
+            .value(percent)
+            .automation_name(format!("{name}: {percent} %"));
+        let head = Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .children((strong(name), quiet(left).grid_column(1)));
+        let disk = card(StackPanel::new().spacing(8.0).children((head, bar)));
+        parts.push(KeyedView::new("disk", disk));
+    }
+    parts.push(KeyedView::new("clean", amount(look, look.state.clean())));
+    let ways = [
+        (
+            "large",
+            [
+                "folder_search",
+                "Archivos grandes y descargas",
+                "Los que más ocupan y los olvidados.",
+            ],
+            at(Spot::Clean(CleanTab::Large)),
+        ),
+        (
+            "same",
+            ["folder_files", "Archivos repetidos", "Las copias que sobran."],
+            at(Spot::Clean(CleanTab::Same)),
+        ),
+        (
+            "map",
+            ["drive", "Qué ocupa el disco", "Carpeta por carpeta."],
+            at(Spot::Clean(CleanTab::Disk)),
+        ),
+        (
+            "sense",
+            ["magic_wand", "Limpieza automática", "La de Windows, en Configuración."],
+            Message::Open(Place::Storage),
+        ),
+    ];
+    parts.extend(ways.map(|(id, texts, does)| way(look, id, texts, does)));
+}
+
+fn apps(look: &Look, parts: &mut Vec<KeyedView>) {
+    let ways = [
+        (
+            "remove",
+            ["wastebasket", "Desinstalar programas", "También lo que dejan atrás."],
+            at(Spot::Programs(ProgramTab::Remove)),
+        ),
+        (
+            "update",
+            ["sync", "Actualizar programas", "Todos a la vez."],
+            at(Spot::Programs(ProgramTab::Update)),
+        ),
+        (
+            "install",
+            ["store", "Instalar programas", "Los más usados, sin buscar en webs."],
+            at(Spot::Programs(ProgramTab::Install)),
+        ),
+        (
+            "startup",
+            ["power", "Programas al iniciar", "Los que se abren con Windows."],
+            at(Spot::Optimize(Tab::Startup)),
+        ),
+    ];
+    parts.extend(ways.map(|(id, texts, does)| way(look, id, texts, does)));
+    let head = strong(look.t("Programas abiertos"))
+        .automation_heading_level(AutomationHeadingLevel::Level2)
+        .margin(Thickness::new(0.0, 8.0, 0.0, 0.0));
+    parts.push(KeyedView::new("open", head));
+    match look.state.boost().programs() {
+        None => parts.push(KeyedView::new("wait", waiting(look, "Buscando…"))),
+        Some([]) => {
+            parts.push(KeyedView::new("none", quiet(look.t("No hay ninguno abierto."))));
+        }
+        Some(all) => parts.extend(all.iter().map(|one| running(look, one))),
+    }
+}
+
+fn running(look: &Look, one: &Running) -> KeyedView {
+    let boost = look.state.boost();
+    let program = one.open.program.clone();
+    let (closes, stays) = (boost.is_closing(&one.open), boost.stays(&one.open));
+    let more = if stays {
+        look.t("Sigue abierto: quizá pregunta si guardas algo. Si lo fuerzas, se pierde lo que no guardaste.")
+    } else {
+        written(look, one.open.bytes)
+    };
+    let (word, does) = if stays {
+        ("Forzar", BoostMessage::End(program.clone()))
+    } else {
+        ("Cerrar", BoostMessage::Close(program.clone()))
+    };
+    let word = look.t(word);
+    let button = Button::new()
+        .automation_name(format!("{word}: {}", one.open.name))
+        .is_enabled(!closes)
+        .on_click(look.does(says(does)))
+        .content(word);
+    let end = beside_ring(button, closes.then(|| look.t("Cerrando…")));
+    let icon = picture(one.icon.as_ref(), 32.0);
+    let row = line(icon, one.open.name.clone(), quiet(more), end);
+    KeyedView::new(program.to_string_lossy().into_owned(), row)
+}
+
+fn play(look: &Look, parts: &mut Vec<KeyedView>) {
     let (session, fps) = (look.state.play().session(), look.state.play().fps());
-    let mut parts =
-        vec![KeyedView::new("now", now(look)), KeyedView::new("memory", memory(look, session))];
     parts.push(match session.on() {
         Some(on) => KeyedView::new("on", going(look, session, on)),
         None => KeyedView::new("off", start(look, session)),
@@ -68,12 +389,10 @@ pub fn page(look: &Look) -> View {
     if let Some(newest) = fps.all().and_then(|all| all.first()) {
         parts.push(KeyedView::new("newest", result(look, fps, newest)));
     }
-    parts.push(KeyedView::new("clean", amount(look, look.state.clean())));
-    let whole = Button::new()
-        .automation_id("whole")
-        .horizontal_alignment(HorizontalAlignment::Stretch)
-        .on_click(look.does(Message::Tray(TrayMessage::Whole)))
-        .content(look.t("Abrir OptiEleven"));
-    parts.push(KeyedView::new("whole", whole));
-    StackPanel::new().spacing(10.0).keyed_children(parts).into()
+    parts.push(way(
+        look,
+        "games",
+        [art::of_page(Page::Games), "Mis juegos", "Cómo irá cada uno en tu PC."],
+        at(Spot::In(Page::Games)),
+    ));
 }

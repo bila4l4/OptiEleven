@@ -124,14 +124,17 @@ pub fn shelf(folder: &Arc<TempDir>) -> Shelf {
     }
 }
 
-/// Without a pace it does not go to the network.
+/// Without a pace it does not go to the network. With `OPTIELEVEN_DRAWN` neither: the covers of the pictures of the website are
+/// ours, not the ones of the games.
 pub fn asker(pace: Duration) -> Asker {
     let games = games();
+    let drawn = std::env::var_os("OPTIELEVEN_DRAWN").is_some();
     let get = move |url: &str, most: usize| {
         std::thread::sleep(pace / 4);
         let is_store = url.contains("store.steampowered.com");
         if !is_store
             && !pace.is_zero()
+            && !drawn
             && let Ok(picture) = net::get(url, most)
         {
             return Ok(picture);

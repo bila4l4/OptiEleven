@@ -1,5 +1,6 @@
 //! What a file of this PC says of itself. It is only read, never changed, moved or opened as a program.
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Read;
 use std::os::windows::process::CommandExt;
@@ -172,7 +173,26 @@ pub fn scan(path: &Path, stop: &dyn Fn() -> bool) -> Defender {
         return Defender::Off;
     }
     let Some(program) = program() else { return Defender::Failed };
-    let (code, output) = run(&program, path, stop);
+    // the path is an argument of its own, never part of a command
+    let what = [
+        "-ScanType".as_ref(),
+        "3".as_ref(),
+        "-File".as_ref(),
+        path.as_os_str(),
+        "-DisableRemediation".as_ref(),
+    ];
+    let (code, output) = run(&program, &what, Duration::from_secs(10 * 60), stop);
+    defender::read(code, &output)
+}
+
+/// The places where a virus usually is, as the button of Windows Security does. What it finds, Defender puts away by itself.
+pub fn quick_scan(stop: &dyn Fn() -> bool) -> Defender {
+    if !is_active() {
+        return Defender::Off;
+    }
+    let Some(program) = program() else { return Defender::Failed };
+    let what = ["-ScanType".as_ref(), "1".as_ref()];
+    let (code, output) = run(&program, &what, Duration::from_secs(60 * 60), stop);
     defender::read(code, &output)
 }
 
@@ -205,15 +225,17 @@ pub(crate) fn program() -> Option<PathBuf> {
     Some(newest.join(NAME))
 }
 
-fn run(program: &Path, path: &Path, stop: &dyn Fn() -> bool) -> (Option<i32>, String) {
+fn run(
+    program: &Path,
+    what: &[&OsStr],
+    most: Duration,
+    stop: &dyn Fn() -> bool,
+) -> (Option<i32>, String) {
     const NO_WINDOW: u32 = 0x0800_0000;
-    const MOST: Duration = Duration::from_secs(10 * 60);
     const EACH: Duration = Duration::from_millis(30);
-    // the path is an argument of its own, never part of a command
     let started = Command::new(program)
-        .args(["-Scan", "-ScanType", "3", "-File"])
-        .arg(path)
-        .arg("-DisableRemediation")
+        .arg("-Scan")
+        .args(what)
         .creation_flags(NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -232,7 +254,7 @@ fn run(program: &Path, path: &Path, stop: &dyn Fn() -> bool) -> (Option<i32>, St
     let code = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status.code(),
-            Ok(None) if !stop() && start.elapsed() < MOST => std::thread::sleep(EACH),
+            Ok(None) if !stop() && start.elapsed() < most => std::thread::sleep(EACH),
             Ok(None) | Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();

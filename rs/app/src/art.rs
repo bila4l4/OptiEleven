@@ -33,6 +33,10 @@ pub fn of_page(page: Page) -> &'static str {
 pub fn of_tool(tool: Tool) -> &'static str {
     match tool {
         Tool::Cut => "scissors",
+        Tool::Pictures => "picture",
+        Tool::Recorder => "microphone",
+        Tool::Translator => "globe",
+        Tool::Store => "store",
         Tool::Calculator => "calculator",
         Tool::Tasks => "list",
         Tool::Volume => "volume",

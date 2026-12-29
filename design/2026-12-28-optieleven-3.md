@@ -286,3 +286,24 @@ A new page, **Tools**, between Repair and History, with three tabs: Shortcuts, P
 - **Floating bar** (`rs/bar`): a small bar at the edge of the screen with the memory in use and buttons to free it, to cut the screen and to open the small window. It can be dragged and remembers where it is. It never takes the keyboard, and it hides with a game or a video on the whole screen. It is drawn without WinUI, so that the icon stays small. Everything that it does is also in the small window, which works with the keyboard and with a screen reader.
 
 The page only looks at the files of the icon while the person is in that tab (`app/src/tools.rs`). Turning any of the three on opens the icon if it is not there, and the page says so when the icon does not open with Windows.
+
+## The small window (2026-12-29)
+
+The owner wants the window of the icon to do everything that Microsoft PC Manager does, or more. PC Manager was only looked at from the outside, as any person sees it: nothing of it was decompiled, and nothing of it was copied. Every function here is ours.
+
+It has a menu at its side with six parts:
+
+- **Home**: processor, graphics and memory, free the memory now or by itself when there is little, check the PC, and how many programs are open.
+- **Protect**: quick scan with Microsoft Defender (`MpCmdRun.exe -Scan -ScanType 1`, it can be stopped), check a file, Windows Security, Windows Update, pop-up windows, default apps, internet, and repair Windows.
+- **Space**: how full the disk is, clean, large files and forgotten downloads, copies, what fills the disk, and the automatic cleanup of Windows.
+- **Apps**: uninstall, update, install, startup programs, and the programs that are open, with the memory that each one uses. *Close* asks the program as its X does. Only if it stays open after four seconds, the button becomes *Force*, and the row says that what was not saved is lost.
+- **Shortcuts**: the floating bar and the tools of Windows, now also the folder of the screenshots, the sound recorder, a translator (it opens the one of Bing in the browser) and the Microsoft Store.
+- **Play**: the game session and the measure of FPS, which PC Manager does not have.
+
+What needs room opens in the whole window, in its place: `--page clean.large`. If the whole window is open already, the new one tells it where to go through a hidden window (`OptiEleven Places`, only a number of a fixed list) and leaves.
+
+The list of open programs leaves out Windows, OptiEleven and the programs with administrator rights, which Windows does not let us close.
+
+Each window writes only the preferences that it changed, so that one does not undo what the other did.
+
+Left out on purpose: making Edge the default browser, how long each app is used (it would need to watch the person all day), the panel of AI agents, and the reminders about downloads.

@@ -1,16 +1,18 @@
 //! The windows of OptiEleven that are open. A copy in another folder is another program, and has its own.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, WPARAM,
+    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM,
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, EnumWindows, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, PostMessageW, RegisterWindowMessageW, SW_RESTORE, SW_SHOW, SetForegroundWindow,
-    ShowWindow, WM_CLOSE,
+    ASFW_ANY, AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW,
+    EnumWindows, GetMessageW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, PostMessageW,
+    RegisterClassW, RegisterWindowMessageW, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow,
+    WINDOW_EX_STYLE, WM_CLOSE, WNDCLASSW, WS_OVERLAPPED,
 };
 use windows::core::{BOOL, HSTRING, w};
 
@@ -19,6 +21,8 @@ use crate::processes::Handle;
 /// The titles of each one, the same in every language.
 pub const WINDOW: &str = "OptiEleven";
 pub const SMALL: &str = "OptiEleven Boost";
+/// Nobody sees this one either: through it, the small window tells the whole one what to show.
+const PLACES: &str = "OptiEleven Places";
 /// Nobody sees this window: it is the one that has the icon.
 pub const ICON: &str = "OptiEleven Icon";
 
@@ -112,6 +116,71 @@ pub fn show_soon(title: &str) -> bool {
     }
 }
 
+/// The window that is open already goes to that place. `place`: its number, that both know.
+pub fn go_soon(place: usize) -> bool {
+    const LONG: Duration = Duration::from_secs(10);
+    let start = Instant::now();
+    loop {
+        if let Some(window) = find(PLACES) {
+            window.post(to_place(), place);
+            return true;
+        }
+        if start.elapsed() > LONG {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Hears `go_soon` while the program lives. Any program of the person can send one, so it only chooses a page.
+pub fn hear_places(says: impl Fn(usize) + Send + 'static) {
+    type Says = Box<dyn Fn(usize)>;
+    thread_local! { static SAYS: RefCell<Option<Says>> = const { RefCell::new(None) }; }
+    unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if message == to_place() {
+            SAYS.with_borrow(|says| says.iter().for_each(|says| says(w.0)));
+            return LRESULT(0);
+        }
+        // SAFETY: what Windows gave, as it came.
+        unsafe { DefWindowProcW(window, message, w, l) }
+    }
+    std::thread::spawn(move || {
+        SAYS.set(Some(Box::new(says)));
+        let class = w!("OptiElevenPlaces");
+        // SAFETY: the texts and the function live as long as the program, and the window is of this thread.
+        unsafe {
+            let about =
+                WNDCLASSW { lpfnWndProc: Some(heard), lpszClassName: class, ..Default::default() };
+            RegisterClassW(&about);
+            let title = HSTRING::from(PLACES);
+            let look = WINDOW_EX_STYLE(0);
+            let window = CreateWindowExW(
+                look,
+                class,
+                &title,
+                WS_OVERLAPPED,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            );
+            let mut message = Default::default();
+            while window.is_ok() && GetMessageW(&mut message, None, 0, 0).0 > 0 {
+                DispatchMessageW(&message);
+            }
+        }
+    });
+}
+
+fn to_place() -> u32 {
+    // SAFETY: the text is fixed.
+    unsafe { RegisterWindowMessageW(w!("OptiEleven.Place")) }
+}
+
 /// The program that this one opens now can put its window in front.
 pub fn let_others_show() {
     // SAFETY: no pointers. If Windows says no, the window opens behind.
@@ -121,7 +190,7 @@ pub fn let_others_show() {
 /// The preferences changed: the icon reads them again.
 pub fn tell_icon() {
     if let Some(window) = find(ICON) {
-        window.post(changed());
+        window.post(changed(), 0);
     }
 }
 
@@ -148,11 +217,11 @@ impl Window {
 
     /// As its X does.
     pub fn close(self) {
-        self.post(WM_CLOSE);
+        self.post(WM_CLOSE, 0);
     }
 
-    fn post(self, message: u32) {
+    fn post(self, message: u32, what: usize) {
         // SAFETY: a window that is not there any more only makes it fail.
-        let _ = unsafe { PostMessageW(Some(self.handle()), message, WPARAM(0), LPARAM(0)) };
+        let _ = unsafe { PostMessageW(Some(self.handle()), message, WPARAM(what), LPARAM(0)) };
     }
 }

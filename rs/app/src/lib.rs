@@ -2,6 +2,7 @@
 
 pub mod art;
 pub mod blocks;
+pub mod boost;
 pub mod check;
 pub mod clean;
 #[cfg(feature = "demo")]

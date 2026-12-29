@@ -502,6 +502,57 @@ public static class Limited {
         $icon.WaitForExit(10000) | Should -BeTrue
     }
 
+    It 'the small window closes a program that is open, and opens the whole one where it is asked' {
+        # it asks before it closes, like one with something not saved
+        $program = Join-Path $env:RUNNER_TEMP 'Report.exe'
+        Add-Type -OutputAssembly $program -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System; using System.Windows.Forms;
+[assembly: System.Reflection.AssemblyTitle("Report")]
+class Report { [STAThread] static void Main() { var form = new Form { Text = "Report" }; form.FormClosing += (s, e) => e.Cancel = true; Application.Run(form); } }
+'@
+        # `Limited` is of the test of the blocked windows: with administrator rights nobody could close it
+        $report = Get-Process -Id ([Limited]::Start($program))
+        [void]$report.Handle
+        $small = Start-Process $Window -ArgumentList '--small' -PassThru
+        $whole = $Root
+        try {
+            $handle = Wait-For { $small.Refresh(); if (-not $small.HasExited) { [int64]$small.MainWindowHandle } }
+            $handle | Should -Not -BeNullOrEmpty
+            $script:Root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$handle)
+            foreach ($part in @('Protect', 'scan'), @('Space', 'large'), @('Shortcuts', 'bar'), @('Play', 'games'), @('Apps', 'startup')) {
+                Select-One $part[0]
+                [void](Find-Id $part[1])
+                Save-Picture "small-$($part[0])"
+            }
+            $close = Wait-For { Find-Button 'Close: Report' }
+            $close | Should -Not -BeNullOrEmpty
+            Push-Button $close
+            $force = Wait-For { Find-Button 'Force: Report' }
+            Save-Picture 'small-force'
+            $force | Should -Not -BeNullOrEmpty
+            $report.HasExited | Should -BeFalse
+            Push-Button $force
+            $report.WaitForExit(10000) | Should -BeTrue
+            Select-One 'Space'
+            Push-Button (Find-Id 'large')
+        }
+        finally {
+            $script:Root = $whole
+            if (-not $report.HasExited) { $report.Kill() }
+        }
+        $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Large files'
+        $there = Wait-For {
+            foreach ($one in $Root.FindAll('Descendants', $named)) {
+                $can = $null
+                if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can) -and $can.Current.IsSelected) { return $true }
+            }
+        }
+        Save-Picture 'small-to-whole'
+        [void]$small.CloseMainWindow()
+        $small.WaitForExit(10000) | Should -BeTrue
+        $there | Should -BeTrue
+    }
+
     It 'the administrator program does not answer another program' {
         $name = 'OptiEleven-' + [guid]::NewGuid().ToString('N')
         $pipe = New-Object IO.Pipes.NamedPipeServerStream $name, 'InOut', 1, 'Byte', 'Asynchronous'

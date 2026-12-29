@@ -8,6 +8,7 @@ use std::process::ExitCode;
 use std::sync::atomic::Ordering::Relaxed;
 
 use optieleven_app::setup::Job;
+use optieleven_app::spots::Spot;
 use optieleven_app::start::{Does, Start};
 use optieleven_app::state::Accent;
 use optieleven_app::this_pc;
@@ -55,8 +56,8 @@ fn ended(opened: &windows_core::Result<()>) -> ExitCode {
 }
 
 fn options(start: Start) -> Options {
-    let Start { demo, small, page, language, .. } = start;
-    Options { demo, language, small, page, check: false }
+    let Start { demo, small, page, part, tab, language, theme, .. } = start;
+    Options { demo, language, small, theme, page, part, tab, check: false }
 }
 
 fn our_colour() {
@@ -81,6 +82,9 @@ fn window(start: Start) -> ExitCode {
     let title = if start.small { ours::SMALL } else { ours::WINDOW };
     let only = (!start.demo).then(|| Lock::take(title));
     if matches!(only, Some(None)) {
+        if let Some(spot) = start.part.or(start.page.map(Spot::In)).filter(|_| !start.small) {
+            ours::go_soon(spot.number());
+        }
         ours::show_soon(title);
         return ExitCode::SUCCESS;
     }

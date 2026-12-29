@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use optieleven_core::clean::{Junk, Side};
 use optieleven_core::disk::same::{Found, largest};
 use optieleven_core::disk::{Drive, Going, Tree};
+use optieleven_core::files::answer::Defender;
 use optieleven_core::fps::Measure;
 use optieleven_core::live::Seen;
 use optieleven_core::meter::Pulse;
@@ -33,6 +34,7 @@ use optieleven_core::tools::defaults::{App, Apps, Kept as KeptApps, Kind};
 use optieleven_core::tools::popups::{Blocked, Notes};
 use optieleven_core::tools::toolbox::Tool;
 
+use crate::boost::{BoostMessage, BoostWork, Running as OpenOne};
 use crate::clean::CleanMessage;
 use crate::home::HomeMessage;
 use crate::icon::Icon;
@@ -43,6 +45,7 @@ use crate::repair::{Beat, RepairMessage, RepairWork};
 use crate::sheet::{SheetMessage, SheetWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::speed::Speed;
+use crate::spots::Spot;
 use crate::state::Message;
 use crate::tools::{ToolMessage, ToolWork};
 use crate::tray::{TrayMessage, TrayWork};
@@ -82,6 +85,7 @@ pub enum HandOrder {
     Program(ProgramWork),
     Repair(RepairWork),
     Tools(ToolWork),
+    Boost(BoostWork),
     Play(PlayWork),
     /// How the PC is, again and again until it is told that nobody looks.
     Pulse(bool),
@@ -140,6 +144,13 @@ pub trait Hands: Send + Sync + 'static {
     fn set_start(&self, on: bool);
     /// The small window, or the whole one.
     fn open_window(&self, small: bool);
+    /// The whole one, there.
+    fn open_at(&self, spot: Spot);
+    /// The programs that the person has open.
+    fn open_programs(&self) -> Vec<OpenOne>;
+    /// As its X does, or without waiting for it. Says if it is gone.
+    fn close_program(&self, program: &Path, wait: bool) -> bool;
+    fn quick_scan(&self, stop: &AtomicBool) -> Defender;
     fn copy(&self, text: &str) -> bool;
     fn reliability(&self);
     /// The programs that a session can close, and the session that was left on.
@@ -199,6 +210,8 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
         let mut game = Arc::new(AtomicBool::new(false));
         let mut pulse = Arc::new(AtomicBool::new(false));
         let mut tools = Arc::new(AtomicBool::new(false));
+        let mut open = Arc::new(AtomicBool::new(false));
+        let mut scan = Arc::new(AtomicBool::new(false));
         for order in received {
             let (hands, say) = (hands.clone(), say.clone());
             // only one look at a time
@@ -215,6 +228,8 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 HandOrder::Repair(RepairWork::Speed | RepairWork::StopSpeed) => Some(&mut test),
                 HandOrder::Play(PlayWork::Watch | PlayWork::Rest(_)) => Some(&mut game),
                 HandOrder::Pulse(_) => Some(&mut pulse),
+                HandOrder::Boost(BoostWork::Programs | BoostWork::Rest) => Some(&mut open),
+                HandOrder::Boost(BoostWork::Scan | BoostWork::StopScan) => Some(&mut scan),
                 HandOrder::Tools(
                     ToolWork::Popups
                     | ToolWork::Defaults { .. }
@@ -307,6 +322,9 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 HandOrder::Tools(work) => {
                     of_tools(&*hands, work, &stop, &|message| say(Message::Tools(message)));
                 }
+                HandOrder::Boost(work) => {
+                    of_boost(&*hands, work, &stop, &|message| say(Message::Boost(message)));
+                }
                 HandOrder::Profile(work) => {
                     let message = match work {
                         ProfileWork::Save(ids) => {
@@ -328,6 +346,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                         TrayWork::Small | TrayWork::Whole => {
                             return hands.open_window(work == TrayWork::Small);
                         }
+                        TrayWork::At(spot) => return hands.open_at(spot),
                     }
                     say(Message::Tray(TrayMessage::Starts(hands.starts())));
                 }
@@ -472,6 +491,30 @@ fn while_it_changes<T: PartialEq>(stop: &AtomicBool, read: impl Fn() -> T, say: 
 fn files_of_tools() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
     ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn of_boost(hands: &dyn Hands, work: BoostWork, stop: &AtomicBool, say: &dyn Fn(BoostMessage)) {
+    match work {
+        BoostWork::Programs => {
+            let look = || hands.open_programs();
+            while_it_changes(stop, look, |all| say(BoostMessage::Programs(all.clone())));
+        }
+        BoostWork::Rest | BoostWork::StopScan => {}
+        BoostWork::Close(program) => {
+            let gone = hands.close_program(&program, true);
+            say(BoostMessage::Closed(program, gone));
+        }
+        BoostWork::End(program) => {
+            let gone = hands.close_program(&program, false);
+            say(BoostMessage::Closed(program, gone));
+        }
+        BoostWork::Scan => {
+            let answer = hands.quick_scan(stop);
+            if !stop.load(Relaxed) {
+                say(BoostMessage::Scanned(answer));
+            }
+        }
+    }
 }
 
 fn of_tools(hands: &dyn Hands, work: ToolWork, stop: &AtomicBool, say: &dyn Fn(ToolMessage)) {

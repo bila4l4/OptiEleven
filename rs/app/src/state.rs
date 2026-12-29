@@ -22,6 +22,7 @@ use optieleven_core::size::size;
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
+use crate::boost::{Boost, BoostMessage, BoostTab, BoostWork};
 use crate::check::{Check, CheckMessage, CheckOrder};
 use crate::clean::{Clean, CleanMessage, CleanOrder};
 use crate::files::{FileMessage, FileOrder, Files};
@@ -178,6 +179,9 @@ pub enum Message {
     Updates(UpdateMessage),
     /// This window is the small one, of the icon next to the clock.
     Small,
+    Boost(BoostMessage),
+    /// Another window of ours asks to see that.
+    Place(Spot),
     Profile(ProfileMessage),
     /// A restore point, now.
     Point,
@@ -481,6 +485,18 @@ impl Settings {
         }
     }
 
+    /// Only what changed since `before`: the other window of ours can have changed the rest.
+    pub fn save_changes(&self, before: &Self, folder: &Path) -> std::io::Result<()> {
+        let (new, old) = (serde_json::to_value(self)?, serde_json::to_value(before)?);
+        let mut all = serde_json::to_value(Self::load(folder, &[]))?;
+        if let (Some(all), Some(new)) = (all.as_object_mut(), new.as_object()) {
+            for (name, value) in new.iter().filter(|(name, value)| old.get(name) != Some(value)) {
+                all.insert(name.clone(), value.clone());
+            }
+        }
+        serde_json::from_value::<Self>(all)?.save(folder)
+    }
+
     pub fn save(&self, folder: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(folder)?;
         // whole or nothing: a power cut must not leave half a file
@@ -524,6 +540,7 @@ pub struct State {
     home: Home,
     parts: Parts,
     tray: Tray,
+    boost: Boost,
     updates: Updates,
     point: Restore,
     games: Games,
@@ -550,6 +567,7 @@ impl State {
             home: Home::default(),
             parts: Parts::default(),
             tray: Tray::default(),
+            boost: Boost::default(),
             updates: Updates::default(),
             point: Restore::default(),
             games: Games::new(settings.steam == Some(true)),
@@ -646,6 +664,10 @@ impl State {
 
     pub fn tray(&self) -> &Tray {
         &self.tray
+    }
+
+    pub fn boost(&self) -> &Boost {
+        &self.boost
     }
 
     pub fn home(&self) -> &Home {
@@ -976,8 +998,18 @@ impl State {
                 let mut orders = self.do_clean(clean);
                 let play = self.play.enter_small();
                 orders.extend(self.do_play(play));
+                orders.extend(do_boost(self.boost.enter()));
                 return orders;
             }
+            Message::Boost(message) => {
+                let tools = message == BoostMessage::Tab(BoostTab::Tools);
+                let mut orders = do_boost(self.boost.update(message));
+                if tools {
+                    orders.extend(self.enter(Page::Tools));
+                }
+                return orders;
+            }
+            Message::Place(spot) => return self.go_to(spot),
             Message::Point if self.point == Restore::Making => {}
             Message::Point => {
                 self.point = Restore::Making;
@@ -1150,6 +1182,7 @@ impl State {
             }
             TrayMessage::Small => TrayWork::Small,
             TrayMessage::Whole => TrayWork::Whole,
+            TrayMessage::At(spot) => TrayWork::At(spot),
         };
         vec![Order::Hand(HandOrder::Tray(work))]
     }
@@ -1487,6 +1520,21 @@ impl State {
         vec![Order::Save(self.settings.clone())]
     }
 
+    fn go_to(&mut self, spot: Spot) -> Vec<Order> {
+        let mut orders = self.update(Message::Go(spot.page()));
+        orders.extend(self.update(match spot {
+            Spot::Parts => Message::Sheet(SheetMessage::Show(true)),
+            Spot::In(_) => return orders,
+            Spot::Games(tab) => Message::Play(PlayMessage::Tab(tab)),
+            Spot::Repair(tab) => Message::Repair(RepairMessage::Tab(tab)),
+            Spot::Clean(tab) => Message::Space(SpaceMessage::Tab(tab)),
+            Spot::Tools(tab) => Message::Tools(ToolMessage::Tab(tab)),
+            Spot::Optimize(tab) => Message::Pick(tab),
+            Spot::Programs(tab) => Message::Programs(ProgramMessage::Tab(tab)),
+        }));
+        orders
+    }
+
     fn choose(&mut self, text: &str) -> Vec<Order> {
         let mut all = self.suggestions();
         // whoever writes fast presses Enter before the last letters have come
@@ -1503,22 +1551,7 @@ impl State {
         self.wanted.clear();
         match found.target {
             Target::Page(page) => self.update(Message::Go(page)),
-            Target::Spot(spot) => {
-                let (page, tab) = match spot {
-                    Spot::Parts => (Page::Check, Message::Sheet(SheetMessage::Show(true))),
-                    Spot::In(page) => return self.update(Message::Go(page)),
-                    Spot::Games(tab) => (Page::Games, Message::Play(PlayMessage::Tab(tab))),
-                    Spot::Repair(tab) => (Page::Repair, Message::Repair(RepairMessage::Tab(tab))),
-                    Spot::Clean(tab) => (Page::Clean, Message::Space(SpaceMessage::Tab(tab))),
-                    Spot::Tools(tab) => (Page::Tools, Message::Tools(ToolMessage::Tab(tab))),
-                    Spot::Programs(tab) => {
-                        (Page::Programs, Message::Programs(ProgramMessage::Tab(tab)))
-                    }
-                };
-                let mut orders = self.update(Message::Go(page));
-                orders.extend(self.update(tab));
-                orders
-            }
+            Target::Spot(spot) => self.go_to(spot),
             Target::Tweak(id) => {
                 self.page = Page::Optimize;
                 self.only = Some(id);
@@ -2077,6 +2110,10 @@ fn wrap(orders: Vec<GameOrder>) -> Vec<Order> {
 
 fn hand(orders: Vec<HandOrder>) -> Vec<Order> {
     orders.into_iter().map(Order::Hand).collect()
+}
+
+fn do_boost(works: Vec<BoostWork>) -> Vec<Order> {
+    works.into_iter().map(|work| Order::Hand(HandOrder::Boost(work))).collect()
 }
 
 fn do_tools(works: Vec<ToolWork>) -> Vec<Order> {

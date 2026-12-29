@@ -8,7 +8,7 @@ use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::{self, RepairTab};
 use crate::space::CleanTab;
-use crate::state::Page;
+use crate::state::{Page, Tab};
 use crate::tools::{self, ToolTab};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,10 +18,65 @@ pub enum Spot {
     Clean(CleanTab),
     Programs(ProgramTab),
     Tools(ToolTab),
+    Optimize(Tab),
     /// What the PC is made of.
     Parts,
     /// Something of a page that has no parts.
     In(Page),
+}
+
+/// The parts of a page that another window of ours can ask for, with what is written after `--page`.
+const PARTS: [(&str, Spot); 12] = [
+    ("optimize.startup", Spot::Optimize(Tab::Startup)),
+    ("clean.junk", Spot::Clean(CleanTab::Junk)),
+    ("clean.large", Spot::Clean(CleanTab::Large)),
+    ("clean.same", Spot::Clean(CleanTab::Same)),
+    ("clean.disk", Spot::Clean(CleanTab::Disk)),
+    ("programs.install", Spot::Programs(ProgramTab::Install)),
+    ("programs.update", Spot::Programs(ProgramTab::Update)),
+    ("programs.remove", Spot::Programs(ProgramTab::Remove)),
+    ("repair.fix", Spot::Repair(RepairTab::Fix)),
+    ("repair.net", Spot::Repair(RepairTab::Net)),
+    ("tools.popups", Spot::Tools(ToolTab::Popups)),
+    ("tools.defaults", Spot::Tools(ToolTab::Defaults)),
+];
+
+impl Spot {
+    pub fn page(self) -> Page {
+        match self {
+            Self::Games(_) => Page::Games,
+            Self::Repair(_) => Page::Repair,
+            Self::Clean(_) => Page::Clean,
+            Self::Programs(_) => Page::Programs,
+            Self::Tools(_) => Page::Tools,
+            Self::Optimize(_) => Page::Optimize,
+            Self::Parts => Page::Check,
+            Self::In(page) => page,
+        }
+    }
+
+    /// What is written after `--page`. A part without a word of its own opens its page.
+    pub fn word(self) -> &'static str {
+        let part = PARTS.iter().find(|(_, spot)| *spot == self);
+        part.map_or_else(|| self.page().word(), |(word, _)| word)
+    }
+
+    /// Only the parts: `Page::named` knows the rest.
+    pub fn named(word: &str) -> Option<Self> {
+        PARTS.iter().find(|(name, _)| name.eq_ignore_ascii_case(word)).map(|(_, spot)| *spot)
+    }
+
+    /// How one window says it to another one.
+    pub fn number(self) -> usize {
+        let part = PARTS.iter().position(|(_, spot)| *spot == self);
+        let page = || Page::ALL.iter().position(|page| *page == self.page()).unwrap_or(0);
+        part.map_or_else(page, |part| Page::ALL.len() + part)
+    }
+
+    pub fn numbered(number: usize) -> Option<Self> {
+        let part = || PARTS.get(number.checked_sub(Page::ALL.len())?).map(|(_, spot)| *spot);
+        Page::ALL.get(number).map(|page| Self::In(*page)).or_else(part)
+    }
 }
 
 /// The name in Spanish, other words for it, and where it is.

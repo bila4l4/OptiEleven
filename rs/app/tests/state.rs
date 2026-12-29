@@ -460,12 +460,24 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         .chain(repairs())
         .chain(play())
         .chain(tools())
+        .chain(boost())
         .collect();
     for language in ["en", "fr", "ar"] {
         let words = optieleven_core::words::Words::new(language);
         let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();
         assert!(missing.is_empty(), "{language}: {missing:#?}");
     }
+}
+
+/// Of the small window.
+fn boost() -> Vec<&'static str> {
+    use optieleven_app::boost::{BoostTab, Scan, scan_words};
+    use optieleven_core::files::answer::Defender;
+    let ends = [Defender::Clean, Defender::Threat(None), Defender::Off, Defender::Failed];
+    let mut all: Vec<_> = BoostTab::ALL.map(BoostTab::name).into();
+    all.extend([Scan::Idle, Scan::Going].iter().map(scan_words));
+    all.extend(ends.into_iter().map(|end| scan_words(&Scan::Ended(end))));
+    all
 }
 
 /// Of the page of tools and of the floating bar.

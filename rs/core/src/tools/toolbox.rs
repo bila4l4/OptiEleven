@@ -2,15 +2,25 @@
 
 use std::path::PathBuf;
 
-use windows::Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR_COMMAND, AssocQueryStringW, ShellExecuteW};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::UI::Shell::{
+    ASSOCF_NONE, ASSOCSTR_COMMAND, AssocQueryStringW, FOLDERID_Screenshots, IShellItem,
+    SHCreateItemFromParsingName, ShellExecuteW,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, w};
 
+use crate::folders::known;
 use crate::real::system_folder;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tool {
     Cut,
+    /// The folder with the pictures of the screen.
+    Pictures,
+    Recorder,
+    Translator,
+    Store,
     Calculator,
     Tasks,
     Volume,
@@ -28,13 +38,20 @@ pub enum Tool {
 enum Opens {
     /// An address that Windows knows.
     Page(&'static str),
+    /// An app of the Store, by its name for Windows.
+    App(&'static str),
+    Folder(&'static windows::core::GUID),
     /// A file of the folder of the system.
     File(&'static str),
 }
 
 impl Tool {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 16] = [
         Self::Cut,
+        Self::Pictures,
+        Self::Recorder,
+        Self::Translator,
+        Self::Store,
         Self::Calculator,
         Self::Tasks,
         Self::Volume,
@@ -51,6 +68,11 @@ impl Tool {
     fn opens(self) -> Opens {
         match self {
             Self::Cut => Opens::Page("ms-screenclip:"),
+            Self::Pictures => Opens::Folder(&FOLDERID_Screenshots),
+            Self::Recorder => Opens::App("Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe!App"),
+            // Windows 11 does not have one of its own any more. Nothing is sent: the person writes there
+            Self::Translator => Opens::Page("https://www.bing.com/translator"),
+            Self::Store => Opens::Page("ms-windows-store:"),
             Self::Calculator => Opens::Page("calculator:"),
             Self::Volume => Opens::Page("ms-settings:apps-volume"),
             Self::NightLight => Opens::Page("ms-settings:nightlight"),
@@ -69,7 +91,9 @@ impl Tool {
     pub fn is_there(self) -> bool {
         match self.opens() {
             Opens::Page(page) if page.starts_with("ms-settings:") => true,
-            Opens::Page(page) => knows(page.trim_end_matches(':')),
+            Opens::Page(page) => page.split(':').next().is_some_and(knows),
+            Opens::App(name) => has_app(name),
+            Opens::Folder(id) => known(id).is_ok_and(|folder| folder.is_dir()),
             Opens::File(name) => file(name).is_some(),
         }
     }
@@ -78,6 +102,8 @@ impl Tool {
     pub fn open(self) -> bool {
         match self.opens() {
             Opens::Page(page) => open(page),
+            Opens::App(name) => has_app(name) && open(&place_of(name)),
+            Opens::Folder(id) => known(id).is_ok_and(|folder| open(&folder.to_string_lossy())),
             Opens::File(name) => file(name).is_some_and(|file| open(&file.to_string_lossy())),
         }
     }
@@ -85,6 +111,18 @@ impl Tool {
 
 fn file(name: &str) -> Option<PathBuf> {
     system_folder().ok().map(|folder| folder.join(name)).filter(|file| file.is_file())
+}
+
+fn place_of(app: &str) -> String {
+    format!(r"shell:AppsFolder\{app}")
+}
+
+fn has_app(app: &str) -> bool {
+    // SAFETY: no pointers. The folder of the apps needs it in this thread.
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    // SAFETY: the text lives through the call.
+    unsafe { SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(place_of(app)), None) }
+        .is_ok()
 }
 
 /// Some app opens these addresses.
@@ -122,7 +160,12 @@ mod tests {
         for tool in Tool::ALL {
             match tool.opens() {
                 Opens::File(name) => assert!(!name.contains(['\\', '/', ':', ' ']), "{name}"),
+                Opens::Page(page) if tool == Tool::Translator => {
+                    assert!(page.starts_with("https://www.bing.com/"), "{page}");
+                }
                 Opens::Page(page) => assert!(page.contains(':') && !page.contains("//"), "{page}"),
+                Opens::App(name) => assert!(!name.contains(['\\', '/', ':', ' ']), "{name}"),
+                Opens::Folder(_) => {}
             }
         }
     }
@@ -143,5 +186,15 @@ mod tests {
         }
         assert!(!knows("optieleven-nobody"));
         assert!(knows("https"));
+    }
+
+    /// Only reads. The ones of the Store can be taken out, so it only says what it found.
+    #[test]
+    #[ignore = "of this PC"]
+    fn what_this_pc_has() {
+        let there: Vec<_> = Tool::ALL.into_iter().filter(|tool| tool.is_there()).collect();
+        println!("{there:?}");
+        assert!(there.contains(&Tool::Tasks) && there.contains(&Tool::Devices));
+        assert!(!has_app("OptiEleven.Nothing_0000000000000!App"));
     }
 }
