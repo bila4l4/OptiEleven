@@ -186,7 +186,7 @@ A Cloudflare Worker on the free plan, in `server/` of the same repository. The k
 
 - `POST /check`: takes the facts of the report and the question, checks their shape and size, adds our instructions and calls the model. It does not take free instructions, so it is no use as a general AI.
 - `GET /file/<sha256>`: only a valid SHA-256.
-- **Limits**: 2 reports and 10 questions a week for each PC, a limit for each IP address and a daily total for everybody below the free amount.
+- **Limits**: 1 report and 3 questions a week for each PC, a limit for each IP address and a daily total for everybody below the free amount.
 - **No bill**: the account stays on the free plan, where Cloudflare refuses requests instead of charging.
 - **Kept**: counters, with a random number for each installation and a hash of the IP address, deleted after 8 days. Not the reports or the questions.
 - If the server is down, the app works without it.

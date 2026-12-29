@@ -242,7 +242,7 @@ async function tell(body = report(), { who = "0".repeat(32), ip = "1.2.3.4", typ
 test("gives the report to the AI, and its answer back", async () => {
     const { status, body } = await tell();
     assert.equal(status, 200);
-    assert.deepEqual(body, { answer: good_answer, left: { reports: 1, questions: 10 } });
+    assert.deepEqual(body, { answer: good_answer, left: { reports: 0, questions: 3 } });
     assert.equal(said.length, 1);
     const [system, user] = said[0].input.messages;
     assert.equal(system.role, "system");
@@ -266,24 +266,24 @@ test("only a report goes through", async () => {
     assert.equal((await tell(report(), { method: "GET" })).status, 405);
     assert.equal(said.length, 0);
     // and it did not count
-    assert.equal((await tell()).body.left.reports, 1);
+    assert.equal((await tell()).body.left.reports, 0);
 });
 
-test("two reports and ten questions a week for each installation", async () => {
+test("one report and three questions a week for each installation", async () => {
     const question = report({ question: "¿Por qué?" });
-    for (let i = 0; i < 2; i++) assert.equal((await tell()).status, 200);
+    assert.equal((await tell()).status, 200);
     const full = await tell();
     assert.deepEqual([full.status, full.body.error.message], [429, "yours"]);
-    for (let i = 9; i >= 0; i--) assert.deepEqual((await tell(question)).body.left, { reports: 0, questions: i });
+    for (let i = 2; i >= 0; i--) assert.deepEqual((await tell(question)).body.left, { reports: 0, questions: i });
     assert.equal((await tell(question)).status, 429);
     now = START + 6 * DAY;
     assert.equal((await tell()).status, 429);
     now = START + 7 * DAY;
-    assert.deepEqual((await tell()).body.left, { reports: 1, questions: 10 });
+    assert.deepEqual((await tell()).body.left, { reports: 0, questions: 3 });
 });
 
 test("three times that for each address, though the installation changes", async () => {
-    for (let i = 0; i < 6; i++) assert.equal((await tell(report(), { who: hex(i) })).status, 200);
+    for (let i = 0; i < 3; i++) assert.equal((await tell(report(), { who: hex(i) })).status, 200);
     const { status, body } = await tell(report(), { who: hex(7) });
     assert.deepEqual([status, body.error.message], [429, "yours"]);
 });
@@ -315,7 +315,7 @@ test("an answer that is not one does not count for the person", async () => {
         if (status === 429) assert.equal(found.body.error.message, "day");
     }
     model = () => ({ response: `\`\`\`json\n${JSON.stringify(good_answer)}\n\`\`\`` });
-    assert.deepEqual(await tell(), { status: 200, body: { answer: good_answer, left: { reports: 1, questions: 10 } } });
+    assert.deepEqual(await tell(), { status: 200, body: { answer: good_answer, left: { reports: 0, questions: 3 } } });
 });
 
 const spare = (content) => () => json(200, { choices: [{ message: { content } }] });
@@ -345,7 +345,7 @@ test("the one in reserve is not asked when the first one answers, or without its
     assert.equal((await tell()).status, 200);
     delete env.GROQ_KEY;
     model = used_up;
-    assert.equal((await tell()).status, 429);
+    assert.equal((await tell(report({ question: "¿Por qué?" }))).body.error.message, "day");
     assert.equal(asked.length, 0);
 });
 
@@ -360,7 +360,7 @@ test("when neither answers it does not count for the person", async () => {
         assert.deepEqual([status, body.error.message], [429, "day"]);
     }
     model = () => ({ response: good_answer });
-    assert.deepEqual((await tell()).body.left, { reports: 1, questions: 10 });
+    assert.deepEqual((await tell()).body.left, { reports: 0, questions: 3 });
 });
 
 test("the reserve has its own total for the day, after the one of the first", async () => {

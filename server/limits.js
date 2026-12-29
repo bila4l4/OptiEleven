@@ -9,7 +9,7 @@ const AI_A_DAY = 35;
 /** Groq gives 200,000 tokens and 100 questions a day, and one answer takes about 5,000 tokens. */
 const SPARE_A_DAY = 40;
 /** In seven days. In one house there can be several PCs. */
-const AI_EACH = { reports: 2, questions: 10 };
+const AI_EACH = { reports: 1, questions: 3 };
 const AI_ADDRESS_TIMES = 3;
 
 const MINUTE = 60 * 1000;

@@ -153,7 +153,7 @@ impl Doctor for DemoDoctor {
                 {"key": "screen-1", "why": "Example example example."},
             ],
         });
-        Ok((said.to_string(), Some(Left { reports: 1, questions: 8 })))
+        Ok((said.to_string(), Some(Left { reports: 0, questions: 3 })))
     }
 
     fn open(&self, _: Place) {}
