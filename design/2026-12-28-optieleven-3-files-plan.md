@@ -67,8 +67,8 @@ Without Defender and without VirusTotal, the last four lose 15. Words: Safe from
 - `Defender { Clean, Threat(Option<String>), Off, Failed }`, `defender::read(code, output) -> Defender`
 - `Engines { Known(Known { flagged, asked, first_seen: Option<u64> }), Unknown, NotAsked(NoAnswer) }`, `virustotal::read(json) -> Option<Known>`, `virustotal::is_key(text) -> bool`, `file_url(sha)`, `page_url(sha)`, `search_url(text) -> Result<String, &'static str>`
 
-- [ ] Tests: one for each line of the table and each limit of a word; Defender as the tests of 2.9 have it; names with two endings that are honest (`setup.v1.2.exe`, `archive.tar.gz`); links as in 2.9 (`#` is cut, spaces are refused, 2048 at most); the numbers of VirusTotal without a field, with 0 engines, and with text that is not JSON
-- [ ] See them fail, write it, see them pass, commit
+- [x] Tests: one for each line of the table and each limit of a word; Defender as the tests of 2.9 have it; names with two endings that are honest (`setup.v1.2.exe`, `archive.tar.gz`); links as in 2.9 (`#` is cut, spaces are refused, 2048 at most); the numbers of VirusTotal without a field, with 0 engines, and with text that is not JSON
+- [x] See them fail, write it, see them pass, commit
 
 ### Task 2: reading the file
 
@@ -76,10 +76,10 @@ Without Defender and without VirusTotal, the last four lose 15. Words: Safe from
 
 **Produces:** `fingerprint(path, stop: &dyn Fn() -> bool) -> Result<Seen { sha256, size, head }, ReadError>` with `ReadError { Missing, Busy, Denied, Folder, Virus, Stopped, Other }`; `signature(path) -> Signature`; `origin(path) -> Option<Origin { zone: u8, host: Option<String> }>`; `scan(path, stop) -> Defender`.
 
-- [ ] Tests on this PC, which only read: the SHA-256 of an empty file and of `abc`; a file bigger than one block; a folder; one that is not there; one opened by another without sharing; stopping; `kernel32.dll` and `notepad.exe` are signed by Microsoft (one inside, one in a catalogue); a copy with one byte changed is `Changed`; the mark of a download with and without its host; a clean file with Defender
-- [ ] On GitHub only: the EICAR text, put together from pieces, is a threat
-- [ ] Withdrawn certificates are looked up only in what Windows already has, so that there is no other connection
-- [ ] See them fail, write it, see them pass, commit
+- [x] Tests on this PC, which only read: the SHA-256 of an empty file and of `abc`; a file bigger than one block; a folder; one that is not there; one opened by another without sharing; stopping; `kernel32.dll` and `notepad.exe` are signed by Microsoft (one inside, one in a catalogue); a copy with one byte changed is `Changed`; the mark of a download with and without its host; a clean file with Defender
+- [x] On GitHub only: the EICAR text, put together from pieces, is a threat
+- [x] Withdrawn certificates are looked up only in what Windows already has, so that there is no other connection
+- [x] See them fail, write it, see them pass, commit
 
 ### Task 3: VirusTotal from the app
 
@@ -87,8 +87,8 @@ Without Defender and without VirusTotal, the last four lose 15. Words: Safe from
 
 **Produces:** `net::ask(url, most, headers: &[(&str, &str)]) -> Result<Vec<u8>, NetError>` with `NetError::Refused` for 401 and 403 and `NetError::Spent` for the limit of a day; `key::{save, load, forget}(folder)`.
 
-- [ ] Tests: only the allowed hosts; the key comes back the same, the file on disk does not contain it, a damaged file is no key; a real question with a made-up key is `Refused` (ignored here, run on GitHub)
-- [ ] See them fail, write it, see them pass, commit
+- [x] Tests: only the allowed hosts; the key comes back the same, the file on disk does not contain it, a damaged file is no key; a real question with a made-up key is `Refused` (ignored here, run on GitHub)
+- [x] See them fail, write it, see them pass, commit
 
 ### Task 4: the state and its thread
 
@@ -96,8 +96,8 @@ Without Defender and without VirusTotal, the last four lose 15. Words: Safe from
 
 **Produces:** `FileMessage`, `FileOrder`, `Files` with `checked() -> Option<&Checked>`, `needs_key()`, `problem()`; `Guard` with what Windows does given from outside, like `Shelf`. `Settings.virustotal: Option<bool>`.
 
-- [ ] Tests: the parts come in any order and the answer waits for all; a new file drops the answers of the old one; each problem has its text; without a key the answer is given with the rest and the page offers to add it; a key that is refused is said and asked again; the key never shows up in what `Debug` prints
-- [ ] See them fail, write it, see them pass, commit
+- [x] Tests: the parts come in any order and the answer waits for all; a new file drops the answers of the old one; each problem has its text; without a key the answer is given with the rest and the page offers to add it; a key that is refused is said and asked again; the key never shows up in what `Debug` prints
+- [x] See them fail, write it, see them pass, commit
 
 ### Task 5: the page
 
@@ -107,8 +107,8 @@ Without Defender and without VirusTotal, the last four lose 15. Words: Safe from
 - The word is always written, so the colour is never the only sign.
 - The demo has the four files of the mockup.
 
-- [ ] Look at it in the demo: dark, light, Arabic, narrow, while it checks, without a key, with a problem
-- [ ] Commit
+- [x] Look at it in the demo: dark, light, Arabic, narrow, while it checks, without a key, with a problem
+- [x] Commit
 
 ### Task 6: the server
 
@@ -118,12 +118,12 @@ Without Defender and without VirusTotal, the last four lose 15. Words: Safe from
 - One Durable Object counts: 4 questions a minute and 480 a day for all, 20 a day for each installation, 60 a day for each IP address (kept as a hash with a secret). Counters are deleted after 8 days.
 - Results are not kept until VirusTotal says that they may be: `KEEP_HOURS = 0`.
 
-- [ ] Tests with a made-up VirusTotal: each answer, each limit, the key is never in an answer, nothing but a SHA-256 goes through
-- [ ] Commit. It is not put on the Internet: that needs the owner's account and the permission of VirusTotal
+- [x] Tests with a made-up VirusTotal: each answer, each limit, the key is never in an answer, nothing but a SHA-256 goes through
+- [x] Commit. It is not put on the Internet: that needs the owner's account and the permission of VirusTotal
 
 ### Task 7: texts, letter and tests on GitHub
 
-- [ ] The new texts in `en`, `fr` and `ar`
-- [ ] `design/virustotal-letter.md`: the letter in English, with a translation to Spanish, for the owner to send
-- [ ] `docs/architecture.md` and `tests/Window3.Tests.ps1`: a clean file and a file that hides what it is, on the real window
-- [ ] Everything green on GitHub, and the final review
+- [x] The new texts in `en`, `fr` and `ar`
+- [x] `design/virustotal-letter.md`: the letter in English, with a translation to Spanish, for the owner to send
+- [x] `docs/architecture.md` and `tests/Window3.Tests.ps1`: a clean file and a file that hides what it is, on the real window
+- [x] Everything green on GitHub, and the final review
