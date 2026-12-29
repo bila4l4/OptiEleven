@@ -27,7 +27,7 @@ Since 2.7.0 the installed copy asks for administrator once and then opens throug
 
 The task and the folder are the same. What changes:
 
-- The window has no administrator rights. It asks `OptiEleven-Admin.exe` for things through a pipe, and that program first checks that the other end is the `OptiEleven.exe` beside it, for the same person.
+- The window has no administrator rights. It asks `OptiEleven-Admin.exe` for things through a pipe, and that program first checks that the other end is the `OptiEleven.exe` beside it.
 - What the window can ask for is a closed list. No request carries a command to run. To take out a program it runs what that program left in the part of the registry that only administrators can write.
 - A program that runs as your user could still press the buttons of the window, as you can. It gets no more than what OptiEleven offers. If you prefer that Windows asks each time, turn on **Ask for permission every time** in Settings.
 - Updates are downloaded by `OptiEleven-Admin.exe` straight into the protected folder. They must have the hash of `SHA256SUMS.txt`, the version that the release says, and the same signer as the installed copy if that one is signed.
