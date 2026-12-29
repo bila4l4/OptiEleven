@@ -39,7 +39,14 @@ pub fn page(look: &Look) -> View {
 }
 
 fn tabs(look: &Look) -> View {
-    let names = Tab::ALL.map(|tab| (tab, look.t(tab.name())));
+    // the five of them do not fit in a narrow window with their whole names
+    let name = |tab: Tab| match tab {
+        Tab::Games if look.narrow => "Juegos",
+        Tab::Privacy if look.narrow => "Privacidad",
+        Tab::Startup if look.narrow => "Arranque",
+        tab => tab.name(),
+    };
+    let names = Tab::ALL.map(|tab| (tab, look.t(name(tab))));
     let items = names.clone().map(|(tab, name)| {
         let item = SelectorBarItem::new().text(name).is_selected(tab == look.state.tab());
         KeyedView::new(format!("{tab:?}"), item)
@@ -49,8 +56,7 @@ fn tabs(look: &Look) -> View {
         tab.map_or(Event::Nothing, |(tab, _)| Event::State(Message::Pick(*tab)))
     });
     let bar = SelectorBar::new().keyed_items(items).on_selected_text_changed(picked);
-    // it starts where the texts start
-    bar.margin(Thickness::new(-12.0, -6.0, 0.0, 0.0)).into()
+    super::slides(bar)
 }
 
 fn recommended(look: &Look) -> View {

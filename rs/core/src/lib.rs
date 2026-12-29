@@ -27,6 +27,7 @@ pub mod restore;
 pub mod secure;
 mod security;
 pub mod session;
+pub mod sheet;
 pub mod size;
 pub mod special;
 pub mod store;

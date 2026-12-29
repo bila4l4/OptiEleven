@@ -23,6 +23,7 @@ use optieleven_core::programs::{Programs, RealPrograms, installed, store};
 use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{self, Ending, Repair};
+use optieleven_core::sheet::Sheet;
 
 use optieleven_core::session::person::{self, Closed, Mine, Running};
 use optieleven_core::session::{self, App, Kept};
@@ -224,6 +225,10 @@ impl Hands for RealHands {
 
     fn crashes(&self) -> Option<Report> {
         repair::crashes::read()
+    }
+
+    fn sheet(&self) -> Sheet {
+        optieleven_core::sheet::read()
     }
 
     fn copy(&self, text: &str) -> bool {

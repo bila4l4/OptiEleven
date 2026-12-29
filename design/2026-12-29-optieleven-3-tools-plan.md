@@ -78,3 +78,6 @@ Each one ends with its tests, its texts in four languages, a look at the window 
 - Loading a profile only turns things on. In 2.9 it also turned off what the file did not have.
 - "Restart the Explorer" of 2.9 is the repair of the icons.
 - The log of 2.9 ("Activity") is not a page: the history with the technical details takes its place.
+- The hardware page of 2.9 is the tab "Parts" of the check, with the button that copies it. Its gaming check is part of the points, now also with a laptop on battery.
+- The forgotten downloads of 2.9 go before the large files.
+- In a narrow window the tabs of Optimize have shorter names, so that the five of them fit.

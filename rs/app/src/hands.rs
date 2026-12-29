@@ -27,6 +27,7 @@ use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{Ending, Repair};
 use optieleven_core::session::Kept;
 use optieleven_core::session::person::{Closed, Mine, Running};
+use optieleven_core::sheet::Sheet;
 use optieleven_core::system::Error;
 
 use crate::clean::CleanMessage;
@@ -36,6 +37,7 @@ use crate::play::{PlayMessage, PlayWork};
 use crate::profile::{ProfileMessage, ProfileWork};
 use crate::programs::{Installed, ProgramMessage, ProgramWork};
 use crate::repair::{Beat, RepairMessage, RepairWork};
+use crate::sheet::{SheetMessage, SheetWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
 use crate::speed::Speed;
 use crate::state::Message;
@@ -77,6 +79,7 @@ pub enum HandOrder {
     /// How the PC is, again and again until it is told that nobody looks.
     Pulse(bool),
     Profile(ProfileWork),
+    Sheet(SheetWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -121,6 +124,8 @@ pub trait Hands: Send + Sync + 'static {
     /// `Ok(None)`: it was stopped.
     fn speed(&self, stop: &AtomicBool, say: &dyn Fn(Speed)) -> Result<Option<Speed>, String>;
     fn crashes(&self) -> Option<Report>;
+    /// What the PC is made of.
+    fn sheet(&self) -> Sheet;
     fn copy(&self, text: &str) -> bool;
     fn reliability(&self);
     /// The programs that a session can close, and the session that was left on.
@@ -266,6 +271,10 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                     };
                     message.into_iter().for_each(|message| say(Message::Profile(message)));
                 }
+                HandOrder::Sheet(work) => say(Message::Sheet(match work {
+                    SheetWork::Read => SheetMessage::Read(Box::new(hands.sheet())),
+                    SheetWork::Copy(text) => SheetMessage::Copied(hands.copy(&text)),
+                })),
                 HandOrder::Pulse(false) => {}
                 HandOrder::Pulse(true) => {
                     hands.pulse(&stop, &|pulse| say(Message::Home(HomeMessage::Now(pulse))));

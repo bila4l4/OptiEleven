@@ -34,6 +34,7 @@ use crate::play::{GameTab, Picks, Play, PlayMessage, PlayOrder, is_of_play};
 use crate::profile::{ProfileMessage, ProfileWork, Restore};
 use crate::programs::{Origin, ProgramMessage, ProgramOrder, Programs, is_of_programs};
 use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
+use crate::sheet::{Parts, SheetMessage};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
 use crate::spots::{self, Spot};
 
@@ -130,6 +131,7 @@ pub enum Message {
     Admin(Event),
     AdminGone(Gone),
     Home(HomeMessage),
+    Sheet(SheetMessage),
     Profile(ProfileMessage),
     /// A restore point, now.
     Point,
@@ -461,6 +463,7 @@ pub struct State {
     entries: Vec<Entry>,
     restart: bool,
     home: Home,
+    parts: Parts,
     point: Restore,
     games: Games,
     files: Files,
@@ -483,6 +486,7 @@ impl State {
             tweaks: Rc::new(tweaks),
             words: Rc::new(words),
             home: Home::default(),
+            parts: Parts::default(),
             point: Restore::default(),
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
@@ -564,6 +568,11 @@ impl State {
 
     pub fn restart_pending(&self) -> bool {
         self.restart
+    }
+
+    /// What the PC is made of.
+    pub fn parts(&self) -> &Parts {
+        &self.parts
     }
 
     pub fn home(&self) -> &Home {
@@ -878,6 +887,7 @@ impl State {
             Message::AdminGone(gone) => return self.gone(gone),
             Message::Home(message) => return self.of_home(message),
             Message::Profile(message) => return self.of_profile(message),
+            Message::Sheet(message) => return self.of_sheet(message),
             Message::Point if self.point == Restore::Making => {}
             Message::Point => {
                 self.point = Restore::Making;
@@ -994,7 +1004,9 @@ impl State {
                 let orders = self.repairs.enter();
                 self.do_repairs(orders)
             }
-            Page::Check | Page::Files | Page::History | Page::Settings => Vec::new(),
+            // what was found goes first
+            Page::Check => self.of_sheet(SheetMessage::Show(false)),
+            Page::Files | Page::History | Page::Settings => Vec::new(),
         }
     }
 
@@ -1006,6 +1018,11 @@ impl State {
             self.dialog = Some(Dialog::Several { names, restart });
             self.asked = Some(Job::new(ids, true));
         }
+    }
+
+    fn of_sheet(&mut self, message: SheetMessage) -> Vec<Order> {
+        let work = self.parts.update(message, &self.words);
+        work.into_iter().map(|work| Order::Hand(HandOrder::Sheet(work))).collect()
     }
 
     fn of_profile(&mut self, message: ProfileMessage) -> Vec<Order> {
@@ -1319,6 +1336,7 @@ impl State {
             Target::Page(page) => self.update(Message::Go(page)),
             Target::Spot(spot) => {
                 let (page, tab) = match spot {
+                    Spot::Parts => (Page::Check, Message::Sheet(SheetMessage::Show(true))),
                     Spot::In(page) => return self.update(Message::Go(page)),
                     Spot::Games(tab) => (Page::Games, Message::Play(PlayMessage::Tab(tab))),
                     Spot::Repair(tab) => (Page::Repair, Message::Repair(RepairMessage::Tab(tab))),
@@ -1383,7 +1401,10 @@ impl State {
                 let question = self.check.question().trim().to_string();
                 return self.talk(question, false);
             }
-            CheckMessage::WantKey => self.page = Page::Check,
+            CheckMessage::WantKey => {
+                self.page = Page::Check;
+                self.of_sheet(SheetMessage::Show(false));
+            }
             CheckMessage::Model(model) => {
                 self.settings.model = *model;
                 return self.save();

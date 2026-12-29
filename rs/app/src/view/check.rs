@@ -4,13 +4,14 @@ use std::rc::Rc;
 
 use optieleven_app::check::{Brain, Check, CheckMessage, Talk, button};
 use optieleven_app::pc::{Spot, spots};
+use optieleven_app::sheet::SheetMessage;
 use optieleven_app::state::{Message, Page};
 use optieleven_core::check::ai::Trouble;
 use optieleven_core::check::rules::{Fix, Level, Part, Point};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, pc, quiet, strong, title};
+use super::{Look, card, pc, quiet, sheet, strong, tabs, title};
 
 /// From here on, the points go beside the drawing.
 const BESIDE: f64 = 800.0;
@@ -19,10 +20,18 @@ const ALONE: f64 = 480.0;
 
 pub fn page(look: &Look) -> View {
     let check = look.state.check();
+    let open = look.state.parts().is_open();
+    let name = |parts| if parts { "Piezas" } else { "Revisión" };
+    let pick = |parts| Message::Sheet(SheetMessage::Show(parts));
     let mut parts = vec![
         KeyedView::new("title", title(look.t(Page::Check.name()))),
-        KeyedView::new("top", top(look)),
+        KeyedView::new("tabs", tabs(look, &[false, true], name, open, pick)),
     ];
+    if open {
+        sheet::parts(look, &mut parts);
+        return StackPanel::new().spacing(14.0).keyed_children(parts).into();
+    }
+    parts.push(KeyedView::new("top", top(look)));
     let beside = look.room >= BESIDE;
     let width = if beside { look.room * 0.5 } else { look.room.min(ALONE) };
     let drawing = pc::drawing(look, width);

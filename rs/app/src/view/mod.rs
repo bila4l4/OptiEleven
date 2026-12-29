@@ -12,6 +12,7 @@ mod play;
 mod programs;
 mod repair;
 mod settings;
+mod sheet;
 mod shell;
 mod space;
 mod startup;
@@ -67,7 +68,17 @@ fn tabs<T: Copy + PartialEq + std::fmt::Debug + 'static>(
             _ => Event::Nothing,
         }
     });
-    bar.on_selected_text_changed(picked).margin(Thickness::new(-12.0, -6.0, 0.0, 0.0)).into()
+    slides(bar.on_selected_text_changed(picked))
+}
+
+/// The tabs start where the texts start, and slide when there is no room for all of them.
+fn slides(bar: SelectorBar) -> View {
+    ScrollViewer::new()
+        .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+        .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+        .margin(Thickness::new(-12.0, -6.0, 0.0, 0.0))
+        .content(bar)
+        .into()
 }
 
 fn title(text: String) -> TextBlock {

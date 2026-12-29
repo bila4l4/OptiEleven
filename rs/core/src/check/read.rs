@@ -101,7 +101,7 @@ pub(crate) fn word(value: &VARIANT) -> String {
 }
 
 /// WMI gives the big ones as text and the small ones as whatever it likes.
-pub(super) fn number(value: &VARIANT) -> Option<u64> {
+pub(crate) fn number(value: &VARIANT) -> Option<u64> {
     u64::try_from(value).ok().or_else(|| word(value).parse().ok())
 }
 
@@ -110,7 +110,7 @@ pub(super) fn is(value: &VARIANT) -> bool {
 }
 
 /// Of the registry.
-pub(super) fn value(path: &str, name: &str) -> Option<serde_json::Value> {
+pub(crate) fn value(path: &str, name: &str) -> Option<serde_json::Value> {
     let state = RealSystem::new(Box::new(|_, _| {})).reg(path, name).ok()?;
     state.exists.then_some(state.value)
 }

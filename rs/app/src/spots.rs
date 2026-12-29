@@ -15,6 +15,8 @@ pub enum Spot {
     Repair(RepairTab),
     Clean(CleanTab),
     Programs(ProgramTab),
+    /// What the PC is made of.
+    Parts,
     /// Something of a page that has no parts.
     In(Page),
 }
@@ -52,6 +54,11 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
         ("Archivos repetidos", "duplicados copias duplicate", Clean(CleanTab::Same)),
         ("Qué ocupa el disco", "espacio lleno almacenamiento storage full", Clean(CleanTab::Disk)),
         ("Papelera de reciclaje", "vaciar recycle bin trash", Clean(CleanTab::Junk)),
+        (
+            "Piezas del PC",
+            "hardware bios placa base procesador grafica tpm especificaciones specs motherboard",
+            Spot::Parts,
+        ),
         ("Liberar memoria", "ram free memory lento", In(Page::Home)),
         (
             "Punto de restauración",

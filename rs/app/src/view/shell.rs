@@ -309,7 +309,7 @@ fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
         .on_query_submitted(
             look.context.callback(|text: Rc<str>| Event::State(Message::Chosen(text.to_string()))),
         )
-        .min_width(if look.narrow { 180.0 } else { 380.0 })
+        .min_width(if look.narrow { 140.0 } else { 380.0 })
         .vertical_alignment(VerticalAlignment::Center);
     TitleBar::new()
         .title("OptiEleven")

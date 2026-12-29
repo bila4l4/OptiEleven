@@ -29,6 +29,7 @@ use optieleven_core::programs::winget::Update;
 use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::{Crash, DAYS, Kind, Level, Report};
 use optieleven_core::repair::{Ending, Repair};
+use optieleven_core::sheet::{self, Card, Module, Sheet};
 
 use optieleven_core::session::Kept;
 use optieleven_core::session::person::{Closed, Mine, Running};
@@ -617,6 +618,43 @@ impl Hands for DemoHands {
     fn crashes(&self) -> Option<Report> {
         std::thread::sleep(self.pace);
         Some(crashes())
+    }
+
+    fn sheet(&self) -> Sheet {
+        let module = Module { bytes: 16 << 30, kind: "DDR5", speed: 4800 };
+        let disk =
+            |name: &str, bytes| sheet::Disk { name: name.into(), bytes, kind: "SSD", bus: "NVMe" };
+        std::thread::sleep(self.pace);
+        Sheet {
+            windows: "Windows 11 Home 25H2 (26200.7462)".into(),
+            pc: String::new(),
+            board: "MSI MAG B650 TOMAHAWK WIFI".into(),
+            bios: "1.L0 · 2026-08-19".into(),
+            processor: "AMD Ryzen 7 7800X3D 8-Core Processor".into(),
+            cores: Some((8, 16)),
+            cards: vec![
+                Card {
+                    name: "NVIDIA GeForce RTX 4070".into(),
+                    driver: "32.0.15.9180".into(),
+                    date: "2026-11-24".into(),
+                },
+                Card {
+                    name: "AMD Radeon(TM) Graphics".into(),
+                    driver: "32.0.21025.1024".into(),
+                    date: "2026-05-06".into(),
+                },
+            ],
+            memory: vec![module; 2],
+            disks: vec![
+                disk("Samsung SSD 990 PRO 1TB", 1_000_204_886_016),
+                disk("WD_BLACK SN770 2TB", 2_000_398_934_016),
+            ],
+            secure_boot: Some(true),
+            tpm: "2.0".into(),
+            isolation: Some(true),
+            card_orders: Some(true),
+            plan: "Equilibrado".into(),
+        }
     }
 
     fn copy(&self, _: &str) -> bool {

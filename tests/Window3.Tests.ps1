@@ -163,8 +163,12 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         (New-Object -ComObject WScript.Shell).AppActivate($Process.Id) | Should -BeTrue
         $box = Find-Now ([Windows.Automation.AutomationElement]::ClassNameProperty) 'TextBox'
         $box.Current.HasKeyboardFocus | Should -BeFalse
+        $at = { $one = [Windows.Automation.AutomationElement]::FocusedElement.Current; "$($one.ClassName) '$($one.Name)'" }
+        $before = & $at
         [Windows.Forms.SendKeys]::SendWait('^k')
-        Wait-For { $box.Current.HasKeyboardFocus } 10 | Should -BeTrue
+        $there = Wait-For { $box.Current.HasKeyboardFocus } 10
+        Save-Picture 'ctrl-k'
+        $there | Should -BeTrue -Because "the keyboard was in $before and is in $(& $at)"
     }
 
     It 'makes a restore point, or says why there is none' {
@@ -287,6 +291,18 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $again | Should -Not -BeNullOrEmpty
         # with no key and no server of ours, it offers to add a key
         [void](Find-Id 'claude-key')
+    }
+
+    It 'says what this PC is made of' {
+        Select-One 'Parts'
+        [void](Find-Id 'copy-parts')
+        Start-Sleep 1
+        Save-Picture 'parts'
+        $windows = "Windows Server*"
+        $texts = $Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+        @($texts -like $windows).Count | Should -BeGreaterThan 0
+        Select-One 'Check'
+        [void](Find-Id 'check-pc')
     }
 
     It 'a program that is gone stops opening with Windows, and comes back' {

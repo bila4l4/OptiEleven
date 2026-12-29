@@ -98,6 +98,7 @@ Inside the window:
 - `ai.rs` writes what is sent to the AI and reads what comes back. The AI has no tools. It can only put the points in order inside their level and explain them: a point that is not in the report is dropped.
 - `rs/app/src/doctor.rs` reads the PC in another thread, and asks Claude with the key of the person or the server in `server/`. The key is kept as the one of VirusTotal, and the one of 2.9 keeps working.
 - Nothing is sent until the person has seen the exact text and has said yes. The state (`check.rs`) keeps that text and sends the same one.
+- `rs/core/src/sheet.rs` reads what the PC is made of (the tab "Parts"), only when that tab is opened. It reads the TPM and the power plan without administrator. What Windows does not say is not shown.
 
 ## Cleaning and the disk in 3.0 (`rs/core/src/clean`, `rs/core/src/disk`)
 
