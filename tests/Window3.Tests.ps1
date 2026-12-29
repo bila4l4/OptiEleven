@@ -293,8 +293,9 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Start-Sleep 1
         Save-Picture 'check'
         $again | Should -Not -BeNullOrEmpty
-        # with no key and no server of ours, it offers to add a key
-        [void](Find-Id 'claude-key')
+        # with no key, the AI is the one of our server. Nothing is asked here: it would use up the free part
+        [void](Find-Id 'explain')
+        [void](Find-Id 'copy-report')
     }
 
     It 'says what this PC is made of' {
