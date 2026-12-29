@@ -1,0 +1,18 @@
+name = "optieleven"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# The two secrets are not here. They are set with `wrangler secret put VIRUSTOTAL_KEY` and `wrangler secret put IP_SECRET`.
+
+[[durable_objects.bindings]]
+name = "LIMITS"
+class_name = "Limits"
+
+# the free plan of Cloudflare only has the ones with SQLite
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limits"]
+
+# nothing about the questions is kept
+[observability]
+enabled = false

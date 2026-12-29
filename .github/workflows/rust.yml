@@ -4,9 +4,9 @@ name: Rust
 
 on:
   push:
-    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
+    paths: ['rs/**', 'server/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
   pull_request:
-    paths: ['rs/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
+    paths: ['rs/**', 'server/**', 'tests/Parity.Tests.ps1', 'tests/Window3.Tests.ps1', 'OptiEleven/tools/tweaks/**', 'OptiEleven/lang/**', '.github/workflows/rust.yml']
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,15 @@ jobs:
       - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked --features optieleven-app/demo -- -D warnings
       - run: cargo test --manifest-path rs/Cargo.toml --locked --no-fail-fast --features optieleven-app/demo -- --include-ignored
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node --test server/test/server.test.js
 
   parity:
     runs-on: windows-latest
