@@ -10,6 +10,10 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     BeforeAll {
         if ($env:GITHUB_ACTIONS -ne 'true' -or -not $env:OE_WINDOW3) { throw 'changes Windows: only on GitHub runners' }
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+        Add-Type -Namespace OE -Name Old -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, string l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+'@
         $script:Window = Join-Path $env:OE_WINDOW3 'OptiEleven.exe'
         $script:Admin = Join-Path $env:OE_WINDOW3 'OptiEleven-Admin.exe'
         $script:Pictures = Join-Path $env:OE_WINDOW3 'pictures'
@@ -211,12 +215,13 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         }
         if (-not $chooser) { Save-Picture "no-chooser-$File" }
         $chooser | Should -Not -BeNullOrEmpty
-        $edit = New-Object Windows.Automation.AndCondition @(
-            (New-Object Windows.Automation.PropertyCondition $is::AutomationIdProperty, '1148'),
-            (New-Object Windows.Automation.PropertyCondition $is::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)))
-        $box = Wait-For { $chooser.FindFirst('Descendants', $edit) }
-        $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path)
-        Push-Button ($chooser.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition $is::AutomationIdProperty, '1')))
+        # these two are of the old Windows: from here they have no patterns, only their window
+        $old = { param($Id, $Class) $chooser.FindFirst('Descendants', (New-Object Windows.Automation.AndCondition @(
+            (New-Object Windows.Automation.PropertyCondition $is::AutomationIdProperty, $Id),
+            (New-Object Windows.Automation.PropertyCondition $is::ClassNameProperty, $Class)))) }
+        $box = Wait-For { & $old '1148' 'Edit' }
+        [void][OE.Old]::SendMessage([IntPtr]$box.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $path)   # WM_SETTEXT
+        [void][OE.Old]::PostMessage([IntPtr](& $old '1' 'Button').Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)   # BM_CLICK
         $word = Wait-For { Find-Now $is::NameProperty $Answer } 90
         Start-Sleep 1
         Save-Picture "file-$File"
