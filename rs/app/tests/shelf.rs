@@ -103,7 +103,7 @@ fn the_games_that_are_known_need_no_network() {
 }
 
 fn cover(file: Option<PathBuf>, steam: Option<u32>, net: bool) -> Ask {
-    Ask::Cover { id: "x".into(), file, steam, other: None, net }
+    Ask::Cover { id: "x".into(), name: "Ten".into(), file, steam, other: None, net }
 }
 
 fn has_cover(message: GameMessage) -> bool {
@@ -132,7 +132,54 @@ fn a_cover_comes_from_the_disk_or_from_the_network_with_permission() {
     let (mut html, asked) = asker(folder.path(), |_| Ok(b"<html>".to_vec()));
     assert!(!has_cover(html.answer(cover(Some(text), Some(20), true))));
     assert!(!has_cover(html.answer(cover(None, Some(20), true))));
-    assert_eq!(asked.borrow().len(), 2);
+    assert_eq!(asked.borrow().len(), 4, "the store and the list of covers, each time");
+}
+
+const HASH: &str = "81b3b32096f368d1477ed6eb62fd212a55b571a696a76af1a6854b826746f209";
+
+/// A list of covers that knows "Ten" by its name and the number 20, and a store without covers.
+fn covers(url: &str) -> Result<Vec<u8>, NetError> {
+    let game = format!(
+        r#"{{"title":{{"*":"TEN"}},"vertical_cover":{{"url_format":"https://images.gog.com/{HASH}{{formatter}}.{{ext}}"}}}}"#
+    );
+    match url {
+        _ if url.contains("games?title=Ten") => Ok(format!(r#"{{"items":[{game}]}}"#).into()),
+        _ if url.contains("games?title=") => Ok(r#"{"items":[]}"#.into()),
+        _ if url.ends_with("external_releases/20") => Ok(format!(r#"{{"game":{game}}}"#).into()),
+        _ if url.contains(HASH) => Ok(optieleven_app::picture::plain_jpeg(342, 482, [200, 60, 20])),
+        _ => Err(NetError::Missing),
+    }
+}
+
+#[test]
+fn a_game_that_steam_does_not_have_gets_its_cover_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut net, asked) = asker(folder.path(), covers);
+    for _ in 0..2 {
+        assert!(has_cover(net.answer(cover(None, None, true))));
+    }
+    assert_eq!(asked.borrow().len(), 2, "the list and the picture, once");
+    // one of Steam whose cover is not in the usual place
+    assert!(has_cover(net.answer(cover(None, Some(20), true))));
+    assert_eq!(asked.borrow().len(), 5);
+}
+
+#[test]
+fn a_game_without_cover_is_asked_once_a_day() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut net, asked) = asker(folder.path(), covers);
+    let ask = || Ask::Cover {
+        id: "x".into(),
+        name: "Nobody knows it".into(),
+        file: None,
+        steam: None,
+        other: None,
+        net: true,
+    };
+    for _ in 0..2 {
+        assert!(!has_cover(net.answer(ask())));
+    }
+    assert_eq!(asked.borrow().len(), 1);
 }
 
 struct Pcs {

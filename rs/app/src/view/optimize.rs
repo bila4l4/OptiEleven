@@ -1,18 +1,16 @@
 //! Optimize: the tabs, how many recommended ones are left, and a row for each setting.
 
-use std::time::Duration;
-
-use optieleven_app::drawing::{Drawing, HEIGHT, Paint, WIDTH, svg};
+use optieleven_app::art::of_tweak;
 use optieleven_app::state::{Message, Page, Row, Tab};
 use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, quiet, startup, strong, technical, title};
+use super::{Look, card, page_head, quiet, startup, strong, technical, tile};
 
 pub fn page(look: &Look) -> View {
     let state = look.state;
-    let mut parts = vec![KeyedView::new("title", title(look.t(Page::Optimize.name())))];
+    let mut parts = vec![KeyedView::new("title", page_head(look, Page::Optimize))];
     if state.is_one_result() {
         let all = Button::new()
             .on_click(look.does(Message::Pick(state.tab())))
@@ -28,14 +26,29 @@ pub fn page(look: &Look) -> View {
         parts.push(KeyedView::new("startup", startup::tab(look)));
         return StackPanel::new().spacing(14.0).keyed_children(parts).into();
     }
-    let rows = state.rows().into_iter().map(|t| KeyedView::new(t.id.clone(), row(look, t)));
-    // another key for another tab: the rows come in together instead of moving
-    let list = StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(rows);
-    parts.push(KeyedView::new(format!("{:?}", state.tab()), list));
+    parts.push(KeyedView::new(format!("{:?}", state.tab()), grid(look, &state.rows())));
     StackPanel::new().spacing(14.0).keyed_children(parts).into()
+}
+
+/// Two cards side by side when there is room for their texts.
+fn grid(look: &Look, all: &[&Tweak]) -> View {
+    let across = if look.room >= 820.0 && all.len() > 1 { 2 } else { 1 };
+    let cards = all.iter().enumerate().map(|(index, t)| {
+        let place = Border::new()
+            .grid_column((index % across) as i32)
+            .grid_row((index / across) as i32)
+            .content(row(look, t));
+        KeyedView::new(t.id.clone(), place)
+    });
+    // another key for another tab: the cards come in together instead of moving
+    Grid::new()
+        .columns(vec![GridLength::STAR; across])
+        .rows(vec![GridLength::Auto; all.len().div_ceil(across).max(1)])
+        .column_spacing(10.0)
+        .row_spacing(10.0)
+        .children_transitions([ThemeTransition::Entrance])
+        .keyed_children(cards)
+        .into()
 }
 
 fn tabs(look: &Look) -> View {
@@ -79,7 +92,8 @@ fn recommended(look: &Look) -> View {
     let texts = StackPanel::new()
         .spacing(2.0)
         .vertical_alignment(VerticalAlignment::Center)
-        .children((strong(text), quiet(more)));
+        .grid_column(1)
+        .children((strong(text).font_size(16.0), quiet(more)));
     let button: View = if left == 0 || working {
         TextBlock::new().into()
     } else {
@@ -87,24 +101,51 @@ fn recommended(look: &Look) -> View {
             .style(ButtonStyle::Accent)
             .on_click(look.does(Message::ApplyAll))
             .vertical_alignment(VerticalAlignment::Center)
-            .grid_column(1)
+            .grid_column(2)
             .content(look.t("Aplicar todo"))
             .into()
     };
     card(
         Grid::new()
-            .columns([GridLength::STAR, GridLength::Auto])
-            .column_spacing(16.0)
-            .children((texts, button)),
+            .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
+            .column_spacing(18.0)
+            .children((done(look, left), texts, button)),
     )
+    .corner_radius(12.0)
+    .padding(Thickness::new(20.0, 16.0, 20.0, 16.0))
     .into()
+}
+
+/// How many of the recommended ones are applied.
+fn done(look: &Look, left: usize) -> View {
+    const SIZE: f64 = 64.0;
+    let all = look.state.rows().len();
+    let done = all.saturating_sub(left);
+    let tone = if look.dark { 255 } else { 0 };
+    let track = Border::new()
+        .width(SIZE)
+        .height(SIZE)
+        .corner_radius(SIZE / 2.0)
+        .border_thickness(SIZE / 8.0)
+        .border_brush(Color::argb(28, tone, tone, tone));
+    let words = look.state.with("{0} de {1} hechos", &[&done.to_string(), &all.to_string()]);
+    let full = ProgressRing::new()
+        .is_indeterminate(false)
+        .value((100.0 * done as f64 / all.max(1) as f64).round())
+        .width(SIZE)
+        .height(SIZE)
+        .automation_name(words);
+    let number = strong(done.to_string())
+        .font_size(20.0)
+        .horizontal_alignment(HorizontalAlignment::Center)
+        .vertical_alignment(VerticalAlignment::Center);
+    Grid::new().width(SIZE).height(SIZE).children((track, full, number)).into()
 }
 
 fn row(look: &Look, t: &Tweak) -> View {
     let row = look.state.row(&t.id);
     let words = look.state.words();
     let name = words.of(&t.name);
-    let shown = row.wanted.or(row.on);
 
     let mut texts = vec![
         KeyedView::new("name", strong(name.clone())),
@@ -122,16 +163,16 @@ fn row(look: &Look, t: &Tweak) -> View {
         if t.reversible { switch(look, &t.id, name, row) } else { button(look, t, name, row) };
     let end = end.grid_column(2);
 
-    let first: View = if look.narrow {
-        Border::new().into()
-    } else {
-        drawing(Drawing::of(&t.id), shown == Some(true), look.dark)
-    };
+    let first = tile(look, of_tweak(&t.id), if look.narrow { 40.0 } else { 56.0 });
     let grid = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
-        .column_spacing(if look.narrow { 0.0 } else { 16.0 })
+        .column_spacing(14.0)
         .children((first, texts, end));
-    let row = card(grid).min_height(64.0);
+    let row = card(grid)
+        .corner_radius(10.0)
+        .padding(Thickness::uniform(14.0))
+        // the two of a line are as high as the highest
+        .vertical_alignment(VerticalAlignment::Stretch);
     match &t.details {
         Some(details) => row.tooltip(words.of(details)),
         None => row.into(),
@@ -207,23 +248,4 @@ pub fn end(row: &Row, word: String, control: Option<KeyedView>) -> StackPanel {
         .spacing(10.0)
         .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(parts)
-}
-
-/// Smaller than it is drawn, so that more rows fit.
-const SCALE: f64 = 0.84;
-
-/// The two states, one over the other, so that one becomes the other.
-fn drawing(drawing: Drawing, on: bool, dark: bool) -> View {
-    let picture = |of: bool| {
-        let source = svg(drawing, of, Paint::of(dark)).into_bytes();
-        Border::new()
-            .opacity(if of == on { 1.0 } else { 0.0 })
-            .opacity_transition(Duration::from_millis(180))
-            .content(Image::new().source_svg(EncodedImage::new(source)))
-    };
-    let both = Grid::new()
-        .width(WIDTH * SCALE)
-        .height(HEIGHT * SCALE)
-        .children((picture(false), picture(true)));
-    both.into()
 }

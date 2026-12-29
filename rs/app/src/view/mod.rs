@@ -84,6 +84,55 @@ fn slides(bar: SelectorBar) -> View {
         .into()
 }
 
+/// One of the colour drawings of `art`. It says nothing to a screen reader: the text beside it does.
+fn art(name: &str, size: f64) -> View {
+    let place =
+        Border::new().width(size).height(size).vertical_alignment(VerticalAlignment::Center);
+    let Some(file) = optieleven_app::art::file(name) else { return place.into() };
+    let picture = EncodedImage::from_static(file);
+    place
+        .content(if optieleven_app::art::is_svg(file) {
+            Image::new().source_svg(picture)
+        } else {
+            Image::new().source_data(picture)
+        })
+        .into()
+}
+
+/// The drawing on a soft square, as big as the texts beside it.
+fn tile(look: &Look, name: &str, size: f64) -> Border {
+    let tone = if look.dark { 255 } else { 0 };
+    Border::new()
+        .width(size)
+        .height(size)
+        .corner_radius(size / 5.0)
+        .background(Color::argb(if look.dark { 15 } else { 10 }, tone, tone, tone))
+        .vertical_alignment(VerticalAlignment::Center)
+        .content(
+            Grid::new()
+                .horizontal_alignment(HorizontalAlignment::Center)
+                .children((art(name, size * 0.62),)),
+        )
+}
+
+/// A drawing, and the texts of a card beside it.
+fn beside(look: &Look, name: &str, texts: impl Into<View>) -> Grid {
+    let texts =
+        Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
+    Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR])
+        .column_spacing(14.0)
+        .children((tile(look, name, 40.0), texts))
+}
+
+/// The top of a page: its drawing, the same one of the menu, and its name.
+fn page_head(look: &Look, page: optieleven_app::state::Page) -> StackPanel {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(14.0)
+        .children((art(optieleven_app::art::of_page(page), 36.0), title(look.t(page.name()))))
+}
+
 fn title(text: String) -> TextBlock {
     TextBlock::new()
         .text(text)
@@ -140,17 +189,13 @@ fn card(content: impl Into<View>) -> Border {
 }
 
 /// A picture, what it is, and what can be done.
-fn row(look: &Look, glyph: &str, texts: impl Into<View>, end: impl Into<View>) -> View {
-    let icon = FontIcon::new()
-        .glyph(glyph)
-        .font_size(20.0)
-        .opacity(0.8)
-        .vertical_alignment(VerticalAlignment::Center);
+fn row(look: &Look, drawing: &str, texts: impl Into<View>, end: impl Into<View>) -> View {
+    let icon = tile(look, drawing, 40.0);
     let texts =
         Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
     let end = Border::new().vertical_alignment(VerticalAlignment::Center).content(end);
-    let first = GridLength::Pixel(28.0);
-    let grid = Grid::new().column_spacing(12.0);
+    let first = GridLength::Pixel(40.0);
+    let grid = Grid::new().column_spacing(14.0);
     let grid: View = if look.narrow {
         let end = end
             .grid_column(1)

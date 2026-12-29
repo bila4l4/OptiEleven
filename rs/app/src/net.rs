@@ -1,12 +1,12 @@
 //! One question to the network: without cookies, without following to other places, and with a limit of size and time. It
-//! only goes to the addresses that `steam::is_allowed` accepts, to VirusTotal with the fingerprint of a file, to the AI
+//! only goes to the addresses that `steam` and `covers` accept, to VirusTotal with the fingerprint of a file, to the AI
 //! with the text that the person has seen, and to Cloudflare for the speed test, when the person starts it.
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use optieleven_core::check::ai::{self, Left, Model, claude_reply, our_reply};
 use optieleven_core::files::links::api_url;
-use optieleven_core::games::steam::is_allowed;
+use optieleven_core::games::{covers, steam};
 pub use optieleven_core::web::NetError;
 use optieleven_core::web::{Handle, LONG, Question, answered, ask, from_windows};
 use windows::Win32::Networking::WinHttp::*;
@@ -17,9 +17,9 @@ use crate::key::{Key, Whose};
 /// Ours, for who has no key of their own: `https://…/check`. `None` until it is on the Internet.
 pub const SERVER: Option<&str> = None;
 
-/// The whole answer of Steam, if it is not longer than `most`.
+/// The whole answer of Steam, or of the list of covers, if it is not longer than `most`.
 pub fn get(url: &str, most: usize) -> Result<Vec<u8>, NetError> {
-    if !is_allowed(url) {
+    if !steam::is_allowed(url) && !covers::is_allowed(url) {
         return Err(NetError::NotAllowed);
     }
     match ask(url, &Question { most, ..Question::default() })? {

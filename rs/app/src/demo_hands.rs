@@ -777,7 +777,7 @@ impl Hands for DemoHands {
             say(Pulse {
                 processor: Some(24.0 + wave(0.9, 11.0)),
                 card: Some(Graphics {
-                    name: "NVIDIA GeForce RTX 3060".into(),
+                    name: "NVIDIA GeForce GTX 1660 SUPER".into(),
                     busy: Some(38.0 + wave(0.6, 17.0)),
                     heat: Some(52 + turn % 4),
                 }),

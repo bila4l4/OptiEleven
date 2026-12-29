@@ -17,14 +17,14 @@ use windows_reactor::*;
 
 use super::pc::light;
 use super::programs::{bad, head, ring, waiting};
-use super::{Bar, Look, bars, big, card, cell, cells, number, quiet, row, strong, tabs, title};
+use super::{Bar, Look, bars, big, card, cell, cells, number, page_head, quiet, row, strong, tabs};
 
 pub fn page(look: &Look) -> View {
     let repairs = look.state.repairs();
     let tab = repairs.tab();
     let pick = |tab| Message::Repair(RepairMessage::Tab(tab));
     let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Repair.name()))),
+        KeyedView::new("title", page_head(look, Page::Repair)),
         KeyedView::new("tabs", tabs(look, &RepairTab::ALL, RepairTab::name, tab, pick)),
     ];
     match tab {
@@ -61,14 +61,14 @@ const FIXES: [Repair; 7] = [
 
 fn sign(repair: Repair) -> &'static str {
     match repair {
-        Repair::Files => "\u{E90F}",
-        Repair::Network => "\u{EB5E}",
-        Repair::Updates => "\u{E895}",
-        Repair::Disk => "\u{EDA2}",
-        Repair::Components => "\u{E7B8}",
-        Repair::Names => "\u{E774}",
-        Repair::Store => "\u{E719}",
-        Repair::Icons => "\u{E8B9}",
+        Repair::Files => "wrench",
+        Repair::Network => "globe",
+        Repair::Updates => "arrow_sync",
+        Repair::Disk => "database",
+        Repair::Components => "puzzle_piece",
+        Repair::Names => "link",
+        Repair::Store => "building_store",
+        Repair::Icons => "image",
     }
 }
 
@@ -436,7 +436,7 @@ fn lag(look: &Look, repairs: &Repairs) -> View {
         .is_enabled(is_free)
         .on_click(does(look, RepairMessage::StartLag))
         .content(look.t(if matches!(lag, Lag::Ended { .. }) { "Repetir" } else { "Medir" }));
-    row(look, "\u{E95E}", StackPanel::new().spacing(1.0).keyed_children(texts), button)
+    row(look, "heart", StackPanel::new().spacing(1.0).keyed_children(texts), button)
 }
 
 fn stretch(look: &Look, name: &str, one: &Stretch) -> TextBlock {
@@ -646,14 +646,14 @@ fn days(look: &Look, report: &Report) -> View {
 
 fn crash(look: &Look, report: &Report, row_: &Crash) -> View {
     let side = if look.narrow { HorizontalAlignment::Left } else { HorizontalAlignment::Right };
-    let glyph = match row_.kind {
-        Kind::Blue(_) => "\u{EB90}",
-        Kind::Hardware => "\u{E950}",
-        Kind::Disk => "\u{EDA2}",
-        Kind::Graphics => "\u{E7F4}",
-        Kind::Power | Kind::Held => "\u{E7E8}",
-        Kind::Memory => "\u{E964}",
-        Kind::Program => "\u{ECAA}",
+    let drawing = match row_.kind {
+        Kind::Blue(_) => "dismiss_circle",
+        Kind::Hardware => "laptop",
+        Kind::Disk => "database",
+        Kind::Graphics => "content_view",
+        Kind::Power | Kind::Held => "high_voltage",
+        Kind::Memory => "memory",
+        Kind::Program => "warning",
     };
     let [name, text] = look.state.crash(row_);
     let times = match row_.count {
@@ -683,5 +683,5 @@ fn crash(look: &Look, report: &Report, row_: &Crash) -> View {
     }
     let end = StackPanel::new().spacing(4.0).keyed_children(end);
     let texts = StackPanel::new().spacing(1.0).children((strong(name), quiet(text)));
-    row(look, glyph, texts, end)
+    row(look, drawing, texts, end)
 }

@@ -1,5 +1,5 @@
-//! The two threads of the games: `Shelf` reads and changes this PC, and `Asker` asks the store of Steam, one question at a
-//! time. They are two so that a slow network never holds a switch.
+//! The two threads of the games: `Shelf` reads and changes this PC, and `Asker` asks the store of Steam and the
+//! list of covers of GOG, one question at a time. They are two so that a slow network never holds a switch.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use optieleven_core::games::answer::Pc;
 use optieleven_core::games::library::{self, ByHand, Places};
 use optieleven_core::games::settings::{self, Setting};
 use optieleven_core::games::steam::{self, Details};
-use optieleven_core::games::{known, pc};
+use optieleven_core::games::{covers, known, pc};
 use optieleven_core::history::{Entry, History};
 use optieleven_core::system::System;
 use optieleven_core::time;
@@ -201,6 +201,26 @@ struct Kept {
     details: Option<Details>,
 }
 
+/// The same, of the pictures that the list of covers has of a game. `None`: it has none.
+#[derive(Serialize, Deserialize)]
+struct KeptArt {
+    id: String,
+    art: Option<covers::Art>,
+}
+
+/// The picture that is wanted.
+struct Wanted {
+    size: (u32, u32),
+    wide: bool,
+    name: String,
+    steam: Option<u32>,
+    /// The one that a store keeps on the disk.
+    file: Option<PathBuf>,
+    /// The last thing to try: it was not made to be a cover.
+    other: Option<String>,
+    net: bool,
+}
+
 pub struct Asker {
     get: Get,
     folder: Option<PathBuf>,
@@ -235,16 +255,13 @@ impl Asker {
                 };
                 GameMessage::About { id, steam, result }
             }
-            Ask::Cover { id, file, steam, other, net } => {
-                let urls = steam.map(steam::cover_url).into_iter().chain(other).collect();
-                GameMessage::Cover { id, picture: self.picture(COVER, file, "", steam, urls, net) }
+            Ask::Cover { id, name, file, steam, other, net } => {
+                let wanted = Wanted { size: COVER, wide: false, name, steam, file, other, net };
+                GameMessage::Cover { id, picture: self.picture(wanted) }
             }
-            Ask::Wide { id, file, steam, other, net } => {
-                let urls = steam.map(steam::wide_url).into_iter().chain(other).collect();
-                GameMessage::Wide {
-                    id,
-                    picture: self.picture(WIDE, file, "-wide", steam, urls, net),
-                }
+            Ask::Wide { id, name, file, steam, other, net } => {
+                let wanted = Wanted { size: WIDE, wide: true, name, steam, file, other, net };
+                GameMessage::Wide { id, picture: self.picture(wanted) }
             }
             Ask::Search(text) => {
                 let result = self.search(&text);
@@ -304,29 +321,38 @@ impl Asker {
         Ok(kept)
     }
 
-    fn picture(
-        &mut self,
-        (width, height): (u32, u32),
-        file: Option<PathBuf>,
-        kind: &str,
-        steam: Option<u32>,
-        urls: Vec<String>,
-        net: bool,
-    ) -> Option<Picture> {
+    /// The picture that Steam has in its usual place, then the one of the list of covers, then any other.
+    fn picture(&mut self, wanted: Wanted) -> Option<Picture> {
+        let (width, height) = wanted.size;
         let read = |file: &Path| {
             let small = std::fs::metadata(file).ok()?.len() <= MOST_PICTURE as u64;
             thumbnail(&small.then(|| std::fs::read(file).ok())??, width, height)
         };
-        if let Some(picture) = file.and_then(|file| read(&file)) {
+        if let Some(picture) = wanted.file.as_deref().and_then(read) {
             return Some(picture);
         }
-        let name = steam.map(|id| format!("{id}{kind}.jpg"));
-        let own = self.folder.as_ref().zip(name).map(|(folder, name)| folder.join(name));
-        if let Some(picture) = own.as_ref().and_then(|own| read(own)) {
+        let kind = if wanted.wide { "-wide" } else { "" };
+        let name = match wanted.steam {
+            Some(id) => format!("{id}{kind}.jpg"),
+            None => format!("{:016x}{kind}.jpg", mark(&format!("name {}", plain(&wanted.name)))),
+        };
+        let own = self.folder.as_ref().map(|folder| folder.join(name));
+        if let Some(picture) = own.as_deref().and_then(read) {
             return Some(picture);
         }
-        for url in urls.iter().filter(|_| net) {
-            let Ok(bytes) = (self.get)(url, MOST_PICTURE) else { continue };
+        if !wanted.net {
+            return None;
+        }
+        let usual = if wanted.wide { steam::wide_url } else { steam::cover_url };
+        for from in 0..3 {
+            let url = match from {
+                0 => wanted.steam.map(usual),
+                1 => self
+                    .art(wanted.steam, &wanted.name)
+                    .and_then(|art| if wanted.wide { art.wide } else { art.cover }),
+                _ => wanted.other.clone(),
+            };
+            let Some(Ok(bytes)) = url.map(|url| (self.get)(&url, MOST_PICTURE)) else { continue };
             if let Some(picture) = thumbnail(&bytes, width, height) {
                 if let Some(own) = own {
                     let _ = library::write_whole(&own, &bytes);
@@ -336,14 +362,58 @@ impl Asker {
         }
         None
     }
+
+    /// What the list of covers has of a game.
+    fn art(&mut self, steam: Option<u32>, name: &str) -> Option<covers::Art> {
+        let id = steam.map_or_else(|| format!("art {}", plain(name)), |id| format!("art {id}"));
+        let file =
+            self.folder.as_ref().map(|folder| folder.join(format!("{:016x}.json", mark(&id))));
+        let kept = file.as_ref().and_then(|file| read_json::<KeptArt>(file));
+        if let Some((kept, age)) = kept
+            && kept.id == id
+            && age < if kept.art.is_some() { DAY * 30 } else { DAY }
+        {
+            return kept.art;
+        }
+        let url = match steam {
+            Some(id) => covers::url_of_steam(id),
+            None => covers::url_of_name(name)?,
+        };
+        let art = match (self.get)(&url, MOST_TEXT) {
+            Ok(bytes) => {
+                let text = String::from_utf8(bytes).ok()?;
+                // what is not even an answer is not that there is no cover
+                serde_json::from_str::<Value>(&text).ok().filter(Value::is_object)?;
+                match steam {
+                    Some(_) => covers::read_release(&text),
+                    None => covers::read_names(&text, name),
+                }
+            }
+            Err(NetError::Missing) => None,
+            Err(_) => return None,
+        };
+        let kept = KeptArt { id, art };
+        if let Some(file) = file
+            && let Ok(bytes) = serde_json::to_vec(&kept)
+        {
+            let _ = library::write_whole(&file, &bytes);
+        }
+        kept.art
+    }
+}
+
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// What is in a file, and how old it is.
+fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Option<(T, Duration)> {
+    let written = std::fs::metadata(file).ok()?.modified().ok()?;
+    let age = SystemTime::now().duration_since(written).ok()?;
+    Some((serde_json::from_slice(&std::fs::read(file).ok()?).ok()?, age))
 }
 
 /// `None`: it is not there, it is of another game or it is old.
 fn read_kept(file: &Path, id: &str) -> Option<Kept> {
-    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-    let age =
-        SystemTime::now().duration_since(std::fs::metadata(file).ok()?.modified().ok()?).ok()?;
-    let kept: Kept = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let (kept, age) = read_json::<Kept>(file)?;
     // one without requirements may have them soon
     let long = if kept.details.is_some() { DAY * 30 } else { DAY };
     (kept.id == id && age < long).then_some(kept)

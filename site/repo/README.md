@@ -136,7 +136,7 @@ OptiEleven has no telemetry. Every service it talks to can see your IP address, 
 | When | Who | What it receives |
 |---|---|---|
 | Once a day, or when you press **Check now** | GitHub | Nothing about you or your PC. Turn it off in Settings |
-| You allow Steam in **Gaming** | The Steam store (Valve) | The name or the number of a game, never your hardware |
+| You allow covers in **Gaming** | The Steam store (Valve) and the games list of GOG | The name or the number of a game, never your hardware |
 | You check a file with your VirusTotal key | VirusTotal | The fingerprint of the file (SHA-256), never the file |
 | You ask the AI | Our server, or Anthropic with your own Claude key | The text that you have seen before: see below |
 | You use **Programs** | winget and the maker of each program | What winget needs to install and update |

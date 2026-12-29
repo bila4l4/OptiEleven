@@ -13,7 +13,7 @@ use windows_reactor::*;
 
 use super::optimize::end;
 use super::shell::Event;
-use super::{Look, card, quiet, strong, title};
+use super::{Look, beside, card, page_head, quiet, strong};
 
 const THEMES: [(Theme, &str); 3] =
     [(Theme::System, "Como Windows"), (Theme::Light, "Claro"), (Theme::Dark, "Oscuro")];
@@ -29,15 +29,18 @@ pub fn page(look: &Look) -> View {
     let languages = LANGUAGE_NAMES.map(str::to_string).to_vec();
     let language = LANGUAGES.iter().position(|code| *code == look.state.words().language());
     let looks = StackPanel::new().spacing(5.0).children((
-        choice(look, ["Tema", "Claro u oscuro."], themes, theme, |i| Message::Theme(THEMES[i].0)),
+        choice(look, "paint_brush", ["Tema", "Claro u oscuro."], themes, theme, |i| {
+            Message::Theme(THEMES[i].0)
+        }),
         choice(
             look,
+            "design_ideas",
             ["Color", "Se ve la próxima vez que abras OptiEleven."],
             accents,
             accent,
             |i| Message::Accent(ACCENTS[i].0),
         ),
-        choice(look, ["Idioma", "Cambia al momento."], languages, language, |i| {
+        choice(look, "globe", ["Idioma", "Cambia al momento."], languages, language, |i| {
             Message::Language(LANGUAGES[i].into())
         }),
     ));
@@ -76,15 +79,7 @@ pub fn page(look: &Look) -> View {
         StackPanel::new().spacing(5.0).children((group(look, "Avanzado"), details(look)));
     StackPanel::new()
         .spacing(16.0)
-        .children((
-            title(look.t(Page::Settings.name())),
-            looks,
-            icon,
-            internet,
-            copies,
-            own,
-            advanced,
-        ))
+        .children((page_head(look, Page::Settings), looks, icon, internet, copies, own, advanced))
         .into()
 }
 
@@ -95,12 +90,18 @@ fn group(look: &Look, name: &str) -> TextBlock {
 }
 
 /// A name, what it is, and what there is to press.
-fn line(look: &Look, name: &str, more: String, end: impl Into<View>) -> View {
-    line_named(look.t(name), more, end)
+fn line(look: &Look, drawing: &str, name: &str, more: String, end: impl Into<View>) -> View {
+    line_named(look, drawing, look.t(name), more, end)
 }
 
 /// The same, with the name already in its language.
-fn line_named(name: String, more: String, end: impl Into<View>) -> View {
+fn line_named(
+    look: &Look,
+    drawing: &str,
+    name: String,
+    more: String,
+    end: impl Into<View>,
+) -> View {
     let mut texts = vec![KeyedView::new("name", strong(name))];
     if !more.is_empty() {
         texts.push(KeyedView::new("more", quiet(more)));
@@ -109,6 +110,7 @@ fn line_named(name: String, more: String, end: impl Into<View>) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(texts);
+    let texts = beside(look, drawing, texts);
     let end =
         Border::new().vertical_alignment(VerticalAlignment::Center).grid_column(1).content(end);
     card(
@@ -138,7 +140,7 @@ fn point(look: &Look) -> View {
         KeyedView::new("button", button)
     });
     let word = if word.is_empty() { String::new() } else { look.t(word) };
-    line(look, "Punto de restauración", more, end(&row, word, button))
+    line(look, "clock", "Punto de restauración", more, end(&row, word, button))
 }
 
 fn profile(look: &Look) -> View {
@@ -152,7 +154,7 @@ fn profile(look: &Look) -> View {
         button("profile-load", "Cargar", ProfileMessage::Load),
     ]);
     let more = look.t("Tus ajustes activados, en un archivo para otro PC o un Windows nuevo.");
-    line(look, "Perfil", more, buttons)
+    line(look, "document_text", "Perfil", more, buttons)
 }
 
 fn folder(look: &Look) -> View {
@@ -160,7 +162,13 @@ fn folder(look: &Look) -> View {
         .automation_id("folder")
         .on_click(look.does(Message::Profile(ProfileMessage::Folder)))
         .content(look.t("Abrir carpeta"));
-    line(look, "Carpeta de OptiEleven", look.t("Tus preferencias y tus medidas."), button)
+    line(
+        look,
+        "document_folder",
+        "Carpeta de OptiEleven",
+        look.t("Tus preferencias y tus medidas."),
+        button,
+    )
 }
 
 fn version(look: &Look) -> View {
@@ -193,25 +201,25 @@ fn version(look: &Look) -> View {
     };
     let is_busy = button.is_none();
     let row = Row { busy: is_busy, ..Row::default() };
-    line_named(name, more, end(&row, String::new(), button))
+    line_named(look, "gift", name, more, end(&row, String::new(), button))
 }
 
 fn updates(look: &Look, around: &Around) -> View {
     let name = "Actualizarse sola";
     let more = look.t("Busca una vez al día y entra al cerrar la ventana.");
     let says = |on| Message::Updates(UpdateMessage::Enabled(on));
-    line(look, name, more, switch(look, name, "updates", around.enabled, says))
+    line(look, "arrow_sync", name, more, switch(look, name, "updates", around.enabled, says))
 }
 
 fn asks(look: &Look, around: &Around) -> View {
     let name = "Pedir permiso cada vez";
     if around.windows_asks {
         let more = look.t("Tu Windows está puesto para preguntar siempre.");
-        return line(look, name, more, Border::new());
+        return line(look, "lock_shield", name, more, Border::new());
     }
     let more = look.t("Windows pregunta en cada cambio. Apagado, solo preguntó al instalar.");
     let says = |on| Message::Updates(UpdateMessage::Ask(on));
-    line(look, name, more, switch(look, name, "asks", around.asks, says))
+    line(look, "lock_shield", name, more, switch(look, name, "asks", around.asks, says))
 }
 
 fn small(look: &Look) -> View {
@@ -220,7 +228,7 @@ fn small(look: &Look) -> View {
         .on_click(look.does(Message::Tray(TrayMessage::Small)))
         .content(look.t("Abrir"));
     let more = look.t("Se abre con un clic en el icono: memoria, sesión de juego, FPS y limpieza.");
-    line(look, "Ventana pequeña", more, button)
+    line(look, "content_view", "Ventana pequeña", more, button)
 }
 
 fn keys(look: &Look) -> View {
@@ -228,7 +236,7 @@ fn keys(look: &Look) -> View {
     let on = look.state.settings().keys;
     let says = |on| Message::Tray(TrayMessage::Keys(on));
     let name = "Teclas Ctrl + Alt + B";
-    line(look, name, more, switch(look, name, "keys", on, says))
+    line(look, "keyboard", name, more, switch(look, name, "keys", on, says))
 }
 
 fn low_memory(look: &Look) -> View {
@@ -236,7 +244,7 @@ fn low_memory(look: &Look) -> View {
     let on = look.state.settings().low_memory;
     let says = |on| Message::Tray(TrayMessage::LowMemory(on));
     let name = "Liberar memoria sin preguntar";
-    line(look, name, more, switch(look, name, "low-memory", on, says))
+    line(look, "memory", name, more, switch(look, name, "low-memory", on, says))
 }
 
 fn starts(look: &Look) -> View {
@@ -244,8 +252,8 @@ fn starts(look: &Look) -> View {
     let more = look.t("Solo el icono: ocupa muy poco y no abre ninguna ventana.");
     let says = |on| Message::Tray(TrayMessage::Start(on));
     match look.state.tray().starts() {
-        Some(on) => line(look, name, more, switch(look, name, "starts", on, says)),
-        None => line(look, name, more, Border::new()),
+        Some(on) => line(look, "laptop", name, more, switch(look, name, "starts", on, says)),
+        None => line(look, "laptop", name, more, Border::new()),
     }
 }
 
@@ -253,7 +261,7 @@ fn details(look: &Look) -> View {
     let name = "Mostrar detalles técnicos";
     let more = look.t("Las claves, los servicios y las tareas que cambia cada ajuste.");
     let on = look.state.settings().details;
-    line(look, name, more, switch(look, name, "details", on, Message::Details))
+    line(look, "code_block", name, more, switch(look, name, "details", on, Message::Details))
 }
 
 fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Message) -> View {
@@ -271,6 +279,7 @@ fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Message
 
 fn choice(
     look: &Look,
+    drawing: &str,
     [name, more]: [&str; 2],
     names: Vec<String>,
     now: Option<usize>,
@@ -280,6 +289,7 @@ fn choice(
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t(name)), quiet(look.t(more))));
+    let texts = beside(look, drawing, texts);
     let picked = look.context.callback(move |i: Option<usize>| match i {
         Some(i) if Some(i) != now => Event::State(pick(i)),
         _ => Event::Nothing,
@@ -310,6 +320,7 @@ fn claude(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t("Clave de Claude")), quiet(look.t(more))));
+    let texts = beside(look, "bot", texts);
     let mut parts = Vec::new();
     if has {
         let now = Model::ALL.iter().position(|model| *model == look.state.settings().model);
@@ -363,6 +374,7 @@ fn ai(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t("Enviar el informe a la IA")), quiet(look.t(more))));
+    let texts = beside(look, "bot_sparkle", texts);
     let mut parts = vec![KeyedView::new("texts", texts)];
     if yes {
         let button = Button::new()
@@ -384,13 +396,14 @@ fn ai(look: &Look) -> View {
 
 /// The permission of the page of the games, to give it or take it away later.
 fn steam(look: &Look) -> View {
-    let name = look.t("Preguntar a Steam");
+    let name = look.t("Preguntar a Steam y a GOG");
     let more =
         "Portadas y requisitos de los juegos. Solo se envía el nombre o el número del juego.";
     let texts = StackPanel::new()
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(name.clone()), quiet(look.t(more))));
+    let texts = beside(look, "video_game", texts);
     let switch = ToggleSwitch::new()
         .is_on(look.state.games().allowed())
         .on_content("")
@@ -422,6 +435,7 @@ fn virustotal(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t("Clave de VirusTotal")), quiet(look.t(more))));
+    let texts = beside(look, "shield_checkmark", texts);
     let (word, does) =
         if has { ("Quitar", FileMessage::ForgetKey) } else { ("Añadir", FileMessage::WantKey) };
     let button = Button::new()

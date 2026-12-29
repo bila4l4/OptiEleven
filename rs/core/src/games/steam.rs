@@ -10,8 +10,8 @@ use super::requirements::{clean, is_invisible, read, split};
 const API: &str = "https://store.steampowered.com/api/";
 const PICTURES: [&str; 3] = ["akamai", "fastly", "cloudflare"];
 
-/// None: nothing to search, or too long to be the name of a game.
-pub fn search_url(text: &str) -> Option<String> {
+/// As it goes in an address. None: nothing to search, or too long to be the name of a game.
+pub(super) fn encoded(text: &str) -> Option<String> {
     let text = text.trim();
     if text.is_empty() || text.chars().count() > 100 {
         return None;
@@ -25,7 +25,11 @@ pub fn search_url(text: &str) -> Option<String> {
             _ => term.push_str(&format!("%{byte:02X}")),
         }
     }
-    Some(format!("{API}storesearch/?term={term}&l=english&cc=US"))
+    Some(term)
+}
+
+pub fn search_url(text: &str) -> Option<String> {
+    Some(format!("{API}storesearch/?term={}&l=english&cc=US", encoded(text)?))
 }
 
 /// In English, because the requirements are read in English in every PC.
@@ -60,7 +64,7 @@ fn is_picture(url: &str) -> bool {
     }) && is_plain(url)
 }
 
-fn is_plain(url: &str) -> bool {
+pub(super) fn is_plain(url: &str) -> bool {
     url.len() < 1000
         && !url.contains("..")
         && url.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~%/?=&:".contains(c))

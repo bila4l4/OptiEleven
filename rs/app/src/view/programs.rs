@@ -18,13 +18,13 @@ use windows_reactor::*;
 
 use super::clean::written;
 use super::shell::Event;
-use super::{Look, big, card, picture, quiet, strong, tabs, title};
+use super::{Look, big, card, page_head, picture, quiet, strong, tabs};
 
 pub fn page(look: &Look) -> View {
     let programs = look.state.programs();
     let pick = |tab| Message::Programs(ProgramMessage::Tab(tab));
     let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Programs.name()))),
+        KeyedView::new("title", page_head(look, Page::Programs)),
         KeyedView::new(
             "tabs",
             tabs(look, &ProgramTab::ALL, ProgramTab::name, programs.tab(), pick),

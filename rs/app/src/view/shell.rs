@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use optieleven_app::art;
 use optieleven_app::check::CheckOrder;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
@@ -172,7 +173,11 @@ impl Component for Shell {
             )
         });
         let settings = if made_up {
-            Settings { language: options.language.clone(), ..Settings::default() }
+            Settings {
+                language: options.language.clone(),
+                steam: Some(true),
+                ..Settings::default()
+            }
         } else {
             this_pc::settings()
         };
@@ -330,17 +335,17 @@ impl Component for Shell {
             .always_show_header(false)
             .open_pane_length(MENU)
             .keyed_menu_items([
-                item(&look, Page::Home, Icon::font("\u{E80F}")),
-                item(&look, Page::Check, Icon::font("\u{E9D9}")),
-                item(&look, Page::Optimize, Icon::font("\u{EC4A}")),
-                item(&look, Page::Games, Icon::font("\u{E7FC}")),
-                item(&look, Page::Files, Icon::font("\u{EA18}")),
-                item(&look, Page::Clean, Icon::font("\u{EA99}")),
-                item(&look, Page::Programs, Icon::font("\u{E71D}")),
-                item(&look, Page::Repair, Icon::font("\u{E90F}")),
-                item(&look, Page::History, Symbol::Clock),
+                item(&look, Page::Home),
+                item(&look, Page::Check),
+                item(&look, Page::Optimize),
+                item(&look, Page::Games),
+                item(&look, Page::Files),
+                item(&look, Page::Clean),
+                item(&look, Page::Programs),
+                item(&look, Page::Repair),
+                item(&look, Page::History),
             ])
-            .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
+            .keyed_footer_menu_items([item(&look, Page::Settings)])
             .on_selected_tag_changed(context.callback(|tag: Option<Rc<str>>| {
                 let page = Page::ALL.into_iter().find(|p| tag.as_deref() == Some(p.name()));
                 page.map_or(Event::Nothing, |page| Event::State(Message::Go(page)))
@@ -394,7 +399,10 @@ fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
         .into()
 }
 
-fn item(look: &Look, page: Page, icon: impl Into<Icon>) -> KeyedView {
+fn item(look: &Look, page: Page) -> KeyedView {
+    let file = art::file(art::of_page(page)).unwrap_or_default();
+    let icon = EncodedImage::from_static(file);
+    let icon = if art::is_svg(file) { Icon::image_svg(icon) } else { Icon::image_data(icon) };
     let item = NavigationViewItem::new()
         .tag(page.name())
         .icon(icon)

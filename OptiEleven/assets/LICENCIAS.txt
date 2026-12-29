@@ -8,3 +8,15 @@ Logotipos de marcas: Simple Icons 13.21.0
   Los logotipos son marcas de sus respectivos dueños; se usan solo para identificar cada programa.
 
 Los SVG se han convertido a geometría de WPF (mismo dibujo, sin cambios de forma).
+
+Dibujos en color de la 3.0 (rs/app/assets/icons)
+
+Fluent UI System Icons 1.1.348 (los SVG, menos chip.svg y memory.svg, que son de OptiEleven)
+  https://github.com/microsoft/fluentui-system-icons - Licencia MIT, Copyright (c) Microsoft Corporation
+
+Fluent Emoji (los PNG)
+  https://github.com/microsoft/fluentui-emoji - Licencia MIT, Copyright (c) Microsoft Corporation
+
+Portadas de los juegos (3.0)
+  No van dentro del programa: se bajan de Steam y de GOG si la persona lo permite.
+  Son de sus respectivos dueños; se usan solo para identificar cada juego.

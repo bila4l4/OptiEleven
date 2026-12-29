@@ -11,7 +11,7 @@ use optieleven_core::check::rules::{Fix, Level, Part, Point};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, pc, quiet, sheet, strong, tabs, title};
+use super::{Look, beside, card, page_head, pc, quiet, sheet, strong, tabs};
 
 /// From here on, the points go beside the drawing.
 const BESIDE: f64 = 800.0;
@@ -24,7 +24,7 @@ pub fn page(look: &Look) -> View {
     let name = |parts| if parts { "Piezas" } else { "Revisión" };
     let pick = |parts| Message::Sheet(SheetMessage::Show(parts));
     let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Check.name()))),
+        KeyedView::new("title", page_head(look, Page::Check)),
         KeyedView::new("tabs", tabs(look, &[false, true], name, open, pick)),
     ];
     if open {
@@ -164,13 +164,24 @@ fn looked(look: &Look) -> Vec<KeyedView> {
         } else {
             Border::new().into()
         };
-        let texts = StackPanel::new()
+        let drawing = match spot.part {
+            Part::Cpu => "chip",
+            Part::Ram => "memory",
+            Part::Gpu => "video_game",
+            Part::Disk(_) => "database",
+            Part::Screen => "content_view",
+            Part::Windows => "shield",
+        };
+        let sign = Border::new()
             .grid_column(1)
+            .vertical_alignment(VerticalAlignment::Center)
+            .content(sign);
+        let texts = StackPanel::new()
             .children((strong(pc::name(look, spot.part)), quiet(look.t(what)).font_size(12.0)));
         let row = Grid::new()
-            .columns([GridLength::Pixel(20.0), GridLength::STAR])
+            .columns([GridLength::STAR, GridLength::Pixel(20.0)])
             .column_spacing(12.0)
-            .children((sign, texts));
+            .children((beside(look, drawing, texts), sign));
         KeyedView::new(format!("{:?}", spot.part), card(row))
     };
     spots(check.is_laptop(), &[]).into_iter().map(row).collect()

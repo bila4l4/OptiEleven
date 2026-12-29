@@ -136,7 +136,7 @@ OptiEleven no tiene telemetría. Cada servicio al que se conecta puede ver tu di
 | Cuándo | Quién | Qué recibe |
 |---|---|---|
 | Una vez al día, o si pulsas **Buscar ahora** | GitHub | Nada de ti ni de tu PC. Se quita en Configuración |
-| Permites Steam en **Juegos** | La tienda de Steam (Valve) | El nombre o el número de un juego, nunca tu hardware |
+| Permites las portadas en **Juegos** | La tienda de Steam (Valve) y la lista de juegos de GOG | El nombre o el número de un juego, nunca tu hardware |
 | Compruebas un archivo con tu clave de VirusTotal | VirusTotal | La huella del archivo (SHA-256), nunca el archivo |
 | Preguntas a la IA | Nuestro servidor, o Anthropic con tu clave de Claude | El texto que has visto antes: mira abajo |
 | Usas **Programas** | winget y el autor de cada programa | Lo que winget necesita para instalar y actualizar |

@@ -109,6 +109,8 @@ pub enum Ask {
     },
     Cover {
         id: String,
+        /// For the games that Steam does not have.
+        name: String,
         file: Option<PathBuf>,
         steam: Option<u32>,
         other: Option<String>,
@@ -116,6 +118,7 @@ pub enum Ask {
     },
     Wide {
         id: String,
+        name: String,
         file: Option<PathBuf>,
         steam: Option<u32>,
         other: Option<String>,
@@ -320,8 +323,15 @@ impl Games {
 
     /// The one that the person played last, if its store says it.
     pub fn last(&self) -> Option<&Card> {
+        self.recent().first().copied()
+    }
+
+    /// The ones that the person has played, the last one first.
+    pub fn recent(&self) -> Vec<&Card> {
         let played = |card: &&Card| card.game.as_ref().map_or(0, |game| game.played);
-        self.cards.iter().flatten().filter(|card| played(card) > 0).max_by_key(played)
+        let mut all: Vec<_> = self.cards.iter().flatten().filter(|card| played(card) > 0).collect();
+        all.sort_by_key(|card| std::cmp::Reverse(played(card)));
+        all
     }
 
     /// The program of a game of this PC.
@@ -366,8 +376,12 @@ impl Games {
     }
 
     fn ask_last(&mut self) {
+        /// As many as the widest window shows on the first page.
+        const SHOWN: usize = 7;
         if let Some(card) = self.last().filter(|card| self.wide(&card.id).is_none()).cloned() {
             self.ask_wide(&card);
+        }
+        for card in self.recent().into_iter().take(SHOWN).cloned().collect::<Vec<_>>() {
             self.queue_cover(&card);
         }
     }
@@ -544,9 +558,9 @@ impl Games {
         self.first.retain(|ask| !matches!(ask, Ask::Wide { .. }));
         let file = card.game.as_ref().and_then(|game| game.wide.clone());
         let steam = self.steam_of(card);
-        if file.is_some() || (self.allowed && steam.is_some()) {
-            let (id, other) = (card.id.clone(), self.other(card));
-            self.first.push_back(Ask::Wide { id, file, steam, other, net: self.allowed });
+        if file.is_some() || self.allowed {
+            let (id, name, other) = (card.id.clone(), card.name.clone(), self.other(card));
+            self.first.push_back(Ask::Wide { id, name, file, steam, other, net: self.allowed });
         }
     }
 
@@ -572,7 +586,7 @@ impl Games {
         let (steam, other) = (self.steam_of(card), self.other(card));
         let asked = |ask: &Ask| matches!(ask, Ask::Cover { id, .. } if *id == card.id);
         let waiting = self.later.iter().chain(&self.first).chain(&self.asking).any(asked);
-        let some = file.is_some() || (self.allowed && (steam.is_some() || other.is_some()));
+        let some = file.is_some() || self.allowed;
         // without permission, "there is none" is not the last word
         let done = match self.covers.get(&card.id) {
             Some(Some(_)) => true,
@@ -582,6 +596,7 @@ impl Games {
         if some && !waiting && !done {
             self.later.push_back(Ask::Cover {
                 id: card.id.clone(),
+                name: card.name.clone(),
                 file,
                 steam,
                 other,

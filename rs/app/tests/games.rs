@@ -342,13 +342,13 @@ fn the_history_says_the_name_of_the_game() {
 }
 
 #[test]
-fn the_choice_of_2_9_counts() {
+fn a_no_to_2_9_counts_and_a_yes_is_asked_again() {
     let folder = tempfile::tempdir().unwrap();
     let data = folder.path().join("data");
     std::fs::create_dir(&data).unwrap();
     let steam = || Settings::load(&data, &[]).steam;
     assert_eq!(steam(), None);
-    for (text, wanted) in [("allow", Some(true)), ("never", Some(false)), ("ask", None)] {
+    for (text, wanted) in [("allow", None), ("never", Some(false)), ("ask", None)] {
         std::fs::write(folder.path().join("canrun.txt"), text).unwrap();
         assert_eq!(steam(), wanted);
     }

@@ -1,5 +1,6 @@
 //! The window. See `design/2026-12-28-optieleven-3.md`.
 
+pub mod art;
 pub mod blocks;
 pub mod check;
 pub mod clean;

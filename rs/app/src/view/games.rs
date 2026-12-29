@@ -18,7 +18,7 @@ use windows_reactor::*;
 
 use super::optimize::{problem, switch};
 use super::shell::Event;
-use super::{Look, card, play, quiet, strong, tabs, title};
+use super::{Look, card, page_head, play, quiet, strong, tabs, title};
 
 const QUALITIES: [Quality; 4] = [Quality::Low, Quality::Medium, Quality::High, Quality::VeryHigh];
 
@@ -33,7 +33,7 @@ pub fn page(look: &Look) -> View {
     }
     let pick = |tab| Message::Play(PlayMessage::Tab(tab));
     let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Games.name()))),
+        KeyedView::new("title", page_head(look, Page::Games)),
         KeyedView::new("tabs", tabs(look, &GameTab::ALL, GameTab::name, tab, pick)),
     ];
     match tab {
@@ -107,9 +107,9 @@ fn tools(look: &Look) -> View {
 
 /// Asked where it is needed, and never over what the person is doing.
 fn permission(look: &Look, first: bool) -> View {
-    let text = look.t("¿Puede OptiEleven preguntar a Steam?");
+    let text = look.t("¿Puede OptiEleven buscar portadas en Internet?");
     let more = look.t(
-        "Así salen las portadas y lo que pide cada juego. Solo se envía el nombre o el número del juego, nunca las piezas de tu PC.",
+        "Así salen las portadas y lo que pide cada juego. A Steam y a GOG solo se les envía el nombre o el número del juego, nunca las piezas de tu PC.",
     );
     let yes = Button::new()
         .style(ButtonStyle::Accent)
@@ -171,7 +171,7 @@ fn grid(look: &Look, cards: &[Card]) -> View {
             let place =
                 // more with the large text of Windows
                 Border::new().width(PLACE.0).min_height(PLACE.1).padding(Thickness::uniform(1.0));
-            KeyedView::new(card.id.clone(), place.content(tile(look, card)))
+            KeyedView::new(card.id.clone(), place.content(one_tile(look, card)))
         });
         let cards = StackPanel::new().orientation(Orientation::Horizontal).keyed_children(cards);
         KeyedView::new(format!("row {row}"), cards)
@@ -180,7 +180,22 @@ fn grid(look: &Look, cards: &[Card]) -> View {
     ItemsRepeater::new().items(rows).margin(Thickness::new(-10.0, 0.0, -10.0, 0.0)).into()
 }
 
-fn tile(look: &Look, card: &Card) -> View {
+/// Only the cover, for the first page. A click opens the page of the game.
+pub fn one_cover(look: &Look, card: &Card) -> View {
+    let picture = cover(look.state.games().cover(&card.id), &card.name, COVER);
+    let open = Message::Games(GameMessage::Open(card.id.clone()));
+    let opens =
+        look.context.callback(move |()| Event::Both(Message::Go(Page::Games), Some(open.clone())));
+    Button::new()
+        .style(ButtonStyle::Subtle)
+        .padding(Thickness::uniform(8.0))
+        .on_click(opens)
+        .automation_name(card.name.clone())
+        .content(picture)
+        .tooltip(card.name.clone())
+}
+
+fn one_tile(look: &Look, card: &Card) -> View {
     let games = look.state.games();
     let known = games.about(&card.id);
     let quality = games.quality(&card.id);

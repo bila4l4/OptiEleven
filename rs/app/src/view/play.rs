@@ -228,7 +228,7 @@ pub fn memory(look: &Look, session: &Session) -> View {
         .is_enabled(session.freed() != Some(None))
         .on_click(does(look, PlayMessage::Free))
         .content(look.t("Liberar"));
-    row(look, "\u{EEA0}", texts, button)
+    row(look, "memory", texts, button)
 }
 
 // ---------- the images of each second
@@ -411,5 +411,5 @@ fn older(look: &Look, fps: &Fps, index: usize, one: &Measure) -> View {
     let numbers = look.state.with("{0} FPS · 1% más lento: {1}", &[average, low]);
     let mut end = vec![KeyedView::new("numbers", TextBlock::new().text(numbers))];
     end.extend(chip(look, fps.change(index)).map(|chip| KeyedView::new("chip", chip)));
-    row(look, "\u{E7FC}", texts, StackPanel::new().spacing(2.0).keyed_children(end))
+    row(look, "gauge", texts, StackPanel::new().spacing(2.0).keyed_children(end))
 }

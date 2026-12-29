@@ -474,14 +474,11 @@ impl Settings {
     }
 }
 
-/// What the person said to 2.9, which kept it beside the folder of the preferences.
+/// What the person said to 2.9, which kept it beside the folder of the preferences. A yes was only for Steam, and now GOG
+/// gets the names too: it is asked again.
 fn old_permission(folder: &Path) -> Option<bool> {
     let text = std::fs::read_to_string(folder.parent()?.join("canrun.txt")).ok()?;
-    match text.trim() {
-        "allow" => Some(true),
-        "never" => Some(false),
-        _ => None,
-    }
+    (text.trim() == "never").then_some(false)
 }
 
 pub struct State {

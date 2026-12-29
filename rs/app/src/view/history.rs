@@ -1,14 +1,15 @@
 //! History: what was changed, day by day.
 
+use optieleven_app::art::of_tweak;
 use optieleven_app::state::{Day, Line, Message, Page};
 use optieleven_app::this_pc::long_date;
 use windows_reactor::*;
 
-use super::{Look, card, quiet, strong, technical, title};
+use super::{Look, beside, card, page_head, quiet, strong, technical};
 
 pub fn page(look: &Look) -> View {
     let days = look.state.history();
-    let mut parts = vec![KeyedView::new("title", title(look.t(Page::History.name())))];
+    let mut parts = vec![KeyedView::new("title", page_head(look, Page::History))];
     if days.is_empty() {
         let text = look.t("Aquí verás cada cambio, y podrás deshacerlo.");
         parts.push(KeyedView::new("none", quiet(text)));
@@ -30,6 +31,18 @@ fn one_day(look: &Look, day: &Day) -> View {
         .into()
 }
 
+/// The drawing of its setting, or else the one of the page where it is done.
+fn of_line(line: &Line) -> &'static str {
+    match (of_tweak(&line.id), line.action) {
+        ("settings", "Instalado" | "Actualizado" | "Desinstalado" | "Restos borrados") => "apps",
+        ("settings", "Empezada" | "Terminada") => "video_game",
+        ("settings", "Cambiado") => "globe",
+        ("settings", "Aplicado" | "Deshecho") => "gauge",
+        ("settings", _) => "wrench",
+        (own, _) => own,
+    }
+}
+
 fn one(look: &Look, line: &Line) -> View {
     let what = if line.ok { line.action } else { "No se pudo" };
     let mut text = format!("{} · {}", line.time, look.t(what));
@@ -45,6 +58,7 @@ fn one(look: &Look, line: &Line) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(texts);
+    let texts = beside(look, of_line(line), texts);
     let end: View = if line.can_undo {
         Button::new()
             .on_click(look.does(Message::UndoEntry(line.id.clone())))

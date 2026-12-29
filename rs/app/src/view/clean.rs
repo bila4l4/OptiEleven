@@ -10,13 +10,13 @@ use windows_reactor::*;
 
 use super::programs::beside_ring;
 use super::shell::Event;
-use super::{Look, big, card, quiet, space, strong, tabs, title};
+use super::{Look, beside, big, card, page_head, quiet, space, strong, tabs};
 
 pub fn page(look: &Look) -> View {
     let tab = look.state.space().tab();
     let pick = |tab| Message::Space(SpaceMessage::Tab(tab));
     let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Clean.name()))),
+        KeyedView::new("title", page_head(look, Page::Clean)),
         KeyedView::new("tabs", tabs(look, &CleanTab::ALL, CleanTab::name, tab, pick)),
     ];
     match tab {
@@ -114,6 +114,22 @@ fn bar(look: &Look, clean: &Clean) -> View {
         .into()
 }
 
+fn drawing(junk: Junk) -> &'static str {
+    match junk {
+        Junk::Temp => "document_text",
+        Junk::WindowsTemp => "content_view",
+        Junk::Updates => "arrow_sync",
+        Junk::Delivery => "share_android",
+        Junk::Shaders => "video_game",
+        Junk::Browsers => "globe",
+        Junk::Apps => "chat",
+        Junk::Thumbnails => "image",
+        Junk::Dumps => "warning",
+        Junk::Logs => "text_bullet_list_square",
+        Junk::Bin => "dismiss_circle",
+    }
+}
+
 fn one(look: &Look, item: &Item) -> View {
     let junk = item.junk;
     let [name, about] = words(junk).map(|text| look.t(text));
@@ -140,7 +156,7 @@ fn one(look: &Look, item: &Item) -> View {
         .on_is_checked_changed(look.context.callback(move |on: Option<bool>| {
             Event::State(Message::Clean(CleanMessage::Pick(junk, on == Some(true))))
         }))
-        .content(texts);
+        .content(beside(look, drawing(junk), texts));
     let amount = match item.amount {
         _ if item.busy => look.t("Limpiando…"),
         Amount::Measuring => "…".into(),

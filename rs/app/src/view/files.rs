@@ -10,12 +10,12 @@ use optieleven_core::files::answer::{Defender, Signature, Word};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, card, quiet, strong, title};
+use super::{Look, beside, card, page_head, quiet, strong, tile};
 
 pub fn page(look: &Look) -> View {
     let files = look.state.files();
     let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Files.name()))),
+        KeyedView::new("title", page_head(look, Page::Files)),
         KeyedView::new("place", place(look)),
     ];
     if let Some(problem) = files.problem() {
@@ -71,7 +71,7 @@ fn place(look: &Look) -> View {
         "Se mira en este PC. No se envía nada."
     };
     let mut texts = vec![
-        KeyedView::new("what", strong(look.t("Suelta aquí un archivo")).font_size(16.0)),
+        KeyedView::new("what", strong(look.t("Suelta aquí un archivo")).font_size(18.0)),
         KeyedView::new("more", quiet(look.t(more))),
     ];
     if files.only_first() {
@@ -80,8 +80,12 @@ fn place(look: &Look) -> View {
     let texts = StackPanel::new()
         .spacing(2.0)
         .vertical_alignment(VerticalAlignment::Center)
-        .keyed_children(texts)
-        .grid_column(0);
+        .keyed_children(texts);
+    let size = if files.checked().is_some() || look.narrow { 40.0 } else { 72.0 };
+    let texts = Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR])
+        .column_spacing(18.0)
+        .children((tile(look, "document_text", size), texts.grid_column(1)));
     let choose = Button::new()
         .style(ButtonStyle::Accent)
         .automation_id("choose-file")
@@ -341,15 +345,18 @@ fn link(look: &Look) -> View {
         .on_click(does(look, FileMessage::SearchLink))
         .content(look.t("Buscar"))
         .grid_column(1);
+    let texts = StackPanel::new().spacing(1.0).children((
+        strong(look.t("¿Es un enlace?")),
+        quiet(look.t("Se abre en tu navegador, en la web de VirusTotal.")),
+    ));
     let mut parts = vec![
-        KeyedView::new("what", strong(look.t("¿Es un enlace?"))),
-        KeyedView::new("more", quiet(look.t("Se abre en tu navegador, en la web de VirusTotal."))),
+        KeyedView::new("what", beside(look, "link", texts)),
         KeyedView::new(
             "row",
             Grid::new()
                 .columns([GridLength::STAR, GridLength::Auto])
                 .column_spacing(8.0)
-                .margin(Thickness::new(0.0, 6.0, 0.0, 0.0))
+                .margin(Thickness::new(0.0, 10.0, 0.0, 0.0))
                 .children((write, search)),
         ),
     ];

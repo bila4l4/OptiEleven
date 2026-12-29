@@ -80,6 +80,7 @@ fn the_made_up_games_have_covers_and_answers() {
         let cards = games.cards().unwrap();
         cards.iter().all(|card| {
             games.about(&card.id).is_some()
+                // the only one that needs the network
                 && (games.cover(&card.id).is_some() || card.name == "Fortnite")
         })
     });

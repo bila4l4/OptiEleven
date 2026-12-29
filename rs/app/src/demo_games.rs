@@ -1,4 +1,5 @@
-//! Made-up games for `--demo`: a Steam on a temporary folder and a store without network. Their covers are painted here.
+//! The games of `--demo`: a made-up Steam on a temporary folder, with real games in it. Their covers come from the network
+//! as in the real program; without it, and in the tests, they are painted here.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -7,69 +8,43 @@ use std::time::Duration;
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::games::answer::Pc;
 use optieleven_core::games::library::Places;
+use serde::Deserialize;
 use serde_json::json;
 use tempfile::TempDir;
 
-use crate::net::NetError;
+use crate::net::{self, NetError};
 use crate::picture::painted_jpeg;
 use crate::shelf::{Asker, Shelf};
 
-struct MadeUp {
+/// A real game with what its studio asks for, as Steam says it. Only that it is in this PC is made up.
+#[derive(Deserialize)]
+struct Real {
     id: u32,
-    name: &'static str,
-    /// Of the sky, of the ground and of the light.
-    colors: [[u8; 3]; 3],
-    min: &'static str,
-    rec: &'static str,
-    /// In this PC. The others are only in the store.
-    here: bool,
+    name: String,
+    /// The bigger, the later. 0: it is not in this PC, only in the store.
+    played: u64,
+    min: String,
+    rec: String,
 }
 
-const fn made_up(
-    (id, name, here): (u32, &'static str, bool),
-    colors: [[u8; 3]; 3],
-    [min, rec]: [&'static str; 2],
-) -> MadeUp {
-    MadeUp { id, name, colors, min, rec, here }
+fn games() -> Vec<Real> {
+    serde_json::from_str(include_str!("demo_games.json")).expect("the tests read it")
 }
 
-const LIGHT: [&str; 2] = [
-    "<strong>Processor:</strong> Intel Core i3-2100<br><strong>Memory:</strong> 4 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce GTX 650<br><strong>Storage:</strong> 2 GB available space",
-    "<strong>Processor:</strong> Intel Core i5-3470<br><strong>Memory:</strong> 8 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce GTX 750 Ti",
-];
-const MIDDLE: [&str; 2] = [
-    "<strong>OS:</strong> Windows 10 64-bit<br><strong>Processor:</strong> Intel Core i5-8400 or AMD Ryzen 5 2600<br><strong>Memory:</strong> 8 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce GTX 1060 6GB or AMD Radeon RX 580<br><strong>Storage:</strong> 70 GB available space",
-    "<strong>OS:</strong> Windows 10 64-bit<br><strong>Processor:</strong> Intel Core i7-8700K or AMD Ryzen 5 3600<br><strong>Memory:</strong> 16 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce RTX 2070 or AMD Radeon RX 5700 XT",
-];
-const HEAVY: [&str; 2] = [
-    "<strong>OS:</strong> Windows 10 64-bit<br><strong>Processor:</strong> Intel Core i5-10600 or AMD Ryzen 5 3600<br><strong>Memory:</strong> 16 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce RTX 2070 or AMD Radeon RX 5700 XT<br><strong>Storage:</strong> 120 GB available space",
-    "<strong>OS:</strong> Windows 11<br><strong>Processor:</strong> Intel Core i7-12700K or AMD Ryzen 7 7700X<br><strong>Memory:</strong> 32 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce RTX 4080 or AMD Radeon RX 7900 XT",
-];
-const TOO_MUCH: [&str; 2] = [
-    "<strong>OS:</strong> Windows 11<br><strong>Processor:</strong> Intel Core i7-12700K<br><strong>Memory:</strong> 32 GB RAM<br><strong>Graphics:</strong> NVIDIA GeForce RTX 4080<br><strong>Storage:</strong> 150 GB available space",
-    "",
-];
-
-const GAMES: [MadeUp; 12] = [
-    made_up((9001, "Highmere", true), [[18, 78, 120], [6, 28, 48], [250, 214, 150]], MIDDLE),
-    made_up((9002, "Último Faro", true), [[96, 42, 92], [28, 12, 40], [255, 170, 110]], HEAVY),
-    made_up((9003, "Northfarm", true), [[120, 190, 210], [54, 110, 60], [255, 244, 190]], LIGHT),
-    made_up((9004, "Orbit Nine", true), [[16, 18, 44], [60, 24, 84], [190, 220, 255]], HEAVY),
-    made_up((9005, "Ashen Rally", true), [[196, 96, 44], [70, 34, 22], [255, 226, 160]], MIDDLE),
-    made_up((9006, "Saltmarch", true), [[180, 186, 190], [90, 96, 110], [255, 255, 255]], MIDDLE),
-    made_up((9007, "Señal 9", true), [[14, 60, 56], [6, 20, 24], [120, 255, 200]], TOO_MUCH),
-    made_up((9008, "Mossfall", true), [[60, 100, 74], [14, 34, 26], [226, 240, 190]], LIGHT),
-    made_up((9009, "Ironhour", true), [[150, 24, 34], [34, 8, 14], [255, 190, 170]], HEAVY),
-    made_up((9010, "Duna Roja", false), [[214, 120, 70], [120, 44, 28], [255, 236, 190]], HEAVY),
-    made_up((9011, "Duna Dos", false), [[90, 120, 170], [40, 50, 90], [255, 220, 200]], MIDDLE),
-    made_up((9012, "Tranvía", false), [[230, 180, 70], [90, 60, 40], [255, 250, 220]], LIGHT),
+/// Of the sky, of the ground and of the light, for when there is no network.
+const COLORS: [[[u8; 3]; 3]; 4] = [
+    [[18, 78, 120], [6, 28, 48], [250, 214, 150]],
+    [[96, 42, 92], [28, 12, 40], [255, 170, 110]],
+    [[60, 100, 74], [14, 34, 26], [226, 240, 190]],
+    [[16, 18, 44], [60, 24, 84], [190, 220, 255]],
 ];
 
 /// A light over two lines of hills.
-fn paint(game: &MadeUp, width: u32, height: u32) -> Vec<u8> {
-    let [sky, ground, light] = game.colors.map(|color| color.map(f64::from));
+fn paint(id: u32, width: u32, height: u32) -> Vec<u8> {
+    let [sky, ground, light] =
+        COLORS[id as usize / 10 % COLORS.len()].map(|color| color.map(f64::from));
     let (wide, high) = (f64::from(width), f64::from(height));
-    let turn = f64::from(game.id % 17);
+    let turn = f64::from(id % 17);
     let mix = |a: [f64; 3], b: [f64; 3], part: f64| {
         let part = part.clamp(0.0, 1.0);
         [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * part)
@@ -107,19 +82,16 @@ fn write(file: &Path, bytes: &[u8]) {
 /// The folder has to live as long as the shelf.
 pub fn shelf(folder: &Arc<TempDir>) -> Shelf {
     let steam = folder.path().join("Steam");
-    for game in GAMES.iter().filter(|game| game.here) {
-        let (id, name) = (game.id, game.name);
+    for game in games().iter().filter(|game| game.played > 0) {
+        let (id, name) = (game.id, game.name.replace(':', ""));
         let text = format!(
             "\"appid\" \"{id}\" \"name\" \"{name}\" \"installdir\" \"{name}\" \"LastPlayed\" \"{}\"",
-            id % 9001 * 7 % 11
+            game.played
         );
         write(&steam.join(format!("steamapps/appmanifest_{id}.acf")), text.as_bytes());
         write(&steam.join(format!("steamapps/common/{name}/{name}.exe")), b"made up");
-        let pictures = steam.join(format!("appcache/librarycache/{id}"));
-        write(&pictures.join("library_600x900.jpg"), &paint(game, 240, 360));
-        write(&pictures.join("library_hero.jpg"), &paint(game, 1452, 330));
     }
-    // one of another store, that has no cover
+    // one of another store
     let epic = folder.path().join("Epic");
     let place = folder.path().join("Fortnite");
     write(&place.join("Fortnite.exe"), b"made up");
@@ -130,8 +102,8 @@ pub fn shelf(folder: &Arc<TempDir>) -> Shelf {
         sys: Box::new(FakeSystem::default()),
         pc: Box::new(|| {
             let pc = Pc {
-                gpu: "NVIDIA GeForce RTX 3060".into(),
-                vram: Some(12 << 30),
+                gpu: "NVIDIA GeForce GTX 1660 SUPER".into(),
+                vram: Some(6 << 30),
                 cpu: "12th Gen Intel(R) Core(TM) i5-12400F".into(),
                 ram: 16 << 30,
                 windows: 11,
@@ -152,26 +124,37 @@ pub fn shelf(folder: &Arc<TempDir>) -> Shelf {
     }
 }
 
+/// Without a pace it does not go to the network.
 pub fn asker(pace: Duration) -> Asker {
-    let get = move |url: &str, _: usize| {
-        std::thread::sleep(pace / 2);
-        let game = GAMES.iter().find(|game| url.contains(&game.id.to_string()));
+    let games = games();
+    let get = move |url: &str, most: usize| {
+        std::thread::sleep(pace / 4);
+        let is_store = url.contains("store.steampowered.com");
+        if !is_store
+            && !pace.is_zero()
+            && let Ok(picture) = net::get(url, most)
+        {
+            return Ok(picture);
+        }
         if url.contains("storesearch") {
             let found =
-                GAMES.iter().filter(|game| url.to_lowercase().contains(&first_word(game.name)));
+                games.iter().filter(|game| url.to_lowercase().contains(&first_word(&game.name)));
             let found =
                 found.map(|game| json!({"id": game.id, "name": game.name})).collect::<Vec<_>>();
             return Ok(json!({ "items": found }).to_string().into_bytes());
         }
+        let game = games.iter().find(|game| {
+            url.contains(&format!("/{}/", game.id)) || url.contains(&format!("={}&", game.id))
+        });
         let game = game.ok_or(NetError::Missing)?;
-        if url.contains("appdetails") {
+        if is_store {
             let asks = json!({"minimum": game.min, "recommended": game.rec});
             let data = json!({"name": game.name, "pc_requirements": asks});
             let answer = json!({ game.id.to_string(): {"success": true, "data": data} });
             return Ok(answer.to_string().into_bytes());
         }
         let wide = url.contains("hero");
-        Ok(if wide { paint(game, 1452, 330) } else { paint(game, 240, 360) })
+        Ok(if wide { paint(game.id, 1452, 330) } else { paint(game.id, 240, 360) })
     };
     Asker::new(Box::new(get), None, Duration::ZERO)
 }
