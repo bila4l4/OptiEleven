@@ -44,8 +44,8 @@ There is no task for a copy outside Program Files, for who has User Account Cont
 
 1. The window opens. Behind, once a day or with "Check now", it asks GitHub for the newest version (the redirect of `releases/latest`).
 2. If there is one and this copy can open the administrator program without a question, it asks it to download it. If Windows would ask, a notice says that there is a new version, and nothing happens until the person presses it.
-3. The administrator program downloads the zip and `SHA256SUMS.txt` of that version from GitHub, checks the hash, the version, the signatures and the paths, and leaves it in `app.next`.
-4. It tries it there: the new `OptiEleven.exe --check` has a minute to open its window, hidden and without administrator rights. If it cannot, that version is deleted, its number goes to `.update-skip`, and it is not tried again.
+3. The administrator program downloads the zip and `SHA256SUMS.txt` of that version from GitHub, checks the hash, the version, the signatures and the paths, and leaves it in a folder beside the app.
+4. It tries it there: the new `OptiEleven.exe --check` has a minute to open its window, hidden and without administrator rights. If it cannot, that version is deleted, its number goes to `.update-skip`, and it is not tried again. If it can, the folder gets the name `app.next`, so what waits was always tried. This goes on if the window closes in the middle.
 5. When the window closes, a copy of `OptiEleven-Admin.exe` closes the icon, changes the folders and opens the icon again. With "Restart", also the window.
 
 Who turns the updates off gets none by itself, not even one that was already waiting. "Check now" and the button of the notice still work.

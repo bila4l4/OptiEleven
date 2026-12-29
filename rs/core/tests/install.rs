@@ -402,7 +402,8 @@ fn a_release_that_is_not_whole_changes_nothing() {
         ("OptiEleven/files.txt", b"version.txt\r\nfiles.txt"),
     ]);
     assert!(install(missing, &paths).is_err());
-    let other = stage(release("v3.0.2", &[]), &paths, Version::parse("3.0.1"), None, false);
+    let other =
+        stage(release("v3.0.2", &[]), &paths, Version::parse("3.0.1"), None, false, &|_| true);
     assert!(other.is_err(), "not the one that was asked for");
     assert_eq!(text(paths.app.join("OptiEleven.exe")), "v3.0.0");
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1, "nothing is left");
@@ -447,7 +448,14 @@ fn a_new_version_that_does_not_open_is_not_tried_again() {
     let zip = release("v3.0.1", &[]).into_inner();
     let hash = sha256(&zip);
     let shelf = Shelf { newest: "v3.0.1", zip, sums: format!("{hash}  OptiEleven.zip") };
-    let try_it = |opens: bool| prepare(&shelf, &paths, &|_| opens, &mut |_| {});
+    let try_it = |opens: bool| {
+        let tries = |folder: &Path| {
+            assert!(folder.join("OptiEleven.exe").is_file());
+            assert_eq!(waiting(&paths), None, "it does not wait until it was tried");
+            opens
+        };
+        prepare(&shelf, &paths, &tries, &mut |_| {})
+    };
     assert!(try_it(false).is_err());
     assert!(!paths.next.exists());
     assert_eq!(skipped(&paths), Version::parse("3.0.1"));

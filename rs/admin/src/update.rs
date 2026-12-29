@@ -4,6 +4,7 @@ use std::io::Write;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use optieleven_core::install::folders::{remove_ours, tidy};
@@ -42,6 +43,8 @@ pub struct Updates<W> {
     pub restart: Arc<AtomicBool>,
     /// The window wants the new versions: who turned them off gets none, not even one that waited.
     pub wanted: Arc<AtomicBool>,
+    /// What brings a new version. It goes on when the window closes: who opens it for a moment gets the updates too.
+    pub bringing: Arc<Mutex<Option<JoinHandle<()>>>>,
 }
 
 impl<W> Clone for Updates<W> {
@@ -51,6 +54,7 @@ impl<W> Clone for Updates<W> {
             to: self.to.clone(),
             restart: self.restart.clone(),
             wanted: self.wanted.clone(),
+            bringing: self.bringing.clone(),
         }
     }
 }
@@ -81,8 +85,12 @@ impl<W: Write + Send + 'static> Updates<W> {
         match request {
             Request::Update => {
                 self.wanted.store(true, Relaxed);
-                let this = self.clone();
-                std::thread::spawn(move || this.say(&this.bring()));
+                if let Ok(mut bringing) = self.bringing.lock()
+                    && bringing.as_ref().is_none_or(JoinHandle::is_finished)
+                {
+                    let this = self.clone();
+                    *bringing = Some(std::thread::spawn(move || this.say(&this.bring())));
+                }
             }
             Request::Restart => {
                 self.restart.store(true, Relaxed);
@@ -126,6 +134,10 @@ impl<W: Write + Send + 'static> Updates<W> {
 
     /// The window is closed: if a new version waits, a copy of this program puts it in.
     pub fn go_in(&self) {
+        let bringing = self.bringing.lock().ok().and_then(|mut one| one.take());
+        if let Some(bringing) = bringing {
+            let _ = bringing.join();
+        }
         let Some(paths) = own_paths().filter(|paths| is_installed(&paths.app)) else { return };
         if !self.wanted.load(Relaxed) || waiting(&paths).is_none() {
             return;

@@ -159,18 +159,13 @@ pub fn prepare(
     let Some(release) = newer(from, paths)? else { return Ok(None) };
     let folder = paths.home.join(format!("download-{}", crate::link::new_pipe_name()));
     std::fs::create_dir_all(&folder).map_err(|e| failed(&e))?;
-    let done = download_and_stage(from, paths, &release, &folder, say);
+    let done = download_and_stage(from, paths, &release, &folder, opens, say);
     let _ = std::fs::remove_dir_all(&folder);
-    done?;
-    if !opens(&paths.next) {
+    if done.as_ref().is_err_and(|e| e.message == folders::DOES_NOT_OPEN) {
         let note = serde_json::json!({ "Version": format!("v{}", release.version) });
         let _ = std::fs::write(paths.skip(), note.to_string());
-        let _ = folders::remove_ours(&paths.next);
-        return Err(Error::new(
-            "La versión nueva no se abre en este PC. OptiEleven se queda como está.",
-        ));
     }
-    Ok(Some(release.version))
+    done.map(|()| Some(release.version))
 }
 
 fn download_and_stage(
@@ -178,6 +173,7 @@ fn download_and_stage(
     paths: &Paths,
     release: &Release,
     folder: &Path,
+    opens: &dyn Fn(&Path) -> bool,
     say: &mut dyn FnMut(u8),
 ) -> Result<()> {
     let file = folder.join(release::ZIP);
@@ -185,7 +181,7 @@ fn download_and_stage(
     let zip = zip.as_mut().map_err(|e| failed(e))?;
     download(from, &release.sums, &release.zip, zip, say)?;
     let mine = signature(&paths.app.join("OptiEleven.exe"));
-    stage(zip, paths, Some(release.version), Some(&mine), is_installed(&paths.app))
+    stage(zip, paths, Some(release.version), Some(&mine), is_installed(&paths.app), opens)
 }
 
 /// Opens its window where nobody sees it, and it says if it could.
@@ -234,7 +230,7 @@ pub const NEWER: &str = "Ya tienes una versión más nueva de OptiEleven.";
 
 /// Puts a release in `app`, in the place of the version that is there.
 pub fn install(zip: impl Read + Seek, paths: &Paths) -> Result<()> {
-    stage(zip, paths, None, None, is_installed(&paths.app))?;
+    stage(zip, paths, None, None, is_installed(&paths.app), &|_| true)?;
     let (here, new) = (Version::at(&paths.app), Version::at(&paths.next));
     if here > new {
         let _ = folders::remove_ours(&paths.next);

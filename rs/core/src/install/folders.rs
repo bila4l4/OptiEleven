@@ -25,7 +25,11 @@ pub const PROGRAMS: [&str; 4] =
 const RIGHTS: &str =
     "O:BAG:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)";
 
-/// Unpacks a release beside the app and checks it. `version`: the one that it has to be, if that is known. `mine`: who signed the copy that is there. `guarded`: only administrators
+pub const DOES_NOT_OPEN: &str =
+    "La versión nueva no se abre en este PC. OptiEleven se queda como está.";
+
+/// Unpacks a release beside the app and checks it. It gets the name of the one that waits only after `opens` said yes, so
+/// one that was not tried never goes in, also if the PC is turned off in the middle. `version`: the one that it has to be, if that is known. `mine`: who signed the copy that is there. `guarded`: only administrators
 /// can write in it.
 pub fn stage(
     zip: impl Read + Seek,
@@ -33,6 +37,7 @@ pub fn stage(
     version: Option<Version>,
     mine: Option<&Signature>,
     guarded: bool,
+    opens: &dyn Fn(&Path) -> bool,
 ) -> Result<()> {
     let part = paths.part();
     remove(&part)?;
@@ -43,13 +48,27 @@ pub fn stage(
         std::fs::create_dir(&part).map_err(|e| failed(&e))?;
     }
     let ready = unpack(zip, &part).and_then(|()| check(&part, version, mine)).and_then(|()| {
+        if !opens(&part) {
+            return Err(Error::new(DOES_NOT_OPEN));
+        }
         remove_ours(&paths.next)?;
-        rename(&part, &paths.next).map_err(|e| failed(&e))
+        // the program that was tried has just ended, and an antivirus looks at the new files
+        with_patience(|| rename(&part, &paths.next)).map_err(|e| failed(&e))
     });
     if ready.is_err() {
         let _ = remove(&part);
     }
     ready
+}
+
+fn with_patience(does: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    for _ in 0..20 {
+        if does().is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    does()
 }
 
 fn make_guarded(folder: &Path) -> Result<()> {

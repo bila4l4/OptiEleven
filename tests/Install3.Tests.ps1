@@ -34,7 +34,8 @@ BeforeAll {
     function Get-Ours { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith((Split-Path $app), 'OrdinalIgnoreCase') } }
     function Stop-Ours { Get-Ours | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
     function Get-Version([string]$Folder) { $f = Join-Path $Folder 'version.txt'; if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllText($f).Trim() } }
-    function Get-Window { Get-Ours | Where-Object { $_.ProcessName -eq 'OptiEleven' -and $_.MainWindowTitle -eq 'OptiEleven' } | Select-Object -First 1 }
+    # not the hidden one, of a new version that is being tried in its own folder
+    function Get-Window { Get-Ours | Where-Object { $_.Path -eq (Join-Path $app 'OptiEleven.exe') -and $_.MainWindowTitle -eq 'OptiEleven' } | Select-Object -First 1 }
     function Invoke-Setup([string]$Program, [string[]]$Words) {
         # not -Wait: it also waits for what the program leaves open
         $p = Start-Process -FilePath $Program -ArgumentList $Words -PassThru; [void]$p.Handle
@@ -91,7 +92,7 @@ Describe 'Install' {
         (Get-ItemProperty $entry).DisplayVersion | Should -Be '3.0.0'
         $menu | Should -Exist
         $startup | Should -Exist
-        (Get-Tasks).Count | Should -Be 1
+        @(Get-Tasks).Count | Should -Be 1
     }
     It 'leaves the folder to administrators only' {
         $who = (Get-Acl -LiteralPath $app).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.FileSystemRights -match 'Write|Modify|FullControl' } | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique
@@ -111,10 +112,12 @@ Describe 'Update by itself' {
         Publish-Release (New-Release 'v3.0.1') 'v3.0.1'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
-        # the administrator program came by its task, without a question
-        Wait-For { (Get-Version "$app.next") -eq 'v3.0.1' } 120 'the new version beside the app'
+        # the administrator program came by its task, without a question. The window closes in the middle of the work
+        Wait-For { Get-ChildItem (Split-Path $app) -Force | Where-Object Name -ne 'app' } 60 'the new version beside the app'
         Get-Version $app | Should -Be 'v3.0.0'
-        [void](Get-Window).CloseMainWindow()
+        $closed = Get-Window
+        $closed.CloseMainWindow() | Should -BeTrue
+        $closed.WaitForExit(20000) | Should -BeTrue
         Wait-For { (Get-Version $app) -eq 'v3.0.1' } 90 'the new version in its place'
         Wait-For { -not (Test-Path "$app.prev") } 60 'the one of before goes away'
         Get-Window | Should -BeNullOrEmpty
@@ -192,7 +195,7 @@ Describe 'From 2.9.0' {
         Join-Path $app 'Update.ps1' | Should -Not -Exist
         Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.0.0' } 30 'the entry of Settings'
         (Get-ItemProperty $entry).QuietUninstallString | Should -Match 'OptiEleven\.exe" -Uninstall -Quiet$'
-        $tasks = Get-Tasks
+        $tasks = @(Get-Tasks)
         $tasks.Count | Should -Be 1
         $tasks[0].Actions[0].Execute.Trim('"') | Should -Be (Join-Path $app 'OptiEleven-Admin.exe')
         $menu | Should -Exist

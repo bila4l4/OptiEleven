@@ -86,6 +86,7 @@ fn serve(window: Connection, person: String) {
         to: Arc::new(Mutex::new(to)),
         restart: Arc::default(),
         wanted: Arc::default(),
+        bringing: Arc::default(),
     };
     let (asked, requests) = channel();
     let (stop, own) = (work.stop.clone(), updates.clone());
