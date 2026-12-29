@@ -10,6 +10,8 @@ use optieleven_core::disk::{Drive, Tree};
 
 use crate::hands::HandOrder;
 
+/// How many forgotten downloads are shown.
+const OLD: usize = 8;
 /// How many large files are shown.
 pub const LARGE: usize = 60;
 /// How many things of a folder are shown.
@@ -84,6 +86,8 @@ pub enum SpaceMessage {
         look: u32,
         tree: Arc<Tree>,
         large: Vec<Found>,
+        /// The downloads that nobody touches.
+        old: Vec<Found>,
     },
     SameGoing {
         look: u32,
@@ -144,6 +148,7 @@ pub struct Space {
     tree: Option<Arc<Tree>>,
     at: u32,
     large: Vec<Found>,
+    old: Vec<Found>,
     /// `None`: not looked for yet.
     groups: Option<Vec<Vec<Found>>>,
     /// How many bytes have been read to find the ones that are the same.
@@ -180,6 +185,11 @@ impl Space {
         &self.large[..self.large.len().min(LARGE)]
     }
 
+    /// The downloads that nobody touches.
+    pub fn old(&self) -> &[Found] {
+        &self.old[..self.old.len().min(OLD)]
+    }
+
     pub fn groups(&self) -> Option<&[Vec<Found>]> {
         self.groups.as_deref()
     }
@@ -213,7 +223,8 @@ impl Space {
     /// The ones that are chosen, once each.
     pub fn picked(&self) -> Vec<Thing> {
         let mut all: BTreeMap<&Path, &Found> = BTreeMap::new();
-        let files = self.large.iter().chain(self.groups.iter().flatten().flatten());
+        let files =
+            self.large.iter().chain(&self.old).chain(self.groups.iter().flatten().flatten());
         for file in files.filter(|file| self.picked.contains(&file.path)) {
             all.insert(&file.path, file);
         }
@@ -331,12 +342,12 @@ impl Space {
                     (going.files, going.bytes) = (files, bytes);
                 }
             }
-            SpaceMessage::Looked { look, tree, large } => {
+            SpaceMessage::Looked { look, tree, large, old } => {
                 if look == self.look {
                     self.going = None;
                     self.at = first(&tree);
                     self.tree = Some(tree);
-                    self.large = large;
+                    (self.large, self.old) = (large, old);
                     return self.find_same();
                 }
             }
@@ -431,6 +442,7 @@ impl Space {
         }
         let stays = |file: &Found| !file.path.starts_with(&path);
         self.large.retain(stays);
+        self.old.retain(stays);
         if let Some(groups) = &mut self.groups {
             groups.iter_mut().for_each(|group| group.retain(stays));
             groups.retain(|group| group.len() > 1);

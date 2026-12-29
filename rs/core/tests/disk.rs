@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 
 use optieleven_core::disk::kinds::Kind;
-use optieleven_core::disk::same::{Found, can_go, first_the_one_that_stays, largest, same};
+use optieleven_core::disk::same::{
+    Found, can_go, first_the_one_that_stays, forgotten, largest, same,
+};
 use optieleven_core::disk::{Going, Tree, drives, is_protected, of_the_person, scan};
 
 const MB: usize = 1 << 20;
@@ -205,4 +207,29 @@ fn what_can_go() {
         largest(&tree, 9).iter().map(|f| f.path.file_name().unwrap().to_owned()).collect();
     names.sort();
     assert_eq!(names, ["b.bin", "c.bin", "d.bin"]);
+}
+
+#[test]
+fn the_downloads_that_nobody_touches() {
+    const DAY: u64 = 24 * 60 * 60 * 10_000_000;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let old = file(root, r"Downloads\old.zip", 2 * MB, 1);
+    let larger = file(root, r"Downloads\in\larger.zip", 3 * MB, 1);
+    file(root, r"Downloads2\other.zip", 2 * MB, 1);
+    file(root, "beside.zip", 2 * MB, 1);
+    let tree = scan(&[root.into()], &Going::default()).unwrap();
+    let now = largest(&tree, 1)[0].made;
+    let downloads = root.join("Downloads");
+    let names = |now: u64| -> Vec<PathBuf> {
+        forgotten(&tree, &downloads, now).into_iter().map(|file| file.path).collect()
+    };
+    assert_eq!(names(now + 80 * DAY), Vec::<PathBuf>::new());
+    assert_eq!(names(now + 100 * DAY), [larger, old]);
+    let shouted = PathBuf::from(downloads.to_string_lossy().to_uppercase());
+    assert_eq!(
+        forgotten(&tree, &shouted, now + 100 * DAY).len(),
+        2,
+        "Windows does not tell them apart"
+    );
 }

@@ -15,6 +15,8 @@ pub struct Facts {
     pub screens: Option<Vec<Screen>>,
     /// How much of the battery is left of when it was new, in %.
     pub battery: Option<u8>,
+    /// It is working with the charger. A tower always is.
+    pub plugged: Option<bool>,
     pub crashes: Option<Crashes>,
     pub antivirus: Option<Antivirus>,
     /// Of the network in use.

@@ -37,9 +37,24 @@ pub fn parts(look: &Look, tab: CleanTab) -> Vec<KeyedView> {
         CleanTab::Junk => {}
         CleanTab::Large => {
             parts.push(KeyedView::new("chosen", chosen(look, space, None)));
-            let files = space.large().iter();
-            let rows = files.map(|file| KeyedView::new(key(&file.path), one(look, file, false)));
-            parts.push(KeyedView::new("large", list(rows)));
+            let rows = |files: &[Found]| {
+                let rows = files.iter();
+                list(rows.map(|file| KeyedView::new(key(&file.path), one(look, file, false))))
+            };
+            if !space.old().is_empty() {
+                let head = strong(look.t("Descargas olvidadas"))
+                    .automation_heading_level(AutomationHeadingLevel::Level2);
+                let more =
+                    quiet(look.t("Llevan más de tres meses en Descargas sin que nadie las toque."));
+                let head = StackPanel::new().spacing(1.0).children((head, more));
+                let old = StackPanel::new().spacing(8.0).children((head, rows(space.old())));
+                parts.push(KeyedView::new("old", old));
+                let head = strong(look.t("Los más grandes"))
+                    .automation_heading_level(AutomationHeadingLevel::Level2)
+                    .margin(Thickness::new(0.0, 6.0, 0.0, 0.0));
+                parts.push(KeyedView::new("largest", head));
+            }
+            parts.push(KeyedView::new("large", rows(space.large())));
         }
         CleanTab::Same => match space.groups() {
             None => parts.push(KeyedView::new("reading", reading(look, space))),

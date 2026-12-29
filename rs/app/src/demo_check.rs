@@ -74,6 +74,7 @@ pub fn facts() -> Facts {
             own_card: true,
         }]),
         battery: None,
+        plugged: Some(true),
         crashes: Some(Crashes { reads: vec![(1, 14)], ..Crashes::default() }),
         antivirus: Some(Antivirus {
             defender: true,

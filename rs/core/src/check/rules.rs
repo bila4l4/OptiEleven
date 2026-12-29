@@ -720,6 +720,16 @@ fn others(facts: &Facts, points: &mut Points) {
             Some(Fix::Open(Place::Drivers)),
         );
     }
+    if facts.shape == Some(Shape::Laptop) && facts.plugged == Some(false) {
+        points.add(
+            "power",
+            Part::Windows,
+            Level::Better,
+            t("El portátil no está enchufado"),
+            vec![t("Con la batería, el procesador y la gráfica bajan mucho su velocidad. Enchúfalo para jugar.")],
+            None,
+        );
+    }
     if let Some(left) = facts.battery.filter(|left| *left < BATTERY_OLD) {
         points.add(
             "battery",

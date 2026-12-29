@@ -421,6 +421,14 @@ impl Hands for DemoHands {
         Some(tree(&files))
     }
 
+    fn forgotten(&self, tree: &Tree) -> Vec<Found> {
+        let mut all = largest(tree, usize::MAX);
+        all.retain(|file| {
+            ["Win11_Spanish_x64.iso", "Presupuesto.iso"].iter().any(|it| file.path.ends_with(it))
+        });
+        all
+    }
+
     fn same(&self, tree: &Tree, going: &Going) -> Option<Vec<Vec<Found>>> {
         for _ in 0..10 {
             std::thread::sleep(self.pace / 6);

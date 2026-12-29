@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Gdi::{
     ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE, EnumDisplayDevicesW, EnumDisplaySettingsW,
 };
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::System::Variant::{VARIANT, VariantGetInt32Elem};
 use windows::core::{BSTR, HSTRING, PCWSTR};
 
@@ -39,8 +40,8 @@ pub fn read(looked: &dyn Fn(Part)) -> Facts {
         (Part::Disk(0), || put(disks(), |facts, disks| facts.disks = disks)),
         (Part::Screen, || put(screens(), |facts, screens| facts.screens = screens)),
         (Part::Windows, || {
-            put((shape(), battery()), |facts, (shape, battery)| {
-                (facts.shape, facts.battery) = (shape, battery);
+            put((shape(), battery(), plugged()), |facts, (shape, battery, plugged)| {
+                (facts.shape, facts.battery, facts.plugged) = (shape, battery, plugged);
             })
         }),
         (Part::Windows, || {
@@ -322,6 +323,14 @@ pub fn shape() -> Option<Shape> {
         8..=11 | 14 | 30..=32 => Shape::Laptop,
         _ => Shape::Other,
     })
+}
+
+fn plugged() -> Option<bool> {
+    let mut now = SYSTEM_POWER_STATUS::default();
+    // SAFETY: the place lives through the call.
+    unsafe { GetSystemPowerStatus(&mut now) }.ok()?;
+    // 255: Windows does not know
+    (now.ACLineStatus < 2).then_some(now.ACLineStatus == 1)
 }
 
 /// What it can hold now, of what it could when it was new. Some makers do not say it.

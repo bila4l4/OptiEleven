@@ -32,9 +32,9 @@ fn looked(tab: CleanTab) -> State {
     let look = 1;
     assert_eq!(orders, [Order::Hand(HandOrder::Look { look, place: drive() })]);
     let tree = hands.look(&drive(), &Going::default()).unwrap();
-    let large = largest(&tree, 100);
+    let (large, old) = (largest(&tree, 100), hands.forgotten(&tree));
     let tree = Arc::new(tree);
-    let orders = tell(&mut state, SpaceMessage::Looked { look, tree: tree.clone(), large });
+    let orders = tell(&mut state, SpaceMessage::Looked { look, tree: tree.clone(), large, old });
     if tab == CleanTab::Same {
         assert_eq!(orders, [Order::Hand(HandOrder::Same { look, tree: tree.clone() })]);
         let groups = hands.same(&tree, &Going::default()).unwrap();
@@ -146,7 +146,7 @@ fn an_old_look_does_not_count() {
     let tree = Arc::new(state.space().tree().unwrap().clone());
     tell(&mut state, SpaceMessage::Look(Where::Person));
     assert_eq!(tell(&mut state, SpaceMessage::Stop), [Order::Hand(HandOrder::StopLook)]);
-    tell(&mut state, SpaceMessage::Looked { look: 2, tree, large: Vec::new() });
+    tell(&mut state, SpaceMessage::Looked { look: 2, tree, large: vec![], old: vec![] });
     let space = state.space();
     assert!(space.tree().is_none() && space.going().is_none() && space.place().is_none());
 }
@@ -191,4 +191,17 @@ fn a_new_look_ends_the_one_before() {
         }
     }
     assert!(going > 1, "{going}");
+}
+
+#[test]
+fn a_forgotten_download_goes_from_the_two_lists() {
+    let mut state = looked(CleanTab::Large);
+    let old: Vec<_> = state.space().old().iter().map(end).collect();
+    assert_eq!(old, ["Win11_Spanish_x64.iso", "Presupuesto.iso"]);
+    let file = state.space().old()[0].clone();
+    tell(&mut state, SpaceMessage::Pick(file.path.clone(), true));
+    assert_eq!(state.space().picked().len(), 1, "it is in both lists, and it goes once");
+    tell(&mut state, SpaceMessage::Recycled(Thing::File(file.clone()), None));
+    let space = state.space();
+    assert!(!space.old().contains(&file) && !space.large().contains(&file));
 }

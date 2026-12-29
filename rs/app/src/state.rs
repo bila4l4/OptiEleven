@@ -1319,6 +1319,7 @@ impl State {
             Target::Page(page) => self.update(Message::Go(page)),
             Target::Spot(spot) => {
                 let (page, tab) = match spot {
+                    Spot::In(page) => return self.update(Message::Go(page)),
                     Spot::Games(tab) => (Page::Games, Message::Play(PlayMessage::Tab(tab))),
                     Spot::Repair(tab) => (Page::Repair, Message::Repair(RepairMessage::Tab(tab))),
                     Spot::Clean(tab) => (Page::Clean, Message::Space(SpaceMessage::Tab(tab))),

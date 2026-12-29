@@ -104,6 +104,7 @@ Inside the window:
 - `clean/` has the closed list `Junk`. What is of the person is deleted by the window, and what is of Windows by the administrator program. Every file is opened first and deleted through that handle, so a link put in its place cannot send the deletion somewhere else.
 - `disk/` looks at the disk once, and the large files, the ones that are twice and the blocks come from that look. Nothing is deleted from there: it goes to the Recycle Bin. Windows, the programs and AppData cannot be chosen.
 - The cache of Delivery Optimization is emptied with `powershell.exe` (`Delete-DeliveryOptimizationCache`). Windows documents no other way.
+- A forgotten download is a file of the Downloads folder that came, and was last changed, more than three months ago (`same::forgotten`). It uses the same look at the disk.
 
 ## The programs in 3.0 (`rs/core/src/programs`)
 

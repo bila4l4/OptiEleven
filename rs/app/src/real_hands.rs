@@ -3,12 +3,12 @@
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use optieleven_core::clean::places::Places;
 use optieleven_core::clean::{self, Junk, Side};
 use optieleven_core::disk::bin::recycle;
-use optieleven_core::disk::same::{Found, same};
+use optieleven_core::disk::same::{Found, forgotten, same};
 use optieleven_core::disk::{self, Drive, Going, Tree};
 use optieleven_core::folders::Folders;
 use optieleven_core::fps::{self, Measure};
@@ -106,6 +106,14 @@ impl Hands for RealHands {
         let mut tree = disk::scan(&roots, going)?;
         tree.guard(&disk::of_programs(), &disk::of_every_pc());
         Some(tree)
+    }
+
+    fn forgotten(&self, tree: &Tree) -> Vec<Found> {
+        /// Windows counts from 1601, in parts of a second.
+        const BEFORE_1970: Duration = Duration::from_secs(11_644_473_600);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default() + BEFORE_1970;
+        let downloads = disk::downloads();
+        downloads.map_or_else(Vec::new, |it| forgotten(tree, &it, now.as_nanos() as u64 / 100))
     }
 
     fn same(&self, tree: &Tree, going: &Going) -> Option<Vec<Vec<Found>>> {

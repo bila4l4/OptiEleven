@@ -32,6 +32,7 @@ fn tower() -> Facts {
             own_card: true,
         }]),
         battery: None,
+        plugged: Some(true),
         crashes: Some(Crashes::default()),
         antivirus: Some(Antivirus { defender: true, ..Antivirus::default() }),
         firewall: Some(true),
@@ -176,6 +177,17 @@ fn another_antivirus_with_its_own_firewall() {
     facts.firewall = Some(false);
     assert_eq!(wrong(&facts), []);
     assert!(text(&facts, "windows").contains("Example"));
+}
+
+#[test]
+fn a_laptop_that_is_not_plugged_in() {
+    let mut facts = tower();
+    facts.plugged = Some(false);
+    assert_eq!(wrong(&facts), [], "a tower with a battery beside it");
+    facts.shape = Some(Shape::Laptop);
+    assert_eq!(wrong(&facts), [("power".into(), Better)]);
+    facts.plugged = None;
+    assert_eq!(wrong(&facts), []);
 }
 
 #[test]

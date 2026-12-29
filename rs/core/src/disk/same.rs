@@ -7,6 +7,7 @@ use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
@@ -64,6 +65,22 @@ pub fn largest(tree: &Tree, most: usize) -> Vec<Found> {
         Found::new(tree, folder, &tree.folders[folder as usize].files[place])
     });
     found.collect()
+}
+
+/// How long nobody has touched a download that is forgotten: three months.
+const FORGOTTEN: Duration = Duration::from_secs(91 * 24 * 60 * 60);
+
+/// The downloads that came and were last changed long ago, the largest first. `now` and what the files say are times of
+/// Windows.
+pub fn forgotten(tree: &Tree, downloads: &Path, now: u64) -> Vec<Found> {
+    let downloads = format!("{}\\", lower(downloads));
+    let before = now.saturating_sub(FORGOTTEN.as_nanos() as u64 / 100);
+    let mut all = largest(tree, usize::MAX);
+    all.retain(|file| {
+        // the date of the content can be the one of the server, years before it was downloaded
+        lower(&file.path).starts_with(&downloads) && file.made.max(file.written) < before
+    });
+    all
 }
 
 /// A program or a game has the same file in two places because it needs both.

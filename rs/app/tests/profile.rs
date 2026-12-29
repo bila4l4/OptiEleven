@@ -122,3 +122,15 @@ fn the_technical_details_are_only_for_who_wants_them() {
         assert!(!s.technical(t).is_empty(), "{}", t.id);
     }
 }
+
+#[test]
+fn the_search_finds_them() {
+    use optieleven_app::state::Page;
+    for (text, name) in [("backup", "Punto de restauración"), ("exportar", "Perfil")] {
+        let mut s = with_on(&[]);
+        s.update(Message::Search(text.into()));
+        assert!(s.suggestions().iter().any(|found| found.text == name), "{text}");
+        s.update(Message::Chosen(name.into()));
+        assert_eq!(s.page(), Page::Settings);
+    }
+}

@@ -95,6 +95,8 @@ pub trait Hands: Send + Sync + 'static {
     fn drives(&self) -> Vec<Drive>;
     /// `None`: it was stopped.
     fn look(&self, place: &Where, going: &Going) -> Option<Tree>;
+    /// The downloads that nobody touches.
+    fn forgotten(&self, tree: &Tree) -> Vec<Found>;
     fn same(&self, tree: &Tree, going: &Going) -> Option<Vec<Vec<Found>>>;
     /// It has not changed since it was looked at.
     fn is_still(&self, file: &Found) -> bool;
@@ -211,8 +213,9 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                     if let Some(tree) = telling(&going, told, &say, || hands.look(&place, &going)) {
                         // some more than what is shown: when one goes, another comes
                         let large = largest(&tree, LARGE * 3);
+                        let old = hands.forgotten(&tree);
                         let tree = Arc::new(tree);
-                        say(Message::Space(SpaceMessage::Looked { look, tree, large }));
+                        say(Message::Space(SpaceMessage::Looked { look, tree, large, old }));
                     }
                 }
                 HandOrder::StopLook => {}

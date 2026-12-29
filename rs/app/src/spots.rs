@@ -7,6 +7,7 @@ use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::{self, RepairTab};
 use crate::space::CleanTab;
+use crate::state::Page;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
@@ -14,11 +15,13 @@ pub enum Spot {
     Repair(RepairTab),
     Clean(CleanTab),
     Programs(ProgramTab),
+    /// Something of a page that has no parts.
+    In(Page),
 }
 
 /// The name in Spanish, other words for it, and where it is.
 pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
-    use Spot::{Clean, Games, Programs, Repair as Fix};
+    use Spot::{Clean, Games, In, Programs, Repair as Fix};
     let (fix, net) = (Fix(RepairTab::Fix), Fix(RepairTab::Net));
     let mut all = vec![
         (
@@ -45,9 +48,26 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
         ),
         ("Estado de la batería", "portatil capacidad ciclos battery laptop", fix),
         ("Archivos grandes", "pesados espacio big large files", Clean(CleanTab::Large)),
+        ("Descargas olvidadas", "viejas antiguas downloads old forgotten", Clean(CleanTab::Large)),
         ("Archivos repetidos", "duplicados copias duplicate", Clean(CleanTab::Same)),
         ("Qué ocupa el disco", "espacio lleno almacenamiento storage full", Clean(CleanTab::Disk)),
         ("Papelera de reciclaje", "vaciar recycle bin trash", Clean(CleanTab::Junk)),
+        ("Liberar memoria", "ram free memory lento", In(Page::Home)),
+        (
+            "Punto de restauración",
+            "copia seguridad sistema volver atras backup restore point",
+            In(Page::Settings),
+        ),
+        (
+            "Perfil",
+            "exportar importar guardar ajustes otro pc profile export import",
+            In(Page::Settings),
+        ),
+        (
+            "Mostrar detalles técnicos",
+            "registro claves servicios tareas experto registry expert",
+            In(Page::Settings),
+        ),
         (
             "Instalar programas",
             "winget chrome discord steam install apps",
