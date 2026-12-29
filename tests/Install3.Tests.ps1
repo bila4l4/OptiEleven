@@ -49,7 +49,8 @@ BeforeAll {
         $from = Join-Path $folder 'files'
         New-Item -ItemType Directory -Path $folder -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $package 'OptiEleven') -Destination $from -Recurse
-        if ($Broken) { Copy-Item -LiteralPath "$env:SystemRoot\System32\whoami.exe" -Destination (Join-Path $from 'OptiEleven.exe') -Force }
+        # with one byte more it is not signed by Microsoft, like the others are not by anybody
+        if ($Broken) { [IO.File]::WriteAllBytes((Join-Path $from 'OptiEleven.exe'), [byte[]]([IO.File]::ReadAllBytes("$env:SystemRoot\System32\whoami.exe") + 0)) }
         & (Join-Path $root 'build\Build3.ps1') -Version $Version -From $from -Dist $folder | Out-Null
         $folder
     }

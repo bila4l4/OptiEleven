@@ -81,7 +81,12 @@ fn serve(window: Connection, person: String) {
     if send(&mut to, &Event::Ready { version, note }).is_err() {
         return;
     }
-    let updates = Updates { person, to: Arc::new(Mutex::new(to)), restart: Arc::default() };
+    let updates = Updates {
+        person,
+        to: Arc::new(Mutex::new(to)),
+        restart: Arc::default(),
+        wanted: Arc::default(),
+    };
     let (asked, requests) = channel();
     let (stop, own) = (work.stop.clone(), updates.clone());
     let settle = updates.clone();

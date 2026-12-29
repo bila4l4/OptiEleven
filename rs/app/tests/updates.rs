@@ -100,6 +100,15 @@ fn the_one_of_yesterday_goes_in_today() {
 }
 
 #[test]
+fn the_one_that_waited_does_not_go_in_if_they_were_turned_off() {
+    let mut state = state();
+    let around = Around { waiting: Some("3.1.0".into()), enabled: false, ..around() };
+    assert!(tell(&mut state, UpdateMessage::Around(around)).is_empty());
+    assert_eq!(state.updates().news(), &News::There("3.1.0".into()));
+    assert_eq!(tell(&mut state, UpdateMessage::Bring), [Order::Send(Request::Update)]);
+}
+
+#[test]
 fn who_looks_gets_an_answer_and_what_fails_behind_says_nothing() {
     let mut state = state();
     tell(&mut state, UpdateMessage::Around(Around { due: false, ..around() }));

@@ -112,11 +112,17 @@ impl Updates {
         let work = |work| vec![Do::Work(work)];
         match message {
             UpdateMessage::Around(around) => {
-                let (waiting, looks) = (around.waiting.clone(), around.enabled && around.due);
+                let looks = around.enabled && around.due;
+                // who turned them off finds the one that waited, but it does not go in by itself
+                let (waiting, enabled) = (around.waiting.clone(), around.enabled);
                 self.around = Some(around);
                 match waiting {
                     _ if self.news != News::Quiet => Vec::new(),
-                    Some(version) => self.there(version),
+                    Some(version) if enabled => self.there(version),
+                    Some(version) => {
+                        self.news = News::There(version);
+                        Vec::new()
+                    }
                     None if looks => work(UpdateWork::Look { by_person: false }),
                     None => Vec::new(),
                 }

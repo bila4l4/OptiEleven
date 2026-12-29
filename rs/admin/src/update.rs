@@ -4,6 +4,7 @@ use std::io::Write;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use optieleven_core::install::folders::{remove_ours, tidy};
 use optieleven_core::install::removal::take_out;
@@ -39,12 +40,18 @@ pub struct Updates<W> {
     pub to: Arc<Mutex<W>>,
     /// The window wants to open again with the new version.
     pub restart: Arc<AtomicBool>,
+    /// The window wants the new versions: who turned them off gets none, not even one that waited.
+    pub wanted: Arc<AtomicBool>,
 }
 
 impl<W> Clone for Updates<W> {
     fn clone(&self) -> Self {
-        let (to, restart) = (self.to.clone(), self.restart.clone());
-        Self { person: self.person.clone(), to, restart }
+        Self {
+            person: self.person.clone(),
+            to: self.to.clone(),
+            restart: self.restart.clone(),
+            wanted: self.wanted.clone(),
+        }
     }
 }
 
@@ -73,6 +80,7 @@ impl<W: Write + Send + 'static> Updates<W> {
     pub fn answer(&self, request: &Request) -> bool {
         match request {
             Request::Update => {
+                self.wanted.store(true, Relaxed);
                 let this = self.clone();
                 std::thread::spawn(move || this.say(&this.bring()));
             }
@@ -90,7 +98,15 @@ impl<W: Write + Send + 'static> Updates<W> {
         let Some(paths) = own_paths().filter(|paths| is_installed(&paths.app)) else {
             return Event::NoNews;
         };
-        let Some(_only) = Lock::take(ONLY_ONE) else { return Event::NoNews };
+        // the one that tidies up when this program starts takes a moment
+        let only = (0..20).find_map(|_| {
+            let only = Lock::take(ONLY_ONE);
+            if only.is_none() {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            only
+        });
+        let Some(_only) = only else { return Event::NoNews };
         let mut say = |percent| self.say(&Event::Bringing { percent });
         match prepare(&source(), &paths, &opens, &mut say) {
             Ok(Some(version)) => Event::Waits { version: version.to_string() },
@@ -111,7 +127,7 @@ impl<W: Write + Send + 'static> Updates<W> {
     /// The window is closed: if a new version waits, a copy of this program puts it in.
     pub fn go_in(&self) {
         let Some(paths) = own_paths().filter(|paths| is_installed(&paths.app)) else { return };
-        if waiting(&paths).is_none() {
+        if !self.wanted.load(Relaxed) || waiting(&paths).is_none() {
             return;
         }
         let folder = paths.home.join(format!("update-{}", new_pipe_name()));
