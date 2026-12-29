@@ -18,8 +18,8 @@ Before that, check that what the page says is true:
 
 - "A free AI", 2 reports and 10 questions a week: the server (`server/`) has to be running.
 - VirusTotal without a key of your own: it needs the permission of VirusTotal. Until it comes, the page and the README say that you add your own free key.
-- 29 MB, 0.2 seconds and 45 MB of memory: measure the package of the release again (`rs/measure.ps1`).
+- 29 MB, 0.2 seconds and 49 MB of memory: measure the package of the release again (`rs/measure.ps1`).
 - The blue window of Windows: take that part out if the release is signed.
 - The README says the same about the free AI, the seconds and the memory, and that releases are not signed: change it in both languages if it is not so.
 - Take out of the README what is only of a change of version ("Coming from 2.9") some releases later.
-- The pictures of Measure FPS and of the games show the names of two real games (Cyberpunk 2077 and Fortnite) with made-up numbers and a drawn cover. The page says so. Take them again with invented names if that is not enough.
+- The pictures of Measure FPS and of the games show the names of two real games (Cyberpunk 2077 and Counter-Strike 2) with made-up numbers and a drawn cover. The page says so. Take them again with invented names if that is not enough.
