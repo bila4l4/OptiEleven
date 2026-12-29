@@ -1,6 +1,6 @@
 # The server of OptiEleven
 
-It answers two questions, so that people do not need keys of their own: what VirusTotal knows of the fingerprint (SHA-256) of a file, and what an AI says of the report of **Check my PC**. **It is not on the Internet yet**: until it is, each person can add their own keys in the app.
+It answers two questions, so that people do not need keys of their own: what VirusTotal knows of the fingerprint (SHA-256) of a file, and what an AI says of the report of **Check my PC**. It is at `https://api.optieleven.app` since 2026-12-29, for now only with the AI of Cloudflare: without `VIRUSTOTAL_KEY` it does not answer about files, and without `GROQ_KEY` there is no AI in reserve. Each person can also add their own keys in the app.
 
 ## What it receives, and what it keeps
 

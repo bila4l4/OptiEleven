@@ -14,8 +14,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::key::{Key, Whose};
 
-/// Ours, for who has no key of their own: `https://…/check`. `None` until it is on the Internet.
-pub const SERVER: Option<&str> = None;
+/// Ours, for who has no key of their own. `None` takes the free AI out of the app.
+pub const SERVER: Option<&str> = Some("https://api.optieleven.app/check");
 
 /// The whole answer of Steam, or of the list of covers, if it is not longer than `most`.
 pub fn get(url: &str, most: usize) -> Result<Vec<u8>, NetError> {
