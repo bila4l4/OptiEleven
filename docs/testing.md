@@ -12,60 +12,48 @@ Pick one:
 
 Note the Windows edition, version and build (`winver`).
 
-## 2. Install with the command
+## 2. Install
 
 - [ ] Open **optieleven.app** in a browser. Is it clear what OptiEleven is and how to get it?
-- [ ] Click **Copy**, right-click Start → **Terminal**, paste and press Enter.
-- [ ] Accept the administrator prompt. The panel opens. How long did it take?
-- [ ] Note any warning: SmartScreen, antivirus, execution policy. Write down the exact text.
-- [ ] `C:\Program Files\OptiEleven\app` holds the app a few seconds later. Close the panel and open it from the Start menu: no administrator prompt.
-- [ ] Click the Start menu entry five times in a row: one window opens, maximized. Make it smaller, close it and open it: it comes back as you left it.
-- [ ] Click the icon next to the clock and press the logo: it takes off, memory is freed, and there is no prompt.
+- [ ] Click **Download**, open the file and accept the administrator prompt. OptiEleven opens. How long did it take?
+- [ ] Note any warning: SmartScreen, antivirus. Write down the exact text.
+- [ ] Close the window and open it from the Start menu: no administrator prompt, and it opens as you left it.
+- [ ] Click the Start menu entry five times in a row: one window opens.
+- [ ] On another clean Windows, use the command: **Copy**, right-click Start > **Terminal**, paste and press Enter.
 
-## 3. Install from the zip
+## 3. First look
 
-- [ ] On optieleven.app, click **Download OptiEleven**.
-- [ ] Check the zip against `SHA256SUMS.txt` from the [latest release](https://github.com/bila4l4/OptiEleven/releases/latest): `Get-FileHash .\OptiEleven.zip`.
-- [ ] Extract it and double-click `OptiEleven.exe`. Note any SmartScreen or antivirus warning.
-- [ ] If the exe is blocked, `OptiEleven.cmd` in the same folder opens it.
-
-## 4. First look
-
-- [ ] Home shows the greeting, the health ring and the four parts. Hover each part: does the detail make sense?
-- [ ] **What do you want to do?** Without help, find how to free up space, and how to know why the PC restarted.
-- [ ] Click **Optimize** in the menu: its pages open under it. Click it again: they close.
+- [ ] Home says what matters most and shows four rings. Is it clear what to press?
+- [ ] Without help, find how to free up space, and how to know why the PC restarted.
 - [ ] Switch the language (English, Spanish, French, Arabic) and **light / dark**. Everything is translated and readable.
-- [ ] Press **Ctrl+K** and search for "disk". The result opens Disk space.
+- [ ] Press **Ctrl+K** and search for "disk".
 
-## 5. Everyday tasks
+## 4. Everyday tasks
 
 Try each one without reading the README first.
 
-- [ ] **Free up memory** on Home. A result shows below the button.
-- [ ] **Apply and undo a tweak:** in **System → Interface**, turn on *Show file extensions*, press **Apply changes** and accept the restore point. File Explorer now shows extensions. Open **History**, press **Undo** and check they're hidden again.
-- [ ] **Recommended preset:** press it, read the change sheet and press **Discard**. No need to apply.
-- [ ] **Cleanup:** wait for the scan, then clean the ticked items. The freed size shows.
-- [ ] **Disk space:** scan C:, expand a folder, and send a test file to the Recycle Bin.
-- [ ] **Install apps:** install one small app, for example 7-Zip.
-- [ ] **Network:** run the speed test.
-- [ ] **Repair:** run *Rebuild the icon cache*.
-- [ ] **Can my PC run it?** (Optimize): paste a game's requirements and press **Check**; the table compares them with this PC. Then, without network (in Sandbox, `<Networking>Disable</Networking>` in a copy of the .wsb), press **Search**, choose **Never connect**: the search box turns off, `%LOCALAPPDATA%\OptiEleven\canrun.txt` says `never`, and pasting still works.
+- [ ] **Check my PC:** run the check, press a part of the drawing, and ask the AI to explain the report.
+- [ ] **Apply and undo a tweak:** in **Optimize**, turn on *Show file extensions*. File Explorer shows them. Undo it from **History**.
+- [ ] **Clean:** wait for the scan, then clean the ticked items. The freed size shows.
+- [ ] **Programs:** install one small program, for example 7-Zip, and uninstall it.
+- [ ] **Check a file:** choose the installer that you downloaded.
+- [ ] **Repair:** run the speed test.
+- [ ] **Tools:** open three of them, and turn on the floating bar.
+- [ ] The icon next to the clock: open its window and go through its six parts.
 
-## 6. Without administrator rights
+## 5. When you say no
 
-- [ ] Run `OptiEleven.ps1` without elevation (or decline the prompt). The panel opens read-only and says so.
-- [ ] **Restart as admin** opens it elevated.
+- [ ] Turn on **Settings** > **Ask for permission every time**, change a tweak and say no to Windows. OptiEleven says that nothing changed.
 
-## 7. Update
+## 6. Update
 
-- [ ] Run the command again with the panel closed. It updates or says it's up to date.
-- [ ] Run it with the panel open. It says to close the panel, and the app still works.
+- [ ] Install the version before, open it and wait. The new one goes in when you close the window.
 
-## 8. Remove it
+## 7. Remove it
 
-- [ ] Undo the tweaks you want back (History, or turn them off and apply).
-- [ ] Settings > Apps > Installed apps > OptiEleven > **Uninstall**. `C:\Program Files\OptiEleven`, the icon, the shortcut and the task `OptiEleven` in Task Scheduler are gone.
+- [ ] Undo the tweaks you want back.
+- [ ] **Settings** of Windows > **Apps** > **Installed apps** > OptiEleven > **Uninstall**. `C:\Program Files\OptiEleven`, the icon, the shortcut and the task `OptiEleven` in Task Scheduler are gone.
 
 ## Report what you found
 
-Open an [issue](https://github.com/bila4l4/OptiEleven/issues/new/choose) with the Windows version, how you installed it, the step, what you expected and what happened. Turn on *Show technical details* to see the **Activity** log and paste the relevant lines.
+Open an [issue](https://github.com/bila4l4/OptiEleven/issues/new/choose) with the Windows version, how you installed it, the step, what you expected and what happened.

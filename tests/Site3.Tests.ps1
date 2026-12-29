@@ -1,10 +1,9 @@
-# The page of 3.0 and its one-line command, which wait in site/ until the release. Nothing here downloads or installs.
+# The page, its one-line command and the README. Nothing here downloads or installs.
 
 BeforeAll {
     $RepoRoot = Split-Path $PSScriptRoot -Parent
-    $run = [IO.File]::ReadAllText((Join-Path $RepoRoot 'site\run.ps1'))
-    $page = Join-Path $TestDrive 'page'
-    & (Join-Path $RepoRoot 'tools\build-site.ps1') -Preview $page | Out-Null
+    $run = [IO.File]::ReadAllText((Join-Path $RepoRoot 'run.ps1'))
+    $page = Join-Path $RepoRoot 'docs'
     $html = [IO.File]::ReadAllText((Join-Path $page 'index.html'))
     $script = [IO.File]::ReadAllText((Join-Path $page 'assets\site.js'))
     # a retired tweak is only for who has it on, to undo it
@@ -66,28 +65,25 @@ Describe 'The page of 3.0' {
         $html | Should -Match "Installs $programs programs"
     }
 
-    It 'leaves the page of today as it is' {
-        [IO.File]::ReadAllText((Join-Path $RepoRoot 'docs\index.html')) | Should -Not -Match 'site3\.css'
+    It 'is the one that tools\build-site.ps1 makes' {
+        & (Join-Path $RepoRoot 'tools\build-site.ps1') | Out-Null
+        [IO.File]::ReadAllText((Join-Path $page 'index.html')).Replace("`r`n", "`n") -ceq $html.Replace("`r`n", "`n") | Should -BeTrue
     }
 }
 
 Describe 'The README of 3.0' {
     It 'in <Name> names only what is there' -ForEach @(@{ Name = 'README.md'; Lang = 'en' }, @{ Name = 'README.es.md'; Lang = 'es' }) {
-        $text = [IO.File]::ReadAllText((Join-Path $RepoRoot "site\repo\$Name"))
+        $text = [IO.File]::ReadAllText((Join-Path $RepoRoot $Name))
         $names = [regex]::Matches($text, '(?:\]\(|src="|srcset=")(?!https?:|\.\./)([^)"]+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
         $names.Count | Should -BeGreaterThan 15
         # the places of the headings, as GitHub writes them
         $titles = [regex]::Matches($text, '(?m)^#+ (.+?)\r?$') | ForEach-Object { '#' + ($_.Groups[1].Value.ToLowerInvariant() -replace "[^\p{L}\p{N} -]" -replace ' ', '-') }
         $names | Where-Object { $_[0] -eq '#' -and $_ -notin $titles } | Should -BeNullOrEmpty
-        # where each file will be on the day of the release
-        $names | Where-Object { $_[0] -ne '#' } | Where-Object {
-            $at = $_ -replace '^docs/screenshots/', 'site/screenshots/'
-            -not (Test-Path -LiteralPath (Join-Path $RepoRoot $at))
-        } | Should -BeNullOrEmpty
+        $names | Where-Object { $_[0] -ne '#' -and -not (Test-Path -LiteralPath (Join-Path $RepoRoot $_)) } | Should -BeNullOrEmpty
     }
 
     It 'in <Name> says the numbers and the names of the app' -ForEach @(@{ Name = 'README.md'; Lang = 'en' }, @{ Name = 'README.es.md'; Lang = 'es' }) {
-        $text = [IO.File]::ReadAllText((Join-Path $RepoRoot "site\repo\$Name"))
+        $text = [IO.File]::ReadAllText((Join-Path $RepoRoot $Name))
         $text | Should -Match "\b$($tweaks.Count) (tweaks|ajustes)"
         $gone = @($tweaks | Where-Object { -not $_.reversible })
         $text | Should -Match "\*\*$($gone.Count) (tweaks|ajustes)\*\*"

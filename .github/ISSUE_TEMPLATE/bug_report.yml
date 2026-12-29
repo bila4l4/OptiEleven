@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thanks for reporting. Tweaks can be undone from **History** in the panel, so try that first if a tweak broke something. English or Spanish, both are fine. / En inglés o en español.
+      value: Thanks for reporting. Tweaks can be undone from **History** in OptiEleven, so try that first if a tweak broke something. English or Spanish, both are fine. / En inglés o en español.
   - type: input
     id: version
     attributes:
@@ -20,12 +20,13 @@ body:
   - type: dropdown
     id: how
     attributes:
-      label: How did you open it?
+      label: How did you install it?
       options:
+        - OptiEleven-Setup.exe
         - irm optieleven.app | iex
-        - OptiEleven.exe from the zip
-        - OptiEleven.cmd from the zip
-        - OptiEleven.ps1 from a git checkout
+        - It updated itself
+        - The zip
+        - Built from the source
     validations: { required: true }
   - type: textarea
     id: what
@@ -36,6 +37,6 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Report from the panel
-      description: Turn on **Show technical details** at the bottom of the menu, open **System → Activity**, press **Copy for a report** and paste it here. Your user folder shows as %USERPROFILE%. If the panel doesn't open, paste the last lines of `%ProgramData%\OptiEleven\panel.log`. Issues are public, so read it before you send it.
+      label: More about it
+      description: For a tweak, what **History** says of it. For a part of the PC, **Check my PC** > **Parts** > **Copy**. Issues are public, so read it before you send it.
       render: text

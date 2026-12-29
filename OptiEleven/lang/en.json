@@ -1423,7 +1423,7 @@
     "Mi pregunta: {0}": "My question: {0}",
     "Copiar para tu IA": "Copy for your AI",
     "Pégalo en ChatGPT, Gemini o Copilot. No lleva tu nombre.": "Paste it in ChatGPT, Gemini or Copilot. Your name is not in it.",
-    "Lo lee una IA de Cloudflare o de Groq.": "An AI from Cloudflare or Groq reads it.",
+    "Lo lee una IA de Cloudflare.": "An AI from Cloudflare reads it.",
     "Ver lo que se envía": "See what is sent",
     "Lo que se envía a Claude": "What is sent to Claude",
     "Quitar la clave": "Remove the key",

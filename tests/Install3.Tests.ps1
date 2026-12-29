@@ -107,7 +107,7 @@ Describe 'Install' {
     }
     It 'is opened by the one-line command of the page, which downloads nothing then' {
         Stop-Ours
-        $said = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\site\run.ps1') 6>&1 | Out-String
+        $said = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\run.ps1') 6>&1 | Out-String
         Wait-For { Get-Window } 30 'the window'
         $said | Should -Match 'Opening OptiEleven'
         $said | Should -Not -Match 'Downloading'

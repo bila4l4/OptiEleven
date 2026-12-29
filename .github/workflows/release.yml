@@ -1,8 +1,8 @@
-# Builds OptiEleven with build/Build.ps1 (tests, launcher, native DLL, optional signing, zip, installer + SHA256SUMS.txt).
+# Builds OptiEleven with build/Build3.ps1 (the programs, optional signing, zip, installer + SHA256SUMS.txt).
 # Every run uploads dist/* as a workflow artifact; a pushed tag v* also creates a DRAFT release to review and publish.
 # Published releases reach every installed copy, so: actions are pinned to a commit (Dependabot updates them), and only the
 # job 'release', which runs no code from the repository and has no signing secrets, can write to the repository.
-# A tag v3* builds the Rust app with build/Build3.ps1; its install and update tests run in rust.yml, on the same commit.
+# The tests of installing and updating run in rust.yml, on the same commit.
 # Signing is optional: without the secrets below the build is unsigned and still succeeds (see CONTRIBUTING.md).
 name: Build and release
 
@@ -58,11 +58,17 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             ./build/Build3.ps1 -Version $env:GITHUB_REF_NAME
           }
-          else { ./build/Build.ps1 }
+          else {
+            # the ones of the tweaks, the translations and the page, and the ones of 2.9. rust.yml has the rest
+            ./tests/Run-Tests.ps1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $own = [regex]::Match([IO.File]::ReadAllText("$PWD/rs/Cargo.toml"), '(?m)^version = "([^"]+)"').Groups[1].Value
+            ./build/Build3.ps1 -Version "v$own"
+          }
 
       # ---- SignPath Foundation (free signing for open source). Only on tags v*, and only once the
       # SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID variable exist. SignPath signs the
-      # .exe, the native .dll and every .ps1 inside the zip, as .signpath/artifact-configuration.xml says.
+      # .exe, the native .dll and every .ps1 inside the zip, as .signpath/app3-configuration.xml says.
       - name: Upload the unsigned zip for SignPath
         id: unsigned
         if: env.HAS_SIGNPATH == 'true'
@@ -80,7 +86,7 @@ jobs:
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'OptiEleven' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
-          artifact-configuration-slug: ${{ startsWith(github.ref, 'refs/tags/v3.') && 'app3' || vars.SIGNPATH_ARTIFACT_CONFIGURATION || 'initial' }}
+          artifact-configuration-slug: app3
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed
@@ -97,7 +103,7 @@ jobs:
           $bad = Get-ChildItem $x -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll', '.ps1' -and $_.Name -ne 'OptiEleven-Apps.exe' } |
                  Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' }
           if ($bad) { $bad | ForEach-Object { "not signed: $($_.FullName)" }; exit 1 }
-          if ($env:GITHUB_REF -like 'refs/tags/v3.*') { ./build/Build3.ps1 -Version $env:GITHUB_REF_NAME -SetupOnly } else { ./build/Setup.ps1 }
+          ./build/Build3.ps1 -Version $env:GITHUB_REF_NAME -SetupOnly
 
       - name: Upload the unsigned installer for SignPath
         id: unsignedsetup

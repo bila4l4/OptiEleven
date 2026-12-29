@@ -4,8 +4,7 @@
 
 ## Checklist
 
-- [ ] `powershell -ExecutionPolicy Bypass -File tests\Run-Tests.ps1` passes
-- [ ] `.ps1` files are saved as UTF-8 with BOM and work in PowerShell 5.1
+- [ ] `cargo fmt`, `cargo clippy` and `cargo test` pass in `rs/`
 - [ ] New tweaks can be undone (or are marked `"reversible": false` with a note saying why)
-- [ ] New Spanish UI text has its English in `OptiEleven/lang/en.json`
+- [ ] New Spanish UI text is in the three files of `OptiEleven/lang/`
 - [ ] I tried it on a real PC or a VM (say which Windows version)

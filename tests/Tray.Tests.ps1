@@ -145,8 +145,7 @@ Describe 'An update with the icon open' {
         Stop-OETray $a | Should -BeTrue
         $script:P.WaitForExit(2000) | Should -BeTrue
     }
-    It 'both ways of updating close it first, and the boost counts as an open panel' {
-        [IO.File]::ReadAllText((Join-Path (Split-Path $AppDir -Parent) 'run.ps1')) | Should -Match '(?s)function Use-Next.+Stop-OETray \$app.+Rename-Item -LiteralPath \$app'
+    It 'updating closes it first, and the boost counts as an open panel' {
         $script:Core | Should -Match "New-OEMutex \`$PSScriptRoot 'panel'"
         $script:Core | Should -Match '\$PanelJob -or \$QuickBoost -or \$Preset'
     }

@@ -1408,7 +1408,7 @@
     "Mi pregunta: {0}": "سؤالي: {0}",
     "Copiar para tu IA": "نسخ لذكائك الاصطناعي",
     "Pégalo en ChatGPT, Gemini o Copilot. No lleva tu nombre.": "الصقه في ChatGPT أو Gemini أو Copilot. لا يحتوي على اسمك.",
-    "Lo lee una IA de Cloudflare o de Groq.": "يقرؤه ذكاء اصطناعي من Cloudflare أو Groq.",
+    "Lo lee una IA de Cloudflare.": "يقرؤه ذكاء اصطناعي من Cloudflare.",
     "Ver lo que se envía": "عرض ما يُرسل",
     "Lo que se envía a Claude": "ما يُرسل إلى Claude",
     "Quitar la clave": "إزالة المفتاح",

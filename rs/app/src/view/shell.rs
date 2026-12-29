@@ -666,7 +666,7 @@ fn dialog(look: &Look) -> ContentDialog {
             let text = ScrollViewer::new().max_height(300.0).content(text);
             let mut parts = vec![KeyedView::new("more", strong(look.t(more)))];
             if state.check().brain() == Some(Brain::Ours) {
-                let who = "Lo lee una IA de Cloudflare o de Groq.";
+                let who = "Lo lee una IA de Cloudflare.";
                 parts.push(KeyedView::new("who", quiet(look.t(who))));
             }
             parts.push(KeyedView::new("text", text));

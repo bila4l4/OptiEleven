@@ -18,19 +18,19 @@ Brand logos are trademarks of their respective owners and are used only to ident
 
 ## PresentMon 2.6.1
 
-https://github.com/GameTechDev/PresentMon · MIT License · Copyright (C) 2017-2024 Intel Corporation. Not included in OptiEleven: Measure FPS downloads it from its own releases the first time you use it, if you agree.
+https://github.com/GameTechDev/PresentMon · MIT License · Copyright (C) 2017-2024 Intel Corporation.
 
-In 3.0 (not released yet) it is included, without changes, with its license in `licenses/PresentMon.txt`.
+It is included, without changes, with its license in `licenses/PresentMon.txt`.
 
-## Solar icons (3.0, not released yet)
+## Solar icons
 
 https://www.figma.com/community/file/1166831539721848736 · by 480 Design · [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Used in the window, in white and on squares of colour made for OptiEleven (`rs/app/assets/icons`). `memory.svg` is original work of the project.
 
-## Windows App SDK (3.0, not released yet)
+## Windows App SDK
 
 https://github.com/microsoft/WindowsAppSDK · Copyright (c) Microsoft Corporation. The libraries of the window (WinUI) are Microsoft's own files, unchanged and signed by Microsoft, and ship beside the programs.
 
-## Rust libraries (3.0, not released yet)
+## Rust libraries
 
 The package has the name, the version and the license of each one in `licenses/rust.txt`.
 

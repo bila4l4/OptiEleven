@@ -4,42 +4,21 @@ One page for whoever maintains the code. The details are in the comments of each
 
 ## What runs
 
+OptiEleven is written in Rust (`rs/`) since 3.0. The window is WinUI.
+
 | Program | Source | Rights | What it does |
 |---|---|---|---|
-| `OptiEleven.exe` | `launcher/` (C#, .NET Framework 4.8) | Yours, then administrator | Opens the panel. It hosts Windows PowerShell 5.1 inside its own process and runs `OptiEleven.ps1`. |
-| `OptiEleven-Admin.exe` | `launcher/admin.c` (C, no .NET) | Administrator | What the task starts. It opens `OptiEleven.exe` with new environment variables, because .NET obeys some of the user's before `Main` runs. |
-| `OptiEleven-Tray.exe` | `launcher/Tray*.cs` | Yours, always | The icon next to the clock and its window. It changes nothing itself: it asks `OptiEleven.exe` for it. |
-| `OptiEleven-Setup.exe` | `launcher/Setup.cs`, `build/Setup.ps1` | Administrator | The installer. The zip is inside it. |
+| `OptiEleven.exe` | `rs/app` | Yours | The window, also the one of the installer (`--setup`) |
+| `OptiEleven-Admin.exe` | `rs/admin` | Administrator | Makes the changes that the window asks for, from a closed list, and puts the new versions in place |
+| `OptiEleven-Tray.exe` | `rs/tray` | Yours | The icon next to the clock |
+| `OptiEleven-Console.exe` | `rs/console` | Yours, or administrator to change something | OptiEleven from the terminal |
+| `OptiEleven-Setup.exe` | `rs/setup` | Administrator | The installer. The zip is inside it |
 
-The panel is `OptiEleven.ps1` (WPF window and tweak engine) plus one folder for each tool in `OptiEleven/tools/`. Work that takes time runs in background runspaces of the same process, which run the script again with `-PanelJob` or `-StatusData`. The window of the icon runs it with `-QuickBoost`, without a window (`Quick.ps1`).
+What they share is in `rs/core`. The tweaks (`OptiEleven/tools/tweaks/`) and the translations (`OptiEleven/lang/`) are data and are built into the programs. `server/` is the server of the free AI.
 
-A tweak is a `*.tweak.json` file: registry values, services and scheduled tasks. A few need code and have a `.tweak.ps1` beside it. The state from before a change is saved in `%ProgramData%\OptiEleven.secure`, which only administrators can write.
+The rest of `OptiEleven/`, `launcher/` and `build/Build.ps1` are version 2.9, in PowerShell and C#. No release has them any more. They stay for now because `tests/Parity.Tests.ps1` compares the engine with the one of 2.9, and because they are the reference of what that version left in each PC.
 
-## Administrator rights
-
-- **First time:** Windows asks. The installer puts the release in `Program Files\OptiEleven\app`; a copy opened from another folder downloads its release again, checks it and puts that one. Then it registers the task `\OptiEleven\Panel <SID>` for that user (`Admin.ps1`).
-- **After that:** `OptiEleven.exe` and the icon start that task, and Windows does not ask again. Any program of the user can start it, so it accepts only a page name or a fixed list of actions (`Admin.Allowed` in `launcher/Admin.cs`).
-- **No task** for a copy outside Program Files, with User Account Control at "Always notify", or if the user turned it off. Windows then asks every time.
-- **Permission refused:** the panel opens read-only.
-- **Another account:** a standard user can type the password of an administrator, and Administrator protection in Windows 11 uses a hidden account. `HKCU`, `%APPDATA%` and `%TEMP%` then belong to that account. `Get-OtherAccount` compares the account of the process with the one signed in to the session. If they differ, the panel says so and leaves alone everything that belongs to one account (`PerUser` in the tweaks). It makes no task.
-
-## Updates
-
-`Update.ps1` looks at the newest GitHub release when the panel opens. It downloads the zip and `SHA256SUMS.txt`, and checks the hash and the signatures. The new version waits in `app.next` and replaces `app` at the next start. The old one stays in `app.prev` until the new window has opened once; if it does not open, the old one comes back.
-
-A signed copy accepts only a release signed by its own signer or by one in `$OESigners`. An unsigned copy relies on HTTPS and on the hash, and both files come from the same release: whoever controls the GitHub account controls the update. Signing is what closes that gap.
-
-## Leaving Windows PowerShell 5.1
-
-Microsoft has announced the [retirement of Windows PowerShell 5.1](https://support.microsoft.com/help/5137172): after Windows 11 26H2 it becomes an optional feature, and later it goes away. .NET Framework 4.8 stays with Windows, so the C# programs keep working. The order, with a release that works after each step:
-
-1. **No new window code in PowerShell.** New windows are C#, like the one of the icon.
-2. **The tweak engine in C#**, over the same JSON files and the same undo copies. It is the part with the most tests and the least window code. The PowerShell panel calls it.
-3. **The `.tweak.ps1` files and the tools** move to C# one by one.
-4. **A panel without administrator rights** plus a small elevated process for each action. This also solves the case of another account: what belongs to one account is changed by the process of that account.
-5. **The pages of the window** move to C#. Only then is it worth deciding between WPF and WinUI 3.
-
-## The engine of 3.0 (`rs/`, not in any release yet)
+## The engine (`rs/core`)
 
 `rs/core` is the tweak engine in Rust. It reads the same `*.tweak.json` files and the same undo copies as 2.9, so each can undo what the other applied. `tests/Parity.Tests.ps1` proves it on a GitHub runner.
 
@@ -50,7 +29,7 @@ Microsoft has announced the [retirement of Windows PowerShell 5.1](https://suppo
 
 Tests that change Windows are marked `#[ignore]` and stop unless they run on GitHub.
 
-## The window of 3.0 (`rs/app`) and its administrator program (`rs/admin`)
+## The window (`rs/app`) and its administrator program (`rs/admin`)
 
 `OptiEleven.exe` is the window. It runs as the person and reads Windows by itself. The only two things that it changes are of that person and of one game: its graphics card and its full screen. `OptiEleven-Admin.exe` makes all the other changes. Windows asks for permission when it starts, which is the first time that the person changes something.
 
@@ -68,7 +47,7 @@ Inside the window:
 - `worker.rs` carries out the orders in other threads, so that the window never waits: one for the changes, one for the games of this PC and one for the store of Steam. A slow network never holds a switch. `this_pc.rs` does them on the PC, and `demo.rs` on a PC in memory.
 - `view/` draws the state with WinUI 3, through `windows-reactor`. `rs/reactor` is a copy of that library with our additions, listed in its `OPTIELEVEN.md`.
 
-## The games of 3.0 (`rs/core/src/games`)
+## The games (`rs/core/src/games`)
 
 - `library.rs` finds the games of Steam, Epic and GOG in their own files, and the ones added by hand. `settings.rs` has the three settings of a game.
 - `steam.rs` reads the store of Steam, and `requirements.rs` takes the parts out of the text that each studio writes. `known.json` has five games that Steam does not sell.
@@ -76,7 +55,7 @@ Inside the window:
 - `rs/app/src/net.rs` only opens the store of Steam and its pictures, only with the permission of the person, without cookies and without following to other places. It sends the name or the number of a game, never the parts of the PC.
 - Answers and covers are kept 30 days in `%LOCALAPPDATA%\OptiEleven\data\games`.
 
-## The check of a file of 3.0 (`rs/core/src/files`)
+## The check of a file (`rs/core/src/files`)
 
 - `read.rs` reads the file once: its SHA-256, its first bytes, and where Windows says it came from. `signature.rs` asks Windows who signed it, also in the catalogs, without going to the Internet. `defender.rs` asks Microsoft Defender for this file only.
 - `name.rs` finds the names that hide a program. `links.rs` follows a shortcut to the program it opens.
@@ -90,7 +69,7 @@ Inside the window:
 
 `tests/Window3.Tests.ps1` uses the real window on a GitHub runner, and `rs/measure.ps1` measures it against 2.9.
 
-## The check of the PC of 3.0 (`rs/core/src/check`)
+## The check of the PC (`rs/core/src/check`)
 
 - `read.rs` reads Windows into `Facts`, without administrator and without changing anything. Each group is read in its own thread, and one that takes too long is left out: the report says what could not be read.
 - `rules.rs` joins the facts into a few points. It has no access to Windows, so `tests/check.rs` tries it with made-up PCs. Each point says what happens, how it is known, and one of the fixes of the closed list `Fix`.
@@ -100,14 +79,14 @@ Inside the window:
 - Nothing is sent until the person has seen the exact text and has said yes. The state (`check.rs`) keeps that text and sends the same one.
 - `rs/core/src/sheet.rs` reads what the PC is made of (the tab "Parts"), only when that tab is opened. It reads the TPM and the power plan without administrator. What Windows does not say is not shown.
 
-## Cleaning and the disk in 3.0 (`rs/core/src/clean`, `rs/core/src/disk`)
+## Cleaning and the disk (`rs/core/src/clean`, `rs/core/src/disk`)
 
 - `clean/` has the closed list `Junk`. What is of the person is deleted by the window, and what is of Windows by the administrator program. Every file is opened first and deleted through that handle, so a link put in its place cannot send the deletion somewhere else.
 - `disk/` looks at the disk once, and the large files, the ones that are twice and the blocks come from that look. Nothing is deleted from there: it goes to the Recycle Bin. Windows, the programs and AppData cannot be chosen.
 - The cache of Delivery Optimization is emptied with `powershell.exe` (`Delete-DeliveryOptimizationCache`). Windows documents no other way.
 - A forgotten download is a file of the Downloads folder that came, and was last changed, more than three months ago (`same::forgotten`). It uses the same look at the disk.
 
-## The programs in 3.0 (`rs/core/src/programs`)
+## The programs (`rs/core/src/programs`)
 
 - `winget.rs` starts winget from its package folder in Program Files, which only Windows can write. To install, the id must be in `list.rs`. Installers that refuse an administrator are run by the window, without rights.
 - `installed.rs` reads the list of programs of Windows, `quiet.rs` works out the command that takes one away without questions, and `run.rs` runs it. The administrator program reads that command from the registry itself, and only runs it when the file is under Program Files or Windows. Any other is run by the window, and Windows asks.
@@ -116,7 +95,7 @@ Inside the window:
 - `copies.rs` moves instead of deleting, in the format of 2.9, so each version can put back what the other took away. Keys are copied with `reg.exe`, as 2.9 does. Before one is put back, its file is read to be sure that it writes only that key.
 - The tests that move or delete are in `tests/programs_change.rs`, run only on GitHub and in made-up folders.
 
-## Repairs and the connection in 3.0 (`rs/core/src/repair`, `rs/core/src/network`)
+## Repairs and the connection (`rs/core/src/repair`, `rs/core/src/network`)
 
 - The repairs are the tools of Windows, started by their full path and without a console: `Dism.exe`, `sfc.exe`, `chkdsk.exe` and `netsh.exe`. The administrator program runs them and tells the window the step and the percentage. It only accepts a repair from a closed list. What SFC found is read in `CBS.log`, because its text is in the language of Windows.
 - Starting Windows Update again puts its folders aside, so that Windows makes new ones. The cache of the Store (`wsreset.exe`) and the pictures of the icons belong to the person, so the window does them without rights, and they leave no line in the history.
@@ -125,7 +104,7 @@ Inside the window:
 - What failed in the last 30 days comes from the event log of Windows. The text to copy has no folders, nor the name of the PC or of the person.
 - The battery comes from `powercfg.exe /batteryreport`, read and deleted.
 
-## The game session and the FPS in 3.0 (`rs/core/src/session`, `rs/core/src/fps`, `rs/core/src/live.rs`)
+## The game session and the FPS (`rs/core/src/session`, `rs/core/src/fps`, `rs/core/src/live.rs`)
 
 - A game session has two halves. The window closes the programs of the person and opens them again, without rights: `session/person.rs`, with what it closed in `session.json`, in the folder of the preferences. The administrator program pauses services and sets the power mode, and writes each one in `boost.json`, in the protected folder, before it changes it. The file has the format of 2.9, so a session that 2.9 left on can be ended in 3.0.
 - Ending gives back what is written there. A service that the person has disabled since stays as it is. What fails stays in the file, to try it again. The services that stopped because they need a paused one come back too.
@@ -136,7 +115,7 @@ Inside the window:
 - Meanwhile the window looks at what is in front, how much each program works, the memory and the heat of the graphics card. Both halves together make a measure (`fps/mod.rs`). They are kept in `fps.json`, in the folder of the preferences; the first time, the ones of 2.9 are read.
 - The administrator program reads the pipe in a thread of its own, so that `Stop` is heard while a measure is being made.
 
-## Installing and updating in 3.0 (`rs/core/src/install`, `rs/setup`)
+## Installing and updating (`rs/core/src/install`, `rs/setup`)
 
 The design is [install and update](../design/2026-12-29-install-and-update.md).
 
@@ -147,7 +126,7 @@ The design is [install and update](../design/2026-12-29-install-and-update.md).
 - `rs/setup` is `OptiEleven-Setup.exe`. Its window is the one of the app (`rs/app/src/setup.rs`), from the zip that it carries.
 - `build/Build3.ps1` makes the package. `tests/Install3.Tests.ps1` installs it, updates it, comes from the public 2.9.0 and takes it out, only on a machine of GitHub.
 
-## The first page and the settings in 3.0 (`rs/core/src/meter.rs`, `rs/core/src/profile.rs`)
+## The first page and the settings (`rs/core/src/meter.rs`, `rs/core/src/profile.rs`)
 
 - `Meter` reads the processor (`GetSystemTimes`), the graphics card (the counters of Windows, summed for each part of the card, and the busiest part counts, like in the Task Manager), the memory and the disk of Windows. A reading takes about 3 ms. The window asks each 1.5 s, each 5 s when another window is in front, and not at all when another page is open.
 - The card at the top says one thing only, the first that is so: a game session left on, something at risk in the last check, tweaks that Windows changed back, a disk almost full, recommended tweaks that are off, a PC that was never checked, all good. `State::matter` decides it. A tweak counts as changed back when the last line of its history is an `apply` and Windows says that it is off now.
@@ -157,7 +136,7 @@ The design is [install and update](../design/2026-12-29-install-and-update.md).
 - "Show technical details" adds to each tweak its keys, services and tasks (`Tweak::technical`), and to each line of the history what changed.
 - Ctrl+K goes to the search from any page.
 
-## The icon next to the clock in 3.0 (`rs/tray`, `rs/core/src/icon.rs`, `rs/core/src/ours.rs`)
+## The icon next to the clock (`rs/tray`, `rs/core/src/icon.rs`, `rs/core/src/ours.rs`)
 
 `OptiEleven-Tray.exe` is only the icon and its menu, drawn by Windows. The window starts it, and it can open with Windows through the same shortcut as 2.9 (`OptiEleven Boost.lnk`). A click opens `OptiEleven.exe --small`: the same program and the same code as the whole window, with memory, the game session, FPS and cleaning. It ends when it is closed, so nothing big stays in memory.
 
@@ -165,7 +144,7 @@ The design is [install and update](../design/2026-12-29-install-and-update.md).
 - **What it does by itself.** Two things, off until the person turns them on in Settings: free up memory when more than 85% is in use twice in a row (once every half hour, never with something in full screen), and Ctrl + Alt + B. It needs no administrator for either. What was chosen in 2.9 counts.
 - **How they talk.** The window saves `settings.json` and sends the icon a message, and the icon reads the file again. *Exit OptiEleven* closes the windows as their X does.
 
-## OptiEleven from the terminal in 3.0 (`rs/console`)
+## OptiEleven from the terminal (`rs/console`)
 
 `OptiEleven-Console.exe` does without a window what 2.9 did with `-Status`, `-Preset` and `-Config`, and it understands those words too, so a script only has to change the name of the program:
 
