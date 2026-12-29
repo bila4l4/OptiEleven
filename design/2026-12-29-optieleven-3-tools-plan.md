@@ -1,0 +1,43 @@
+# OptiEleven 3.0, step 7: the rest of the tools
+
+The owner asked on 2026-12-29, before going to sleep, to put in 3.0 every option that 2.9 has, and to decide what suits best. This plan argues from `2026-12-28-optieleven-3.md`. Nothing here is released, and nothing goes to `main`.
+
+## Rules for all of them
+
+- The logic is in `core`, without window code, and is tested on a made-up Windows. What changes the real Windows is only tested on GitHub runners.
+- The window has no administrator rights. The administrator program accepts only a closed list, and checks every name again.
+- What belongs to the person (their temporary files, their browsers) is done without the administrator program.
+- What has no way back says so before, and asks once.
+- Little text. Each page has one main button, and answers with a number or a word.
+- Spanish, English, French and Arabic.
+
+## The menu
+
+| Page | What it has | In 2.9 |
+|---|---|---|
+| Home | The PC now (processor, graphics card, memory, disk), free memory, and the one thing that matters | Home, Hardware |
+| Check my PC | Done in step 6 | Check, Hardware, Crashes |
+| Optimize | A new tab: what opens with Windows | Startup |
+| Games | Two new tabs: session and FPS | Game session, Measure FPS |
+| Check a file | Done in step 5 | Check a file |
+| Clean up | Junk, large and duplicate files, disk space | Cleanup, Large and duplicates, Disk space |
+| Programs | Install and uninstall, with what they leave behind | Install apps, Uninstaller |
+| Repair | Starts from what the person sees; Windows and network | Repair, Network and DNS |
+| History | Done | History |
+| Settings | Save and load the settings, technical details | Profiles, backups, Expert mode |
+
+The icon next to the clock, the installer and the update from 2.9 are step 8.
+
+## Order
+
+1. What opens with Windows.
+2. Clean up.
+3. Programs.
+4. Repair and network.
+5. Session and FPS.
+6. Home, and the rest of Settings.
+
+Each one ends with its tests, its texts in four languages, a look at the window with the made-up Windows, and a commit. GitHub runs after each group.
+
+## What each one decided
+
