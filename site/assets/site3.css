@@ -15,3 +15,5 @@
 .bw--rings ~ .desk__cursor { --by: 31px; }
 /* six words in the menu do not fit beside the button in a narrow window, and the footer has them all */
 @media (max-width: 1160px) { .nav__links .nav__item:nth-child(5) { display: none; } }
+/* the six questions fit in one screen */
+@media (min-width: 1280px) { .faq > .faq__item { padding: 12px 0; } }
