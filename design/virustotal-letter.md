@@ -1,6 +1,6 @@
 # Letter to VirusTotal
 
-To send from the contact form of VirusTotal (https://www.virustotal.com/gui/contact-us), with the address of the owner. Nothing was sent.
+To send from the form of technical support of VirusTotal (https://www.virustotal.com/gui/contact-us/technical-support), with the address of the owner: subject "I have a technical support question", support in "Integrations". Nothing was sent.
 
 ## In English (this one is sent)
 
@@ -26,9 +26,10 @@ My questions:
 3. May the server keep the answer for a file for some days, to ask you less?
 4. Is there anything that you want me to change in how I name or show VirusTotal?
 
-Until you answer, the app only works with the key that each person gets from you, and the server is not running.
+Until you answer, my server asks you nothing: it has no key of yours. The app only asks with the key that each person gets from you.
 
 Thank you,
+OptiEleven (bila4l4 on GitHub)
 
 ## En español (para leerla antes de enviarla)
 
@@ -54,6 +55,7 @@ Mis preguntas:
 3. ¿Puede el servidor guardar la respuesta de un archivo unos días, para preguntaros menos?
 4. ¿Queréis que cambie algo en cómo nombro o enseño VirusTotal?
 
-Hasta que contestéis, la app solo funciona con la clave que cada persona os pida, y el servidor no está en marcha.
+Hasta que contestéis, mi servidor no os pregunta nada: no tiene ninguna clave vuestra. La app solo pregunta con la clave que cada persona os pida.
 
 Gracias,
+OptiEleven (bila4l4 en GitHub)
