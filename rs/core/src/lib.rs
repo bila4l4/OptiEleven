@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod engine;
 pub mod fake;
+pub mod files;
 pub mod folders;
 pub mod games;
 pub mod history;
@@ -16,4 +17,5 @@ pub mod special;
 pub mod store;
 pub mod system;
 pub mod time;
+mod wmi;
 pub mod words;

@@ -1,15 +1,10 @@
 //! Restore points, through the `SystemRestore` class of WMI, which is the documented way.
 
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-    CoSetProxyBlanket, EOAC_NONE, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE,
-};
-use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
 use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::System::Wmi::{IWbemLocator, IWbemServices, WbemLocator};
 use windows::core::{BSTR, HRESULT, HSTRING, Result as WinResult};
 
 use crate::system::{Error, Result, why};
+use crate::wmi::connect;
 
 const CLASS: &str = "SystemRestore";
 const MODIFY_SETTINGS: i32 = 12;
@@ -61,29 +56,7 @@ fn run(method: &str, arguments: &[(&str, VARIANT)]) -> WinResult<i32> {
     let (class_name, method_name) = (BSTR::from(CLASS), BSTR::from(method));
     // SAFETY: calls to objects of Windows that live until the end of the block.
     unsafe {
-        // it may already be started in this thread
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
-        let none = BSTR::new();
-        let wmi: IWbemServices = locator.ConnectServer(
-            &BSTR::from(r"ROOT\DEFAULT"),
-            &none,
-            &none,
-            &none,
-            0,
-            &none,
-            None,
-        )?;
-        CoSetProxyBlanket(
-            &wmi,
-            RPC_C_AUTHN_WINNT,
-            RPC_C_AUTHZ_NONE,
-            None,
-            RPC_C_AUTHN_LEVEL_PKT_PRIVACY,
-            RPC_C_IMP_LEVEL_IMPERSONATE,
-            None,
-            EOAC_NONE,
-        )?;
+        let wmi = connect(r"ROOT\DEFAULT")?;
         let mut class = None;
         wmi.GetObject(&class_name, Default::default(), None, Some(&mut class), None)?;
         let mut inputs = None;
