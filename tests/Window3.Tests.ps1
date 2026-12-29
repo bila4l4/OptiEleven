@@ -535,9 +535,12 @@ class Report { [STAThread] static void Main() { var form = new Form { Text = "Re
             $report.WaitForExit(10000) | Should -BeTrue
             Select-One 'Space'
             Push-Button (Find-Id 'large')
+            $done = $true
         }
         finally {
             $script:Root = $whole
+            # open, it would stop the tests that come after
+            if (-not $done -and -not $small.HasExited) { $small.Kill() }
             if (-not $report.HasExited) { $report.Kill() }
         }
         $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Large files'
