@@ -202,7 +202,8 @@ Describe 'The installer for another PC' {
         do {
             Start-Sleep -Milliseconds 500; $p.Refresh()
             if ($p.HasExited) { throw "it closed by itself with $($p.ExitCode)" }
-            if (-not $p.MainWindowHandle) { continue }
+            # an empty IntPtr counts as true in PowerShell
+            if ($p.MainWindowHandle -eq [IntPtr]::Zero) { continue }
             $root = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
             $texts = @($root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
             if (-not $going -and $texts -contains 'Installing your programs') { Start-Sleep 1; Save-Picture 'apps-going'; $going = $true }

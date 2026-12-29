@@ -18,7 +18,8 @@ Remove-Module Pester -ErrorAction SilentlyContinue
 Import-Module Pester -MinimumVersion $min
 
 $cfg = New-PesterConfiguration
-$cfg.Run.Path = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.Tests.ps1' | ForEach-Object FullName)
+# Install3 needs the package made, and rust.yml runs it
+$cfg.Run.Path = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.Tests.ps1' | Where-Object Name -ne 'Install3.Tests.ps1' | ForEach-Object FullName)
 $cfg.Run.PassThru = $true
 $cfg.Output.Verbosity = $Output
 $r = Invoke-Pester -Configuration $cfg

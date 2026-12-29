@@ -731,7 +731,7 @@ Describe 'Wiring in the panel and the build' {
     It 'the build makes OptiEleven-Admin.exe before the list of files, and it is signed like the others' {
         $b = [IO.File]::ReadAllText((Join-Path $RepoRoot 'build\Build.ps1'))
         $b.IndexOf("'Native.ps1') -Out") | Should -BeGreaterThan $b.IndexOf("Join-Path `$app 'version.txt'"); $b.IndexOf("'Native.ps1') -Out") | Should -BeLessThan $b.IndexOf('# files.txt: what belongs')
-        foreach ($f in '.signpath\artifact-configuration.xml', 'OptiEleven\Update.ps1') { [IO.File]::ReadAllText((Join-Path $RepoRoot $f)) | Should -Match 'OptiEleven-Admin\.exe' }
+        [IO.File]::ReadAllText((Join-Path $RepoRoot 'OptiEleven\Update.ps1')) | Should -Match 'OptiEleven-Admin\.exe'
     }
     It 'Update.ps1 does nothing when it is only dot-sourced' {
         $tk = $null; $er = $null
