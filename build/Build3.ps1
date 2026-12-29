@@ -81,6 +81,7 @@ elseif (-not $SetupOnly) {
     [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
     Invoke-WebRequest https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe -OutFile $monitor -UseBasicParsing
     if ((Get-FileHash -LiteralPath $monitor).Hash -ne '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a') { throw 'PresentMon is not the one that was checked' }
+    "signature of PresentMon: $((Get-AuthenticodeSignature -LiteralPath $monitor).Status)"
 
     # the licenses of everything that goes inside
     $texts = Join-Path $app 'licenses'

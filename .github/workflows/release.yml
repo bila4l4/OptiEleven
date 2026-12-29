@@ -2,6 +2,7 @@
 # Every run uploads dist/* as a workflow artifact; a pushed tag v* also creates a DRAFT release to review and publish.
 # Published releases reach every installed copy, so: actions are pinned to a commit (Dependabot updates them), and only the
 # job 'release', which runs no code from the repository and has no signing secrets, can write to the repository.
+# A tag v3* builds the Rust app with build/Build3.ps1; its install and update tests run in rust.yml, on the same commit.
 # Signing is optional: without the secrets below the build is unsigned and still succeeds (see CONTRIBUTING.md).
 name: Build and release
 
@@ -51,7 +52,13 @@ jobs:
           AZURE_TENANT_ID: ${{ github.event_name != 'pull_request' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_SECRET || '' }}
-        run: ./build/Build.ps1
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v3.*') {
+            cargo test --manifest-path rs/Cargo.toml --locked
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            ./build/Build3.ps1 -Version $env:GITHUB_REF_NAME
+          }
+          else { ./build/Build.ps1 }
 
       # ---- SignPath Foundation (free signing for open source). Only on tags v*, and only once the
       # SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID variable exist. SignPath signs the
@@ -73,7 +80,7 @@ jobs:
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'OptiEleven' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY || 'release-signing' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION || 'initial' }}
+          artifact-configuration-slug: ${{ startsWith(github.ref, 'refs/tags/v3.') && 'app3' || vars.SIGNPATH_ARTIFACT_CONFIGURATION || 'initial' }}
           github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signed
@@ -90,7 +97,7 @@ jobs:
           $bad = Get-ChildItem $x -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll', '.ps1' -and $_.Name -ne 'OptiEleven-Apps.exe' } |
                  Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' }
           if ($bad) { $bad | ForEach-Object { "not signed: $($_.FullName)" }; exit 1 }
-          ./build/Setup.ps1
+          if ($env:GITHUB_REF -like 'refs/tags/v3.*') { ./build/Build3.ps1 -Version $env:GITHUB_REF_NAME -SetupOnly } else { ./build/Setup.ps1 }
 
       - name: Upload the unsigned installer for SignPath
         id: unsignedsetup
