@@ -89,3 +89,12 @@ Inside the window:
 `cargo run --features optieleven-app/demo --bin OptiEleven -- --demo`, inside `rs/`, opens the window on the PC in memory: nothing changes in Windows. Add `en`, `fr` or `ar` for another language.
 
 `tests/Window3.Tests.ps1` uses the real window on a GitHub runner, and `rs/measure.ps1` measures it against 2.9.
+
+## The check of the PC of 3.0 (`rs/core/src/check`)
+
+- `read.rs` reads Windows into `Facts`, without administrator and without changing anything. Each group is read in its own thread, and one that takes too long is left out: the report says what could not be read.
+- `rules.rs` joins the facts into a few points. It has no access to Windows, so `tests/check.rs` tries it with made-up PCs. Each point says what happens, how it is known, and one of the fixes of the closed list `Fix`.
+- `fixes.rs` turns a program that opens with Windows and is gone into a tweak, with its undo copy and its line in History. The administrator program looks again that the program is gone before it changes anything. What is asked to Defender (`real/defender.rs`) has nothing to undo.
+- `ai.rs` writes what is sent to the AI and reads what comes back. The AI has no tools. It can only put the points in order inside their level and explain them: a point that is not in the report is dropped.
+- `rs/app/src/doctor.rs` reads the PC in another thread, and asks Claude with the key of the person or the server in `server/`. The key is kept as the one of VirusTotal, and the one of 2.9 keeps working.
+- Nothing is sent until the person has seen the exact text and has said yes. The state (`check.rs`) keeps that text and sends the same one.

@@ -70,6 +70,10 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         [IO.File]::WriteAllText((Join-Path $Steam 'steamapps\appmanifest_620.acf'), '"AppState" { "appid" "620" "name" "Portal 2" "installdir" "Portal 2" }')
         [void](New-Item -Force 'HKCU:\Software\Valve\Steam')
         Set-ItemProperty 'HKCU:\Software\Valve\Steam' SteamPath ($Steam -replace '\\', '/')
+        # a program that opens with Windows and is not there
+        $script:Runs = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+        if (-not (Test-Path $Runs)) { [void](New-Item -Force $Runs) }
+        Set-ItemProperty $Runs 'OptiEleven-Dead' '"C:\OptiEleven-None\gone.exe"'
         $script:Process = Start-Process $Window -PassThru
         $script:Handle = Wait-For { $Process.Refresh(); if (-not $Process.HasExited) { [int64]$Process.MainWindowHandle } } 60
         if (-not $Handle) { Save-Picture 'no-window'; throw "the window did not open (it ended: $($Process.HasExited), $($Process.ExitCode))" }
@@ -227,6 +231,41 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Save-Picture "file-$File"
         $word | Should -Not -BeNullOrEmpty
         @($Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like $Reason }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'checks this PC without changing it' {
+        $is = [Windows.Automation.AutomationElement]
+        $menu = $Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $is::NameProperty, 'Check my PC'))
+        foreach ($one in $menu) {
+            $can = $null
+            if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can)) { $can.Select(); break }
+        }
+        Push-Button (Find-Id 'check-pc')
+        $again = Wait-For { Find-Button 'Check again' } 90
+        Start-Sleep 1
+        Save-Picture 'check'
+        $again | Should -Not -BeNullOrEmpty
+        # with no key and no server of ours, it offers to add a key
+        [void](Find-Id 'claude-key')
+    }
+
+    It 'a program that is gone stops opening with Windows, and comes back' {
+        $is = [Windows.Automation.AutomationElement]
+        $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+        $point = Find-Now $is::NameProperty 'Windows opens a program that is gone. Can be better'
+        $point | Should -Not -BeNullOrEmpty
+        $point.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        Push-Button (Find-Id 'fix-startup-gone')
+        $done = Wait-For {
+            $go = Find-Button 'Go on without it'; if ($go) { Push-Button $go; Start-Sleep -Milliseconds 500 }
+            $value = Read-Value $approved 'OptiEleven-Dead'
+            $value -and $value[0] -eq 3 -and (Find-Button 'Undo')
+        } 60
+        Save-Picture 'check-fixed'
+        $done | Should -BeTrue
+        Push-Button (Find-Button 'Undo')
+        Wait-For { $null -eq (Read-Value $approved 'OptiEleven-Dead') } | Should -BeTrue
+        Read-Value $Runs 'OptiEleven-Dead' | Should -Be '"C:\OptiEleven-None\gone.exe"'
     }
 
     It 'the administrator program does not answer another program' {

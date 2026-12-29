@@ -3,8 +3,14 @@
 use std::path::Path;
 use std::process::Command;
 
+use optieleven_app::doctor::Doctor;
 use optieleven_app::guard::Tools;
-use optieleven_app::this_pc::{RealTools, long_date, target, windows_language};
+use optieleven_app::this_pc::{
+    RealDoctor, RealTools, installation, long_date, target, windows_language,
+};
+use optieleven_core::check::ai;
+use optieleven_core::check::rules::report;
+use optieleven_core::words::Words;
 
 #[test]
 fn dates_in_the_language_of_the_window() {
@@ -66,4 +72,35 @@ fn the_real_tools_look_at_a_file() {
     let tools = RealTools::open();
     assert_eq!(tools.read(&file, &|| false).unwrap().size, 3);
     assert_eq!(tools.signed(&file).origin, None);
+}
+
+#[test]
+fn the_real_doctor_reads_this_pc() {
+    let doctor = RealDoctor::open();
+    let looked = std::sync::Mutex::new(Vec::new());
+    let facts = doctor.look(&|part| looked.lock().unwrap().push(part));
+    assert!(facts.windows.is_some() && facts.ram.is_some(), "{facts:?}");
+    assert!(!looked.lock().unwrap().is_empty());
+    // the report that goes out does not have the names of the person and of the PC
+    let private = doctor.private();
+    assert!(private.iter().any(|name| !name.is_empty()));
+    let words = Words::new("es");
+    let text = ai::sent(&report(&facts), &facts, &words, "", &private).to_lowercase();
+    for name in private.iter().filter(|name| name.len() > 3) {
+        let is_there =
+            text.split(|c: char| !c.is_alphanumeric()).any(|word| word == name.to_lowercase());
+        assert!(!is_there, "a private name goes out");
+    }
+}
+
+#[test]
+fn the_number_of_the_installation_stays() {
+    let folder = tempfile::tempdir().unwrap();
+    let one = installation(folder.path()).unwrap();
+    assert!(one.len() == 32 && one.bytes().all(|b| b.is_ascii_hexdigit()), "{one}");
+    assert_eq!(installation(folder.path()).as_deref(), Some(one.as_str()));
+    // one that somebody has changed is made again
+    std::fs::write(folder.path().join("installation.txt"), "hola").unwrap();
+    assert_ne!(installation(folder.path()).unwrap(), "hola");
+    assert_ne!(installation(folder.path()).unwrap(), one);
 }

@@ -1,5 +1,7 @@
 //! What the page that checks the PC does with each thing that happens, without a window.
 
+#![cfg(feature = "demo")]
+
 use optieleven_app::check::{Brain, CheckMessage as M, CheckOrder as O, Talk};
 use optieleven_app::demo_check;
 use optieleven_app::state::{Dialog, Message, Order, Page, Settings, State, Tab};

@@ -225,3 +225,47 @@ fn makes_a_restore_point_or_says_why_not() {
     }
     assert_eq!(sys.reg(LIMIT.0, LIMIT.1).unwrap(), before);
 }
+
+// ---------- the fixes of the check of the PC
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn a_dead_program_stops_opening_and_comes_back() {
+    use optieleven_core::check::facts::From;
+    use optieleven_core::check::fixes::{is_dead, startup};
+    only_on_a_runner();
+    let mut sys = real();
+    let run = r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run";
+    let (name, exists) = ("OptiEleven-Dead", |path: &std::path::Path| path.exists());
+    sys.set_reg(run, name, &json!(r#""C:\OptiEleven-None\gone.exe" -x"#), Kind::String).unwrap();
+    assert!(is_dead(&sys, From::User, name, &exists));
+    let tweak = startup(From::User, name).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&folder.path().join("backup.json")).unwrap();
+    let mut engine =
+        Engine { sys: &mut sys, store: &mut store, other_account: false, specials: special };
+    assert_eq!(engine.check(&tweak).unwrap(), Some(false));
+    engine.apply(&tweak).unwrap();
+    assert_eq!(engine.check(&tweak).unwrap(), Some(true));
+    let approved = r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    assert_eq!(engine.sys.reg(approved, name).unwrap().value[0], json!(3));
+    engine.undo(&tweak).unwrap();
+    assert!(!engine.sys.reg(approved, name).unwrap().exists);
+    sys.delete_reg(run, name).unwrap();
+}
+
+/// The runners have Defender with some parts turned off by their owner: it works, or says why in our words.
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn defender_answers() {
+    use optieleven_core::check::rules::DefenderJob;
+    only_on_a_runner();
+    let mut sys = real();
+    for job in [DefenderJob::On, DefenderJob::Update] {
+        let answer = sys.defender(job);
+        println!("{job:?}: {answer:?}");
+        if let Err(error) = answer {
+            assert!(error.message.ends_with('.') && !error.message.contains("0x"), "{error:?}");
+        }
+    }
+}
