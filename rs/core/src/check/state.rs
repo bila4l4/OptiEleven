@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, NET_FW_PROFILE_TYPE2, NetFwPolicy2,
 };
@@ -19,9 +18,6 @@ use windows::Win32::System::EventLog::{
     EvtRender, EvtRenderEventXml,
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-};
 use windows::Win32::System::UpdateAgent::{
     ISystemInformation, IUpdateSession, SystemInformation, UpdateSession, orcSucceeded,
 };
@@ -29,7 +25,7 @@ use windows::Win32::UI::Shell::{
     FOLDERID_CommonStartup, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
     FOLDERID_LocalAppData, FOLDERID_Startup,
 };
-use windows::core::{GUID, HSTRING, PWSTR};
+use windows::core::{GUID, HSTRING};
 
 use super::events::{self, Event};
 use super::facts::{Antivirus, Crashes, From, Odd, OddWhy, Startup, Updates};
@@ -41,6 +37,7 @@ use crate::files::answer::Signature;
 use crate::files::defender;
 use crate::files::signature::signature;
 use crate::folders::known;
+use crate::processes::Handle;
 use crate::real::{RealSystem, values};
 use crate::wmi;
 
@@ -299,22 +296,13 @@ fn files(folder: &Path) -> Vec<PathBuf> {
     files.map(|entry| entry.path()).collect()
 }
 
-struct Open(HANDLE);
-
-impl Drop for Open {
-    fn drop(&mut self) {
-        // SAFETY: opened by Windows for this type and closed only here.
-        let _ = unsafe { CloseHandle(self.0) };
-    }
-}
-
 /// The programs that are open and that this account may see.
 fn programs() -> Vec<PathBuf> {
     // SAFETY: only gives a list, that is closed when it ends.
     let Ok(list) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
         return Vec::new();
     };
-    let list = Open(list);
+    let list = Handle(list);
     let mut entry =
         PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
     let mut programs = Vec::new();
@@ -330,15 +318,7 @@ fn programs() -> Vec<PathBuf> {
 }
 
 fn path_of(process: u32) -> Option<PathBuf> {
-    // SAFETY: the handle is closed when it ends, and the call knows the size of the place.
-    unsafe {
-        let process = Open(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?);
-        let mut path = vec![0_u16; 32_768];
-        let mut size = path.len() as u32;
-        let place = PWSTR(path.as_mut_ptr());
-        QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, place, &mut size).ok()?;
-        Some(String::from_utf16_lossy(&path[..size as usize]).into())
-    }
+    Handle::to_look(process)?.path()
 }
 
 // ---------- the rest

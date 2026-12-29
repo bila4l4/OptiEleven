@@ -5,6 +5,9 @@
 use std::io::{BufReader, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::mpsc::channel;
 
 use optieleven_admin::environment;
 use optieleven_admin::work::Work;
@@ -17,6 +20,7 @@ use optieleven_core::pipe::{Connection, connect, this_account};
 use optieleven_core::programs::RealPrograms;
 use optieleven_core::real::RealSystem;
 use optieleven_core::secure::open_secure_from;
+use optieleven_core::session;
 use optieleven_core::special::special;
 use optieleven_core::system::{Error, Result};
 use optieleven_core::time;
@@ -69,9 +73,21 @@ fn serve(window: Connection, person: String) {
     if send(&mut to, &Event::Ready { version, note }).is_err() {
         return;
     }
-    let mut from = BufReader::new(from);
-    // what is not a request ends it, like the window closing
-    while let Ok(Some(request)) = receive::<Request>(&mut from) {
+    let (asked, requests) = channel();
+    let stop = work.stop.clone();
+    // apart, to hear that a measure has to stop while it is being made
+    std::thread::spawn(move || {
+        let mut from = BufReader::new(from);
+        // what is not a request ends it, like the window closing
+        while let Ok(Some(request)) = receive::<Request>(&mut from) {
+            stop.store(request == Request::Stop, Relaxed);
+            if request != Request::Stop && asked.send(request).is_err() {
+                return;
+            }
+        }
+        stop.store(true, Relaxed);
+    });
+    for request in requests {
         // if the window goes in the middle, what it asked for is finished: half a change is worse
         work.answer(request, &mut |event| {
             let _ = send(&mut to, &event);
@@ -103,6 +119,8 @@ fn open(person: String) -> Result<(Work<RealSystem>, Option<String>)> {
         }),
         left: None,
         names: folders.secure.join("dns.json"),
+        session: folders.secure.join(session::FILE),
+        stop: Arc::default(),
         specials: special,
         today: || time::now()[..10].into(),
         waiting: None,

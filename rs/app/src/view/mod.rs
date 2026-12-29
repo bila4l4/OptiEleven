@@ -7,6 +7,7 @@ mod games;
 mod history;
 mod optimize;
 mod pc;
+mod play;
 mod programs;
 mod repair;
 mod settings;
@@ -121,4 +122,103 @@ fn card(content: impl Into<View>) -> Border {
         .corner_radius(6.0)
         .padding(Thickness::new(16.0, 10.0, 16.0, 10.0))
         .content(content)
+}
+
+/// A picture, what it is, and what can be done.
+fn row(look: &Look, glyph: &str, texts: impl Into<View>, end: impl Into<View>) -> View {
+    let icon = FontIcon::new()
+        .glyph(glyph)
+        .font_size(20.0)
+        .opacity(0.8)
+        .vertical_alignment(VerticalAlignment::Center);
+    let texts =
+        Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
+    let end = Border::new().vertical_alignment(VerticalAlignment::Center).content(end);
+    let first = GridLength::Pixel(28.0);
+    let grid = Grid::new().column_spacing(12.0);
+    let grid: View = if look.narrow {
+        let end = end
+            .grid_column(1)
+            .grid_row(1)
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .margin(Thickness::new(0.0, 8.0, 0.0, 0.0));
+        grid.columns([first, GridLength::STAR])
+            .rows([GridLength::Auto, GridLength::Auto])
+            .children((icon, texts, end))
+            .into()
+    } else {
+        grid.columns([first, GridLength::STAR, GridLength::Auto])
+            .children((icon, texts, end.grid_column(2)))
+            .into()
+    };
+    card(grid).into()
+}
+
+#[derive(Clone, Copy)]
+struct Bar {
+    /// From 0 to 1.
+    high: f64,
+    tone: Color,
+}
+
+/// The oldest first. They say nothing to a screen reader: the numbers beside them do.
+fn bars(all: Vec<Bar>, height: f64) -> View {
+    let count = all.len();
+    let views = all.into_iter().enumerate().map(|(index, bar)| {
+        let bar = Border::new()
+            .grid_column(index as i32)
+            .height((bar.high.clamp(0.0, 1.0) * height).max(3.0))
+            .corner_radius(2.0)
+            .vertical_alignment(VerticalAlignment::Bottom)
+            .background(bar.tone);
+        KeyedView::new(index.to_string(), bar)
+    });
+    Grid::new()
+        .height(height)
+        .column_spacing(2.0)
+        .columns(vec![GridLength::STAR; count.max(1)])
+        .keyed_children(views)
+        .into()
+}
+
+fn number(look: &Look, value: f64, digits: usize) -> String {
+    let text = format!("{value:.digits$}");
+    match look.state.words().language() {
+        "es" | "fr" => text.replace('.', ","),
+        _ => text,
+    }
+}
+
+/// A number with its name over it.
+fn cell(name: String, value: String, unit: &str) -> View {
+    let value = TextBlock::new()
+        .text(value)
+        .font_family("Segoe UI Variable Display")
+        .font_size(24.0)
+        .font_weight(FontWeight::SEMI_BOLD);
+    let unit = quiet(unit.into())
+        .vertical_alignment(VerticalAlignment::Bottom)
+        .margin(Thickness::new(0.0, 0.0, 0.0, 4.0));
+    let row =
+        StackPanel::new().orientation(Orientation::Horizontal).spacing(5.0).children((value, unit));
+    StackPanel::new().children((quiet(name), row)).into()
+}
+
+fn cells(look: &Look, all: Vec<View>) -> View {
+    let across = if look.narrow { 2 } else { all.len() };
+    let rows = all.len().div_ceil(across);
+    let views = all.into_iter().enumerate().map(|(index, view)| {
+        let place = Border::new()
+            .grid_column((index % across) as i32)
+            .grid_row((index / across) as i32)
+            .content(view);
+        KeyedView::new(index.to_string(), place)
+    });
+    Grid::new()
+        .columns(vec![GridLength::STAR; across])
+        .rows(vec![GridLength::Auto; rows])
+        .column_spacing(12.0)
+        .row_spacing(10.0)
+        .keyed_children(views)
+        .into()
 }

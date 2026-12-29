@@ -14,12 +14,15 @@ use windows::Win32::System::Com::CoCreateGuid;
 use crate::check::facts::From;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::fps::Drawn;
+use crate::fps::record::Stage;
 use crate::network::dns::Dns;
 use crate::programs::Change;
 use crate::programs::installed::Root;
 use crate::programs::left::Left;
 use crate::programs::run::How;
 use crate::repair::{Ending, Going, Repair};
+use crate::session::Rest;
 
 const LONGEST_LINE: u64 = 64 * 1024;
 const NAME: &str = "OptiEleven-";
@@ -85,9 +88,20 @@ pub enum Request {
     Dns {
         to: Dns,
     },
+    /// Before playing.
+    Pause {
+        rests: Vec<Rest>,
+        power: bool,
+    },
+    /// After playing.
+    Resume,
+    /// The images that the game draws.
+    Measure,
+    /// Ends the measure. It has no answer of its own.
+    Stop,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "camelCase")]
 pub enum Event {
     Ready {
@@ -122,6 +136,14 @@ pub enum Event {
     Repaired {
         id: String,
         ending: Ending,
+    },
+    /// How the measure goes: the seconds to go.
+    Left {
+        stage: Stage,
+        seconds: u32,
+    },
+    Drew {
+        all: Vec<Drawn>,
     },
     /// It has to be done without rights, and the window does it.
     AsPerson {

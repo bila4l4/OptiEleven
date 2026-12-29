@@ -86,7 +86,7 @@ impl Special for Setting {
 /// "Power mode" in Settings: best performance.
 pub struct Mode;
 
-const BEST_PERFORMANCE: &str = "ded574b5-45a0-4f42-8737-46345c09c238";
+pub const BEST_PERFORMANCE: &str = "ded574b5-45a0-4f42-8737-46345c09c238";
 const BALANCED_MODE: &str = "00000000-0000-0000-0000-000000000000";
 
 fn mode_name(mode: &str) -> &str {

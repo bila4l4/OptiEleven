@@ -8,6 +8,7 @@ use optieleven_app::games::{
 };
 use optieleven_app::net::NetError;
 use optieleven_app::picture::Picture;
+use optieleven_app::play::{GameTab, PlayMessage};
 use optieleven_app::state::{Message, Page};
 use optieleven_core::games::answer::{Answer, Line, Part, Quality};
 use optieleven_core::games::requirements::Needs;
@@ -17,7 +18,7 @@ use windows_reactor::*;
 
 use super::optimize::{problem, switch};
 use super::shell::Event;
-use super::{Look, card, quiet, strong, title};
+use super::{Look, card, play, quiet, strong, tabs, title};
 
 const QUALITIES: [Quality; 4] = [Quality::Low, Quality::Medium, Quality::High, Quality::VeryHigh];
 
@@ -26,20 +27,28 @@ fn does(look: &Look, message: GameMessage) -> Callback<()> {
 }
 
 pub fn page(look: &Look) -> View {
-    match look.state.games().opened() {
-        Some(game) => one(look, game),
-        None => all(look),
+    let tab = look.state.play().tab();
+    if let (GameTab::Mine, Some(game)) = (tab, look.state.games().opened()) {
+        return one(look, game);
     }
+    let pick = |tab| Message::Play(PlayMessage::Tab(tab));
+    let mut parts = vec![
+        KeyedView::new("title", title(look.t(Page::Games.name()))),
+        KeyedView::new("tabs", tabs(look, &GameTab::ALL, GameTab::name, tab, pick)),
+    ];
+    match tab {
+        GameTab::Mine => all(look, &mut parts),
+        GameTab::Session => play::session(look, &mut parts),
+        GameTab::Fps => play::fps(look, &mut parts),
+    }
+    StackPanel::new().spacing(14.0).keyed_children(parts).into()
 }
 
 // ---------- the covers
 
-fn all(look: &Look) -> View {
+fn all(look: &Look, parts: &mut Vec<KeyedView>) {
     let games = look.state.games();
-    let mut parts = vec![
-        KeyedView::new("title", title(look.t(Page::Games.name()))),
-        KeyedView::new("tools", tools(look)),
-    ];
+    parts.push(KeyedView::new("tools", tools(look)));
     if look.state.settings().steam.is_none() {
         parts.push(KeyedView::new("permission", permission(look, true)));
     }
@@ -71,7 +80,6 @@ fn all(look: &Look) -> View {
             }
         }
     }
-    StackPanel::new().spacing(14.0).keyed_children(parts).into()
 }
 
 fn tools(look: &Look) -> View {

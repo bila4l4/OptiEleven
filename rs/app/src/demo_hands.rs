@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
@@ -14,6 +14,8 @@ use optieleven_core::disk::kinds::Kind as FileKind;
 use optieleven_core::disk::same::{Found, first_the_one_that_stays, largest};
 use optieleven_core::disk::{Drive, File, Folder, Going, Tree};
 use optieleven_core::fake::FakePrograms;
+use optieleven_core::fps::{Drawn, Load, Measure};
+use optieleven_core::live::Seen;
 use optieleven_core::network::Adapter;
 use optieleven_core::network::dns::Dns;
 use optieleven_core::opening::{self, Opens};
@@ -27,11 +29,24 @@ use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::{Crash, DAYS, Kind, Level, Report};
 use optieleven_core::repair::{Ending, Repair};
 
+use optieleven_core::session::Kept;
+use optieleven_core::session::person::{Closed, Mine, Running};
+use optieleven_core::time;
+
 use crate::hands::{Hands, Opening};
 use crate::icon;
 use crate::programs::{Installed, Origin, logo};
 use crate::space::Where;
 use crate::speed::{Phase, Speed};
+
+/// What the administrator program has changed.
+#[derive(Default)]
+pub struct Shared {
+    /// The servers of names in use.
+    pub dns: Mutex<Vec<IpAddr>>,
+    /// The file where it writes what a game session paused.
+    pub session: Mutex<Option<PathBuf>>,
+}
 
 pub struct DemoHands {
     pace: Duration,
@@ -40,8 +55,10 @@ pub struct DemoHands {
     /// Of the administrator program. What it takes away is not in this PC any more.
     windows: Arc<FakePrograms>,
     apps: Mutex<Vec<&'static str>>,
-    /// The servers of names in use: the administrator program changes them.
-    dns: Arc<Mutex<Vec<IpAddr>>>,
+    /// What the administrator program changes and is seen here.
+    shared: Arc<Shared>,
+    closed: Mutex<Option<Mine>>,
+    measures: Mutex<Vec<Measure>>,
     /// So that the numbers that come and go are not always the same.
     beat: AtomicU64,
 }
@@ -55,13 +72,15 @@ impl DemoHands {
             programs: programs(pace, true),
             windows,
             apps,
-            dns: Arc::default(),
+            shared: Arc::default(),
+            closed: Mutex::default(),
+            measures: Mutex::new(measures()),
             beat: AtomicU64::new(7),
         }
     }
 
-    pub fn sharing(self, dns: Arc<Mutex<Vec<IpAddr>>>) -> Self {
-        Self { dns, ..self }
+    pub fn sharing(self, shared: Arc<Shared>) -> Self {
+        Self { shared, ..self }
     }
 
     /// From 0 to 1, as if by chance.
@@ -535,7 +554,7 @@ impl Hands for DemoHands {
     }
 
     fn adapters(&self) -> (Vec<Adapter>, Vec<IpAddr>) {
-        let own = self.dns.lock().expect("nobody panics").clone();
+        let own = self.shared.dns.lock().expect("nobody panics").clone();
         let dns = if own.is_empty() { adapter().dns } else { own.clone() };
         (vec![Adapter { own, dns, ..adapter() }], Vec::new())
     }
@@ -596,4 +615,106 @@ impl Hands for DemoHands {
     }
 
     fn reliability(&self) {}
+
+    fn session(&self) -> (Vec<Running>, Option<Mine>, Option<Kept>) {
+        let mine = self.closed.lock().expect("nobody panics").clone();
+        let is_closed = |name: &str| mine.iter().flat_map(|m| &m.apps).any(|one| one.name == name);
+        let all = OPEN.iter().filter(|(name, _)| !is_closed(name));
+        let running = all.map(|(name, mega)| Running { name, bytes: mega << 20 }).collect();
+        let file = self.shared.session.lock().expect("nobody panics").clone();
+        (running, mine, file.and_then(|file| Kept::load(&file)))
+    }
+
+    fn close(&self, apps: &[&'static str]) -> Result<Mine, String> {
+        std::thread::sleep(self.pace * 3);
+        let one = |name: &&str| Closed { name: (*name).into(), opens: Vec::new() };
+        let mine =
+            Mine { since: time::now(), apps: apps.iter().map(one).collect(), freed: 1_640 << 20 };
+        *self.closed.lock().expect("nobody panics") = Some(mine.clone());
+        Ok(mine)
+    }
+
+    fn open_again(&self, _: &[Closed]) -> Vec<String> {
+        std::thread::sleep(self.pace * 3);
+        *self.closed.lock().expect("nobody panics") = None;
+        Vec::new()
+    }
+
+    fn free(&self) -> u64 {
+        std::thread::sleep(self.pace * 2);
+        870 << 20
+    }
+
+    fn measures(&self) -> Vec<Measure> {
+        self.measures.lock().expect("nobody panics").clone()
+    }
+
+    fn keep(&self, all: &[Measure]) {
+        *self.measures.lock().expect("nobody panics") = all.into();
+    }
+
+    fn watch(&self, stop: &AtomicBool) -> Seen {
+        while !stop.load(Relaxed) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let times = |antivirus: f64| {
+            [((7, "MsMpEng.exe".into()), antivirus), ((8, "chrome.exe".into()), antivirus / 2.0)]
+        };
+        Seen {
+            time: time::now(),
+            front: [(GAME, 110), (1, 4)].into(),
+            before: times(100.0).into(),
+            after: times(130.0).into(),
+            seconds: 60.0,
+            cores: 8,
+            load: Load { card: Some((71.0, 8.0)), heat: Some(68), free: Some(5.2) },
+            screens: vec![165.0],
+            own: 1,
+        }
+    }
+
+    fn sound(&self, _: bool) {}
+}
+
+/// Open, and how many MB they use.
+const OPEN: [(&str, u64); 5] = [
+    ("OneDrive", 184),
+    ("Microsoft Teams", 912),
+    ("Widgets", 61),
+    ("Navegadores", 1_730),
+    ("Discord", 402),
+];
+
+const GAME: u32 = 4242;
+
+/// What PresentMon would have written of a minute.
+pub fn drawn() -> Vec<Drawn> {
+    let second = |second: u16| 138 + (second * 7) % 13 - if second % 17 == 5 { 41 } else { 0 };
+    let line: Vec<u16> = (0..60).map(second).collect();
+    let images: u32 = line.iter().copied().map(u32::from).sum();
+    vec![Drawn {
+        program: "Cyberpunk2077.exe".into(),
+        process: GAME,
+        images,
+        seconds: 60.0,
+        fps: f64::from(images) / 60.0,
+        low: 91.3,
+        gpu: Some(97.0),
+        line,
+    }]
+}
+
+fn measures() -> Vec<Measure> {
+    let one = |time: &str, game: &str, fps: f64, low: f64| Measure {
+        time: time.into(),
+        game: game.into(),
+        fps,
+        low,
+        ..Measure::default()
+    };
+    vec![
+        one("2026-12-27T19:40:00", "Cyberpunk2077.exe", 124.8, 80.2),
+        one("2026-12-27T19:22:00", "Cyberpunk2077.exe", 123.9, 78.8),
+        one("2026-12-21T22:05:00", "cs2.exe", 288.0, 141.5),
+    ]
 }

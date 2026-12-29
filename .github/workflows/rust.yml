@@ -24,6 +24,8 @@ jobs:
       - run: cargo fmt --manifest-path rs/Cargo.toml --all --check
       - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo clippy --manifest-path rs/Cargo.toml --all-targets --locked --features optieleven-app/demo -- -D warnings
+      # the program that measures the FPS: the tests look at its fingerprint
+      - run: Invoke-WebRequest https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe -OutFile (Join-Path $env:RUNNER_TEMP 'PresentMon-2.6.1-x64.exe')
       - run: cargo test --manifest-path rs/Cargo.toml --locked --no-fail-fast --features optieleven-app/demo -- --include-ignored
 
   server:
@@ -67,10 +69,11 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           $env:OE_WINDOW3 = Join-Path $PWD 'rs\target\release'
+          Invoke-WebRequest https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe -OutFile (Join-Path $env:OE_WINDOW3 'PresentMon-2.6.1-x64.exe') -UseBasicParsing
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Window3.Tests.ps1 -Output Detailed -PassThru
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 16) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 18) { exit 1 }
       # the public 2.9.0 on the same machine: 3.0 has to open sooner and use less
       - name: Measure
         shell: powershell

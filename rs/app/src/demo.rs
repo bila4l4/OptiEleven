@@ -1,13 +1,13 @@
 //! A made-up Windows, to see the window without changing anything of the PC.
 
-use std::net::IpAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use optieleven_admin::work::Work;
 use optieleven_core::catalog::built_in;
 use optieleven_core::engine::Engine;
 use optieleven_core::fake::{FakePrograms, FakeSystem};
+use optieleven_core::fps::record::PLAN;
 use optieleven_core::history::{Entry, History};
 use optieleven_core::link::{Event, Request};
 use optieleven_core::repair::{Ending, Going, Repair};
@@ -18,7 +18,7 @@ use tempfile::TempDir;
 use crate::demo_check::DemoDoctor;
 use crate::demo_files::DemoTools;
 use crate::demo_games;
-use crate::demo_hands::{self, DemoHands};
+use crate::demo_hands::{self, DemoHands, Shared};
 use crate::state::{Message, Settings};
 use crate::worker::{self, Orders, Place, Say};
 
@@ -33,8 +33,8 @@ pub struct Demo {
     work: Work<FakeSystem>,
     /// How long each change takes.
     pace: Duration,
-    /// The servers of names in use, for the hands too.
-    dns: Arc<Mutex<Vec<IpAddr>>>,
+    /// For the hands too.
+    shared: Arc<Shared>,
     _folder: TempDir,
 }
 
@@ -52,6 +52,8 @@ impl Demo {
             programs: Box::new(programs),
             left: None,
             names: folder.path().join("dns.json"),
+            session: folder.path().join("boost.json"),
+            stop: Arc::default(),
             specials: special,
             today: || "2026-12-28".into(),
             waiting: None,
@@ -62,6 +64,13 @@ impl Demo {
         }
         work.sys.junk = demo_hands::junk_of_windows();
         work.sys.adapters = vec![demo_hands::adapter()];
+        work.sys.drawn = demo_hands::drawn();
+        work.sys.measures = Some(PLAN);
+        work.sys.second = pace / 6;
+        for name in ["wuauserv", "BITS", "DoSvc", "DiagTrack", "WSearch", "SysMain", "Spooler"] {
+            work.sys.add_service(name, 2, false);
+            work.sys.running.insert(name.to_lowercase());
+        }
         work.sys.endings = [
             (Repair::Files, Ending::Fixed),
             (Repair::Network, Ending::Restart),
@@ -73,11 +82,12 @@ impl Demo {
         let ids = APPLIED.iter().map(|id| id.to_string()).collect();
         work.answer(Request::Apply { ids }, &mut |_| {});
         work.without_point = false;
-        Self { work, pace, dns: Arc::default(), _folder: folder }
+        Self { work, pace, shared: Arc::default(), _folder: folder }
     }
 
-    pub fn sharing(self, dns: Arc<Mutex<Vec<IpAddr>>>) -> Self {
-        Self { dns, ..self }
+    pub fn sharing(self, shared: Arc<Shared>) -> Self {
+        *shared.session.lock().expect("nobody panics") = Some(self.work.session.clone());
+        Self { shared, ..self }
     }
 
     /// The made-up repair ends at once: the way there is told here.
@@ -127,7 +137,7 @@ impl Place for Demo {
             }
         });
         let now = self.work.sys.adapters[0].own.clone();
-        *self.dns.lock().expect("nobody panics") = now;
+        *self.shared.dns.lock().expect("nobody panics") = now;
     }
 }
 
@@ -136,10 +146,10 @@ pub fn start(pace: Duration, say: impl Fn(Message) + Send + Sync + 'static) -> O
     let folder = Arc::new(tempfile::tempdir().expect("the temporary folder can be written"));
     let programs = Arc::new(demo_hands::programs(pace, false));
     let seen = programs.clone();
-    let dns: Arc<Mutex<Vec<IpAddr>>> = Arc::default();
-    let own = dns.clone();
+    let shared: Arc<Shared> = Arc::default();
+    let own = shared.clone();
     worker::start(
-        move || Demo::new(pace, programs).sharing(dns),
+        move || Demo::new(pace, programs).sharing(shared),
         move || demo_games::shelf(&folder),
         move || demo_games::asker(pace),
         move || DemoTools::new(pace),

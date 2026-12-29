@@ -3,12 +3,14 @@
 use optieleven_core::network::dns::Dns;
 use optieleven_core::repair::Repair;
 
+use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::{self, RepairTab};
 use crate::space::CleanTab;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
+    Games(GameTab),
     Repair(RepairTab),
     Clean(CleanTab),
     Programs(ProgramTab),
@@ -16,9 +18,19 @@ pub enum Spot {
 
 /// The name in Spanish, other words for it, and where it is.
 pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
-    use Spot::{Clean, Programs, Repair as Fix};
+    use Spot::{Clean, Games, Programs, Repair as Fix};
     let (fix, net) = (Fix(RepairTab::Fix), Fix(RepairTab::Net));
     let mut all = vec![
+        (
+            "Sesión de juego",
+            "booster boost cerrar programas liberar memoria ram rendimiento free memory session",
+            Games(GameTab::Session),
+        ),
+        (
+            "Medir FPS",
+            "benchmark fotogramas presentmon tirones stutter frames",
+            Games(GameTab::Fps),
+        ),
         ("Test de velocidad", "internet megas mbps descarga subida speed bandwidth", net),
         (
             "Prueba de lag",

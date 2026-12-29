@@ -122,3 +122,14 @@ Inside the window:
 - While the page is open, the window sends one signal a second to the router and to `1.1.1.1`. The speed test talks to `speed.cloudflare.com`, only when the person starts it, and it can be stopped. Neither sends anything about the PC.
 - What failed in the last 30 days comes from the event log of Windows. The text to copy has no folders, nor the name of the PC or of the person.
 - The battery comes from `powercfg.exe /batteryreport`, read and deleted.
+
+## The game session and the FPS in 3.0 (`rs/core/src/session`, `rs/core/src/fps`, `rs/core/src/live.rs`)
+
+- A game session has two halves. The window closes the programs of the person and opens them again, without rights: `session/person.rs`, with what it closed in `session.json`, in the folder of the preferences. The administrator program pauses services and sets the power mode, and writes each one in `boost.json`, in the protected folder, before it changes it. The file has the format of 2.9, so a session that 2.9 left on can be ended in 3.0.
+- Ending gives back what is written there. A service that the person has disabled since stays as it is. What fails stays in the file, to try it again. The services that stopped because they need a paused one come back too.
+- If the person says no to the permission, the programs are closed all the same and the page says what was not done.
+- Programs close as with the X of their window. After five seconds, what is still there is ended.
+- "Free up memory" asks each program of the person for the memory that it is not using (`EmptyWorkingSet`). The program in front is left alone.
+- The FPS come from PresentMon 2.6.1 (Intel, MIT), which ships beside the programs. The administrator program looks at its fingerprint, keeps it open so that nobody can change it, and runs it for ten seconds of waiting and sixty of measuring. It does not touch the game.
+- Meanwhile the window looks at what is in front, how much each program works, the memory and the heat of the graphics card. Both halves together make a measure (`fps/mod.rs`). They are kept in `fps.json`, in the folder of the preferences; the first time, the ones of 2.9 are read.
+- The administrator program reads the pipe in a thread of its own, so that `Stop` is heard while a measure is being made.

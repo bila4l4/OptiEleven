@@ -1,12 +1,15 @@
 //! The door to Windows. The engine only goes through here, so tests can use a fake one.
 
 use std::net::IpAddr;
+use std::sync::atomic::AtomicBool;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::fps::Drawn;
+use crate::fps::record::Stage;
 use crate::network::Adapter;
 use crate::repair::{Ending, Going, Repair};
 
@@ -108,6 +111,11 @@ pub trait System {
     fn service(&self, name: &str) -> Result<Option<ServiceState>>;
     /// Also stops it (disabled) or starts it (automatic), as far as Windows lets.
     fn set_service(&mut self, name: &str, start: i32, delayed: bool) -> Result<()>;
+    fn is_running(&self, name: &str) -> bool;
+    /// The services that are running and stop with it.
+    fn needing(&self, name: &str) -> Vec<String>;
+    /// Starts it or stops it for now. How it starts with Windows does not change.
+    fn run_service(&mut self, name: &str, on: bool) -> Result<()>;
     fn task(&self, path: &str) -> Result<Option<TaskState>>;
     fn set_task(&mut self, path: &str, enabled: bool) -> Result<()>;
     fn log(&mut self, level: Level, text: &str);
@@ -156,6 +164,12 @@ pub trait System {
     fn adapters(&self) -> Vec<Adapter>;
     /// Without servers, the router says which.
     fn set_dns(&mut self, guid: &str, servers: &[IpAddr]) -> Result<()>;
+    /// What each program draws during a minute. Empty if nothing did, or if it was stopped.
+    fn measure(
+        &mut self,
+        stop: &AtomicBool,
+        left: &mut dyn FnMut(Stage, u32),
+    ) -> Result<Vec<Drawn>>;
 }
 
 /// The bytes that Windows keeps for this value.

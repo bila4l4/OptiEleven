@@ -10,6 +10,8 @@ use optieleven_core::disk::bin::recycle;
 use optieleven_core::disk::same::{Found, same};
 use optieleven_core::disk::{self, Drive, Going, Tree};
 use optieleven_core::folders::Folders;
+use optieleven_core::fps::{self, Measure};
+use optieleven_core::live::{self, Seen};
 use optieleven_core::network::{self, Adapter, dns};
 use optieleven_core::opening;
 use optieleven_core::programs::copies::{self, Copy};
@@ -19,6 +21,10 @@ use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{self, Ending, Repair};
 
+use optieleven_core::session::person::{self, Closed, Mine, Running};
+use optieleven_core::session::{self, App, Kept};
+use optieleven_core::time;
+
 use crate::hands::{Hands, Opening};
 use crate::net::NetError;
 use crate::programs::{Installed, Origin};
@@ -26,11 +32,17 @@ use crate::space::Where;
 use crate::speed::Speed;
 use crate::{icon, speed, this_pc};
 
+const MEASURES: &str = "fps.json";
+
 pub struct RealHands {
     /// Only what is of this person, without rights.
     programs: RealPrograms,
     /// Where the administrator program keeps its copies. Everyone can read them.
     windows: Option<PathBuf>,
+    /// The folder of the preferences, where the window writes.
+    own: Option<PathBuf>,
+    /// The one where only the administrator program does.
+    secure: Option<PathBuf>,
     /// And where it keeps the servers of names that the person had.
     names: Option<PathBuf>,
 }
@@ -41,6 +53,8 @@ impl RealHands {
         let of_person = folders.as_ref().map(|folders| folders.user.join("uninstall"));
         Self {
             programs: RealPrograms { side: Side::Person, copies: of_person.unwrap_or_default() },
+            own: folders.as_ref().map(|folders| folders.user.clone()),
+            secure: folders.as_ref().map(|folders| folders.secure.clone()),
             names: folders.as_ref().map(|folders| folders.secure.join("dns.json")),
             windows: folders.map(|folders| folders.secure.join("uninstall")),
         }
@@ -207,6 +221,61 @@ impl Hands for RealHands {
 
     fn reliability(&self) {
         this_pc::reliability();
+    }
+
+    fn session(&self) -> (Vec<Running>, Option<Mine>, Option<Kept>) {
+        let mine = self.own.as_ref().and_then(|own| Mine::load(&own.join(person::FILE)));
+        let kept = self.secure.as_ref().and_then(|secure| Kept::load(&secure.join(session::FILE)));
+        (person::running(), mine, kept)
+    }
+
+    fn close(&self, apps: &[&'static str]) -> Result<Mine, String> {
+        let could_not = || "No se pudo guardar cómo estaba.".to_string();
+        let file = self.own.as_ref().ok_or_else(could_not)?.join(person::FILE);
+        let apps: Vec<_> = apps.iter().filter_map(|name| App::find(name)).collect();
+        let mut mine = Mine { since: time::now(), ..Mine::default() };
+        let before = live::memory().free;
+        let keep = |closed: &[Closed]| Mine { apps: closed.into(), ..mine.clone() }.save(&file);
+        mine.apps = person::close(&apps, &keep).map_err(|_| could_not())?;
+        person::trim();
+        mine.freed = live::memory().free.saturating_sub(before);
+        mine.save(&file).map_err(|_| could_not())?;
+        Ok(mine)
+    }
+
+    fn open_again(&self, apps: &[Closed]) -> Vec<String> {
+        let problems = person::open_again(apps);
+        if let Some(own) = &self.own {
+            let _ = std::fs::remove_file(own.join(person::FILE));
+        }
+        problems
+    }
+
+    fn free(&self) -> u64 {
+        let before = live::memory().free;
+        person::trim();
+        live::memory().free.saturating_sub(before)
+    }
+
+    fn measures(&self) -> Vec<Measure> {
+        let own = self.own.as_ref().map(|own| own.join(MEASURES)).filter(|file| file.exists());
+        // the first time, the ones of 2.9
+        let old = || self.secure.as_ref().map(|secure| secure.join(MEASURES));
+        own.or_else(old).map(|file| fps::load(&file)).unwrap_or_default()
+    }
+
+    fn keep(&self, all: &[Measure]) {
+        if let Some(own) = &self.own {
+            let _ = fps::save(&own.join(MEASURES), all);
+        }
+    }
+
+    fn watch(&self, stop: &AtomicBool) -> Seen {
+        live::watch(stop)
+    }
+
+    fn sound(&self, starts: bool) {
+        live::sound(starts);
     }
 }
 

@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 use optieleven_core::clean::{Junk, Side};
 use optieleven_core::disk::same::{Found, largest};
 use optieleven_core::disk::{Drive, Going, Tree};
+use optieleven_core::fps::Measure;
+use optieleven_core::live::Seen;
 use optieleven_core::network::Adapter;
 use optieleven_core::network::dns::Dns;
 use optieleven_core::network::lag::stretch;
@@ -22,10 +24,13 @@ use optieleven_core::programs::winget::{Outcome, Update, Why};
 use optieleven_core::repair::battery::Battery;
 use optieleven_core::repair::crashes::Report;
 use optieleven_core::repair::{Ending, Repair};
+use optieleven_core::session::Kept;
+use optieleven_core::session::person::{Closed, Mine, Running};
 use optieleven_core::system::Error;
 
 use crate::clean::CleanMessage;
 use crate::icon::Icon;
+use crate::play::{PlayMessage, PlayWork};
 use crate::programs::{Installed, ProgramMessage, ProgramWork};
 use crate::repair::{Beat, RepairMessage, RepairWork};
 use crate::space::{LARGE, SpaceMessage, Thing, Where, really};
@@ -65,6 +70,7 @@ pub enum HandOrder {
     Show(PathBuf),
     Program(ProgramWork),
     Repair(RepairWork),
+    Play(PlayWork),
 }
 
 /// One that opens with Windows, with its picture.
@@ -109,6 +115,20 @@ pub trait Hands: Send + Sync + 'static {
     fn crashes(&self) -> Option<Report>;
     fn copy(&self, text: &str) -> bool;
     fn reliability(&self);
+    /// The programs that a session can close, and the session that was left on.
+    fn session(&self) -> (Vec<Running>, Option<Mine>, Option<Kept>);
+    /// Closes those and says what it gave.
+    fn close(&self, apps: &[&'static str]) -> Result<Mine, String>;
+    /// Says the ones that did not open.
+    fn open_again(&self, apps: &[Closed]) -> Vec<String>;
+    /// In bytes.
+    fn free(&self) -> u64;
+    /// The newest first.
+    fn measures(&self) -> Vec<Measure>;
+    fn keep(&self, all: &[Measure]);
+    /// Until it is told to stop.
+    fn watch(&self, stop: &AtomicBool) -> Seen;
+    fn sound(&self, starts: bool);
 }
 
 /// It ends when the window drops the sender.
@@ -119,6 +139,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
         let mut going = Arc::new(Going::default());
         let mut watch = Arc::new(AtomicBool::new(false));
         let mut test = Arc::new(AtomicBool::new(false));
+        let mut game = Arc::new(AtomicBool::new(false));
         for order in received {
             let (hands, say) = (hands.clone(), say.clone());
             // only one look at a time
@@ -133,6 +154,7 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
             let which = match &order {
                 HandOrder::Repair(RepairWork::Watch { .. } | RepairWork::Rest) => Some(&mut watch),
                 HandOrder::Repair(RepairWork::Speed | RepairWork::StopSpeed) => Some(&mut test),
+                HandOrder::Play(PlayWork::Watch | PlayWork::Rest(_)) => Some(&mut game),
                 _ => None,
             };
             // the one of before ends, and the new one has its own
@@ -214,6 +236,11 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                 HandOrder::Repair(work) => {
                     of_repairs(&*hands, work, &stop, &|message| say(Message::Repair(message)));
                 }
+                HandOrder::Play(work) => {
+                    if let Some(message) = of_play(&*hands, work, &stop) {
+                        say(Message::Play(message));
+                    }
+                }
             });
         }
     });
@@ -282,6 +309,33 @@ pub fn of_programs(
             ended(copy, back)
         }
     }
+}
+
+fn of_play(hands: &dyn Hands, work: PlayWork, stop: &AtomicBool) -> Option<PlayMessage> {
+    Some(match work {
+        PlayWork::Look => {
+            let (running, mine, kept) = hands.session();
+            PlayMessage::Looked { running, mine, kept }
+        }
+        PlayWork::Close(apps) => PlayMessage::Closed(hands.close(&apps)),
+        PlayWork::OpenAgain(apps) => PlayMessage::Opened(hands.open_again(&apps)),
+        PlayWork::Free => PlayMessage::Freed(hands.free()),
+        PlayWork::Measures => PlayMessage::Measures(hands.measures()),
+        PlayWork::Watch => {
+            hands.sound(true);
+            PlayMessage::Watched(Box::new(hands.watch(stop)))
+        }
+        PlayWork::Rest(ended) => {
+            if ended {
+                hands.sound(false);
+            }
+            return None;
+        }
+        PlayWork::Keep(all) => {
+            hands.keep(&all);
+            return None;
+        }
+    })
 }
 
 /// Who answers on the Internet to the signals.

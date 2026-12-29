@@ -36,6 +36,10 @@ pub fn word(level: Level) -> &'static str {
 }
 
 /// On the dark of the drawing, whatever the theme is.
+pub fn light(level: optieleven_core::check::rules::Level) -> Color {
+    color(Light::Is(level))
+}
+
 pub fn color(light: Light) -> Color {
     match light {
         Light::Is(Level::Risk) => Color::rgb(0xff, 0x6b, 0x61),

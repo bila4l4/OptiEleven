@@ -27,6 +27,7 @@ use crate::games::{
     setting_words,
 };
 use crate::hands::{HandOrder, Opening};
+use crate::play::{GameTab, Picks, Play, PlayMessage, PlayOrder, is_of_play};
 use crate::programs::{Origin, ProgramMessage, ProgramOrder, Programs, is_of_programs};
 use crate::repair::{self, RepairMessage, RepairOrder, Repairs, is_of_repairs};
 use crate::space::{CleanTab, Space, SpaceMessage, Thing};
@@ -128,6 +129,7 @@ pub enum Message {
     Space(SpaceMessage),
     Programs(ProgramMessage),
     Repair(RepairMessage),
+    Play(PlayMessage),
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
@@ -264,6 +266,8 @@ pub enum Dialog {
     Recycle(Vec<Thing>),
     /// One that has something to know before.
     Repair(Repair),
+    /// All the measures of FPS.
+    ForgetMeasures,
     /// A program that goes, by its id.
     Uninstall {
         id: String,
@@ -354,6 +358,8 @@ pub struct Settings {
     pub ai: Option<bool>,
     /// Of Claude, for who has a key.
     pub model: Model,
+    /// What a game session does. `None`: the usual.
+    pub session: Option<Picks>,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -390,6 +396,7 @@ impl Settings {
             virustotal: None,
             ai: None,
             model: Model::default(),
+            session: None,
         }
     }
 
@@ -443,6 +450,7 @@ pub struct State {
     space: Space,
     programs: Programs,
     repairs: Repairs,
+    play: Play,
     /// `None`: not read yet.
     openings: Option<Vec<Opening>>,
 }
@@ -462,6 +470,7 @@ impl State {
             space: Space::default(),
             programs: Programs::default(),
             repairs: Repairs::default(),
+            play: Play::new(settings.session.clone().unwrap_or_default()),
             openings: None,
             settings,
             page: Page::Optimize,
@@ -558,6 +567,10 @@ impl State {
 
     pub fn programs(&self) -> &Programs {
         &self.programs
+    }
+
+    pub fn play(&self) -> &Play {
+        &self.play
     }
 
     pub fn repairs(&self) -> &Repairs {
@@ -691,6 +704,8 @@ impl State {
                     "restore" => "Recuperado",
                     "repair" => "Reparado",
                     "dns" => "Cambiado",
+                    "start" => "Empezada",
+                    "stop" => "Terminada",
                     _ => "Aplicado",
                 },
                 ok: entry.ok,
@@ -760,6 +775,7 @@ impl State {
             Message::Space(message) => return self.of_space(message),
             Message::Programs(message) => return self.of_programs(message),
             Message::Repair(message) => return self.of_repairs(message),
+            Message::Play(message) => return self.of_play(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
             Message::Openings(all) => {
                 for one in &all {
@@ -837,7 +853,12 @@ impl State {
 
     fn enter(&mut self, page: Page) -> Vec<Order> {
         match page {
-            Page::Games => wrap(self.games.enter()),
+            Page::Games => {
+                let mut orders = wrap(self.games.enter());
+                let more = self.play.enter();
+                orders.extend(self.do_play(more));
+                orders
+            }
             Page::Optimize => self.look_at_openings(),
             Page::Clean => {
                 let orders = self.clean.enter();
@@ -853,6 +874,56 @@ impl State {
             }
             Page::Check | Page::Files | Page::History | Page::Settings => Vec::new(),
         }
+    }
+
+    fn of_play(&mut self, message: PlayMessage) -> Vec<Order> {
+        if message == PlayMessage::Forget {
+            self.dialog = Some(Dialog::ForgetMeasures);
+            return Vec::new();
+        }
+        // it is waiting for another change to end: there is nothing to stop
+        let is_waiting = |job: &Job| job.request == Some(Request::Measure);
+        if message == PlayMessage::Cancel && self.waiting.iter().any(is_waiting) {
+            self.waiting.retain(|job| !is_waiting(job));
+            self.play.update(message, 0);
+            let orders = self.play.stopped(&Request::Measure, None);
+            return self.do_play(orders);
+        }
+        let message = match message {
+            PlayMessage::Closed(Err(why)) => PlayMessage::Closed(Err(self.t(&why))),
+            PlayMessage::Opened(all) => PlayMessage::Opened(
+                all.iter().map(|name| self.with("No se pudo abrir {0}.", &[name])).collect(),
+            ),
+            other => other,
+        };
+        let orders = self.play.update(message, self.count_on());
+        self.do_play(orders)
+    }
+
+    /// The tweaks of the list that are on.
+    fn count_on(&self) -> u32 {
+        let is_on = |t: &&Tweak| self.rows.get(&t.id).is_some_and(|row| row.on == Some(true));
+        self.tweaks.iter().filter(is_on).count() as u32
+    }
+
+    fn do_play(&mut self, orders: Vec<PlayOrder>) -> Vec<Order> {
+        let mut all = Vec::new();
+        for order in orders {
+            match order {
+                PlayOrder::Work(work) => all.push(Order::Hand(HandOrder::Play(work))),
+                PlayOrder::Ask(id, request) => {
+                    let job =
+                        Job { ids: vec![id.into()], mode: Mode::Apply, request: Some(request) };
+                    all.extend(self.line_up(job));
+                }
+                PlayOrder::Stop => all.push(Order::Send(Request::Stop)),
+                PlayOrder::Save(picks) => {
+                    self.settings.session = Some(picks);
+                    all.extend(self.save());
+                }
+            }
+        }
+        all
     }
 
     fn of_repairs(&mut self, message: RepairMessage) -> Vec<Order> {
@@ -1059,6 +1130,7 @@ impl State {
             Target::Page(page) => self.update(Message::Go(page)),
             Target::Spot(spot) => {
                 let (page, tab) = match spot {
+                    Spot::Games(tab) => (Page::Games, Message::Play(PlayMessage::Tab(tab))),
                     Spot::Repair(tab) => (Page::Repair, Message::Repair(RepairMessage::Tab(tab))),
                     Spot::Clean(tab) => (Page::Clean, Message::Space(SpaceMessage::Tab(tab))),
                     Spot::Programs(tab) => {
@@ -1211,6 +1283,9 @@ impl State {
                 *row = Row { on: on.or(row.on), problem: error, ..Row::default() };
                 orders.push(Order::ReadHistory);
             }
+            GameMessage::Open(_) => {
+                self.play.update(PlayMessage::Tab(GameTab::Mine), 0);
+            }
             GameMessage::Added(Ok(id)) => return self.of_games(GameMessage::Open(id.clone())),
             GameMessage::Added(Err(why)) => {
                 self.notice = Some(Notice { text: self.t(why), undo: None });
@@ -1259,6 +1334,10 @@ impl State {
             Some(Dialog::Repair(one)) => {
                 let orders = self.repairs.update(RepairMessage::Run(one));
                 self.do_repairs(orders)
+            }
+            Some(Dialog::ForgetMeasures) => {
+                let orders = self.play.update(PlayMessage::Forget, 0);
+                self.do_play(orders)
             }
             Some(Dialog::Uninstall { id, .. }) => {
                 let orders = self.programs.update(ProgramMessage::Uninstall(id));
@@ -1364,6 +1443,18 @@ impl State {
                 }
                 let orders = self.repairs.heard(event);
                 return self.do_repairs(orders);
+            }
+            Event::Step { ref id } | Event::Done { ref id, .. } if is_of_play(id) => {
+                let mut event = event;
+                if let Event::Done { error, .. } = &mut event {
+                    *error = error.as_deref().map(|error| self.explained(error));
+                }
+                let orders = self.play.heard(event);
+                return self.do_play(orders);
+            }
+            Event::Left { .. } | Event::Drew { .. } => {
+                let orders = self.play.heard(event);
+                return self.do_play(orders);
             }
             Event::Ready { note, .. } => {
                 if let Some(note) = note {
@@ -1538,6 +1629,12 @@ impl State {
             Some(ref request @ (Request::Repair { .. } | Request::Dns { .. })) => {
                 self.repairs.stopped(request, why);
                 vec![Order::ReadHistory]
+            }
+            Some(ref request @ (Request::Pause { .. } | Request::Resume | Request::Measure)) => {
+                let orders = self.play.stopped(request, why);
+                let mut orders = self.do_play(orders);
+                orders.push(Order::ReadHistory);
+                orders
             }
             Some(ref request) => {
                 let orders = self.programs.stopped(request, why);

@@ -89,12 +89,12 @@ fn put<T: Send + 'static>(value: T, place: fn(&mut Facts, T)) -> Put {
 // ---------- small things
 
 /// Up to the zero that ends it.
-pub(super) fn text(letters: &[u16]) -> String {
+pub(crate) fn text(letters: &[u16]) -> String {
     let end = letters.iter().position(|c| *c == 0).unwrap_or(letters.len());
     String::from_utf16_lossy(&letters[..end]).trim().to_string()
 }
 
-pub(super) fn word(value: &VARIANT) -> String {
+pub(crate) fn word(value: &VARIANT) -> String {
     let text = BSTR::try_from(value).unwrap_or_default();
     String::from_utf16_lossy(&text).trim().to_string()
 }
@@ -160,21 +160,22 @@ fn ram() -> Option<Ram> {
 }
 
 fn maker(pnp: &str) -> Option<Maker> {
-    let pnp = pnp.to_ascii_uppercase();
-    let is = |number: &str| pnp.contains(number);
-    if is("VEN_10DE") {
-        Some(Maker::Nvidia)
-    } else if is("VEN_1002") {
-        Some(Maker::Amd)
-    } else if is("VEN_8086") {
-        Some(Maker::Intel)
-    } else {
-        None
+    let (_, number) = pnp.split_once("VEN_")?;
+    maker_of(u32::from_str_radix(number.get(..4)?, 16).ok()?)
+}
+
+/// The number of the maker in each card.
+pub(crate) fn maker_of(number: u32) -> Option<Maker> {
+    match number {
+        0x10DE => Some(Maker::Nvidia),
+        0x1002 => Some(Maker::Amd),
+        0x8086 => Some(Maker::Intel),
+        _ => None,
     }
 }
 
 /// Not the one inside the processor: that one has no sockets of its own.
-fn is_own(name: &str, maker: Option<Maker>) -> bool {
+pub(crate) fn is_own(name: &str, maker: Option<Maker>) -> bool {
     match parts::gpu(name) {
         Some(card) => !card.integrated,
         None => maker == Some(Maker::Nvidia),
@@ -260,7 +261,7 @@ fn partition([disk, letter]: &[VARIANT; 2]) -> Option<(u32, char)> {
     Some((u32::try_from(number(disk)?).ok()?, letter.to_ascii_uppercase()))
 }
 
-fn screens() -> Option<Vec<Screen>> {
+pub(crate) fn screens() -> Option<Vec<Screen>> {
     let screens: Vec<_> = devices().filter_map(|device| screen(&device)).collect();
     (!screens.is_empty()).then_some(screens)
 }

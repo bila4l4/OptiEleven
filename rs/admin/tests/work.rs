@@ -7,6 +7,8 @@ use optieleven_core::check::fixes::is_on;
 use optieleven_core::check::rules::DefenderJob;
 use optieleven_core::clean::Junk;
 use optieleven_core::fake::{FakePrograms, FakeSystem};
+use optieleven_core::fps::Drawn;
+use optieleven_core::fps::record::Stage;
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
 use optieleven_core::network::Adapter;
@@ -17,6 +19,7 @@ use optieleven_core::programs::left::{Kind as LeftKind, Left, Sure, What};
 use optieleven_core::programs::run::How;
 use optieleven_core::programs::winget::{Outcome, Why};
 use optieleven_core::repair::{Ending, Going, Repair};
+use optieleven_core::session::Rest;
 use optieleven_core::special::special;
 use optieleven_core::store::Store;
 use optieleven_core::system::{Kind, System};
@@ -41,6 +44,8 @@ impl Pc {
             programs: Box::new(FakePrograms::default()),
             left: None,
             names: folder.path().join("dns.json"),
+            session: folder.path().join("boost.json"),
+            stop: Default::default(),
             specials: special,
             today: || "2026-12-28".into(),
             waiting: None,
@@ -470,4 +475,59 @@ fn changes_the_dns_and_can_give_back_the_ones_of_the_person() {
     let first = pc.work.history.all().remove(0);
     let changes: Vec<_> = first.changes.iter().map(|one| one.before.as_str()).collect();
     assert_eq!(changes, ["192.168.1.5", "automático"]);
+}
+
+#[test]
+fn a_game_session_gives_back_everything() {
+    let mut pc = Pc::new();
+    let sys = &mut pc.work.sys;
+    for name in ["wuauserv", "BITS", "DiagTrack", "Spooler", "Other"] {
+        sys.add_service(name, 3, false);
+        sys.running.insert(name.to_lowercase());
+    }
+    // it stops with the other, and has to come back too
+    sys.needing.insert("DiagTrack".into(), list(&["Other"]));
+    sys.mode = "00000000-0000-0000-0000-000000000000".into();
+    let before = (sys.running.clone(), sys.mode.clone());
+    let rests = vec![Rest::Updates, Rest::Telemetry];
+    let ask = Request::Pause { rests, power: true };
+    assert_eq!(pc.ask(ask.clone())[1], done("session|start", true));
+    assert_eq!(pc.work.sys.running.iter().collect::<Vec<_>>(), ["spooler"]);
+    assert_ne!(pc.work.sys.mode, before.1);
+    // one session at a time: the second would forget how it was
+    assert!(error_of(&pc.ask(ask)[1]).contains("en marcha"));
+    assert_eq!(pc.ask(Request::Resume)[1], done("session|end", true));
+    assert_eq!((pc.work.sys.running.clone(), pc.work.sys.mode.clone()), before);
+    // nothing to give back is fine
+    assert_eq!(pc.ask(Request::Resume)[1], done("session|end", true));
+}
+
+#[test]
+fn what_a_session_could_not_give_back_is_tried_again() {
+    let mut pc = Pc::new();
+    // as 2.9 left it, with one that the person has turned off since, and one that no session pauses
+    let old = r#"{"Inicio":"2026-12-20T20:00:00","Apps":[],"Servicios":["DiagTrack","BITS","DoSvc","WinDefend"],"Overlay":null}"#;
+    std::fs::write(&pc.work.session, format!("\u{feff}{old}")).unwrap();
+    for (name, start) in [("DiagTrack", 4), ("BITS", 3), ("DoSvc", 2), ("WinDefend", 2)] {
+        pc.work.sys.add_service(name, start, false);
+    }
+    pc.work.sys.fail_on.insert("BITS".into());
+    assert!(error_of(&pc.ask(Request::Resume)[1]).starts_with("BITS: "));
+    assert_eq!(pc.work.sys.running.iter().collect::<Vec<_>>(), ["dosvc"]);
+    pc.work.sys.fail_on.clear();
+    assert_eq!(pc.ask(Request::Resume)[1], done("session|end", true));
+    assert!(pc.work.sys.running.contains("bits") && !pc.work.session.exists());
+}
+
+#[test]
+fn measures_what_is_drawn_and_can_be_stopped() {
+    let mut pc = Pc::new();
+    pc.work.sys.drawn = vec![Drawn { program: "juego.exe".into(), ..Drawn::default() }];
+    let all = pc.work.sys.drawn.clone();
+    let left = |stage| Event::Left { stage, seconds: 1 };
+    let said = [left(Stage::Wait), left(Stage::Record), Event::Drew { all }];
+    assert_eq!(pc.ask(Request::Measure)[1..4], said);
+    pc.work.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(pc.ask(Request::Measure)[1], Event::Drew { all: vec![] });
+    assert_eq!(pc.ask(Request::Stop), []);
 }

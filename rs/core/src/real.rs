@@ -11,6 +11,7 @@ use std::cell::OnceCell;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
 
 use serde_json::Value;
 use windows::Win32::Foundation::{
@@ -42,6 +43,8 @@ pub use apps::onedrive_block;
 
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::fps::Drawn;
+use crate::fps::record::{self, PLAN, Stage};
 use crate::network::Adapter;
 use crate::repair::{Ending, Going, Repair};
 use crate::system::{
@@ -365,6 +368,30 @@ impl System for RealSystem {
 
     fn set_dns(&mut self, guid: &str, servers: &[std::net::IpAddr]) -> Result<()> {
         crate::network::dns::set(guid, servers)
+    }
+
+    fn is_running(&self, name: &str) -> bool {
+        is_service_running(name)
+    }
+
+    fn needing(&self, name: &str) -> Vec<String> {
+        dependents(name)
+    }
+
+    fn run_service(&mut self, name: &str, on: bool) -> Result<()> {
+        let done = if on { start_service(name) } else { stop_service(name) };
+        done.map_err(|e| Error { message: why(&e), code: Some(e.code().0) })
+    }
+
+    fn measure(
+        &mut self,
+        stop: &AtomicBool,
+        left: &mut dyn FnMut(Stage, u32),
+    ) -> Result<Vec<Drawn>> {
+        let me = std::env::current_exe().map_err(|e| Error::new(e.to_string()))?;
+        // where nobody else writes
+        let csv = crate::folders::Folders::of_this_pc()?.secure.join("fps.csv");
+        record::record(&me.with_file_name(record::PROGRAM), &csv, PLAN, stop, left)
     }
 }
 

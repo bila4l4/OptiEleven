@@ -59,3 +59,13 @@ Each one ends with its tests, its texts in four languages, a look at the window 
 - The network reset, Windows Update and the icons ask before they start, because something of the person closes or is lost.
 - Emptying the DNS cache goes through the administrator program, like the other repairs of Windows.
 - The search also finds the parts of the tools, by the name and by the problem ("bsod", "mbps").
+
+### Game session and FPS
+
+- Games has three tabs: my games, game session, measure FPS.
+- The session only lists the programs that are open now, with the memory that they use. 2.9 listed all of them.
+- Without the permission of administrator, the session still closes the programs and says what it did not do.
+- "Free up memory" works without a session and without permission: only the programs of the person.
+- PresentMon ships with the app instead of being downloaded: no question and no wait. It adds about 1 MB, and its license goes in the installer (step 8).
+- The measures are of the person: they are in the folder of the preferences, and deleting them asks first.
+- New against 2.9: the FPS of each second, and a measure can be cancelled.

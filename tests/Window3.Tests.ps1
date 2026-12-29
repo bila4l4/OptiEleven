@@ -48,6 +48,17 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         function Get-Switch([string]$Id) { "$((Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState)" }
         function Push-Switch([string]$Id) { (Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
         function Read-Value([string]$Path, [string]$Name) { (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue).$Name }
+        # a page of the menu or a part of a page
+        function Select-One([string]$Name) {
+            $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Name
+            $done = Wait-For {
+                foreach ($one in $Root.FindAll('Descendants', $named)) {
+                    $can = $null
+                    if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can)) { $can.Select(); return $true }
+                }
+            }
+            if (-not $done) { Save-Picture "without-$Name"; throw "there is no '$Name' in the window" }
+        }
         # a Windows without restore points asks before the first change
         function Wait-Change([string]$Id, [string]$State) {
             $done = Wait-For {
@@ -126,7 +137,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         [void]$Process.Refresh()
         (New-Object -ComObject WScript.Shell).AppActivate($Process.Id) | Should -BeTrue
         $box = Find-Now ([Windows.Automation.AutomationElement]::ClassNameProperty) 'TextBox'
-        foreach ($keys in 'file ext{ENTER}', 'windows{DOWN}{DOWN}{ENTER}') {
+        foreach ($keys in 'file ext{ENTER}', 'taskbar{DOWN}{DOWN}{ENTER}') {
             $box.SetFocus()
             foreach ($key in [regex]::Matches($keys, '\{\w+\}|.').Value) { [Windows.Forms.SendKeys]::SendWait($key); Start-Sleep -Milliseconds 150 }
             $all = Wait-For { Find-Button 'See all settings' } 10
@@ -266,6 +277,38 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Push-Button (Find-Button 'Undo')
         Wait-For { $null -eq (Read-Value $approved 'OptiEleven-Dead') } | Should -BeTrue
         Read-Value $Runs 'OptiEleven-Dead' | Should -Be '"C:\OptiEleven-None\gone.exe"'
+    }
+
+    It 'a game session pauses Windows and gives everything back' {
+        $kept = Join-Path $env:ProgramData 'OptiEleven.secure\boost.json'
+        Select-One 'Gaming'
+        Select-One 'Game session'
+        # so that there is one to pause, whatever this machine has running
+        Start-Service BITS -ErrorAction SilentlyContinue
+        $was = (Get-Service BITS).Status
+        $start = Find-Id 'session-start'
+        [void](Wait-For { $start.Current.IsEnabled })
+        Push-Button $start
+        $on = Wait-For { Find-Now ([Windows.Automation.AutomationElement]::AutomationIdProperty) 'session-end' } 90
+        Save-Picture 'session'
+        $on | Should -Not -BeNullOrEmpty
+        if ($was -eq 'Running') { (Get-Service BITS).Status | Should -Be 'Stopped' }
+        Push-Button $on
+        [void](Find-Id 'session-start')
+        Wait-For { -not (Test-Path $kept) } | Should -BeTrue
+        (Get-Service BITS).Status | Should -Be $was
+    }
+
+    It 'a measure of FPS starts and can be cancelled' {
+        Select-One 'Measure FPS'
+        Push-Button (Find-Id 'fps-measure')
+        $texts = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Text)
+        $goes = Wait-For { $Root.FindAll('Descendants', $texts) | Where-Object { $_.Current.Name -like 'Measuring: *' } } 60
+        Save-Picture 'measure'
+        $goes | Should -Not -BeNullOrEmpty
+        Push-Button (Find-Id 'fps-cancel')
+        [void](Find-Id 'fps-measure')
+        Wait-For { -not (Get-Process PresentMon* -ErrorAction SilentlyContinue) } | Should -BeTrue
     }
 
     It 'the administrator program does not answer another program' {

@@ -1,7 +1,8 @@
 //! A Windows in memory, for tests.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,6 +12,8 @@ use crate::check::facts::From;
 use crate::check::fixes::startup;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
+use crate::fps::Drawn;
+use crate::fps::record::{Plan, Stage};
 use crate::network::Adapter;
 use crate::programs::copies::{Back, Copy, Taken};
 use crate::programs::installed::{Program, Root};
@@ -51,6 +54,15 @@ pub struct FakeSystem {
     /// How they end. The rest find nothing wrong.
     pub endings: BTreeMap<Repair, Ending>,
     pub adapters: Vec<Adapter>,
+    /// In lower case.
+    pub running: BTreeSet<String>,
+    /// The services that stop with each one.
+    pub needing: BTreeMap<String, Vec<String>>,
+    pub drawn: Vec<Drawn>,
+    /// The seconds that a measure has. `None`: one and one.
+    pub measures: Option<Plan>,
+    /// How long each of them takes.
+    pub second: Duration,
 }
 
 impl FakeSystem {
@@ -290,6 +302,52 @@ impl System for FakeSystem {
         let one = self.adapters.iter_mut().find(|one| one.guid == guid);
         one.ok_or_else(|| Error::new("Ese adaptador no existe."))?.own = servers.into();
         Ok(())
+    }
+
+    fn is_running(&self, name: &str) -> bool {
+        self.running.contains(&name.to_lowercase())
+    }
+
+    fn needing(&self, name: &str) -> Vec<String> {
+        let all = self.needing.get(name).into_iter().flatten();
+        all.filter(|one| self.is_running(one)).cloned().collect()
+    }
+
+    fn run_service(&mut self, name: &str, on: bool) -> Result<()> {
+        self.may_change(name)?;
+        let name = name.to_lowercase();
+        if on {
+            self.running.insert(name);
+        } else {
+            for one in self
+                .needing
+                .iter()
+                .filter(|(of, _)| of.to_lowercase() == name)
+                .flat_map(|(_, all)| all)
+            {
+                self.running.remove(&one.to_lowercase());
+            }
+            self.running.remove(&name);
+        }
+        Ok(())
+    }
+
+    fn measure(
+        &mut self,
+        stop: &AtomicBool,
+        left: &mut dyn FnMut(Stage, u32),
+    ) -> Result<Vec<Drawn>> {
+        let plan = self.measures.unwrap_or(Plan { wait: 1, record: 1 });
+        for (stage, all) in [(Stage::Wait, plan.wait), (Stage::Record, plan.record)] {
+            for seconds in (1..=all).rev() {
+                if stop.load(Relaxed) {
+                    return Ok(Vec::new());
+                }
+                left(stage, seconds);
+                std::thread::sleep(self.second);
+            }
+        }
+        Ok(self.drawn.clone())
     }
 }
 

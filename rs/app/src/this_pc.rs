@@ -397,6 +397,10 @@ impl Place for ThisPc {
             return;
         }
         self.admin = None;
+        // there is nothing to stop, and it is not worth a question of Windows
+        if request == Request::Stop {
+            return;
+        }
         let (from, mut to) = match launch() {
             Ok(connection) => connection.split(),
             Err(gone) => return say(Message::AdminGone(gone)),

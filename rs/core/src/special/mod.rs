@@ -3,6 +3,7 @@
 mod apps;
 mod devices;
 mod power;
+pub use power::BEST_PERFORMANCE;
 mod windows;
 
 use crate::engine::Special;

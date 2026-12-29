@@ -4,7 +4,7 @@ pub mod ai;
 pub mod events;
 pub mod facts;
 pub mod fixes;
-mod heat;
+pub(crate) mod heat;
 pub mod odd;
 pub mod read;
 pub mod rules;

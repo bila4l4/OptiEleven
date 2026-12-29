@@ -3,12 +3,15 @@
 
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use optieleven_core::catalog::Tweak;
 use optieleven_core::check::fixes::{defender_id, startup, startup_id};
 use optieleven_core::clean::{Junk, Side};
 use optieleven_core::engine::{self, Change, Engine, Mode, Special};
+use optieleven_core::fps::MEASURE;
 use optieleven_core::games::library::windows_folder;
 use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
 use optieleven_core::history::{Entry, History};
@@ -22,6 +25,7 @@ use optieleven_core::programs::winget::{Outcome, is_id};
 use optieleven_core::programs::{Change as Wanted, Programs, app_id, copy_id, list};
 use optieleven_core::repair::{Ending, Repair};
 use optieleven_core::restore;
+use optieleven_core::session;
 use optieleven_core::store::Store;
 use optieleven_core::system::System;
 use optieleven_core::time;
@@ -41,6 +45,10 @@ pub struct Work<S: System> {
     pub left: Option<(Program, Facts, Vec<Left>)>,
     /// The servers of names that somebody had written: `dns.json`, where only administrators write.
     pub names: PathBuf,
+    /// What a game session has to give back: `boost.json`, there too.
+    pub session: PathBuf,
+    /// The person does not want to wait for the measure.
+    pub stop: Arc<AtomicBool>,
     pub specials: fn(&str) -> Option<Box<dyn Special>>,
     pub today: fn() -> String,
     /// Tweaks to apply when the person says that it can be without a restore point.
@@ -96,6 +104,37 @@ impl<S: System> Work<S> {
             }
             Request::Repair { repair } => self.repair(repair, say),
             Request::Dns { to } => self.dns(to, say),
+            Request::Pause { rests, power } => {
+                say(Event::Step { id: session::START.into() });
+                let ended = session::start(&mut self.sys, &self.session, &rests, power);
+                let error = match ended {
+                    Ok(problems) => (!problems.is_empty()).then(|| problems.join("\n")),
+                    Err(e) => Some(e.message),
+                };
+                self.session_ended(session::START, "start", error, say);
+            }
+            Request::Resume => {
+                say(Event::Step { id: session::END.into() });
+                let ended = session::end(&mut self.sys, &self.session);
+                self.session_ended(session::END, "stop", ended.err().map(|e| e.message), say);
+            }
+            Request::Measure => {
+                let id = MEASURE.to_string();
+                say(Event::Step { id: id.clone() });
+                let drawn = self.sys.measure(&self.stop, &mut |stage, seconds| {
+                    say(Event::Left { stage, seconds });
+                });
+                let error = match drawn {
+                    Ok(all) => {
+                        say(Event::Drew { all });
+                        None
+                    }
+                    Err(e) => Some(e.message),
+                };
+                say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
+            }
+            // it is for the measure that is being made, and there is none
+            Request::Stop => return,
             Request::Startup { from, name, off } => {
                 match startup(from, &name).filter(|_| !off || is_there(&self.sys, from, &name)) {
                     Some(t) => self.make(&t, if off { Mode::Apply } else { Mode::Undo }, say),
@@ -107,6 +146,17 @@ impl<S: System> Work<S> {
             }
         }
         say(Event::End);
+    }
+
+    fn session_ended(
+        &mut self,
+        id: &str,
+        action: &str,
+        error: Option<String>,
+        say: &mut dyn FnMut(Event),
+    ) {
+        self.note("booster", action, id, "Sesión de juego", error.clone(), Vec::new());
+        say(Event::Done { id: id.into(), state: Some(error.is_none()), error, reboot: false });
     }
 
     fn clean(&mut self, all: &[Junk], say: &mut dyn FnMut(Event)) {

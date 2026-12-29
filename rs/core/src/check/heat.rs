@@ -23,7 +23,7 @@ pub(super) fn of_cards() -> Vec<(String, u32)> {
     about.filter_map(|about| Some((text(&about.Description), one(about.AdapterLuid)?))).collect()
 }
 
-fn one(card: LUID) -> Option<u32> {
+pub(crate) fn one(card: LUID) -> Option<u32> {
     let mut open = D3DKMT_OPENADAPTERFROMLUID { AdapterLuid: card, hAdapter: 0 };
     let mut data = D3DKMT_ADAPTER_PERFDATA::default();
     // SAFETY: each structure lives through its call and says its size, and the card is closed once.

@@ -445,12 +445,37 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         .chain(kinds)
         .chain(TOOLS)
         .chain(repairs())
+        .chain(play())
         .collect();
     for language in ["en", "fr", "ar"] {
         let words = optieleven_core::words::Words::new(language);
         let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();
         assert!(missing.is_empty(), "{language}: {missing:#?}");
     }
+}
+
+fn play() -> Vec<&'static str> {
+    use optieleven_app::play::{GameTab, limit_words, warnings};
+    use optieleven_core::fps::{Limit, Measure};
+    use optieleven_core::session::{APPS, Rest};
+    let mut all: Vec<_> = GameTab::ALL.map(GameTab::name).into();
+    all.extend(APPS.iter().map(|app| app.about));
+    all.extend(["Enlace móvil", "Navegadores"]);
+    // the name of that service is the same in every language
+    all.extend(Rest::ALL.into_iter().flat_map(Rest::words).filter(|text| *text != "SysMain"));
+    let limits = [Limit::Graphics, Limit::Cap, Limit::Processor, Limit::Nothing];
+    all.extend(limits.into_iter().flat_map(limit_words));
+    let worst = Measure {
+        vram: Some(99.0),
+        vram_gb: Some(8.0),
+        free_gb: Some(0.5),
+        temp: Some(90.0),
+        ..Measure::default()
+    };
+    all.extend(warnings(&worst).into_iter().map(|(text, _)| text));
+    all.extend(["Empezada", "Terminada", "antivirus de Windows", "servicios de Windows"]);
+    all.push("búsqueda de Windows");
+    all
 }
 
 fn repairs() -> Vec<&'static str> {

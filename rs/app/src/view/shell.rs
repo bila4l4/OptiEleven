@@ -486,6 +486,11 @@ fn dialog(look: &Look) -> ContentDialog {
                 .primary_button_text(look.t("Desinstalar"))
                 .content(quiet(look.t(more)))
         }
+        Dialog::ForgetMeasures => base
+            .title(look.t("¿Borrar todas las medidas?"))
+            .primary_button_text(look.t("Borrar"))
+            .default_button(ContentDialogButton::Close)
+            .content(quiet(look.t("No se pueden recuperar."))),
         Dialog::Repair(one) => {
             let more = match one {
                 Repair::Network => {
