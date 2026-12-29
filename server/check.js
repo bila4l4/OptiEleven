@@ -7,8 +7,13 @@ const MODEL = "@cf/openai/gpt-oss-120b";
 /** The same model, in another place. */
 const SPARE_MODEL = "openai/gpt-oss-120b";
 const SPARE = "https://api.groq.com/openai/v1/chat/completions";
-/** Groq counts it, whole, in the 8,000 tokens that it gives each minute. */
-const SPARE_ANSWER = 3000;
+/**
+ * The most that one answer may take. Without it Cloudflare stops at 256, which the model uses up by thinking.
+ * Groq counts it, whole, in the 8,000 tokens that it gives each minute.
+ */
+const LONGEST = 3000;
+/** One JSON, and little thinking: more of it uses half as much again. */
+const HOW = { reasoning_effort: "low", response_format: { type: "json_object" } };
 /** In bytes, and the same as in the app. */
 const MOST = 32 * 1024;
 /** For both together: the app does not wait much more. */
@@ -105,7 +110,7 @@ async function read(request) {
 async function ask(messages, env, late) {
     try {
         const stop = new Promise((_, no) => late.addEventListener("abort", () => no(late.reason), { once: true }));
-        const said = await Promise.race([env.AI.run(env.MODEL ?? MODEL, { messages }), stop]);
+        const said = await Promise.race([env.AI.run(env.MODEL ?? MODEL, { messages, max_tokens: LONGEST, ...HOW }), stop]);
         return answerOf(said?.choices?.[0]?.message?.content ?? said?.response);
     } catch (error) {
         // the number that Cloudflare gives to "daily free allocation used"
@@ -122,9 +127,8 @@ async function askSpare(messages, env, late) {
             body: JSON.stringify({
                 model: env.SPARE_MODEL ?? SPARE_MODEL,
                 messages,
-                max_completion_tokens: SPARE_ANSWER,
-                reasoning_effort: "low",
-                response_format: { type: "json_object" },
+                max_completion_tokens: LONGEST,
+                ...HOW,
             }),
             signal: late,
         });

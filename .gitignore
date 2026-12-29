@@ -17,3 +17,6 @@ OptiEleven/native/
 docs/.taste-skill/
 
 rs/target/
+
+# what Cloudflare's tool leaves, with the number of the account
+.wrangler/

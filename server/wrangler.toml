@@ -1,6 +1,10 @@
 name = "optieleven"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+# our own address, so that the app does not change if the server moves. No other address opens it.
+routes = [{ pattern = "api.optieleven.app", custom_domain = true }]
+workers_dev = false
+preview_urls = false
 
 # The three secrets are not here. They are set with `wrangler secret put` and VIRUSTOTAL_KEY, IP_SECRET or GROQ_KEY.
 # Without GROQ_KEY there is no AI in reserve.

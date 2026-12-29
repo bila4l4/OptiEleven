@@ -17,7 +17,7 @@ It answers two questions, so that people do not need keys of their own: what Vir
 
 Files: 4 questions a minute and 480 a day for everybody (VirusTotal gives 500), 20 a day for each installation and 60 a day for each address.
 
-AI: 1 report and 3 questions in 7 days for each installation, three times that for each address, and 75 answers a day for everybody: 35 of Cloudflare and 40 of Groq. Cloudflare gives 10,000 free neurons a day, and an answer uses 200 to 300. Groq gives 200,000 tokens and 100 questions a day, and an answer uses about 5,000. These are estimates: look at the real use of the first days. An answer that fails is not counted.
+AI: 1 report and 3 questions in 7 days for each installation, three times that for each address, and 140 answers a day for everybody: 100 of Cloudflare and 40 of Groq. Cloudflare gives 10,000 free neurons a day, and an answer used 62 to 74 when it was measured with an example report. Groq gives 200,000 tokens and 100 questions a day, and an answer uses about 5,000. The use of Groq is an estimate, and a real report can be longer: look at the real use of the first days. An answer that fails is not counted.
 
 Groq answers when Cloudflare has used up its day or fails, and only if its key is there. It also has a limit of 8,000 tokens a minute, so a very long report may not fit.
 

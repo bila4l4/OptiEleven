@@ -1,11 +1,11 @@
 // How many questions are left. VirusTotal gives 4 a minute and 500 a day for each account. The free AI of Cloudflare gives
-// 10,000 neurons a day, and one answer takes between 200 and 300.
+// 10,000 neurons a day, and one answer took between 62 and 74 when it was measured (2026-12-29).
 const A_MINUTE = 4;
 const A_DAY = 480;
 const EACH_INSTALLATION = 20;
 const EACH_ADDRESS = 60;
 
-const AI_A_DAY = 35;
+const AI_A_DAY = 100;
 /** Groq gives 200,000 tokens and 100 questions a day, and one answer takes about 5,000 tokens. */
 const SPARE_A_DAY = 40;
 /** In seven days. In one house there can be several PCs. */

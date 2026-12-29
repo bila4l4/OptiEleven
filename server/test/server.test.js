@@ -245,6 +245,9 @@ test("gives the report to the AI, and its answer back", async () => {
     assert.deepEqual(body, { answer: good_answer, left: { reports: 0, questions: 3 } });
     assert.equal(said.length, 1);
     const [system, user] = said[0].input.messages;
+    // without room for it, the model thinks and says nothing
+    assert.equal(said[0].input.max_tokens, 3000);
+    assert.equal(said[0].input.reasoning_effort, "low");
     assert.equal(system.role, "system");
     assert.ok(system.content.includes("You are the assistant inside OptiEleven"));
     assert.deepEqual(JSON.parse(user.content), report());
@@ -292,7 +295,7 @@ test("a total for the day of the AI, apart from the one of VirusTotal", async ()
     const each = (i) => tell(report(), { who: hex(i), ip: `10.0.0.${i}` });
     let count = 0;
     while (count < 100 && (await each(count)).status === 200) count++;
-    assert.equal(count, 35);
+    assert.equal(count, 100);
     assert.equal((await each(count)).body.error.message, "day");
     assert.equal((await ask()).status, 200);
     now += DAY;
@@ -368,8 +371,8 @@ test("the reserve has its own total for the day, after the one of the first", as
     answers = spare(JSON.stringify(good_answer));
     const each = (i) => tell(report(), { who: hex(i), ip: `10.0.0.${i}` });
     let count = 0;
-    while (count < 120 && (await each(count)).status === 200) count++;
-    assert.deepEqual([count, said.length, asked.length], [75, 35, 40]);
+    while (count < 200 && (await each(count)).status === 200) count++;
+    assert.deepEqual([count, said.length, asked.length], [140, 100, 40]);
     assert.equal((await each(count)).body.error.message, "day");
     now += DAY;
     assert.equal((await each(count)).status, 200);
