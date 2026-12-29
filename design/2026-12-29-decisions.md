@@ -62,6 +62,15 @@ The owner asked for every option of 2.9 and left the decisions to the builder. A
 - Programs that open with Windows are only in the whole window, not in the small one.
 - The terminal program leaves out what has no undo, and does not work while the window is open. 2.9 applied all of it.
 
+## Installer for another PC, accessibility and website
+
+- `OptiEleven-Apps.exe` is one more program of the package. The app copies it and writes at its end the ids that were marked; it only takes ids of our list, so a changed file cannot make winget install something else.
+- Its window is the one that Windows gives to every program (a task dialog), so the file stays small and needs no libraries.
+- "Install" skips what this PC already has, and "Create installer" takes it too.
+- A button that turns off while it works stays where it is with a ring beside it, so the keyboard does not jump. The tests of the window fail if something that the keyboard reaches has no name, or if two buttons of a page say the same.
+- The website of 3.0 waits in `site/`, with its steps for the day of the release in `site/README.md`. `docs/` is the page of today and was not touched.
+- The website keeps its design. The pictures are of the made-up PC of `--demo`, with drawn covers.
+
 ## Small things left for later
 
 - With the largest text of Windows, "No data" under a cover is cut at the end, and the last tab of Optimize has to be slid.
@@ -69,7 +78,7 @@ The owner asked for every option of 2.9 and left the decisions to the builder. A
 - Games of Riot and Xbox are not found by themselves. Games that are not on Steam have a drawn cover, and some covers of Steam are cropped.
 - A third disk of a laptop is not in the drawing.
 - Starting a check while a key is being written loses what was written.
-- The keyboard jumps to the next point when a Fix button is pressed.
+- When what was pressed leaves the page (Allow, opening a game, closing a dialog that changes the page), the keyboard starts again from the menu. A button that only turns off keeps it.
 - Arabic mixes "Windows" and "ويندوز".
 - Measurements show the name of the program of the game, not the name of the game.
 - The technical details of telemetry are a very long list.

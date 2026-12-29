@@ -330,6 +330,7 @@ fn claude(look: &Look) -> View {
         if has { ("Quitar", CheckMessage::ForgetKey) } else { ("Añadir", CheckMessage::WantKey) };
     let button = Button::new()
         .automation_id("claude-change")
+        .automation_name(format!("{}: {}", look.t(word), look.t("Clave de Claude")))
         .on_click(look.does(Message::Check(does)))
         .content(look.t(word));
     parts.push(KeyedView::new("change", button));
@@ -425,6 +426,7 @@ fn virustotal(look: &Look) -> View {
         if has { ("Quitar", FileMessage::ForgetKey) } else { ("Añadir", FileMessage::WantKey) };
     let button = Button::new()
         .automation_id("virustotal-change")
+        .automation_name(format!("{}: {}", look.t(word), look.t("Clave de VirusTotal")))
         .on_click(look.does(Message::Files(does)))
         .content(look.t(word))
         .vertical_alignment(VerticalAlignment::Center)

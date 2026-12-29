@@ -143,6 +143,7 @@ The design is [install and update](../design/2026-12-29-install-and-update.md).
 - The rules are in `core/src/install`: the version and the hash of a release, unpacking, the folders, the task, the shortcuts, taking it out. The programs only call them.
 - The folders and marks are the ones of 2.9 (`app`, `app.next`, `app.prev`, `.update-trial`, `.update-skip`), because its updater is what puts 3.0 there.
 - The window asks for a new version once a day (`rs/app/src/updates.rs`). The administrator program downloads it, checks it and tries it with `OptiEleven.exe --check` (`rs/admin/src/update.rs`). It goes in when the window closes.
+- `rs/apps` is `OptiEleven-Apps.exe`, the installer for another PC. The app copies it and adds the ids of the marked programs at its end (`rs/core/src/programs/carry.rs`). It reads only ids of our list, asks for an administrator once and calls winget for each one. `-Quiet` shows nothing and ends with the number of programs that were not installed.
 - `rs/setup` is `OptiEleven-Setup.exe`. Its window is the one of the app (`rs/app/src/setup.rs`), from the zip that it carries.
 - `build/Build3.ps1` makes the package. `tests/Install3.Tests.ps1` installs it, updates it, comes from the public 2.9.0 and takes it out, only on a machine of GitHub.
 

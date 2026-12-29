@@ -51,23 +51,15 @@ const TOO_MUCH: [&str; 2] = [
 ];
 
 const GAMES: [MadeUp; 12] = [
-    made_up((9001, "Marea Alta", true), [[18, 78, 120], [6, 28, 48], [250, 214, 150]], MIDDLE),
+    made_up((9001, "Highmere", true), [[18, 78, 120], [6, 28, 48], [250, 214, 150]], MIDDLE),
     made_up((9002, "Último Faro", true), [[96, 42, 92], [28, 12, 40], [255, 170, 110]], HEAVY),
-    made_up(
-        (9003, "Granja del Norte", true),
-        [[120, 190, 210], [54, 110, 60], [255, 244, 190]],
-        LIGHT,
-    ),
-    made_up((9004, "Órbita Rota", true), [[16, 18, 44], [60, 24, 84], [190, 220, 255]], HEAVY),
-    made_up((9005, "Rally Ceniza", true), [[196, 96, 44], [70, 34, 22], [255, 226, 160]], MIDDLE),
-    made_up(
-        (9006, "Reino de Sal", true),
-        [[180, 186, 190], [90, 96, 110], [255, 255, 255]],
-        MIDDLE,
-    ),
+    made_up((9003, "Northfarm", true), [[120, 190, 210], [54, 110, 60], [255, 244, 190]], LIGHT),
+    made_up((9004, "Orbit Nine", true), [[16, 18, 44], [60, 24, 84], [190, 220, 255]], HEAVY),
+    made_up((9005, "Ashen Rally", true), [[196, 96, 44], [70, 34, 22], [255, 226, 160]], MIDDLE),
+    made_up((9006, "Saltmarch", true), [[180, 186, 190], [90, 96, 110], [255, 255, 255]], MIDDLE),
     made_up((9007, "Señal 9", true), [[14, 60, 56], [6, 20, 24], [120, 255, 200]], TOO_MUCH),
-    made_up((9008, "Bosque Mudo", true), [[60, 100, 74], [14, 34, 26], [226, 240, 190]], LIGHT),
-    made_up((9009, "Hora Cero", true), [[150, 24, 34], [34, 8, 14], [255, 190, 170]], HEAVY),
+    made_up((9008, "Mossfall", true), [[60, 100, 74], [14, 34, 26], [226, 240, 190]], LIGHT),
+    made_up((9009, "Ironhour", true), [[150, 24, 34], [34, 8, 14], [255, 190, 170]], HEAVY),
     made_up((9010, "Duna Roja", false), [[214, 120, 70], [120, 44, 28], [255, 236, 190]], HEAVY),
     made_up((9011, "Duna Dos", false), [[90, 120, 170], [40, 50, 90], [255, 220, 200]], MIDDLE),
     made_up((9012, "Tranvía", false), [[230, 180, 70], [90, 60, 40], [255, 250, 220]], LIGHT),

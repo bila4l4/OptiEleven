@@ -52,9 +52,9 @@ jobs:
           if (-not (Test-Path $env:OE_PARITY)) { throw 'the program was not built' }
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
-          $r = Invoke-Pester -Path tests\Parity.Tests.ps1 -Output Detailed -PassThru
+          $r = Invoke-Pester -Path tests\Parity.Tests.ps1, tests\Site3.Tests.ps1 -Output Detailed -PassThru
           # everything skipped would look like a success
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 20) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 28) { exit 1 }
 
   window:
     runs-on: windows-latest
@@ -118,7 +118,7 @@ jobs:
           Install-Module Pester -MinimumVersion 5.0.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -MinimumVersion 5.0.0
           $r = Invoke-Pester -Path tests\Install3.Tests.ps1 -Output Detailed -PassThru
-          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 15) { exit 1 }
+          if ($r.Result -ne 'Passed' -or $r.PassedCount -lt 16) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -105,6 +105,14 @@ Describe 'Install' {
         Get-Version $app | Should -Be 'v3.0.0'
         Get-ChildItem (Split-Path $app) -Force | ForEach-Object Name | Should -Be 'app'
     }
+    It 'is opened by the one-line command of the page, which downloads nothing then' {
+        Stop-Ours
+        $said = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\site\run.ps1') 6>&1 | Out-String
+        Wait-For { Get-Window } 30 'the window'
+        $said | Should -Match 'Opening OptiEleven'
+        $said | Should -Not -Match 'Downloading'
+        Stop-Ours
+    }
 }
 
 Describe 'Update by itself' {

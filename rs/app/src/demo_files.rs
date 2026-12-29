@@ -24,7 +24,7 @@ struct Example {
 /// In the order in which they are "chosen".
 const EXAMPLES: [Example; 6] = [
     Example {
-        name: "instalador.exe",
+        name: "Setup.exe",
         signer: Some("Example"),
         host: Some("example.com"),
         engines: Some((0, 71)),

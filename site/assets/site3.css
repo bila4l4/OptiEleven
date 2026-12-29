@@ -1,0 +1,17 @@
+/* what the page of 3.0 adds to site.css: the small window of the first screen has three rings */
+.bw--rings { gap: 10px; padding: 14px 12px; background: var(--a-page); }
+.bw__rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+.bw__rings > span { display: grid; justify-items: center; gap: 4px; }
+.bw__rings svg { grid-area: 1 / 1; width: 76px; height: 76px; fill: none; stroke-width: 6; stroke-linecap: round; }
+.bw__rings .bw__track, .bw__rings .bw__level { stroke-width: 6; }
+.bw__rings b { grid-area: 1 / 1; align-self: center; justify-items: center; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+.bw__rings small { color: var(--a-ink); font-weight: 600; font-size: 11.5px; white-space: nowrap; }
+.bw__card { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--a-ink) 5%, transparent); }
+.bw__card > b { font-weight: 600; font-size: 13.5px; }
+.bw--rings .bw__btn { margin-top: 4px; border-radius: 6px; }
+.ai__a .hist__undo { align-self: center; }
+/* the pictures of the small window come with straight corners */
+.fly { border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / .14), 0 26px 50px -20px rgb(0 0 0 / .55); }
+.bw--rings ~ .desk__cursor { --by: 31px; }
+/* six words in the menu do not fit beside the button in a narrow window, and the footer has them all */
+@media (max-width: 1160px) { .nav__links .nav__item:nth-child(5) { display: none; } }
