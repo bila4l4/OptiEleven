@@ -160,6 +160,16 @@ The clever part is on the PC and always works. The AI explains it.
 
 The AI can only point to fixes that are already in the report. It has no tools. An answer that names a fix that does not exist is dropped. The text that is sent carries no user name, PC name, folders, serial numbers or IP address, and **See what is sent** shows it exactly. It is sent only after the user agrees.
 
+Built on 2026-12-29 with these differences:
+
+- Only the temperature of the graphics card is read. The one of the processor needs a driver of its own.
+- Memory integrity is not a point: turning it on costs FPS, and off is normal in a PC for playing.
+- Each question to the AI stands alone, with the report but without the questions before.
+- The person can also use their own Claude key, and the one kept by 2.9 keeps working.
+- The server is not on the Internet yet, so the answers of the free model have not been seen or compared.
+
+On the GitHub runner (run 52427143461), 3.0 with steps 1 to 6 opens in 0.22 s with 45 MB, and 2.9.0 in 3.29 s with 171 MB.
+
 ## Server
 
 A Cloudflare Worker on the free plan, in `server/` of the same repository. The keys are secrets of the Worker and never reach the app.
