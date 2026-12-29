@@ -1,5 +1,6 @@
 //! What is seen. It only draws the state and says what the person did.
 
+mod files;
 mod games;
 mod history;
 mod optimize;
@@ -19,6 +20,8 @@ struct Look<'a> {
     dark: bool,
     /// There is little room: the drawings go away.
     narrow: bool,
+    /// Files are being dragged over the window.
+    over: bool,
     /// How wide the page is, without its edges.
     room: f64,
     context: &'a ViewContext<Shell>,

@@ -33,6 +33,9 @@ pub trait Tools: Send + Sync + 'static {
     fn save_key(&self, key: Option<&Key>) -> std::io::Result<()>;
 }
 
+/// One of the parts of a check: with what, which file, whether to stop, and whom to tell.
+type Work<T> = fn(&T, &Path, &dyn Fn() -> bool, &dyn Fn(Part));
+
 /// It ends when the window drops the sender.
 pub fn start<T: Tools>(open: impl FnOnce() -> T + Send + 'static, say: Say) -> Sender<FileOrder> {
     let (orders, received) = channel();
@@ -80,7 +83,7 @@ fn check<T: Tools>(tools: &Arc<T>, last: &Arc<AtomicU64>, number: u64, path: Pat
         }
         None => path,
     };
-    let part = |work: fn(&T, &Path, &dyn Fn() -> bool, &dyn Fn(Part))| {
+    let part = |work: Work<T>| {
         let (tools, last, say, path) = (tools.clone(), last.clone(), say.clone(), path.clone());
         spawn(move || {
             let stop = || last.load(Ordering::Relaxed) != number;

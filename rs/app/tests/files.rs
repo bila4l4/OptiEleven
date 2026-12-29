@@ -135,6 +135,12 @@ fn nothing_dropped_or_nothing_chosen_changes_nothing() {
 }
 
 #[test]
+fn a_name_that_is_written_backwards_is_shown_as_it_is() {
+    let (files, _) = checking("factura\u{202e}fdp.exe");
+    assert_eq!(files.checked().unwrap().shown(), "facturafdp.exe");
+}
+
+#[test]
 fn only_one_at_a_time() {
     let mut files = Files::default();
     let orders = files.update(M::Dropped(vec![path("a"), path("b")]));
@@ -248,4 +254,55 @@ fn a_link_is_looked_for_in_the_browser() {
     assert!(files.link_problem());
     files.update(M::Link(String::new()));
     assert!(!files.link_problem());
+}
+
+// ---------- what is said
+
+/// A file with all its parts, and the sentence of its answer with the holes filled.
+fn said(name: &str, parts: Vec<Part>) -> String {
+    let (mut files, number) = checking(name);
+    give(&mut files, number, parts);
+    let checked = files.checked().unwrap();
+    let (text, inside) = checked.reason(checked.answer().unwrap());
+    let fill =
+        |text: String, (i, value): (usize, &String)| text.replace(&format!("{{{i}}}"), value);
+    let text = inside.iter().enumerate().fold(text.to_string(), fill);
+    assert!(!text.contains('{'), "{text}");
+    text
+}
+
+#[test]
+fn the_reason_says_what_decided() {
+    let clean = || Part::Scanned(Defender::Clean);
+    let unsigned = || Part::Signed(Signed { signature: Signature::None, origin: None });
+    let all = [
+        said("a.exe", vec![seen(), signed(), clean(), known(0)]),
+        said("a.exe", vec![seen(), unsigned(), clean(), known(0)]),
+        said("a.exe", vec![seen(), unsigned(), clean(), known(1)]),
+        said("a.exe", vec![seen(), unsigned(), clean(), known(3)]),
+        said("a.exe", vec![seen(), signed(), clean(), known(2)]),
+        said("a.exe", vec![seen(), signed(), clean(), known(41)]),
+        said("a.exe", vec![seen(), signed(), clean(), Part::Asked(Asked::Unknown)]),
+        said("a.exe", vec![seen(), unsigned(), clean(), Part::Asked(Asked::NoKey)]),
+        said("a.pdf.exe", vec![seen(), unsigned(), clean(), Part::Asked(Asked::NoKey)]),
+        said("a.exe", vec![Part::Scanned(Defender::Threat(None))]),
+    ];
+    assert!(all[0].contains("Example"), "{}", all[0]);
+    assert!(
+        all[2].contains("1 de 70") && all[3].contains("3 de 70") && all[5].contains("41 de 70")
+    );
+    for (i, one) in all.iter().enumerate() {
+        assert!(all[..i].iter().all(|other| other != one), "{one}");
+    }
+}
+
+#[test]
+fn a_key_that_is_refused_can_be_changed() {
+    let (mut files, number) = checking("a.exe");
+    files.update(M::KeyIs(Ok(true)));
+    assert!(!files.wants_key());
+    give(&mut files, number, vec![seen(), Part::Asked(Asked::Trouble(Trouble::Key))]);
+    assert!(files.wants_key());
+    files.update(M::KeyIs(Ok(true)));
+    assert!(!files.wants_key(), "it is asked again with the new one");
 }

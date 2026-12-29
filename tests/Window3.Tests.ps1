@@ -185,6 +185,45 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         [void](Find-Id 'steam:620')
     }
 
+    # the window of Windows for choosing a file, with the path written in it
+    It 'checks <Name>' -ForEach @(
+        @{ Name = 'a program of Windows'; File = 'notepad.exe'; Answer = 'Probably safe'; Reason = 'It is signed by Microsoft*' }
+        @{ Name = 'a program that pretends to be a document'; File = 'invoice.pdf.exe'; Answer = 'Dangerous'; Reason = 'It is a program that pretends to be a document.' }
+    ) {
+        $is = [Windows.Automation.AutomationElement]
+        $path = Join-Path $env:SystemRoot "System32\$File"
+        if ($File -ne 'notepad.exe') {
+            $path = Join-Path $env:RUNNER_TEMP $File
+            Copy-Item $Window $path -Force
+        }
+        $menu = $Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $is::NameProperty, 'Check a file'))
+        foreach ($one in $menu) {
+            $can = $null
+            if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can)) { $can.Select(); break }
+        }
+        Push-Button (Find-Id 'choose-file')
+        $dialog = New-Object Windows.Automation.PropertyCondition $is::ClassNameProperty, '#32770'
+        $of = New-Object Windows.Automation.PropertyCondition $is::ProcessIdProperty, $Process.Id
+        $chooser = Wait-For {
+            $found = $Root.FindFirst('Children', $dialog)
+            if (-not $found) { $found = $is::RootElement.FindFirst('Children', (New-Object Windows.Automation.AndCondition $dialog, $of)) }
+            $found
+        }
+        if (-not $chooser) { Save-Picture "no-chooser-$File" }
+        $chooser | Should -Not -BeNullOrEmpty
+        $edit = New-Object Windows.Automation.AndCondition @(
+            (New-Object Windows.Automation.PropertyCondition $is::AutomationIdProperty, '1148'),
+            (New-Object Windows.Automation.PropertyCondition $is::ControlTypeProperty, ([Windows.Automation.ControlType]::Edit)))
+        $box = Wait-For { $chooser.FindFirst('Descendants', $edit) }
+        $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($path)
+        Push-Button ($chooser.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition $is::AutomationIdProperty, '1')))
+        $word = Wait-For { Find-Now $is::NameProperty $Answer } 90
+        Start-Sleep 1
+        Save-Picture "file-$File"
+        $word | Should -Not -BeNullOrEmpty
+        @($Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like $Reason }).Count | Should -BeGreaterThan 0
+    }
+
     It 'the administrator program does not answer another program' {
         $name = 'OptiEleven-' + [guid]::NewGuid().ToString('N')
         $pipe = New-Object IO.Pipes.NamedPipeServerStream $name, 'InOut', 1, 'Byte', 'Asynchronous'

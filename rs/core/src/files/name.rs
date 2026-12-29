@@ -58,11 +58,21 @@ pub fn kind(name: &str, head: &[u8]) -> Kind {
     }
 }
 
+/// The marks that nobody sees and that write the text after them the other way round.
+fn turns(c: char) -> bool {
+    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// The name without those marks, so that its real ending is at the end.
+pub fn shown(name: &str) -> String {
+    name.replace(turns, "")
+}
+
 pub fn trick(name: &str, head: &[u8], from_internet: bool) -> Option<Trick> {
     const MANY_SPACES: &str = "     ";
     let end = ending(name);
     let is_program = is_in(&PROGRAMS, end.as_deref());
-    if name.contains(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')) {
+    if name.contains(turns) {
         return Some(Trick::Turned);
     }
     if is_program {

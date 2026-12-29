@@ -3,9 +3,11 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use optieleven_core::files::answer::{Answer, Defender, Engines, Facts, Signature, answer};
+use optieleven_core::files::answer::{
+    Answer, Defender, Engines, Facts, Signature, Why, Word, answer,
+};
 use optieleven_core::files::links::{page_url, search_url};
-use optieleven_core::files::name::{kind, trick};
+use optieleven_core::files::name::{Trick, kind, shown, trick};
 use optieleven_core::files::read::{Origin, ReadError, Seen};
 use optieleven_core::files::virustotal::{Known, Trouble};
 
@@ -67,6 +69,8 @@ pub enum FileMessage {
     AskAgain,
     ShowInFolder,
     SeeInVirusTotal,
+    /// From the settings: the card that asks for one comes back.
+    WantKey,
     /// `Err`: it could not be saved or taken away.
     KeyIs(Result<bool, ()>),
     Typed(Typed),
@@ -115,6 +119,11 @@ impl Checked {
         Self { path, name, seen: None, signed: None, defender: None, asked: None }
     }
 
+    /// The name as it is, also when it is written to look like another one.
+    pub fn shown(&self) -> String {
+        shown(&self.name)
+    }
+
     /// `None` until everything is known. Only a threat does not wait.
     pub fn answer(&self) -> Option<Answer> {
         let threat = matches!(self.defender, Some(Defender::Threat(_)));
@@ -136,6 +145,58 @@ impl Checked {
                 Some(Asked::NoKey | Asked::Trouble(_)) | None => Engines::NotAsked,
             },
         }))
+    }
+
+    /// One sentence that says what decided, and what goes in its holes.
+    pub fn reason(&self, answer: Answer) -> (&'static str, Vec<String>) {
+        let (flagged, all) = match self.asked {
+            Some(Asked::Known(known)) => (known.flagged, known.asked),
+            _ => (0, 0),
+        };
+        let numbers = vec![flagged.to_string(), all.to_string()];
+        let who = || match self.signed.as_ref().map(|signed| &signed.signature) {
+            Some(Signature::Valid(who)) => vec![who.clone()],
+            _ => vec![String::new()],
+        };
+        let text = match answer.why {
+            Why::Defender => "Microsoft Defender ha encontrado una amenaza.",
+            Why::ManyEngines | Why::SomeEngines if flagged == 1 => {
+                return ("Lo marca {0} de {1} antivirus.", numbers);
+            }
+            Why::ManyEngines | Why::SomeEngines => {
+                return ("Lo marcan {0} de {1} antivirus.", numbers);
+            }
+            Why::FewEngines => {
+                return (
+                    "Lo marcan {0} de {1} antivirus, pero está bien firmado. Puede ser un error suyo.",
+                    numbers,
+                );
+            }
+            Why::Trick(Trick::Double) => "Es un programa que se hace pasar por un documento.",
+            Why::Trick(Trick::Content) => {
+                "Por dentro es un programa, aunque su nombre diga otra cosa."
+            }
+            Why::Trick(Trick::Turned | Trick::Spaces) => {
+                "Su nombre está escrito para esconder que es un programa."
+            }
+            Why::Withdrawn => "Windows no se fía de quien lo ha firmado.",
+            Why::Changed => "Alguien lo ha cambiado después de firmarlo.",
+            Why::New => "Ningún antivirus lo marca, pero es muy nuevo.",
+            Why::CleanSigned => {
+                return ("Ningún antivirus lo marca y lo firma {0}.", who());
+            }
+            Why::Clean => "Ningún antivirus lo marca.",
+            Why::CleanUnsigned => "Ningún antivirus lo marca, pero no está firmado.",
+            Why::NobodySigned => {
+                return ("Lo firma {0}, pero faltan datos de antivirus.", who());
+            }
+            Why::NobodyProgram => "Es un programa sin firma y faltan datos de antivirus.",
+            Why::NobodyPackage => {
+                "Viene de Internet y puede llevar programas dentro. Faltan datos de antivirus."
+            }
+            Why::Nobody => "No se ve nada raro, pero faltan datos de antivirus.",
+        };
+        (text, Vec::new())
     }
 
     pub fn origin(&self) -> Option<&Origin> {
@@ -184,6 +245,12 @@ impl Files {
     /// `None`: it is not known yet.
     pub fn has_key(&self) -> Option<bool> {
         self.has_key
+    }
+
+    /// There is none, or VirusTotal does not accept the one there is.
+    pub fn wants_key(&self) -> bool {
+        let refused = Some(Asked::Trouble(Trouble::Key));
+        self.has_key == Some(false) || self.open.as_ref().is_some_and(|f| f.asked == refused)
     }
 
     pub fn key_problem(&self) -> Option<&'static str> {
@@ -248,8 +315,8 @@ impl Files {
             },
             FileMessage::ForgetKey => return vec![FileOrder::ForgetKey],
             FileMessage::GetKey => return vec![FileOrder::Browse(KEY_PAGE.into())],
-            // it is a preference: the state keeps it
-            FileMessage::NotNow => {}
+            // they are a preference: the state keeps it
+            FileMessage::NotNow | FileMessage::WantKey => {}
             FileMessage::Link(link) => {
                 self.link = link;
                 self.link_problem = false;
@@ -330,5 +397,14 @@ pub fn trouble(trouble: Trouble) -> &'static str {
         Trouble::Proxy => "Tu red pide una contraseña",
         Trouble::Down => "VirusTotal no funciona ahora",
         Trouble::Strange => "VirusTotal no ha respondido bien",
+    }
+}
+
+pub fn word(word: Word) -> &'static str {
+    match word {
+        Word::Safe => "Seguro",
+        Word::ProbablySafe => "Probablemente seguro",
+        Word::Suspicious => "Sospechoso",
+        Word::Dangerous => "Peligroso",
     }
 }

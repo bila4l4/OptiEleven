@@ -663,12 +663,17 @@ impl State {
             self.settings.virustotal = Some(false);
             return self.save();
         }
+        if message == FileMessage::WantKey {
+            self.page = Page::Files;
+            self.settings.virustotal = None;
+            return self.save();
+        }
         self.files.update(message).into_iter().map(Order::Files).collect()
     }
 
     /// The card that offers to add a key: only while it helps.
     pub fn offers_key(&self) -> bool {
-        self.files.has_key() == Some(false) && self.settings.virustotal != Some(false)
+        self.files.wants_key() && self.settings.virustotal != Some(false)
     }
 
     fn of_games(&mut self, message: GameMessage) -> Vec<Order> {

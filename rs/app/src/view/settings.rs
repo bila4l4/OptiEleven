@@ -1,5 +1,6 @@
 //! Settings: how the window looks and its language.
 
+use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
 use optieleven_app::state::{Accent, Message, Page, Theme};
 use optieleven_core::words::{LANGUAGE_NAMES, LANGUAGES};
@@ -35,6 +36,7 @@ pub fn page(look: &Look) -> View {
             Message::Language(LANGUAGES[i].into())
         }),
         steam(look),
+        virustotal(look),
     ));
     StackPanel::new()
         .spacing(16.0)
@@ -102,6 +104,32 @@ fn steam(look: &Look) -> View {
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, switch)),
+    )
+    .min_height(64.0)
+    .into()
+}
+
+/// The key for the page of the files, to add it or take it away later.
+fn virustotal(look: &Look) -> View {
+    let has = look.state.files().has_key() == Some(true);
+    let more = if has { "Guardada y cifrada en este PC." } else { "No hay ninguna." };
+    let texts = StackPanel::new()
+        .spacing(1.0)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((strong(look.t("Clave de VirusTotal")), quiet(look.t(more))));
+    let (word, does) =
+        if has { ("Quitar", FileMessage::ForgetKey) } else { ("Añadir", FileMessage::WantKey) };
+    let button = Button::new()
+        .automation_id("virustotal-change")
+        .on_click(look.does(Message::Files(does)))
+        .content(look.t(word))
+        .vertical_alignment(VerticalAlignment::Center)
+        .grid_column(1);
+    card(
+        Grid::new()
+            .columns([GridLength::STAR, GridLength::Auto])
+            .column_spacing(16.0)
+            .children((texts, button)),
     )
     .min_height(64.0)
     .into()

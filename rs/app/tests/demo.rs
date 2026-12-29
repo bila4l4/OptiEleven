@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use optieleven_app::demo;
-use optieleven_app::state::{Message, Order, Settings, State};
+use optieleven_app::state::{Message, Order, Page, Settings, State};
 use optieleven_app::worker::Orders;
 use optieleven_core::catalog::built_in;
 
@@ -113,4 +113,7 @@ fn the_card_of_the_key_goes_away_and_stays_away() {
     pc.act(Message::Files(FileMessage::NotNow));
     assert!(!pc.state.offers_key());
     assert_eq!(pc.state.settings().virustotal, Some(false));
+    // from the settings it comes back
+    pc.act(Message::Files(FileMessage::WantKey));
+    assert!(pc.state.offers_key() && pc.state.page() == Page::Files);
 }

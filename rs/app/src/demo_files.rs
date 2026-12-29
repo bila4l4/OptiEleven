@@ -25,11 +25,11 @@ struct Example {
 const EXAMPLES: [Example; 6] = [
     Example {
         name: "instalador.exe",
-        signer: Some("Example Studio"),
+        signer: Some("Example"),
         host: Some("example.com"),
         engines: Some((0, 71)),
     },
-    Example { name: "utilidad-rara.exe", signer: Some("Una Persona"), host: None, engines: None },
+    Example { name: "utilidad-rara.exe", signer: Some("Persona"), host: None, engines: None },
     Example {
         name: "mod-gratis.zip",
         signer: None,

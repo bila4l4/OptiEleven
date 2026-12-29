@@ -75,6 +75,15 @@ Inside the window:
 - `parts.rs` gives points to graphics cards and processors, and `answer.rs` compares them. The answer is a quality, never frames per second: those can only be measured. What cannot be compared is said.
 - `rs/app/src/net.rs` only opens the store of Steam and its pictures, only with the permission of the person, without cookies and without following to other places. It sends the name or the number of a game, never the parts of the PC.
 - Answers and covers are kept 30 days in `%LOCALAPPDATA%\OptiEleven\data\games`.
+
+## The check of a file of 3.0 (`rs/core/src/files`)
+
+- `read.rs` reads the file once: its SHA-256, its first bytes, and where Windows says it came from. `signature.rs` asks Windows who signed it, also in the catalogs, without going to the Internet. `defender.rs` asks Microsoft Defender for this file only.
+- `name.rs` finds the names that hide a program. `links.rs` follows a shortcut to the program it opens.
+- `virustotal.rs` reads the answer of VirusTotal, and `answer.rs` turns everything into one number, one word and one reason. The number is ours: it is not one of VirusTotal.
+- `rs/app/src/guard.rs` does the checks in other threads, and each one appears when it is ready.
+- Only the SHA-256 goes to VirusTotal, never the file, and only with the key of the person. `rs/app/src/key.rs` keeps the key encrypted by Windows for that account. A link is opened in the browser, on the site of VirusTotal.
+- `server/` is a Cloudflare Worker that will ask VirusTotal for the people without a key. It is not on the Internet, and the app has no code that uses it, until VirusTotal gives its permission. Of an address it keeps, for eight days at most, a sum that cannot be turned back. Its tests: `node --test server/test/server.test.js`.
 - The covers are in rows that only exist while they are on the screen. Each one takes about 1 MB of graphics memory.
 
 `cargo run --features optieleven-app/demo --bin OptiEleven -- --demo`, inside `rs/`, opens the window on the PC in memory: nothing changes in Windows. Add `en`, `fr` or `ar` for another language.

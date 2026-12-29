@@ -1,8 +1,10 @@
 //! The frame: title bar with the search, menu, page, the notice of the corner and the dialogs.
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
 use optieleven_app::state::{
     Dialog, Message, Notice, Order, Page, Progress, Settings, State, Steps, Theme,
@@ -12,7 +14,7 @@ use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
 use windows_reactor::*;
 
-use super::{Look, games, history, optimize, quiet, settings, strong};
+use super::{Look, files, games, history, optimize, quiet, settings, strong};
 
 /// What the command line said.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -33,6 +35,9 @@ pub enum Event {
     MenuIs(bool),
     /// The time of this notice is over.
     NoticeOver(u64),
+    /// Files over the page that checks them.
+    Over(bool),
+    Dropped(Vec<PathBuf>),
     Nothing,
 }
 
@@ -51,6 +56,7 @@ pub struct Shell {
     menu_over: bool,
     notices: u64,
     timer: Option<ComponentTimer>,
+    over: bool,
 }
 
 impl Shell {
@@ -103,6 +109,7 @@ impl Component for Shell {
         orders.send(Order::ReadHistory);
         // the search of the title bar finds them too
         orders.send(Order::Games(GameOrder::Find));
+        orders.send(Order::Files(FileOrder::LookForKey));
         Self {
             state,
             orders,
@@ -112,6 +119,7 @@ impl Component for Shell {
             menu_over: false,
             notices: 0,
             timer: None,
+            over: false,
         }
     }
 
@@ -136,6 +144,11 @@ impl Component for Shell {
             // beside the page only the button closes it: the changes of size close it too, and say so late
             Event::MenuIs(open) => self.menu_over = open && !self.wide(),
             Event::NoticeOver(which) if which == self.notices => self.act(Message::CloseNotice),
+            Event::Over(over) => self.over = over,
+            Event::Dropped(paths) => {
+                self.over = false;
+                self.act(Message::Files(FileMessage::Dropped(paths)));
+            }
             Event::NoticeOver(_) | Event::Nothing => {}
         }
     }
@@ -169,11 +182,11 @@ impl Component for Shell {
             _ => 0.0,
         };
         let room = (self.width - menu).min(PAGE) - 2.0 * edge;
-        let look = Look { state, dark: self.dark, narrow, room, context };
+        let look = Look { state, dark: self.dark, narrow, over: self.over, room, context };
         let page = match state.page() {
             Page::Optimize => optimize::page(&look),
             Page::Games => games::page(&look),
-            Page::Files => unimplemented!(),
+            Page::Files => files::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
@@ -192,6 +205,8 @@ impl Component for Shell {
             KeyedView::new(place, ScrollViewer::new().content(page)),
             KeyedView::new("corner", corner(&look)),
         ]);
+        let page =
+            if state.page() == Page::Files { files::takes_files(&look, page) } else { page.into() };
         let menu_open = if self.wide() { self.menu } else { self.menu_over };
         let menu = NavigationView::new()
             .grid_row(1)
@@ -211,6 +226,7 @@ impl Component for Shell {
             .keyed_menu_items([
                 item(&look, Page::Optimize, Symbol::Repair),
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),
+                item(&look, Page::Files, Icon::font("\u{EA18}")),
                 item(&look, Page::History, Symbol::Clock),
             ])
             .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
