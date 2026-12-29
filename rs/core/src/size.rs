@@ -1,0 +1,37 @@
+//! An amount of bytes as a person reads it.
+
+/// `4,2 GB` in Spanish, `4.2 GB` in English, `4,2 Go` in French.
+pub fn size(bytes: u64, language: &str) -> String {
+    const UNITS: [(char, u32); 4] = [('T', 40), ('G', 30), ('M', 20), ('K', 10)];
+    let (letter, shift) =
+        UNITS.into_iter().find(|(_, shift)| bytes >> shift > 0).unwrap_or(('K', 10));
+    let amount = bytes as f64 / (1_u64 << shift) as f64;
+    let text = match letter {
+        'T' | 'G' if amount < 99.95 => format!("{amount:.1}"),
+        // less than one is not nothing
+        'K' if bytes > 0 => format!("{:.0}", amount.max(1.0)),
+        _ => format!("{amount:.0}"),
+    };
+    let comma = matches!(language, "es" | "fr");
+    let text = if comma { text.replace('.', ",") } else { text };
+    let unit = if language == "fr" { 'o' } else { 'B' };
+    format!("{text} {letter}{unit}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::size;
+
+    #[test]
+    fn as_a_person_reads_it() {
+        const GB: u64 = 1 << 30;
+        assert_eq!(size(0, "es"), "0 KB");
+        assert_eq!(size(1, "es"), "1 KB");
+        assert_eq!(size(300 << 20, "es"), "300 MB");
+        assert_eq!(size(GB * 42 / 10, "es"), "4,2 GB");
+        assert_eq!(size(GB * 42 / 10, "en"), "4.2 GB");
+        assert_eq!(size(GB * 42 / 10, "fr"), "4,2 Go");
+        assert_eq!(size(GB * 931, "ar"), "931 GB");
+        assert_eq!(size(GB * 1536, "en"), "1.5 TB");
+    }
+}

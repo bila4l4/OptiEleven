@@ -12,6 +12,7 @@ use windows::Win32::System::Com::CoCreateGuid;
 
 use crate::check::facts::From;
 use crate::check::rules::DefenderJob;
+use crate::clean::Junk;
 
 const LONGEST_LINE: u64 = 64 * 1024;
 const NAME: &str = "OptiEleven-";
@@ -41,6 +42,10 @@ pub enum Request {
         name: String,
         off: bool,
     },
+    /// Deletes what is of Windows and can be made again.
+    Clean {
+        junk: Vec<Junk>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +68,11 @@ pub enum Event {
     },
     Step {
         id: String,
+    },
+    /// How many bytes are gone, since its step began.
+    Freed {
+        id: String,
+        bytes: u64,
     },
     Done {
         id: String,

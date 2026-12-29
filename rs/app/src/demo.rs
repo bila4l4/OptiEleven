@@ -53,6 +53,7 @@ impl Demo {
         for one in demo_hands::openings() {
             work.sys.opens(one.from, &one.name, one.on);
         }
+        work.sys.junk = demo_hands::junk_of_windows();
         let ids = APPLIED.iter().map(|id| id.to_string()).collect();
         work.answer(Request::Apply { ids }, &mut |_| {});
         work.without_point = false;

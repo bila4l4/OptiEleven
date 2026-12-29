@@ -1,8 +1,11 @@
 //! What it does with each request of the window. The window is not trusted: an id counts only if it is in the catalogue
 //! that is inside this program.
 
+use std::time::{Duration, Instant};
+
 use optieleven_core::catalog::Tweak;
 use optieleven_core::check::fixes::{defender_id, startup, startup_id};
+use optieleven_core::clean::{Junk, Side};
 use optieleven_core::engine::{self, Engine, Mode, Special};
 use optieleven_core::games::library::windows_folder;
 use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
@@ -12,6 +15,9 @@ use optieleven_core::opening::is_there;
 use optieleven_core::restore;
 use optieleven_core::store::Store;
 use optieleven_core::system::System;
+
+/// How often it says how a long work goes.
+const PACE: Duration = Duration::from_millis(100);
 
 pub struct Work<S: System> {
     pub sys: S,
@@ -61,6 +67,7 @@ impl<S: System> Work<S> {
                 let error = self.sys.defender(job).err().map(|e| e.message);
                 say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
             }
+            Request::Clean { junk } => self.clean(&junk, say),
             Request::Startup { from, name, off } => {
                 match startup(from, &name).filter(|_| !off || is_there(&self.sys, from, &name)) {
                     Some(t) => self.make(&t, if off { Mode::Apply } else { Mode::Undo }, say),
@@ -72,6 +79,29 @@ impl<S: System> Work<S> {
             }
         }
         say(Event::End);
+    }
+
+    fn clean(&mut self, all: &[Junk], say: &mut dyn FnMut(Event)) {
+        for junk in all.iter().filter(|junk| junk.is_of(Side::Windows)) {
+            let id = junk.id();
+            say(Event::Step { id: id.clone() });
+            let mut last = Instant::now();
+            let cleaned = self.sys.clean(*junk, &mut |bytes| {
+                // there can be thousands of files
+                if last.elapsed() > PACE {
+                    last = Instant::now();
+                    say(Event::Freed { id: id.clone(), bytes });
+                }
+            });
+            let (bytes, error) = match cleaned {
+                Ok(bytes) => (bytes, None),
+                Err(e) => (0, Some(e.message)),
+            };
+            if error.is_none() {
+                say(Event::Freed { id: id.clone(), bytes });
+            }
+            say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
+        }
     }
 
     fn protect(&mut self, ids: &[String], say: &mut dyn FnMut(Event)) -> Result<(), String> {

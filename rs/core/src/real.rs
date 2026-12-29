@@ -1,6 +1,7 @@
 //! The real Windows.
 
 mod apps;
+mod clean;
 mod defender;
 mod power;
 mod restore;
@@ -28,8 +29,8 @@ use windows::Win32::System::Services::{
     QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_ACTIVE, SERVICE_CHANGE_CONFIG,
     SERVICE_CONFIG_DELAYED_AUTO_START_INFO, SERVICE_CONTROL_STOP, SERVICE_DELAYED_AUTO_START_INFO,
     SERVICE_ENUMERATE_DEPENDENTS, SERVICE_ERROR, SERVICE_NO_CHANGE, SERVICE_QUERY_STATUS,
-    SERVICE_START, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED,
-    StartServiceW,
+    SERVICE_RUNNING, SERVICE_START, SERVICE_START_TYPE, SERVICE_STATUS, SERVICE_STOP,
+    SERVICE_STOPPED, StartServiceW,
 };
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskService, TaskScheduler};
@@ -39,6 +40,7 @@ use windows::core::{BSTR, HSTRING, PCWSTR, PWSTR};
 pub use apps::onedrive_block;
 
 use crate::check::rules::DefenderJob;
+use crate::clean::Junk;
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode, why,
 };
@@ -307,6 +309,10 @@ impl System for RealSystem {
     fn defender(&mut self, job: DefenderJob) -> Result<()> {
         defender::run(job)
     }
+
+    fn clean(&mut self, junk: Junk, gone: &mut dyn FnMut(u64)) -> Result<u64> {
+        clean::run(junk, gone)
+    }
 }
 
 /// `C:\Windows\System32`, asked to Windows: the variables of the environment can be changed by the person.
@@ -535,6 +541,14 @@ impl Service {
             result => result,
         }
     }
+}
+
+fn is_service_running(name: &str) -> bool {
+    let mut status = SERVICE_STATUS::default();
+    // SAFETY: the handle is open and `status` lives through the call.
+    Service::open(name, SERVICE_QUERY_STATUS)
+        .and_then(|service| unsafe { QueryServiceStatus(service.0, &mut status) })
+        .is_ok_and(|()| status.dwCurrentState == SERVICE_RUNNING)
 }
 
 fn service_key(name: &str) -> String {

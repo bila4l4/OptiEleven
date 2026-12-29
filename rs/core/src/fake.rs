@@ -7,6 +7,7 @@ use serde_json::json;
 use crate::check::facts::From;
 use crate::check::fixes::startup;
 use crate::check::rules::DefenderJob;
+use crate::clean::Junk;
 use crate::system::{
     Error, Kind, Level, RegState, Result, ServiceState, System, TaskState, decode, encode,
 };
@@ -33,6 +34,8 @@ pub struct FakeSystem {
     pub onedrive_block: Option<String>,
     pub restore_points: usize,
     pub defender: Vec<DefenderJob>,
+    /// What there is to clean.
+    pub junk: BTreeMap<Junk, u64>,
 }
 
 impl FakeSystem {
@@ -246,5 +249,13 @@ impl System for FakeSystem {
         self.may_change("defender")?;
         self.defender.push(job);
         Ok(())
+    }
+
+    fn clean(&mut self, junk: Junk, gone: &mut dyn FnMut(u64)) -> Result<u64> {
+        self.may_change(&junk.id())?;
+        let bytes = self.junk.remove(&junk).unwrap_or(0);
+        gone(bytes / 2);
+        gone(bytes);
+        Ok(bytes)
     }
 }

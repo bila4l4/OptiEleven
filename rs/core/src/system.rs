@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::check::rules::DefenderJob;
+use crate::clean::Junk;
 
 /// The kinds of registry values, with the names that .NET gives them: the undo copies have them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +145,8 @@ pub trait System {
     fn restore_point(&mut self) -> Result<()>;
     /// The scan takes some minutes.
     fn defender(&mut self, job: DefenderJob) -> Result<()>;
+    /// Deletes what is of Windows. Says how many bytes are gone while it works, and at the end.
+    fn clean(&mut self, junk: Junk, gone: &mut dyn FnMut(u64)) -> Result<u64>;
 }
 
 /// The bytes that Windows keeps for this value.

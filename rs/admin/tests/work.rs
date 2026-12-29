@@ -5,6 +5,7 @@ use optieleven_core::catalog;
 use optieleven_core::check::facts::From;
 use optieleven_core::check::fixes::is_on;
 use optieleven_core::check::rules::DefenderJob;
+use optieleven_core::clean::Junk;
 use optieleven_core::fake::FakeSystem;
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
@@ -256,4 +257,26 @@ fn one_that_the_task_manager_turned_off_opens_again() {
     let id = "startup|user|Example";
     assert_eq!(pc.ask(turn("Example", false)), [step(id), done(id, false), Event::End]);
     assert!(is_on(&pc.work.sys, From::User, "Example"));
+}
+
+#[test]
+fn cleans_only_what_is_of_windows() {
+    let mut pc = Pc::new();
+    pc.work.sys.junk = [(Junk::Logs, 10), (Junk::Dumps, 20), (Junk::Bin, 1000)].into();
+    pc.work.sys.fail_on.insert(Junk::Logs.id());
+    // the bin is of the person: the window empties it
+    let said = pc.ask(Request::Clean { junk: vec![Junk::Bin, Junk::Dumps, Junk::Logs] });
+    let (dumps, logs) = (Junk::Dumps.id(), Junk::Logs.id());
+    assert_eq!(said[0], step(&dumps));
+    assert_eq!(
+        said[said.len() - 4..said.len() - 2],
+        [
+            Event::Done { id: dumps.clone(), state: Some(true), error: None, reboot: false },
+            step(&logs),
+        ]
+    );
+    assert!(said.contains(&Event::Freed { id: dumps, bytes: 20 }));
+    assert!(!error_of(&said[said.len() - 2]).is_empty());
+    assert_eq!(pc.work.sys.junk, [(Junk::Logs, 10), (Junk::Bin, 1000)].into());
+    assert!(pc.untouched(), "nothing to undo");
 }

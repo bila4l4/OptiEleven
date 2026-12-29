@@ -9,6 +9,7 @@ use optieleven_core::catalog::Tweak;
 use optieleven_core::check::ai::Model;
 use optieleven_core::check::fixes::{defender_id, defender_of, startup_id, startup_of};
 use optieleven_core::check::rules::{DefenderJob, Fix, Level, Part, Place, Point, clean};
+use optieleven_core::clean::{Junk, Side};
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
 use optieleven_core::link::{Event, Request};
@@ -16,6 +17,7 @@ use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
 use crate::check::{Check, CheckMessage, CheckOrder};
+use crate::clean::{Clean, CleanMessage, CleanOrder};
 use crate::files::{FileMessage, FileOrder, Files};
 use crate::games::{
     GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
@@ -29,13 +31,21 @@ pub enum Page {
     Optimize,
     Games,
     Files,
+    Clean,
     History,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [Self; 6] =
-        [Self::Check, Self::Optimize, Self::Games, Self::Files, Self::History, Self::Settings];
+    pub const ALL: [Self; 7] = [
+        Self::Check,
+        Self::Optimize,
+        Self::Games,
+        Self::Files,
+        Self::Clean,
+        Self::History,
+        Self::Settings,
+    ];
 
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
@@ -44,6 +54,7 @@ impl Page {
             Self::Optimize => "Optimizar",
             Self::Games => "Juegos",
             Self::Files => "Comprobar un archivo",
+            Self::Clean => "Limpiar",
             Self::History => "Historial",
             Self::Settings => "Configuración",
         }
@@ -100,6 +111,7 @@ pub enum Message {
     Games(GameMessage),
     Files(FileMessage),
     Check(CheckMessage),
+    Clean(CleanMessage),
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
@@ -172,6 +184,14 @@ enum Mode {
 struct Job {
     ids: Vec<String>,
     mode: Mode,
+    /// Of a tool that keeps its own state: it is not a row, has no undo and no notice.
+    request: Option<Request>,
+}
+
+impl Job {
+    fn new(ids: Vec<String>, on: bool) -> Self {
+        Self { ids, mode: if on { Mode::Apply } else { Mode::Undo }, request: None }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -222,6 +242,8 @@ pub enum Dialog {
     NoPoint {
         why: String,
     },
+    /// The bin is among what is cleaned.
+    EmptyBin,
     /// What goes to the AI, word for word. `sends`: when the person says yes. If not, it is only to look at it.
     Sent {
         question: String,
@@ -384,6 +406,7 @@ pub struct State {
     games: Games,
     files: Files,
     check: Check,
+    clean: Clean,
     /// `None`: not read yet.
     openings: Option<Vec<Opening>>,
 }
@@ -399,6 +422,7 @@ impl State {
             games: Games::new(settings.steam == Some(true)),
             files: Files::default(),
             check: Check::default(),
+            clean: Clean::default(),
             openings: None,
             settings,
             page: Page::Optimize,
@@ -483,6 +507,10 @@ impl State {
 
     pub fn check(&self) -> &Check {
         &self.check
+    }
+
+    pub fn clean(&self) -> &Clean {
+        &self.clean
     }
 
     pub fn openings(&self) -> Option<&[Opening]> {
@@ -663,6 +691,7 @@ impl State {
             Message::Games(message) => return self.of_games(message),
             Message::Files(message) => return self.of_files(message),
             Message::Check(message) => return self.of_check(message),
+            Message::Clean(message) => return self.of_clean(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
             Message::Openings(all) => {
                 for one in &all {
@@ -679,6 +708,10 @@ impl State {
                 match page {
                     Page::Games => return wrap(self.games.enter()),
                     Page::Optimize => return self.look_at_openings(),
+                    Page::Clean => {
+                        let orders = self.clean.enter();
+                        return self.do_clean(orders);
+                    }
                     _ => {}
                 }
             }
@@ -701,21 +734,21 @@ impl State {
                     let restart = self.left().any(|t| t.reboot);
                     let names = ids.iter().map(|id| self.name(id)).collect();
                     self.dialog = Some(Dialog::Several { names, restart });
-                    self.asked = Some(Job { ids, mode: Mode::Apply });
+                    self.asked = Some(Job::new(ids, true));
                 }
             }
             Message::Yes => return self.yes(),
             Message::No => {
                 if matches!(self.dialog.take(), Some(Dialog::NoPoint { .. })) {
-                    self.stop(None);
+                    self.asked = None;
+                    return self.stop_all(None).1;
                 }
                 self.asked = None;
             }
             Message::UndoNotice => {
                 let undo = self.notice.take().and_then(|notice| notice.undo);
                 if let Some((ids, on)) = undo {
-                    return self
-                        .start(Job { ids, mode: if on { Mode::Apply } else { Mode::Undo } });
+                    return self.start(Job::new(ids, on));
                 }
             }
             Message::CloseNotice => self.notice = None,
@@ -737,6 +770,31 @@ impl State {
             }
         }
         Vec::new()
+    }
+
+    fn of_clean(&mut self, message: CleanMessage) -> Vec<Order> {
+        if message == CleanMessage::Start && self.clean.empties_bin() {
+            self.dialog = self.clean.can_start().then_some(Dialog::EmptyBin);
+            return Vec::new();
+        }
+        let orders = self.clean.update(message);
+        self.do_clean(orders)
+    }
+
+    fn do_clean(&mut self, orders: Vec<CleanOrder>) -> Vec<Order> {
+        let mut all = Vec::new();
+        for order in orders {
+            match order {
+                CleanOrder::Measure => all.push(Order::Hand(HandOrder::Measure)),
+                CleanOrder::Person(junk) => all.push(Order::Hand(HandOrder::Clean(junk))),
+                CleanOrder::Windows(junk) => {
+                    let ids = junk.iter().map(|junk| junk.id()).collect();
+                    let request = Some(Request::Clean { junk });
+                    all.extend(self.line_up(Job { ids, mode: Mode::Apply, request }));
+                }
+            }
+        }
+        all
     }
 
     /// Each time that the person goes there: another program may have changed it.
@@ -862,7 +920,7 @@ impl State {
         let Some(fix) = self.check.fix(key).cloned() else { return Vec::new() };
         if let Some(id) = fix_id(&fix) {
             self.rows.entry(id.clone()).or_default();
-            return self.start(Job { ids: vec![id], mode: Mode::Apply });
+            return self.start(Job::new(vec![id], true));
         }
         match fix {
             Fix::Open(place) => vec![Order::Check(CheckOrder::Open(place))],
@@ -939,7 +997,7 @@ impl State {
         } else {
             None
         };
-        let job = Job { ids: vec![id], mode: if on { Mode::Apply } else { Mode::Undo } };
+        let job = Job::new(vec![id], on);
         if dialog.is_some() {
             self.dialog = dialog;
             self.asked = Some(job);
@@ -951,6 +1009,10 @@ impl State {
     fn yes(&mut self) -> Vec<Order> {
         match self.dialog.take() {
             Some(Dialog::NoPoint { .. }) => vec![Order::Send(Request::GoOnWithoutPoint)],
+            Some(Dialog::EmptyBin) => {
+                let orders = self.clean.update(CleanMessage::Start);
+                self.do_clean(orders)
+            }
             Some(Dialog::Sent { question, text, sends: true }) => {
                 self.settings.ai = Some(true);
                 let mut orders = self.save();
@@ -977,7 +1039,13 @@ impl State {
             *row = Row { on: row.on, busy: true, wanted: Some(on), problem: None };
         }
         self.notice = None;
+        self.line_up(job)
+    }
+
+    /// For the administrator program, or for the person.
+    fn line_up(&mut self, job: Job) -> Vec<Order> {
         if let Some((setting @ (Setting::Gpu | Setting::Screen), exe)) = setting_of(&job.ids[0]) {
+            let on = job.mode == Mode::Apply;
             // of the person: no administrator, and it does not wait for one
             return vec![Order::Games(GameOrder::Set { exe: exe.into(), setting, on })];
         }
@@ -991,10 +1059,11 @@ impl State {
     fn run(&mut self, job: Job) -> Vec<Order> {
         self.done.clear();
         self.failed = 0;
-        self.steps = (job.ids.len() > 1).then(|| self.steps_of(&job));
+        self.steps = (job.request.is_none() && job.ids.len() > 1).then(|| self.steps_of(&job));
         let ids = job.ids.clone();
         let on = job.mode == Mode::Apply;
         let request = match job.mode {
+            _ if let Some(request) = &job.request => request.clone(),
             _ if let Some(job) = defender_of(&ids[0]) => Request::Defender { job },
             _ if let Some((from, name)) = startup_of(&ids[0]) => {
                 Request::Startup { from, name: name.into(), off: on }
@@ -1023,7 +1092,7 @@ impl State {
                 }
             }
             Event::CannotStart { why } => {
-                self.stop(Some(self.t(&why)));
+                return self.stop_all(Some(self.t(&why))).1;
             }
             Event::Point => {
                 if let Some(job) = &self.running {
@@ -1039,8 +1108,16 @@ impl State {
                 self.dialog = Some(Dialog::NoPoint { why: self.t(&why) });
             }
             Event::Step { id } => self.progress(&id, Progress::Doing),
+            Event::Freed { id, bytes } => {
+                if let Some(junk) = Junk::of(&id) {
+                    self.clean.update(CleanMessage::Freed(junk, Side::Windows, bytes));
+                }
+            }
             Event::Done { id, state, error, reboot } => {
                 let error = error.map(|error| self.t(&error));
+                if let Some(junk) = Junk::of(&id) {
+                    return self.of_clean(CleanMessage::Ended(junk, error));
+                }
                 let ended = if error.is_some() { Progress::Failed } else { Progress::Done };
                 self.progress(&id, ended);
                 if error.is_some() {
@@ -1073,9 +1150,16 @@ impl State {
     fn end(&mut self) -> Vec<Order> {
         let Some(job) = self.running.take() else { return Vec::new() };
         self.steps = None;
+        let mut orders = Vec::new();
+        if job.request.is_some() {
+            orders = self.tool_ended(&job, None);
+            if let Some(next) = self.waiting.pop_front() {
+                orders.extend(self.run(next));
+            }
+            return orders;
+        }
         self.free(&job.ids);
         self.notice = self.result(&job);
-        let mut orders = Vec::new();
         if job.ids.iter().any(|id| id == "app-xbox") {
             // it comes and goes with the apps of Xbox
             orders.push(Order::Read(vec!["app-xbox-popup".into()]));
@@ -1120,8 +1204,8 @@ impl State {
         if self.running.is_none() {
             return Vec::new();
         }
-        let ids = self.stop(Some(self.t(gone.why())));
-        match gone {
+        let (ids, orders) = self.stop_all(Some(self.t(gone.why())));
+        let more: Vec<Order> = match gone {
             // it may have changed something before
             Gone::Lost => {
                 let game = self.games.opened().and_then(|card| card.game.clone());
@@ -1129,13 +1213,16 @@ impl State {
                 [Order::Read(ids), Order::ReadHistory].into_iter().chain(look).collect()
             }
             Gone::Refused | Gone::NotFound => Vec::new(),
-        }
+        };
+        orders.into_iter().chain(more).collect()
     }
 
-    /// Nothing more of what was asked will be done. Returns what had not ended.
-    fn stop(&mut self, why: Option<String>) -> Vec<String> {
+    /// Nothing more of what was asked will be done. Returns what had not ended, and what the tools ask then.
+    fn stop_all(&mut self, why: Option<String>) -> (Vec<String>, Vec<Order>) {
         let jobs = self.running.take().into_iter().chain(self.waiting.drain(..));
-        let ids: Vec<String> = jobs.flat_map(|job| job.ids).collect();
+        let (tools, jobs): (Vec<Job>, Vec<Job>) = jobs.partition(|job| job.request.is_some());
+        let orders = tools.iter().flat_map(|job| self.tool_ended(job, why.clone())).collect();
+        let ids: Vec<String> = jobs.into_iter().flat_map(|job| job.ids).collect();
         let ids: Vec<String> = ids.into_iter().filter(|id| self.rows[id].busy).collect();
         for id in &ids {
             let row = self.rows.get_mut(id).expect("it was found above");
@@ -1143,7 +1230,16 @@ impl State {
         }
         self.steps = None;
         self.dialog = None;
-        ids
+        (ids, orders)
+    }
+
+    fn tool_ended(&mut self, job: &Job, why: Option<String>) -> Vec<Order> {
+        match job.request {
+            Some(Request::Clean { .. }) => {
+                self.of_clean(CleanMessage::SideEnded(Side::Windows, why))
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// What the administrator program did not answer about does not stay busy.

@@ -16,7 +16,7 @@ use optieleven_app::{this_pc, worker};
 use optieleven_core::catalog::built_in;
 use windows_reactor::*;
 
-use super::{Look, check, files, games, history, optimize, quiet, settings, strong};
+use super::{Look, check, clean, files, games, history, optimize, quiet, settings, strong};
 
 /// What the command line said.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -193,6 +193,7 @@ impl Component for Shell {
             Page::Optimize => optimize::page(&look),
             Page::Games => games::page(&look),
             Page::Files => files::page(&look),
+            Page::Clean => clean::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
         };
@@ -234,6 +235,7 @@ impl Component for Shell {
                 item(&look, Page::Optimize, Symbol::Repair),
                 item(&look, Page::Games, Icon::font("\u{E7FC}")),
                 item(&look, Page::Files, Icon::font("\u{EA18}")),
+                item(&look, Page::Clean, Icon::font("\u{EA99}")),
                 item(&look, Page::History, Symbol::Clock),
             ])
             .keyed_footer_menu_items([item(&look, Page::Settings, Symbol::Setting)])
@@ -430,6 +432,10 @@ fn dialog(look: &Look) -> ContentDialog {
             .content(quiet(
                 look.t("Se nota después de reiniciar el PC. Puedes reiniciar cuando quieras."),
             )),
+        Dialog::EmptyBin => base
+            .title(look.t("¿Vaciar también la Papelera?"))
+            .primary_button_text(look.t("Vaciar y limpiar"))
+            .content(quiet(look.t("Lo que hay en ella no se podrá recuperar."))),
         Dialog::NoPoint { why } => base
             .title(look.t("Windows no pudo crear un punto de restauración"))
             .primary_button_text(look.t("Seguir sin él"))

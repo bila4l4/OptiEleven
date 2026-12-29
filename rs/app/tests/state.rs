@@ -376,6 +376,8 @@ fn the_settings_of_older_versions_are_kept() {
     assert_eq!(Settings::load(folder.path(), &[]), new);
 }
 
+use optieleven_core::clean::Junk;
+
 #[test]
 fn the_texts_that_the_other_test_cannot_find_are_translated() {
     let names = Page::ALL.map(Page::name).into_iter().chain(Tab::ALL.map(Tab::name));
@@ -400,7 +402,11 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         "Verde de OptiEleven",
         "El de Windows",
     ];
-    let texts: Vec<_> = names.chain(gone).chain(actions).chain(states).collect();
+    const TOOLS: [&str; 6] =
+        ["Encendiendo…", "Apagando…", "Se abre", "No se abre", "liberados", "Nada"];
+    let junk = Junk::ALL.into_iter().flat_map(optieleven_app::clean::words);
+    let texts: Vec<_> =
+        names.chain(gone).chain(actions).chain(states).chain(junk).chain(TOOLS).collect();
     for language in ["en", "fr", "ar"] {
         let words = optieleven_core::words::Words::new(language);
         let missing: Vec<_> = texts.iter().filter(|text| !words.has(text)).collect();

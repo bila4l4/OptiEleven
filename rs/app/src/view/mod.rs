@@ -1,6 +1,7 @@
 //! What is seen. It only draws the state and says what the person did.
 
 mod check;
+mod clean;
 mod files;
 mod games;
 mod history;
@@ -55,6 +56,15 @@ fn strong(text: String) -> TextBlock {
         .font_size(14.0)
         .font_weight(FontWeight::SEMI_BOLD)
         .text_wrapping(TextWrapping::Wrap)
+}
+
+/// The number that a page is for.
+fn big(text: String) -> TextBlock {
+    TextBlock::new()
+        .text(text)
+        .font_family("Segoe UI Variable Display")
+        .font_size(40.0)
+        .font_weight(FontWeight::SEMI_BOLD)
 }
 
 fn quiet(text: String) -> TextBlock {
