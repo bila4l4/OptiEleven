@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use optieleven_app::art;
 use optieleven_app::boost::{BoostMessage, BoostTab};
-use optieleven_app::check::CheckOrder;
+use optieleven_app::check::{Brain, CheckOrder};
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
 use optieleven_app::hands::HandOrder;
@@ -664,9 +664,15 @@ fn dialog(look: &Look) -> ContentDialog {
                 .is_text_selection_enabled(true)
                 .text_wrapping(TextWrapping::Wrap);
             let text = ScrollViewer::new().max_height(300.0).content(text);
+            let mut parts = vec![KeyedView::new("more", strong(look.t(more)))];
+            if state.check().brain() == Some(Brain::Ours) {
+                let who = "Lo lee una IA de Cloudflare o de Groq.";
+                parts.push(KeyedView::new("who", quiet(look.t(who))));
+            }
+            parts.push(KeyedView::new("text", text));
             let base = base
                 .title(look.t("Lo que se envía"))
-                .content(StackPanel::new().spacing(12.0).children((strong(look.t(more)), text)));
+                .content(StackPanel::new().spacing(12.0).keyed_children(parts));
             if *sends {
                 base.primary_button_text(look.t("Enviar"))
                     .default_button(ContentDialogButton::Primary)

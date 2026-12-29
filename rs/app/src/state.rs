@@ -1604,6 +1604,10 @@ impl State {
                 let question = self.check.question().trim().to_string();
                 return self.talk(question, false);
             }
+            CheckMessage::Copy => {
+                let text = self.check.pasted(&self.words);
+                return text.into_iter().map(|text| Order::Check(CheckOrder::Copy(text))).collect();
+            }
             CheckMessage::WantKey => {
                 self.page = Page::Check;
                 self.of_sheet(SheetMessage::Show(false));

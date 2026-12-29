@@ -148,8 +148,9 @@ A link that you check opens on the website of VirusTotal, in your browser. Micro
 
 **The AI** receives your question, the version of Windows, the parts of the PC, the names of the programs that open with it and the points that the check found. The app shows you the exact text before the first time. Your name and the name of the PC are changed for `***`. No file is ever sent. The AI has no tools: it cannot run anything, and it cannot add a fix that the check did not find.
 
-- **Free, with our server:** 2 reports and 10 questions a week. The server gets a random number of your installation, to count them. [What it keeps](server/README.md).
+- **Free, with our server:** 2 reports and 10 questions a week. The server gets a random number of your installation, to count them, and the report is read by an AI from Cloudflare or, in reserve, from Groq. [What it keeps](server/README.md).
 - **With your own Claude key:** no weekly limit. It goes to Anthropic, which charges you and has its own [privacy policy](https://www.anthropic.com/legal/privacy).
+- **With the AI you already use:** **Copy for your AI** copies the report, to paste it in ChatGPT, Gemini or Copilot. OptiEleven does not send it anywhere.
 
 Your keys are encrypted by Windows for your user. They only leave the PC in the requests to their own service.
 

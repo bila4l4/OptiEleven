@@ -47,6 +47,9 @@ pub enum CheckMessage {
     /// Enter, with what is written.
     Entered(String),
     SeeSent,
+    /// The report, for the AI that the person already uses.
+    Copy,
+    Copied(bool),
     /// The text of the answer, and what is left of the week if it was our server.
     Said {
         number: u64,
@@ -83,6 +86,7 @@ pub enum CheckOrder {
     Open(Place),
     Site(Maker),
     Browse(&'static str),
+    Copy(String),
 }
 
 /// A question and its answer. `None`: it is thinking.
@@ -114,6 +118,7 @@ pub struct Check {
     talks: Vec<Talk>,
     question: String,
     left: Option<Left>,
+    copied: Option<bool>,
     brain: Option<Brain>,
     typed: Typed,
     /// The person comes from the settings to write one.
@@ -234,6 +239,18 @@ impl Check {
         Some(ai::sent(report, &self.facts, words, question, &self.private))
     }
 
+    /// It goes nowhere by itself, so it needs neither somebody to ask nor a permission.
+    pub(crate) fn pasted(&self, words: &Words) -> Option<String> {
+        let question = self.question.trim();
+        let sent = ai::sent(self.report.as_ref()?, &self.facts, words, "", &self.private);
+        Some(ai::pasted(&sent, words, question, &self.private))
+    }
+
+    /// Whether the report could be copied, until the question changes.
+    pub fn copied(&self) -> Option<bool> {
+        self.copied
+    }
+
     /// The person has said yes to this text.
     pub(crate) fn say(&mut self, question: String, text: String, model: Model) -> CheckOrder {
         if question.is_empty() {
@@ -241,6 +258,7 @@ impl Check {
         } else {
             self.talks.push(Talk { question, said: None });
             self.question.clear();
+            self.copied = None;
         }
         CheckOrder::Say { number: self.number, text, model }
     }
@@ -280,8 +298,12 @@ impl Check {
                 self.opened = first.map(|point| point.key.clone()).or(self.opened.take());
             }
             CheckMessage::Typing(question) | CheckMessage::Entered(question) => {
-                self.question = question.chars().take(QUESTION_MOST).collect();
+                let question: String = question.chars().take(QUESTION_MOST).collect();
+                if question != self.question {
+                    (self.question, self.copied) = (question, None);
+                }
             }
+            CheckMessage::Copied(done) => self.copied = Some(done),
             CheckMessage::Said { number, said } if number == self.number => self.said(said),
             CheckMessage::BrainIs(Ok(brain)) => {
                 self.brain = Some(brain);

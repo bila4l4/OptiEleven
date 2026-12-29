@@ -396,6 +396,10 @@ impl Doctor for RealDoctor {
         browse(url);
     }
 
+    fn copy(&self, text: &str) -> bool {
+        copy(text)
+    }
+
     fn save_key(&self, key: Option<&Key>) -> std::io::Result<()> {
         let folder = self.folder.as_deref().ok_or(std::io::ErrorKind::NotFound)?;
         match key {

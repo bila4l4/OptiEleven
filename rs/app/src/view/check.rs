@@ -332,6 +332,7 @@ fn ai(look: &Look) -> View {
         parts.push(KeyedView::new(format!("talk {i}"), said(look, talk)));
     }
     parts.push(KeyedView::new("ask", ask(look)));
+    parts.push(KeyedView::new("copy", other(look)));
     let mut last = Vec::new();
     if let Some(left) = check.left() {
         let numbers = [left.questions.to_string(), left.reports.to_string()];
@@ -353,6 +354,21 @@ fn ai(look: &Look) -> View {
     card(StackPanel::new().spacing(12.0).keyed_children(parts))
         .padding(Thickness::new(18.0, 14.0, 18.0, 14.0))
         .into()
+}
+
+/// The report for the AI that the person already uses: it works without a server, a key or a limit.
+fn other(look: &Look) -> View {
+    let copy = Button::new()
+        .automation_id("copy-report")
+        .on_click(does(look, CheckMessage::Copy))
+        .content(look.t(match look.state.check().copied() {
+            Some(true) => "Copiado",
+            Some(false) => "No se pudo",
+            None => "Copiar para tu IA",
+        }))
+        .horizontal_alignment(HorizontalAlignment::Left);
+    let where_to = quiet(look.t("Pégalo en ChatGPT, Gemini o Copilot. No lleva tu nombre."));
+    StackPanel::new().spacing(4.0).children((copy, where_to)).into()
 }
 
 fn thinking(look: &Look) -> View {
@@ -453,10 +469,13 @@ fn key(look: &Look) -> View {
         buttons.push(KeyedView::new("no", no.content(look.t("Ahora no"))));
     }
     let buttons = StackPanel::new().orientation(across).spacing(8.0).keyed_children(buttons);
-    card(StackPanel::new().spacing(10.0).children((
-        StackPanel::new().spacing(2.0).keyed_children(texts),
-        write,
-        buttons,
-    )))
-    .into()
+    let mut parts = vec![
+        KeyedView::new("texts", StackPanel::new().spacing(2.0).keyed_children(texts)),
+        KeyedView::new("write", write),
+        KeyedView::new("buttons", buttons),
+    ];
+    if check.report().is_some() {
+        parts.push(KeyedView::new("copy", other(look)));
+    }
+    card(StackPanel::new().spacing(10.0).keyed_children(parts)).into()
 }

@@ -162,6 +162,10 @@ impl Doctor for DemoDoctor {
 
     fn browse(&self, _: &str) {}
 
+    fn copy(&self, _: &str) -> bool {
+        true
+    }
+
     fn save_key(&self, key: Option<&Key>) -> std::io::Result<()> {
         if let Ok(mut brain) = self.brain.lock() {
             // without one, to see the card that asks for it

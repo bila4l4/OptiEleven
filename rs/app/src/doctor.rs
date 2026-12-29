@@ -26,6 +26,8 @@ pub trait Doctor: Send + Sync + 'static {
     fn open(&self, place: Place);
     fn site(&self, maker: Maker);
     fn browse(&self, url: &str);
+    /// Whether the text is where it can be pasted.
+    fn copy(&self, text: &str) -> bool;
     /// `None` takes it away.
     fn save_key(&self, key: Option<&Key>) -> std::io::Result<()>;
 }
@@ -63,6 +65,7 @@ pub fn start<D: Doctor>(open: impl FnOnce() -> D + Send + 'static, say: Say) -> 
                 CheckOrder::Open(place) => doctor.open(place),
                 CheckOrder::Site(maker) => doctor.site(maker),
                 CheckOrder::Browse(url) => doctor.browse(url),
+                CheckOrder::Copy(text) => tell(CheckMessage::Copied(doctor.copy(&text))),
             }
         }
     });

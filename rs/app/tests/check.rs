@@ -345,6 +345,33 @@ fn seeing_what_is_sent_does_not_send_it() {
 }
 
 #[test]
+fn the_report_can_go_to_another_ai() {
+    // neither a permission nor somebody to ask
+    let mut w = Window::new();
+    w.tell(M::BrainIs(Ok(Brain::None)));
+    assert_eq!(w.tell(M::Copy), []);
+    w.start();
+    w.read(demo_check::facts());
+    let copy = |w: &mut Window| match &w.tell(M::Copy)[..] {
+        [Order::Check(O::Copy(text))] => text.clone(),
+        orders => panic!("{orders:?}"),
+    };
+    let text = copy(&mut w);
+    assert!(text.starts_with("Eres un experto") && text.contains(r#""key": "disk-1""#), "{text}");
+    assert!(!text.contains("Mi pregunta") && w.state.dialog().is_none());
+    w.tell(M::Copied(true));
+    assert_eq!(w.state.check().copied(), Some(true));
+    // with a question, and without the name of the person
+    w.tell(M::Typing("Soy Persona. ¿Por qué?".into()));
+    assert_eq!(w.state.check().copied(), None);
+    let text = copy(&mut w);
+    assert!(
+        text.contains("Mi pregunta: Soy ***. ¿Por qué?") && !text.contains("Persona"),
+        "{text}"
+    );
+}
+
+#[test]
 fn the_key_of_claude() {
     let mut w = Window::checked();
     w.tell(M::BrainIs(Ok(Brain::None)));
