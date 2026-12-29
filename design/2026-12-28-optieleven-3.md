@@ -112,6 +112,16 @@ Both on the same GitHub runner on 2026-12-28 (run 52385223969), five times each,
 - The administrator program is not in the 43 MB: it starts with the first change. The icon next to the clock of 2.9 (5 MB) is in the 172.
 - On the owner's PC, with the made-up system, the same window uses 62 MB, or 67 MB after opening every tab, and 77 to 92 MB of graphics memory. It opens in 0.2 s, and the first time in 0.57 s.
 
+### With all the tools, against 2.9.0
+
+The same way, on 2026-12-29 (run 52508112679), with the first page and the icon next to the clock in both.
+
+| | 3.0 | 2.9.0 |
+|---|---|---|
+| Time until there is a window | 0.20 s | 2.64 s |
+| Private memory at rest, all its processes | 47 MB | 172 MB |
+| Of that, the icon | 3 MB | 5 MB |
+
 ## How changes are applied
 
 - A switch applies its own change at once, like in Windows Settings. Only that row shows that it is working. The rest of the window stays usable.
