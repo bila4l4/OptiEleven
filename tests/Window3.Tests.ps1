@@ -420,7 +420,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $before.Count | Should -BeGreaterThan 30
         $before | Out-Host
         # a server has no restore points
-        [void](& $console --preset recommended 2>&1 | Out-Host)
+        [void](& $console --preset recommended | Out-Host)
         $LASTEXITCODE | Should -Be 2
         @(& $console --status) -join '|' | Should -Be ($before -join '|')
         [void](& $console --preset everything)

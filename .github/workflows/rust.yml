@@ -88,6 +88,9 @@ jobs:
           )
           $lines
           $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - name: Large text and contrast
+        shell: powershell
+        run: rs\easier-to-see.ps1 -Program (Resolve-Path rs\target\release\OptiEleven.exe) -Folder rs\target\release\pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
