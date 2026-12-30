@@ -2650,7 +2650,8 @@
     "Ya está todo. Reinicia el PC y mira si va mejor.": "اكتمل كل شيء. أعد تشغيل الحاسوب وانظر هل تحسّن.",
     "Herramientas de Windows": "أدوات Windows",
     "Memoria liberada": "ذاكرة محرَّرة",
-    "Memoria libre ahora": "الذاكرة المتاحة الآن"
+    "Memoria libre ahora": "الذاكرة المتاحة الآن",
+    "Siempre a la vista, en el borde.": "ظاهر دائمًا على الحافة."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

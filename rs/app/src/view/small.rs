@@ -2,13 +2,13 @@
 
 use optieleven_app::art;
 use optieleven_app::boost::{BoostMessage, BoostTab, Running, Scan, scan_words};
-use optieleven_app::play::Doing;
+use optieleven_app::play::{Doing, PlayMessage};
 use optieleven_app::programs::ProgramTab;
 use optieleven_app::repair::RepairTab;
 use optieleven_app::space::CleanTab;
 use optieleven_app::spots::Spot;
 use optieleven_app::state::{Message, Page, Tab};
-use optieleven_app::tools::ToolTab;
+use optieleven_app::tools::{ToolMessage, ToolTab};
 use optieleven_app::tray::TrayMessage;
 use optieleven_core::check::rules::Place;
 use windows::Win32::Foundation::RECT;
@@ -19,8 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows_reactor::*;
 
 use super::clean::{amount, written};
-use super::home::rings;
-use super::play::{going, measure, memory, result, start};
+use super::home::{measures, ring};
+use super::play::{freed, going, measure, result, start};
 use super::programs::{bad, beside_ring, waiting};
 use super::settings::switch;
 use super::shell::Event;
@@ -30,7 +30,7 @@ use super::{Look, art as drawing, card, picture, quiet, strong, tools};
 pub const WIDTH: f64 = 500.0;
 pub const HEIGHT: f64 = 720.0;
 /// Its parts, one under the other.
-pub const MENU: f64 = 96.0;
+pub const MENU: f64 = 88.0;
 
 /// The corner of the screen where the icon is, over the taskbar.
 pub fn beside_the_clock() -> Option<WindowPlacement> {
@@ -87,11 +87,12 @@ pub fn menu(look: &Look) -> View {
             tab.map_or(Event::Nothing, |tab| Event::State(says(BoostMessage::Tab(*tab))))
         }));
     let settings = Button::new()
+        .style(ButtonStyle::Subtle)
         .automation_id("settings")
         .automation_name(look.t("Configuración"))
         .horizontal_alignment(HorizontalAlignment::Center)
         .grid_row(1)
-        .margin(Thickness::new(0.0, 0.0, 0.0, 14.0))
+        .margin(Thickness::new(4.0, 0.0, 0.0, 14.0))
         .on_click(look.does(at(Spot::In(Page::Settings))))
         .content(drawing(art::of_page(Page::Settings), 24.0))
         .tooltip(look.t("Configuración"));
@@ -114,7 +115,11 @@ pub fn page(look: &Look) -> View {
         .font_size(22.0)
         .font_weight(FontWeight::SEMI_BOLD)
         .automation_heading_level(AutomationHeadingLevel::Level1);
-    let mut parts = vec![KeyedView::new("title", title)];
+    let mut parts = Vec::new();
+    // the first one begins with its memory, that says what it is
+    if tab != BoostTab::Home {
+        parts.push(KeyedView::new("title", title));
+    }
     match tab {
         BoostTab::Home => home(look, &mut parts),
         BoostTab::Protect => protect(look, &mut parts),
@@ -126,7 +131,24 @@ pub fn page(look: &Look) -> View {
         }
         BoostTab::Play => play(look, &mut parts),
     }
-    StackPanel::new().spacing(8.0).keyed_children(parts).into()
+    StackPanel::new().spacing(10.0).keyed_children(parts).into()
+}
+
+/// Rows that go together, in one card with a line between them.
+fn group(name: &str, rows: impl IntoIterator<Item = KeyedView>) -> KeyedView {
+    let mut all = Vec::new();
+    for row in rows {
+        if !all.is_empty() {
+            let line = Border::new()
+                .height(1.0)
+                .margin(Thickness::new(56.0, 0.0, 12.0, 0.0))
+                .background(ThemeBrush::CardStroke);
+            all.push(KeyedView::new(format!("line-{}", all.len()), line));
+        }
+        all.push(row);
+    }
+    let card = card(StackPanel::new().spacing(1.0).keyed_children(all));
+    KeyedView::new(name, card.corner_radius(8.0).padding(Thickness::uniform(3.0)))
 }
 
 /// A row that takes the person somewhere: all of it can be pressed.
@@ -136,24 +158,25 @@ fn way(look: &Look, id: &str, [icon, name, more]: [&str; 3], does: Message) -> K
         .spacing(1.0)
         .grid_column(1)
         .vertical_alignment(VerticalAlignment::Center)
-        .children((strong(name.clone()), quiet(more.clone())));
+        .children((strong(name.clone()), quiet(more.clone()).font_size(12.0)));
     let right = look.state.words().right_to_left();
     let arrow = FontIcon::new()
         .glyph(if right { "\u{E76B}" } else { "\u{E76C}" })
-        .font_size(12.0)
-        .opacity(0.6)
+        .font_size(11.0)
+        .opacity(0.5)
         .grid_column(2);
     let inside = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
         .column_spacing(14.0)
-        .children((drawing(icon, 32.0), texts, arrow));
+        .children((drawing(icon, 30.0), texts, arrow));
     let button = Button::new()
+        .style(ButtonStyle::Subtle)
         .automation_id(id)
         .automation_name(format!("{name}. {more}"))
         .horizontal_alignment(HorizontalAlignment::Stretch)
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
-        .min_height(58.0)
-        .padding(Thickness::new(14.0, 8.0, 14.0, 8.0))
+        .min_height(52.0)
+        .padding(Thickness::new(10.0, 6.0, 12.0, 6.0))
         .on_click(look.does(does))
         .content(inside);
     KeyedView::new(id, button)
@@ -165,49 +188,166 @@ fn line(icon: impl Into<View>, name: String, more: TextBlock, end: impl Into<Vie
         .spacing(1.0)
         .grid_column(1)
         .vertical_alignment(VerticalAlignment::Center)
-        .children((strong(name), more));
+        .children((strong(name), more.font_size(12.0)));
     let end =
         Border::new().grid_column(2).vertical_alignment(VerticalAlignment::Center).content(end);
     let inside = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
         .column_spacing(14.0)
+        .min_height(40.0)
         .children((icon.into(), texts, end));
-    card(inside).padding(Thickness::new(14.0, 10.0, 14.0, 10.0)).into()
+    Border::new().padding(Thickness::new(11.0, 6.0, 12.0, 6.0)).content(inside).into()
+}
+
+fn turns(
+    look: &Look,
+    id: &str,
+    [icon, name, more]: [&str; 3],
+    on: bool,
+    says: fn(bool) -> Message,
+) -> KeyedView {
+    let end = switch(look, name, id, on, says);
+    KeyedView::new(id, line(drawing(icon, 30.0), look.t(name), quiet(look.t(more)), end))
+}
+
+/// The memory: the one thing that is done from here, and it is seen at once.
+fn hero(look: &Look) -> View {
+    let session = look.state.play().session();
+    let [_, _, (name, percent, left), _] = measures(look);
+    let is_freeing = session.freed() == Some(None);
+    let title = TextBlock::new()
+        .text(if left.is_empty() { look.t(name) } else { left })
+        .font_family("Segoe UI Variable Display")
+        .font_size(24.0)
+        .font_weight(FontWeight::SEMI_BOLD)
+        .text_wrapping(TextWrapping::Wrap)
+        .automation_heading_level(AutomationHeadingLevel::Level1);
+    let says = quiet(freed(look, session))
+        .font_size(12.0)
+        .automation_live_setting(AutomationLiveSetting::Polite);
+    let button = Button::new()
+        .automation_id("free-memory")
+        .style(ButtonStyle::Accent)
+        .is_enabled(!is_freeing)
+        .min_height(36.0)
+        .margin(Thickness::new(0.0, 10.0, 0.0, 0.0))
+        .padding(Thickness::new(18.0, 6.0, 18.0, 6.0))
+        .on_click(look.does(Message::Play(PlayMessage::Free)))
+        .content(look.t("Liberar memoria"));
+    let texts = StackPanel::new()
+        .spacing(2.0)
+        .grid_column(1)
+        .vertical_alignment(VerticalAlignment::Center)
+        .children((quiet(look.t(name)).font_size(12.0), title, says, button));
+    let inside = Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR])
+        .column_spacing(20.0)
+        .margin(Thickness::new(18.0, 18.0, 16.0, 18.0))
+        .children((ring(look, name, percent, 124.0), texts));
+    let back: &'static [u8] = if look.dark {
+        include_bytes!("../../assets/hero/dark.svg")
+    } else {
+        include_bytes!("../../assets/hero/light.svg")
+    };
+    let back = Image::new()
+        .source_svg(EncodedImage::from_static(back))
+        .stretch(Stretch::UniformToFill)
+        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .vertical_alignment(VerticalAlignment::Stretch);
+    Border::new()
+        .corner_radius(10.0)
+        .border_brush(ThemeBrush::CardStroke)
+        .border_thickness(1.0)
+        .content(Grid::new().children((back, inside)))
+        .into()
+}
+
+/// The rest of the PC in a line: its name, how much it works, and its heat or what is left.
+fn strip(look: &Look) -> View {
+    let [processor, card_of_graphics, _, disk] = measures(look);
+    let one = |(name, percent, more): (&'static str, Option<f64>, String)| {
+        let shown = percent.map_or_else(|| "–".into(), |percent| format!("{percent:.0} %"));
+        let number = TextBlock::new()
+            .text(shown.clone())
+            .font_family("Segoe UI Variable Display")
+            .font_size(18.0)
+            .font_weight(FontWeight::SEMI_BOLD);
+        let more = quiet(more)
+            .font_size(12.0)
+            .text_wrapping(TextWrapping::NoWrap)
+            .vertical_alignment(VerticalAlignment::Bottom)
+            .horizontal_alignment(HorizontalAlignment::Right)
+            .margin(Thickness::new(0.0, 0.0, 0.0, 2.0))
+            .grid_column(1);
+        let name = look.t(name);
+        let head =
+            Grid::new().columns([GridLength::Auto, GridLength::STAR]).children((number, more));
+        let bar = ProgressBar::new()
+            .maximum(100.0)
+            .value(percent.unwrap_or(0.0).round())
+            .automation_name(format!("{name}: {shown}"));
+        StackPanel::new().spacing(4.0).children((quiet(name).font_size(12.0), head, bar))
+    };
+    let all = [processor, card_of_graphics, disk].map(one).into_iter().enumerate();
+    let all = all.map(|(at, one)| KeyedView::new(at.to_string(), one.grid_column(at as i32)));
+    let grid = Grid::new()
+        // what is left of the disk is the longest text
+        .columns([GridLength::Star(1.0), GridLength::Star(1.0), GridLength::Star(1.35)])
+        .column_spacing(18.0)
+        .keyed_children(all);
+    card(grid).corner_radius(8.0).padding(Thickness::new(14.0, 10.0, 14.0, 14.0)).into()
 }
 
 fn home(look: &Look, parts: &mut Vec<KeyedView>) {
-    // the disk is in its own part
-    let all = rings(look).into_iter().take(3).enumerate();
-    let all = all.map(|(at, ring)| {
-        KeyedView::new(at.to_string(), Border::new().grid_column(at as i32).content(ring))
-    });
-    let now = card(Grid::new().columns([GridLength::STAR; 3]).keyed_children(all));
-    parts.push(KeyedView::new("now", now));
-    parts.push(KeyedView::new("memory", memory(look, look.state.play().session())));
-    let alone = look.t("Liberar la memoria sola");
-    let more = quiet(look.t("Cuando quede poca."));
-    let on = look.state.settings().low_memory;
-    let end = switch(look, "Liberar la memoria sola", "low-memory", on, |on| {
-        Message::Tray(TrayMessage::LowMemory(on))
-    });
-    parts.push(KeyedView::new("alone", line(drawing("bolt", 32.0), alone, more, end)));
-    parts.push(way(
-        look,
-        "check",
-        [art::of_page(Page::Check), "Revisar mi PC", "Busca problemas y te dice cómo arreglarlos."],
-        at(Spot::In(Page::Check)),
+    parts.push(KeyedView::new("memory", hero(look)));
+    parts.push(KeyedView::new("now", strip(look)));
+    let settings = look.state.settings();
+    parts.push(group(
+        "alone",
+        [
+            turns(
+                look,
+                "low-memory",
+                ["bolt", "Liberar la memoria sola", "Cuando quede poca."],
+                settings.low_memory,
+                |on| Message::Tray(TrayMessage::LowMemory(on)),
+            ),
+            turns(
+                look,
+                "bar",
+                ["sidebar", "Barra flotante", "Siempre a la vista, en el borde."],
+                settings.bar,
+                |on| Message::Tools(ToolMessage::Bar(on)),
+            ),
+        ],
     ));
     let open = look.state.boost().programs().map_or(0, <[Running]>::len);
     let count = look.state.with("Abiertos ahora: {0}", &[&open.to_string()]);
-    parts.push(way(
-        look,
-        "open-programs",
-        ["window", "Programas abiertos", &count],
-        says(BoostMessage::Tab(BoostTab::Apps)),
+    parts.push(group(
+        "ways",
+        [
+            way(
+                look,
+                "check",
+                [
+                    art::of_page(Page::Check),
+                    "Revisar mi PC",
+                    "Busca problemas y te dice cómo arreglarlos.",
+                ],
+                at(Spot::In(Page::Check)),
+            ),
+            way(
+                look,
+                "open-programs",
+                ["window", "Programas abiertos", &count],
+                says(BoostMessage::Tab(BoostTab::Apps)),
+            ),
+        ],
     ));
     let whole = Button::new()
         .automation_id("whole")
         .horizontal_alignment(HorizontalAlignment::Stretch)
+        .min_height(36.0)
         .on_click(look.does(Message::Tray(TrayMessage::Whole)))
         .content(look.t("Abrir OptiEleven"));
     parts.push(KeyedView::new("whole", whole));
@@ -223,8 +363,8 @@ fn protect(look: &Look, parts: &mut Vec<KeyedView>) {
     let end = beside_ring(button, is_going.then(|| look.t("Analizando…")));
     let more =
         quiet(look.t(scan_words(scan))).automation_live_setting(AutomationLiveSetting::Polite);
-    let row = line(drawing("shield", 32.0), look.t("Buscar virus"), more, end);
-    parts.push(KeyedView::new("scan", row));
+    let row = line(drawing("shield", 30.0), look.t("Buscar virus"), more, end);
+    parts.push(group("scan", [KeyedView::new("scan", row)]));
     let ways = [
         (
             "file",
@@ -262,7 +402,7 @@ fn protect(look: &Look, parts: &mut Vec<KeyedView>) {
             at(Spot::Repair(RepairTab::Fix)),
         ),
     ];
-    parts.extend(ways.map(|(id, texts, does)| way(look, id, texts, does)));
+    parts.push(group("ways", ways.map(|(id, texts, does)| way(look, id, texts, does))));
 }
 
 fn space(look: &Look, parts: &mut Vec<KeyedView>) {
@@ -307,7 +447,7 @@ fn space(look: &Look, parts: &mut Vec<KeyedView>) {
             Message::Open(Place::Storage),
         ),
     ];
-    parts.extend(ways.map(|(id, texts, does)| way(look, id, texts, does)));
+    parts.push(group("ways", ways.map(|(id, texts, does)| way(look, id, texts, does))));
 }
 
 fn apps(look: &Look, parts: &mut Vec<KeyedView>) {
@@ -333,7 +473,7 @@ fn apps(look: &Look, parts: &mut Vec<KeyedView>) {
             at(Spot::Optimize(Tab::Startup)),
         ),
     ];
-    parts.extend(ways.map(|(id, texts, does)| way(look, id, texts, does)));
+    parts.push(group("ways", ways.map(|(id, texts, does)| way(look, id, texts, does))));
     let head = strong(look.t("Programas abiertos"))
         .automation_heading_level(AutomationHeadingLevel::Level2)
         .margin(Thickness::new(0.0, 8.0, 0.0, 0.0));
@@ -343,7 +483,7 @@ fn apps(look: &Look, parts: &mut Vec<KeyedView>) {
         Some([]) => {
             parts.push(KeyedView::new("none", quiet(look.t("No hay ninguno abierto."))));
         }
-        Some(all) => parts.extend(all.iter().map(|one| running(look, one))),
+        Some(all) => parts.push(group("running", all.iter().map(|one| running(look, one)))),
     }
 }
 
@@ -368,7 +508,7 @@ fn running(look: &Look, one: &Running) -> KeyedView {
         .on_click(look.does(says(does)))
         .content(word);
     let end = beside_ring(button, closes.then(|| look.t("Cerrando…")));
-    let icon = picture(one.icon.as_ref(), 32.0);
+    let icon = picture(one.icon.as_ref(), 30.0);
     let row = line(icon, one.open.name.clone(), quiet(more), end);
     KeyedView::new(program.to_string_lossy().into_owned(), row)
 }
@@ -392,10 +532,6 @@ fn play(look: &Look, parts: &mut Vec<KeyedView>) {
     if let Some(newest) = fps.all().and_then(|all| all.first()) {
         parts.push(KeyedView::new("newest", result(look, fps, newest)));
     }
-    parts.push(way(
-        look,
-        "games",
-        [art::of_page(Page::Games), "Mis juegos", "Cómo irá cada uno en tu PC."],
-        at(Spot::In(Page::Games)),
-    ));
+    let games = [art::of_page(Page::Games), "Mis juegos", "Cómo irá cada uno en tu PC."];
+    parts.push(group("ways", [way(look, "games", games, at(Spot::In(Page::Games)))]));
 }

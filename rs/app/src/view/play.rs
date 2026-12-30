@@ -211,17 +211,21 @@ pub fn going(look: &Look, session: &Session, on: &On) -> View {
     wide(StackPanel::new().spacing(12.0).keyed_children(parts))
 }
 
-pub fn memory(look: &Look, session: &Session) -> View {
-    let says = match session.freed() {
+/// What freeing memory does, or did.
+pub fn freed(look: &Look, session: &Session) -> String {
+    match session.freed() {
         None => look.t("Recupera la que tus programas tienen y no están usando. No cierra nada."),
         Some(None) => look.t("Liberando memoria…"),
         // less than this comes and goes by itself
         Some(Some(..50_000_000)) => look.t("No había memoria que recuperar."),
         Some(Some(bytes)) => look.state.with("Recuperado: {0}", &[&written(look, bytes)]),
-    };
+    }
+}
+
+pub fn memory(look: &Look, session: &Session) -> View {
     let texts = StackPanel::new().spacing(1.0).children((
         strong(look.t("Liberar memoria")),
-        quiet(says).automation_live_setting(AutomationLiveSetting::Polite),
+        quiet(freed(look, session)).automation_live_setting(AutomationLiveSetting::Polite),
     ));
     let button = Button::new()
         .automation_id("free-memory")

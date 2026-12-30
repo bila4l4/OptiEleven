@@ -338,7 +338,7 @@ fn bar(look: &Look, (name, percent, more): Measure) -> View {
 type Measure = (&'static str, Option<f64>, String);
 
 /// The processor, the graphics card, the memory and the disk.
-fn measures(look: &Look) -> [Measure; 4] {
+pub fn measures(look: &Look) -> [Measure; 4] {
     let pulse = look.state.home().pulse();
     let percent = |part: u64, all: u64| (all > 0).then_some(100.0 * part as f64 / all as f64);
     let memory = pulse.memory;
@@ -363,49 +363,33 @@ fn measures(look: &Look) -> [Measure; 4] {
     ]
 }
 
-/// The same in rings, for the small window.
-pub fn rings(look: &Look) -> Vec<View> {
-    let all = measures(look).into_iter();
-    all.map(|(name, percent, more)| ring(look, name, percent, more)).collect()
-}
-
-fn ring(look: &Look, name: &'static str, percent: Option<f64>, more: String) -> View {
-    const SIZE: f64 = 96.0;
+/// How full something is, for the small window.
+pub fn ring(look: &Look, name: &'static str, percent: Option<f64>, size: f64) -> View {
     let shown =
         percent.map_or_else(|| "–".into(), |percent| format!("{} %", number(look, percent, 0)));
     let name = look.t(name);
     let tone = if look.dark { 255 } else { 0 };
     // under the part that is full, and as thick as it
     let track = Border::new()
-        .width(SIZE)
-        .height(SIZE)
-        .corner_radius(SIZE / 2.0)
-        .border_thickness(SIZE / 8.0)
+        .width(size)
+        .height(size)
+        .corner_radius(size / 2.0)
+        .border_thickness(size / 8.0)
         .border_brush(Color::argb(28, tone, tone, tone));
     let full = ProgressRing::new()
         .is_indeterminate(false)
         .value(percent.unwrap_or(0.0).round())
-        .width(SIZE)
-        .height(SIZE)
+        .width(size)
+        .height(size)
         .automation_name(format!("{name}: {shown}"));
     let number = TextBlock::new()
         .text(shown)
         .font_family("Segoe UI Variable Display")
-        .font_size(20.0)
+        .font_size((size / 4.6).round())
         .font_weight(FontWeight::SEMI_BOLD)
         .horizontal_alignment(HorizontalAlignment::Center)
         .vertical_alignment(VerticalAlignment::Center);
-    let ring = Grid::new().width(SIZE).height(SIZE).children((track, full, number));
-    let middle = |text: TextBlock| text.horizontal_alignment(HorizontalAlignment::Center);
-    StackPanel::new()
-        .spacing(2.0)
-        .horizontal_alignment(HorizontalAlignment::Center)
-        .children((
-            ring,
-            middle(strong(name)).margin(Thickness::new(0.0, 8.0, 0.0, 0.0)),
-            middle(quiet(more)),
-        ))
-        .into()
+    Grid::new().width(size).height(size).children((track, full, number)).into()
 }
 
 /// The last game: its wide picture whole, with the name over it.

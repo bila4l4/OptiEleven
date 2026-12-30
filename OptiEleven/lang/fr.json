@@ -2650,7 +2650,8 @@
     "Ya está todo. Reinicia el PC y mira si va mejor.": "Tout est fait. Redémarrez le PC et voyez s'il va mieux.",
     "Herramientas de Windows": "Outils de Windows",
     "Memoria liberada": "Mémoire libérée",
-    "Memoria libre ahora": "Mémoire libre maintenant"
+    "Memoria libre ahora": "Mémoire libre maintenant",
+    "Siempre a la vista, en el borde.": "Toujours visible, sur le bord."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

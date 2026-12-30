@@ -5,6 +5,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 ## 3.1.0 (not published)
 
 - **You see the memory that was freed.** Our logo comes in at the bottom of the desktop, opens and counts how much, and goes in about two seconds. It takes no clicks and never the keyboard, it is not shown over a game, and it stays still when Windows has its animations off.
+- **A new small window.** The one of the icon next to the clock begins with the memory: how much is free, and one large button. Below, the processor, the graphics card and the disk in a line, and the rest in lists that go together. The switch of the floating bar is there too.
 
 ## 3.0.0 (2026-12-30)
 
