@@ -8,6 +8,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **A new small window.** The one of the icon next to the clock begins with the memory: how much is free, and one large button. Below, the processor, the graphics card and the disk in a line, and the rest in lists that go together. The switch of the floating bar is there too.
 - **A meter over your games.** Images per second with their line of the last half minute, graphics card, processor and memory, in the corner that you choose. It is turned on from the small window or from Settings. It is a window of its own that never touches the game and takes no clicks, so it is not seen over a game in exclusive full screen: use borderless. The images need the administrator program without questions; without it, the meter shows the rest.
 - **A calmer panel.** What each page is for goes first, over our colour. The lists are in one card instead of one box for each thing, the tabs are quieter, and the green is only on the button that matters.
+- **Quieter when nothing happens.** The first page is only drawn again when the numbers change enough to see it.
 
 ## 3.0.0 (2026-12-30)
 

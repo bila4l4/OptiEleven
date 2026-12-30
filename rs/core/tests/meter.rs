@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use optieleven_core::meter::{Disk, Meter, busiest, share};
+use optieleven_core::live::Memory;
+use optieleven_core::meter::{Disk, Graphics, Meter, Pulse, busiest, share};
 
 #[test]
 fn says_how_much_of_the_time_there_was_work() {
@@ -51,4 +52,23 @@ fn reads_this_pc() {
     assert!(now.memory.free > 0 && now.memory.free < now.memory.total, "{now:?}");
     assert!(now.disk.is_some_and(|disk| disk.free < disk.size), "{now:?}");
     println!("{took:?} {now:?}");
+}
+
+#[test]
+fn a_change_that_nobody_would_see() {
+    const GB: u64 = 1 << 30;
+    let pulse = |processor: f64, busy: f64, free: u64| Pulse {
+        processor: Some(processor),
+        card: Some(Graphics { name: "Card".into(), busy: Some(busy), heat: Some(50) }),
+        memory: Memory { total: 16 * GB, free },
+        disk: Some(Disk { letter: 'C', free: 100 * GB, size: 500 * GB }),
+    };
+    let now = pulse(5.0, 3.0, 7 * GB);
+    assert!(pulse(6.4, 4.0, 7 * GB + GB / 50).is_like(&now));
+    assert!(!pulse(7.0, 3.0, 7 * GB).is_like(&now));
+    assert!(!pulse(5.0, 5.5, 7 * GB).is_like(&now));
+    assert!(!pulse(5.0, 3.0, 7 * GB - GB / 10).is_like(&now));
+    // from nothing to something
+    assert!(!now.is_like(&Pulse::default()));
+    assert!(Pulse::default().is_like(&Pulse::default()));
 }
