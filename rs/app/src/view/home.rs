@@ -12,18 +12,18 @@ use super::clean::written;
 use super::games::cover;
 use super::play::memory;
 use super::shell::Event;
-use super::{Look, art, beside, card, number, quiet, row, strong, title};
+use super::{Look, alone, art, beside, hero, number, quiet, row, strong, title, together};
 
 pub fn page(look: &Look) -> View {
-    let mut parts = vec![KeyedView::new("title", title(look.t("¿Qué quieres hacer?")))];
-    parts.push(KeyedView::new("goals", goals(look)));
+    let mut parts = vec![KeyedView::new("matter", matter(look))];
     if let Some(news) = news(look) {
         parts.push(KeyedView::new("news", news));
     }
+    let asks = title(look.t("¿Qué quieres hacer?")).font_size(20.0);
     parts.extend([
-        KeyedView::new("matter", matter(look)),
+        KeyedView::new("title", asks.margin(Thickness::new(0.0, 6.0, 0.0, -4.0))),
+        KeyedView::new("goals", goals(look)),
         KeyedView::new("now", now(look)),
-        KeyedView::new("memory", memory(look, look.state.play().session())),
     ]);
     let games = look.state.games().recent();
     if let Some((game, others)) = games.split_first() {
@@ -52,7 +52,7 @@ fn goals(look: &Look) -> View {
             .spacing(1.0)
             .width((width - 40.0 - 14.0 - 34.0).max(60.0))
             .children((strong(name.clone()).font_size(15.0), quiet(more.clone())));
-        let round = ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(12.0));
+        let round = ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(8.0));
         let button = Button::new()
             .resource_overrides(round)
             .on_click(look.does(Message::Place(goal.spot())))
@@ -63,9 +63,9 @@ fn goals(look: &Look) -> View {
             .horizontal_content_alignment(HorizontalAlignment::Stretch)
             // all the ones of a line are as tall as the tallest
             .vertical_alignment(VerticalAlignment::Stretch)
-            .min_height(88.0)
-            .padding(Thickness::new(16.0, 14.0, 16.0, 14.0))
-            .content(beside(goal.drawing(), texts));
+            .min_height(76.0)
+            .padding(Thickness::new(16.0, 12.0, 16.0, 12.0))
+            .content(beside(goal.drawing(), 40.0, texts));
         let place = Border::new()
             .grid_column(i as i32 % across)
             .grid_row(i as i32 / across)
@@ -257,12 +257,16 @@ fn stage(look: &Look, (drawing, tone): Mark, text: String, more: String, does: D
             buttons.grid_column(2),
         ))
     };
+    if tone != WARNING.1 {
+        return hero(look, grid).into();
+    }
+    // what is wrong is not in our colour
     let (r, g, b) = tone;
     Border::new()
         .background(Color::argb(if look.dark { 26 } else { 34 }, r, g, b))
         .border_brush(ThemeBrush::CardStroke)
         .border_thickness(1.0)
-        .corner_radius(12.0)
+        .corner_radius(10.0)
         .padding(Thickness::new(20.0, 18.0, 20.0, 18.0))
         .content(grid)
         .into()
@@ -281,7 +285,7 @@ fn said(look: &Look, drawing: &str, id: &str, text: String, more: String, does: 
         Some(does) => button(look, id, text, does).into(),
         None => Border::new().into(),
     };
-    row(look, drawing, texts, end)
+    alone(row(look, drawing, texts, end))
 }
 
 /// How the PC is now, in one card: four thin bars, each one with a word that anybody understands.
@@ -303,10 +307,11 @@ fn now(look: &Look) -> View {
     let name = strong(look.t("Tu PC ahora"))
         .automation_heading_level(AutomationHeadingLevel::Level2)
         .margin(Thickness::new(0.0, 0.0, 0.0, 12.0));
-    card(StackPanel::new().children((name, bars)))
-        .corner_radius(12.0)
-        .padding(Thickness::new(20.0, 16.0, 20.0, 18.0))
-        .into()
+    let pc = Border::new()
+        .padding(Thickness::new(17.0, 13.0, 17.0, 15.0))
+        .content(StackPanel::new().children((name, bars)));
+    let memory = memory(look, look.state.play().session());
+    together([KeyedView::new("pc", pc), KeyedView::new("memory", memory)]).into()
 }
 
 fn bar(look: &Look, (name, percent, more): Measure) -> View {

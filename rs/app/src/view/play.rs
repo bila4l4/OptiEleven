@@ -17,7 +17,10 @@ use super::clean::written;
 use super::pc::light;
 use super::programs::{bad, beside_ring, ring};
 use super::shell::Event;
-use super::{Bar, Look, bars, big, card, cell, cells, number, quiet, row, strong};
+use super::{
+    Bar, Look, alone, bars, big, card, cell, cells, hero, number, quiet, row, slot, strong,
+    together,
+};
 
 fn does(look: &Look, message: PlayMessage) -> Callback<()> {
     look.does(Message::Play(message))
@@ -30,7 +33,7 @@ fn section(text: String) -> TextBlock {
 }
 
 fn list(rows: Vec<KeyedView>) -> View {
-    StackPanel::new().spacing(5.0).keyed_children(rows).into()
+    together(rows).into()
 }
 
 /// What the card is, how it goes, and what can be done. Without a card of its own: it is inside one.
@@ -71,7 +74,7 @@ pub fn session(look: &Look, parts: &mut Vec<KeyedView>) {
         parts.push(KeyedView::new("rests", rests(look, session)));
         parts.push(KeyedView::new("memory-title", section(look.t("Sin empezar una sesión"))));
     }
-    parts.push(KeyedView::new("memory", memory(look, session)));
+    parts.push(KeyedView::new("memory", alone(memory(look, session))));
 }
 
 fn doing(look: &Look, doing: Doing) -> Option<String> {
@@ -95,7 +98,8 @@ pub fn start(look: &Look, session: &Session) -> View {
         .content(look.t("Empezar"));
     let end = beside_ring(button, busy.clone());
     let text = busy.unwrap_or_else(|| look.t("Al terminar, todo vuelve a estar como estaba."));
-    wide(head(look, strong(look.t("Todo el PC para tu juego")).font_size(18.0), text, end))
+    let name = strong(look.t("Todo el PC para tu juego")).font_size(18.0);
+    hero(look, head(look, name, text, end)).into()
 }
 
 fn check(
@@ -138,7 +142,7 @@ fn apps(look: &Look, session: &Session) -> View {
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(12.0)
             .children((check, amount));
-        KeyedView::new(name, card(grid))
+        KeyedView::new(name, slot(grid))
     });
     list(rows.collect())
 }
@@ -152,7 +156,7 @@ fn rests(look: &Look, session: &Session) -> View {
             let id = format!("{rest:?}");
             let says = move |on| PlayMessage::Rest(rest, on);
             let row = check(look, texts, &id, picks.rests.contains(&rest), says);
-            KeyedView::new(id, card(row))
+            KeyedView::new(id, slot(row))
         })
         .collect();
     let texts = [
@@ -160,7 +164,7 @@ fn rests(look: &Look, session: &Session) -> View {
         look.t("El modo de energía de Windows. En un portátil gasta más batería."),
     ];
     let power = check(look, texts, "session-power", picks.power, PlayMessage::Power);
-    rows.push(KeyedView::new("power", card(power)));
+    rows.push(KeyedView::new("power", slot(power)));
     list(rows)
 }
 
@@ -415,5 +419,5 @@ fn older(look: &Look, fps: &Fps, index: usize, one: &Measure) -> View {
     let numbers = look.state.with("{0} FPS · 1% más lento: {1}", &[average, low]);
     let mut end = vec![KeyedView::new("numbers", TextBlock::new().text(numbers))];
     end.extend(chip(look, fps.change(index)).map(|chip| KeyedView::new("chip", chip)));
-    row(look, "rocket", texts, StackPanel::new().spacing(2.0).keyed_children(end))
+    alone(row(look, "rocket", texts, StackPanel::new().spacing(2.0).keyed_children(end)))
 }

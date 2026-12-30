@@ -10,7 +10,7 @@ use optieleven_core::files::answer::{Defender, Signature, Word};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, art, beside, card, page_head, parts_of, quiet, strong};
+use super::{DRAWING, Look, art, beside, card, hero, page_head, parts_of, quiet, strong};
 
 pub fn page(look: &Look) -> View {
     let files = look.state.files();
@@ -93,7 +93,6 @@ fn place(look: &Look) -> View {
         .on_click(does(look, FileMessage::Choose))
         .content(look.t("Elegir archivo"))
         .vertical_alignment(VerticalAlignment::Center);
-    let room = Thickness::uniform(if files.checked().is_some() { 16.0 } else { 28.0 });
     let brush = if look.over { ThemeBrush::Accent } else { ThemeBrush::CardStroke };
     let row = Grid::new().row_spacing(12.0).column_spacing(16.0);
     let row = if look.narrow {
@@ -102,11 +101,7 @@ fn place(look: &Look) -> View {
     } else {
         row.columns([GridLength::STAR, GridLength::Auto]).children((texts, choose.grid_column(1)))
     };
-    card(row)
-        .padding(room)
-        .border_brush(brush)
-        .border_thickness(if look.over { 2.0 } else { 1.0 })
-        .into()
+    hero(look, row).border_brush(brush).border_thickness(if look.over { 2.0 } else { 1.0 }).into()
 }
 
 /// The colour of the card and the one of what is written on it.
@@ -351,7 +346,7 @@ fn link(look: &Look) -> View {
         quiet(look.t("Se abre en tu navegador, en la web de VirusTotal.")),
     ));
     let mut parts = vec![
-        KeyedView::new("what", beside("link", texts)),
+        KeyedView::new("what", beside("link", DRAWING, texts)),
         KeyedView::new(
             "row",
             Grid::new()

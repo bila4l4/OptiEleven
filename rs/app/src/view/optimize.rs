@@ -6,7 +6,10 @@ use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, art, card, page_head, parts_of, quiet, startup, strong, technical};
+use super::{
+    DRAWING, Look, art, hero, page_head, parts_of, quiet, slot, startup, strong, technical,
+    together,
+};
 
 pub fn page(look: &Look) -> View {
     let state = look.state;
@@ -26,29 +29,12 @@ pub fn page(look: &Look) -> View {
         parts.push(KeyedView::new("startup", startup::tab(look)));
         return StackPanel::new().spacing(14.0).keyed_children(parts).into();
     }
-    parts.push(KeyedView::new(format!("{:?}", state.tab()), grid(look, &state.rows())));
+    parts.push(KeyedView::new(format!("{:?}", state.tab()), list(look, &state.rows())));
     StackPanel::new().spacing(14.0).keyed_children(parts).into()
 }
 
-/// Two cards side by side when there is room for their texts.
-fn grid(look: &Look, all: &[&Tweak]) -> View {
-    let across = if look.room >= 820.0 && all.len() > 1 { 2 } else { 1 };
-    let cards = all.iter().enumerate().map(|(index, t)| {
-        let place = Border::new()
-            .grid_column((index % across) as i32)
-            .grid_row((index / across) as i32)
-            .content(row(look, t));
-        KeyedView::new(t.id.clone(), place)
-    });
-    // another key for another tab: the cards come in together instead of moving
-    Grid::new()
-        .columns(vec![GridLength::STAR; across])
-        .rows(vec![GridLength::Auto; all.len().div_ceil(across).max(1)])
-        .column_spacing(10.0)
-        .row_spacing(10.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(cards)
-        .into()
+fn list(look: &Look, all: &[&Tweak]) -> View {
+    together(all.iter().map(|t| KeyedView::new(t.id.clone(), row(look, t)))).into()
 }
 
 fn recommended(look: &Look) -> View {
@@ -84,15 +70,11 @@ fn recommended(look: &Look) -> View {
             .content(look.t("Aplicar todo"))
             .into()
     };
-    card(
-        Grid::new()
-            .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
-            .column_spacing(18.0)
-            .children((done(look, left), texts, button)),
-    )
-    .corner_radius(12.0)
-    .padding(Thickness::new(20.0, 16.0, 20.0, 16.0))
-    .into()
+    let inside = Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
+        .column_spacing(18.0)
+        .children((done(look, left), texts, button));
+    hero(look, inside).into()
 }
 
 /// How many of the recommended ones are applied.
@@ -142,16 +124,12 @@ fn row(look: &Look, t: &Tweak) -> View {
         if t.reversible { switch(look, &t.id, name, row) } else { button(look, t, name, row) };
     let end = end.grid_column(2);
 
-    let first = art(of_tweak(&t.id), if look.narrow { 40.0 } else { 56.0 });
+    let first = art(of_tweak(&t.id), DRAWING);
     let grid = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
         .column_spacing(14.0)
         .children((first, texts, end));
-    let row = card(grid)
-        .corner_radius(10.0)
-        .padding(Thickness::uniform(14.0))
-        // the two of a line are as high as the highest
-        .vertical_alignment(VerticalAlignment::Stretch);
+    let row = slot(grid);
     match &t.details {
         Some(details) => row.tooltip(words.of(details)),
         None => row.into(),
@@ -170,14 +148,14 @@ pub fn problem(look: &Look, row: &Row) -> Option<KeyedView> {
     Some(KeyedView::new("problem", line))
 }
 
-/// The switch of a setting, with the word that says how it is.
+/// The switch of a setting, and a word when the switch does not say how it is.
 pub fn switch(look: &Look, id: &str, name: String, row: &Row) -> StackPanel {
     let shown = row.wanted.or(row.on);
     let word = match (row.busy, shown) {
         (true, Some(false)) => "Deshaciendo…",
         (true, _) => "Aplicando…",
-        (false, Some(true)) => "Activado",
-        (false, Some(false)) => "Desactivado",
+        // the switch says it
+        (false, Some(_)) => "",
         (false, None) => "No se sabe",
     };
     let wanted = id.to_string();
@@ -194,7 +172,8 @@ pub fn switch(look: &Look, id: &str, name: String, row: &Row) -> StackPanel {
         // the control keeps room for the words that it does not have
         .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
         .vertical_alignment(VerticalAlignment::Center);
-    end(row, look.t(word), Some(KeyedView::new("switch", switch)))
+    let word = if word.is_empty() { String::new() } else { look.t(word) };
+    end(row, word, Some(KeyedView::new("switch", switch)))
 }
 
 /// What has no way back is not a switch.

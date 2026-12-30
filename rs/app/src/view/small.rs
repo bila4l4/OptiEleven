@@ -24,7 +24,7 @@ use super::play::{freed, going, measure, result, start};
 use super::programs::{bad, beside_ring, waiting};
 use super::settings::switch;
 use super::shell::Event;
-use super::{Look, art as drawing, card, picture, quiet, strong, tools};
+use super::{Look, art as drawing, card, hero, picture, quiet, strong, together, tools};
 
 /// Its content, in points. The rest of the pages use what fits.
 pub const WIDTH: f64 = 500.0;
@@ -136,19 +136,7 @@ pub fn page(look: &Look) -> View {
 
 /// Rows that go together, in one card with a line between them.
 fn group(name: &str, rows: impl IntoIterator<Item = KeyedView>) -> KeyedView {
-    let mut all = Vec::new();
-    for row in rows {
-        if !all.is_empty() {
-            let line = Border::new()
-                .height(1.0)
-                .margin(Thickness::new(56.0, 0.0, 12.0, 0.0))
-                .background(ThemeBrush::CardStroke);
-            all.push(KeyedView::new(format!("line-{}", all.len()), line));
-        }
-        all.push(row);
-    }
-    let card = card(StackPanel::new().spacing(1.0).keyed_children(all));
-    KeyedView::new(name, card.corner_radius(8.0).padding(Thickness::uniform(3.0)))
+    KeyedView::new(name, together(rows))
 }
 
 /// A row that takes the person somewhere: all of it can be pressed.
@@ -211,7 +199,7 @@ fn turns(
 }
 
 /// The memory: the one thing that is done from here, and it is seen at once.
-fn hero(look: &Look) -> View {
+fn memory(look: &Look) -> View {
     let session = look.state.play().session();
     let [_, _, (name, percent, left), _] = measures(look);
     let is_freeing = session.freed() == Some(None);
@@ -243,24 +231,8 @@ fn hero(look: &Look) -> View {
     let inside = Grid::new()
         .columns([GridLength::Auto, GridLength::STAR])
         .column_spacing(20.0)
-        .margin(Thickness::new(18.0, 18.0, 16.0, 18.0))
         .children((ring(look, name, percent, 124.0), texts));
-    let back: &'static [u8] = if look.dark {
-        include_bytes!("../../assets/hero/dark.svg")
-    } else {
-        include_bytes!("../../assets/hero/light.svg")
-    };
-    let back = Image::new()
-        .source_svg(EncodedImage::from_static(back))
-        .stretch(Stretch::UniformToFill)
-        .horizontal_alignment(HorizontalAlignment::Stretch)
-        .vertical_alignment(VerticalAlignment::Stretch);
-    Border::new()
-        .corner_radius(10.0)
-        .border_brush(ThemeBrush::CardStroke)
-        .border_thickness(1.0)
-        .content(Grid::new().children((back, inside)))
-        .into()
+    hero(look, inside).into()
 }
 
 /// The rest of the PC in a line: its name, how much it works, and its heat or what is left.
@@ -295,11 +267,11 @@ fn strip(look: &Look) -> View {
         .columns([GridLength::Star(1.0), GridLength::Star(1.0), GridLength::Star(1.35)])
         .column_spacing(18.0)
         .keyed_children(all);
-    card(grid).corner_radius(8.0).padding(Thickness::new(14.0, 10.0, 14.0, 14.0)).into()
+    card(grid).padding(Thickness::new(14.0, 10.0, 14.0, 14.0)).into()
 }
 
 fn home(look: &Look, parts: &mut Vec<KeyedView>) {
-    parts.push(KeyedView::new("memory", hero(look)));
+    parts.push(KeyedView::new("memory", memory(look)));
     parts.push(KeyedView::new("now", strip(look)));
     let settings = look.state.settings();
     parts.push(group(
