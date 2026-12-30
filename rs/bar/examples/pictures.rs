@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let game = |second: u32| Reading {
         fps: Some(Some(
             138.0 + 12.0 * (f64::from(second) / 3.0).sin()
-                - if second % 13 == 0 { 40.0 } else { 0.0 },
+                - if second.is_multiple_of(13) { 40.0 } else { 0.0 },
         )),
         graphics: Some(96.0),
         heat: Some(67),
