@@ -285,9 +285,12 @@ Describe 'From 2.9.0' {
     }
 }
 
-# they also look for the last release, and their updater is not the one of 2.9
+# they also look for the last release, and their updater is not the one of 2.9. Until 2.8 the app was in the folder of the person, and there it stays
 Describe 'From <Old>' -ForEach @(@{ Old = 'v2.8.0' }, @{ Old = 'v2.6.0' }, @{ Old = 'v2.4.0' }) {
-    BeforeAll { Install-Old $Old }
+    BeforeAll {
+        $app = Join-Path $data 'app'
+        Install-Old $Old
+    }
     It 'goes to 3.0.0 and opens it' {
         Remove-Item $shelf -Recurse -Force -ErrorAction SilentlyContinue
         Update-FromOld $package 'v3.0.0'
@@ -295,10 +298,13 @@ Describe 'From <Old>' -ForEach @(@{ Old = 'v2.8.0' }, @{ Old = 'v2.6.0' }, @{ Ol
         Wait-For { Get-Window } 60 'its window'
         Wait-For { -not (Test-Path "$app.prev") } 30 "$Old goes away"
         Join-Path $app 'Update.ps1' | Should -Not -Exist
+        Wait-For { (Get-ItemProperty $entry -ErrorAction SilentlyContinue).DisplayVersion -eq '3.0.0' } 30 'the entry of Settings'
         Stop-Ours
     }
     It 'is taken out by the installer too' {
         Invoke-Setup $setup '-Uninstall', '-Quiet' | Should -Be 0
         $app | Should -Not -Exist
+        Test-Path $entry | Should -BeFalse
     }
+    AfterAll { Stop-Ours; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
 }
