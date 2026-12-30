@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 <#
-  Installs, updates and takes out the real 3.0, also from the public 2.9.0. It changes Program Files, tasks, shortcuts and the registry, so it
+  Installs, updates and takes out the real 3.0, also from public versions of before. It changes Program Files, tasks, shortcuts and the registry, so it
   only runs on a machine of GitHub that is thrown away after. OE_PACKAGE is the folder that build\Build3.ps1 -Local made.
 #>
 BeforeAll {
@@ -62,11 +62,23 @@ BeforeAll {
         # it has not looked today
         Remove-Item -LiteralPath (Join-Path $data 'update.json') -ErrorAction SilentlyContinue
     }
-    function Install-Old {
-        $old = Join-Path $env:RUNNER_TEMP 'Setup-2.9.0.exe'
-        if (-not (Test-Path $old)) { Invoke-WebRequest https://github.com/bila4l4/OptiEleven/releases/download/v2.9.0/OptiEleven-Setup.exe -OutFile $old -UseBasicParsing }
-        Invoke-Setup $old '-Quiet' | Should -Be 0
-        Get-Version $app | Should -Be 'v2.9.0'
+    function Install-Old([string]$Version = 'v2.9.0') {
+        $from = "https://github.com/bila4l4/OptiEleven/releases/download/$Version"
+        # the first installer is of 2.6. Before, the command of the page left the files of the zip in the same folder
+        if ([version]$Version.Substring(1) -ge [version]'2.6.0') {
+            $old = Join-Path $env:RUNNER_TEMP "Setup-$Version.exe"
+            if (-not (Test-Path $old)) { Invoke-WebRequest "$from/OptiEleven-Setup.exe" -OutFile $old -UseBasicParsing }
+            Invoke-Setup $old '-Quiet' | Should -Be 0
+        }
+        else {
+            $old = Join-Path $env:RUNNER_TEMP "$Version.zip"
+            Invoke-WebRequest "$from/OptiEleven.zip" -OutFile $old -UseBasicParsing
+            Expand-Archive -LiteralPath $old -DestinationPath "$old.files"
+            $files = Split-Path (Get-ChildItem "$old.files" -Recurse -Filter Update.ps1 | Select-Object -First 1).FullName
+            New-Item -ItemType Directory -Path (Split-Path $app) -Force | Out-Null
+            Copy-Item -LiteralPath $files -Destination $app -Recurse
+        }
+        Get-Version $app | Should -Be $Version
         Stop-Ours
     }
     # what the panel of 2.9 does when it finds a version, with its own code
@@ -270,5 +282,23 @@ Describe 'From 2.9.0' {
         $app | Should -Not -Exist
         Test-Path $entry | Should -BeFalse
         Get-Tasks | Should -BeNullOrEmpty
+    }
+}
+
+# they also look for the last release, and their updater is not the one of 2.9
+Describe 'From <Old>' -ForEach @(@{ Old = 'v2.8.0' }, @{ Old = 'v2.6.0' }, @{ Old = 'v2.4.0' }) {
+    BeforeAll { Install-Old $Old }
+    It 'goes to 3.0.0 and opens it' {
+        Remove-Item $shelf -Recurse -Force -ErrorAction SilentlyContinue
+        Update-FromOld $package 'v3.0.0'
+        Wait-For { (Get-Version $app) -eq 'v3.0.0' -and -not (Test-Path (Join-Path $app '.update-trial')) } 120 '3.0.0, tried'
+        Wait-For { Get-Window } 60 'its window'
+        Wait-For { -not (Test-Path "$app.prev") } 30 "$Old goes away"
+        Join-Path $app 'Update.ps1' | Should -Not -Exist
+        Stop-Ours
+    }
+    It 'is taken out by the installer too' {
+        Invoke-Setup $setup '-Uninstall', '-Quiet' | Should -Be 0
+        $app | Should -Not -Exist
     }
 }
