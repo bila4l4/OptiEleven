@@ -47,7 +47,7 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 | **Programas** | Instala 107 programas con winget y actualiza los que tienes. **Crear instalador** hace un archivo que instala los tuyos en otro PC. El desinstalador encuentra lo que deja un programa y guarda una copia de lo que quitas. Aquí están también lo que se abre con Windows y las herramientas que Windows esconde. |
 | **Protección** | Comprueba un archivo con Microsoft Defender y, con tu clave gratis, con VirusTotal (unos 70 antivirus), mira quién lo firma y te da un número y una palabra. También puede cerrar las ventanas molestas que bloquees y avisarte si algo cambia tus programas de siempre. |
 | **Deshacer cambios** | Cada cambio con su fecha, y **Deshacer** en los ajustes. |
-| **El icono junto al reloj** | Una ventana pequeña con seis apartados: Inicio, Proteger (análisis rápido de virus), Espacio, Apps (cerrar los programas abiertos), Accesos y Jugar. |
+| **El icono junto al reloj** | Una ventana pequeña con seis apartados: Inicio, Proteger (análisis rápido de virus), Espacio, Apps (cerrar los programas abiertos), Accesos y Jugar. Desde aquí también enciendes el **medidor sobre el juego**: FPS, gráfica, procesador y memoria en una esquina de la pantalla. Es una ventana aparte que no toca el juego, así que no se ve sobre uno en pantalla completa exclusiva. |
 
 **Ctrl+K** busca ajustes, juegos y problemas («pantalla azul», «disco lleno»). OptiEleven habla español, inglés, francés y árabe, y tiene tema claro y oscuro.
 

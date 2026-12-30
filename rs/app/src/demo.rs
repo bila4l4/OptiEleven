@@ -132,7 +132,7 @@ impl Place for Demo {
         let answers = match &request {
             Request::Update => (0..=4)
                 .map(|part| Event::Bringing { percent: part * 25 })
-                .chain([Event::Waits { version: "3.1.0".into() }])
+                .chain([Event::Waits { version: "3.2.0".into() }])
                 .collect(),
             Request::Ask { on } => vec![Event::Asks { on: *on }],
             Request::Restart => vec![Event::Restarts],

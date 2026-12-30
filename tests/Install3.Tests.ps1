@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
   Installs, updates and takes out the real 3.0, also from public versions of before. It changes Program Files, tasks, shortcuts and the registry, so it
-  only runs on a machine of GitHub that is thrown away after. OE_PACKAGE is the folder that build\Build3.ps1 -Local made.
+  only runs on a machine of GitHub that is thrown away after. OE_PACKAGE is the folder that build\Build3.ps1 -Local made, and OE_BEFORE the same of the tag v3.0.0.
 #>
 BeforeAll {
     if ($env:GITHUB_ACTIONS -ne 'true') { throw 'only on a machine of GitHub' }
@@ -99,9 +99,9 @@ Start-OEHelper swap '$app' home
 Describe 'Install' {
     It 'puts everything in its place' {
         Invoke-Setup $setup '-Quiet' | Should -Be 0
-        Get-Version $app | Should -Be 'v3.0.0'
+        Get-Version $app | Should -Be 'v3.1.0'
         foreach ($name in 'OptiEleven.exe', 'OptiEleven-Admin.exe', 'OptiEleven-Tray.exe', 'OptiEleven-Console.exe', 'OptiEleven-Apps.exe', 'Microsoft.ui.xaml.dll') { Join-Path $app $name | Should -Exist }
-        (Get-ItemProperty $entry).DisplayVersion | Should -Be '3.0.0'
+        (Get-ItemProperty $entry).DisplayVersion | Should -Be '3.1.0'
         $menu | Should -Exist
         $startup | Should -Exist
         @(Get-Tasks).Count | Should -Be 1
@@ -114,7 +114,7 @@ Describe 'Install' {
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         Invoke-Setup $setup '-Quiet' | Should -Be 0
-        Get-Version $app | Should -Be 'v3.0.0'
+        Get-Version $app | Should -Be 'v3.1.0'
         Get-ChildItem (Split-Path $app) -Force | ForEach-Object Name | Should -Be 'app'
     }
     It 'is opened by the one-line command of the page, which downloads nothing then' {
@@ -129,21 +129,21 @@ Describe 'Install' {
 
 Describe 'Update by itself' {
     It 'comes behind and goes in when the window closes' {
-        Publish-Release (New-Release 'v3.0.1') 'v3.0.1'
+        Publish-Release (New-Release 'v3.1.1') 'v3.1.1'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         # the administrator program came by its task, without a question. The window closes in the middle of the work
         Wait-For { Get-ChildItem (Split-Path $app) -Force | Where-Object Name -ne 'app' } 60 'the new version beside the app'
-        Get-Version $app | Should -Be 'v3.0.0'
+        Get-Version $app | Should -Be 'v3.1.0'
         $closed = Get-Window
         $closed.CloseMainWindow() | Should -BeTrue
         $closed.WaitForExit(20000) | Should -BeTrue
-        Wait-For { (Get-Version $app) -eq 'v3.0.1' } 90 'the new version in its place'
+        Wait-For { (Get-Version $app) -eq 'v3.1.1' } 90 'the new version in its place'
         Wait-For { -not (Test-Path "$app.prev") } 60 'the one of before goes away'
         Get-Window | Should -BeNullOrEmpty
     }
     It 'opens again when the person presses the button' {
-        Publish-Release (New-Release 'v3.0.2') 'v3.0.2'
+        Publish-Release (New-Release 'v3.1.2') 'v3.1.2'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         $first = (Get-Window).Id
@@ -158,25 +158,25 @@ Describe 'Update by itself' {
         } 120 'the notice in the first page'
         $script:button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-For { $w = Get-Window; $w -and $w.Id -ne $first } 90 'the window of the new version'
-        Get-Version $app | Should -Be 'v3.0.2'
+        Get-Version $app | Should -Be 'v3.1.2'
         # with what it is installed, Settings > Apps too
-        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.0.2' } 30 'the entry of Settings'
+        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.1.2' } 30 'the entry of Settings'
         Stop-Ours
     }
     It 'stays with the one it has when the new one does not open' {
-        Publish-Release (New-Release 'v3.0.3' -Broken) 'v3.0.3'
+        Publish-Release (New-Release 'v3.1.3' -Broken) 'v3.1.3'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         Wait-For { Test-Path (Join-Path $app '.update-skip') } 150 'the mark of the version that does not open'
         Test-Path "$app.next" | Should -BeFalse
         [void](Get-Window).CloseMainWindow()
         Start-Sleep 5
-        Get-Version $app | Should -Be 'v3.0.2'
+        Get-Version $app | Should -Be 'v3.1.2'
         Stop-Ours
     }
     It 'does not go back with an older installer' {
         Invoke-Setup $setup '-Quiet' | Should -Be 5
-        Get-Version $app | Should -Be 'v3.0.2'
+        Get-Version $app | Should -Be 'v3.1.2'
     }
 }
 
@@ -251,25 +251,49 @@ Describe 'Take it out' {
     It 'says that all is well when there is nothing' { Invoke-Setup $setup '-Uninstall', '-Quiet' | Should -Be 0 }
 }
 
+# the public one before this, made again to look for versions in a folder: its own updater brings this one
+Describe 'From 3.0.0' {
+    It 'comes behind, goes in when the window closes, and opens' {
+        Invoke-Setup (Join-Path $env:OE_BEFORE 'OptiEleven-Setup.exe') '-Quiet' | Should -Be 0
+        Get-Version $app | Should -Be 'v3.0.0'
+        Publish-Release $package 'v3.1.0'
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window of 3.0.0'
+        Wait-For { Get-ChildItem (Split-Path $app) -Force | Where-Object Name -ne 'app' } 60 'the new version beside the app'
+        $closed = Get-Window
+        $closed.CloseMainWindow() | Should -BeTrue
+        $closed.WaitForExit(20000) | Should -BeTrue
+        Wait-For { (Get-Version $app) -eq 'v3.1.0' } 90 'the new version in its place'
+        Wait-For { -not (Test-Path "$app.prev") } 60 '3.0.0 goes away'
+        Test-Path (Join-Path $app '.update-skip') | Should -BeFalse
+        Start-Process (Join-Path $app 'OptiEleven.exe')
+        Wait-For { Get-Window } 30 'the window of the new version'
+        Stop-Ours
+        Invoke-Setup $setup '-Uninstall', '-Quiet' | Should -Be 0
+        $app | Should -Not -Exist
+        Remove-Item $shelf -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 Describe 'From 2.9.0' {
     BeforeAll { Install-Old }
     It 'comes back to 2.9.0 when 3.0 does not open' {
-        Update-FromOld (New-Release 'v3.0.0' -Broken) 'v3.0.0'
+        Update-FromOld (New-Release 'v3.1.0' -Broken) 'v3.1.0'
         Wait-For { (Test-Path (Join-Path $app '.update-skip')) -and (Get-Version $app) -eq 'v2.9.0' } 120 '2.9.0 again'
         # it opens by itself. An open one would also keep its folder in the next test
         Wait-For { Get-Window } 60 'the window of 2.9.0'
         Stop-Ours
         Remove-Item -LiteralPath (Join-Path $app '.update-skip'), (Join-Path $app '.update-helper') -Force -ErrorAction SilentlyContinue
     }
-    It 'goes to 3.0.0 and opens it' {
+    It 'goes to 3.1.0 and opens it' {
         Remove-Item $shelf -Recurse -Force -ErrorAction SilentlyContinue
-        Update-FromOld $package 'v3.0.0'
-        Wait-For { (Get-Version $app) -eq 'v3.0.0' -and -not (Test-Path (Join-Path $app '.update-trial')) } 120 '3.0.0, tried'
+        Update-FromOld $package 'v3.1.0'
+        Wait-For { (Get-Version $app) -eq 'v3.1.0' -and -not (Test-Path (Join-Path $app '.update-trial')) } 120 '3.1.0, tried'
         Wait-For { Get-Window } 60 'its window'
         Wait-For { -not (Test-Path "$app.prev") } 30 '2.9.0 goes away'
         # nothing of 2.9 stays behind
         Join-Path $app 'Update.ps1' | Should -Not -Exist
-        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.0.0' } 30 'the entry of Settings'
+        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.1.0' } 30 'the entry of Settings'
         (Get-ItemProperty $entry).QuietUninstallString | Should -Match 'OptiEleven\.exe" -Uninstall -Quiet$'
         $tasks = @(Get-Tasks)
         $tasks.Count | Should -Be 1
@@ -291,14 +315,14 @@ Describe 'From <Old>' -ForEach @(@{ Old = 'v2.8.0' }, @{ Old = 'v2.6.0' }, @{ Ol
         $app = Join-Path $data 'app'
         Install-Old $Old
     }
-    It 'goes to 3.0.0 and opens it' {
+    It 'goes to 3.1.0 and opens it' {
         Remove-Item $shelf -Recurse -Force -ErrorAction SilentlyContinue
-        Update-FromOld $package 'v3.0.0'
-        Wait-For { (Get-Version $app) -eq 'v3.0.0' -and -not (Test-Path (Join-Path $app '.update-trial')) } 120 '3.0.0, tried'
+        Update-FromOld $package 'v3.1.0'
+        Wait-For { (Get-Version $app) -eq 'v3.1.0' -and -not (Test-Path (Join-Path $app '.update-trial')) } 120 '3.1.0, tried'
         Wait-For { Get-Window } 60 'its window'
         Wait-For { -not (Test-Path "$app.prev") } 30 "$Old goes away"
         Join-Path $app 'Update.ps1' | Should -Not -Exist
-        Wait-For { (Get-ItemProperty $entry -ErrorAction SilentlyContinue).DisplayVersion -eq '3.0.0' } 30 'the entry of Settings'
+        Wait-For { (Get-ItemProperty $entry -ErrorAction SilentlyContinue).DisplayVersion -eq '3.1.0' } 30 'the entry of Settings'
         Stop-Ours
     }
     It 'is taken out by the installer too' {

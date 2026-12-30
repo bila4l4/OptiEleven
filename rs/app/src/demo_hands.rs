@@ -794,7 +794,7 @@ impl Hands for DemoHands {
 
     fn newest(&self) -> Result<Option<String>, String> {
         std::thread::sleep(self.pace);
-        Ok(Some("3.1.0".into()))
+        Ok(Some("3.2.0".into()))
     }
 
     fn set_updates(&self, _: bool) {}

@@ -165,7 +165,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "optieleven-admin"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "optieleven-core",
  "serde_json",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-app"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "optieleven-admin",
  "optieleven-bar",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-apps"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "optieleven-core",
  "windows",
@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-bar"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "serde",
  "windows",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-console"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "optieleven-admin",
  "optieleven-core",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-core"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "regex-lite",
  "serde",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-setup"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "optieleven-core",
  "windows",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "optieleven-tray"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "optieleven-bar",
  "optieleven-core",

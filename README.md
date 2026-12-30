@@ -47,7 +47,7 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 | **Programs** | Installs 107 programs with winget and updates the ones you have. **Create installer** makes one file that installs yours on another PC. The uninstaller finds what a program left behind and keeps a copy of what you remove. Here too, what opens with Windows and the tools that Windows hides. |
 | **Protection** | Checks a file with Microsoft Defender and, with your free key, VirusTotal (about 70 antivirus engines), looks at who signed it, and gives you a number and a word. It can also close the pop-up windows that you block, and tell you when something changes your default apps. |
 | **Undo changes** | Each change with its date, and **Undo** for the tweaks. |
-| **The icon next to the clock** | A small window with six parts: Home, Protect (quick virus scan), Space, Apps (close the programs that are open), Shortcuts and Play. |
+| **The icon next to the clock** | A small window with six parts: Home, Protect (quick virus scan), Space, Apps (close the programs that are open), Shortcuts and Play. From here you also turn on the **meter over your games**: FPS, graphics card, processor and memory in a corner of the screen. It is a window of its own that never touches the game, so it is not seen over one in exclusive full screen. |
 
 **Ctrl+K** searches settings, games and problems ("blue screen", "disk full"). OptiEleven speaks English, Spanish, French and Arabic, and has a light and a dark theme.
 
@@ -58,6 +58,8 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 <td><img src="docs/screenshots/tweaks-en-light.webp" alt="Optimize: the recommended settings, each with its switch"></td>
 </tr>
 </table>
+
+<img src="docs/screenshots/demo-en-dark.webp" width="820" alt="Freeing up memory from the small window, its other parts, and undoing a change">
 
 The pictures are of a made-up PC, with drawn covers.
 

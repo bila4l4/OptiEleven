@@ -45,7 +45,7 @@ To add a language, copy `lang/en.json` to a new file named with the language cod
 `build/Build3.ps1` makes the package, the same way on your PC and in CI. It needs Rust and an internet connection:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\Build3.ps1 -Version v3.0.0
+powershell -ExecutionPolicy Bypass -File build\Build3.ps1 -Version v3.1.0
 ```
 
 The version has to be the one in `rs/Cargo.toml`. It builds the programs, adds the libraries of the window, PresentMon and the licenses, and writes `dist/OptiEleven.zip`, `dist/OptiEleven-Setup.exe` (the same zip inside a small program) and `dist/SHA256SUMS.txt`. It installs nothing.
