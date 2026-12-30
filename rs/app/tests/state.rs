@@ -1,8 +1,9 @@
 //! What the window does with each thing that happens, without a window.
 
+use optieleven_app::check::CheckOrder;
 use optieleven_app::hands::HandOrder;
 use optieleven_app::state::{
-    Dialog, Gone, Message, Order, Page, Progress, Settings, State, Tab, Target,
+    Dialog, Gone, Message, Order, OurPage, Page, Progress, Settings, State, Tab, Target,
 };
 use optieleven_core::catalog::built_in;
 use optieleven_core::history::Entry;
@@ -642,4 +643,15 @@ fn the_history_is_copied_without_the_name_of_the_person() {
     assert_eq!(s.copied(), Some(true));
     s.update(Message::Go(Page::History));
     assert_eq!(s.copied(), None);
+}
+
+#[test]
+fn our_pages_open_in_the_browser_and_nothing_else_happens() {
+    let mut s = state();
+    for (page, url) in [
+        (OurPage::Opinions, "https://github.com/bila4l4/OptiEleven/discussions"),
+        (OurPage::Project, "https://github.com/bila4l4/OptiEleven"),
+    ] {
+        assert_eq!(s.update(Message::Browse(page)), [Order::Check(CheckOrder::Browse(url))]);
+    }
 }

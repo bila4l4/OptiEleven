@@ -12,6 +12,7 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **Which update fails.** When Windows could not install an update and has not done it since, Check my PC says which one and with what error.
 - **Games with anti-cheat.** The parts of the PC say if it has Secure Boot and TPM 2.0, that some games ask for to play online.
 - **The history can be copied**, to paste it when you ask for help. The name of your user folder is hidden.
+- **Two links in Settings** to give your opinion and to see the project on GitHub. They open in your browser, and nothing asks you for it.
 
 ## 3.0.0 (2026-12-30)
 

@@ -2529,7 +2529,12 @@
     "Algunos piden el arranque seguro": "Some ask for Secure Boot",
     "Algunos piden un TPM 2.0": "Some ask for a TPM 2.0",
     "Algunos piden arranque seguro y TPM 2.0": "Some ask for Secure Boot and TPM 2.0",
-    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "To paste it when you ask for help. It hides the name of your user folder."
+    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "To paste it when you ask for help. It hides the name of your user folder.",
+    "Dar tu opinión": "Give your opinion",
+    "Qué te gusta y qué falta.": "What you like and what is missing.",
+    "Ver el proyecto en GitHub": "See the project on GitHub",
+    "El código y las versiones.": "The code and the releases.",
+    "Se abre en el navegador.": "It opens in your browser."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],

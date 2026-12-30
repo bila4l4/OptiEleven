@@ -2671,7 +2671,12 @@
     "Algunos piden el arranque seguro": "بعضها يطلب التشغيل الآمن",
     "Algunos piden un TPM 2.0": "بعضها يطلب TPM 2.0",
     "Algunos piden arranque seguro y TPM 2.0": "بعضها يطلب التشغيل الآمن وTPM 2.0",
-    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "للصقه عند طلب المساعدة. يُخفي اسم مجلد المستخدم الخاص بك."
+    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "للصقه عند طلب المساعدة. يُخفي اسم مجلد المستخدم الخاص بك.",
+    "Dar tu opinión": "شاركنا رأيك",
+    "Qué te gusta y qué falta.": "ما يعجبك وما ينقص.",
+    "Ver el proyecto en GitHub": "عرض المشروع على GitHub",
+    "El código y las versiones.": "الشيفرة والإصدارات.",
+    "Se abre en el navegador.": "يُفتح في المتصفح."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

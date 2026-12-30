@@ -199,6 +199,8 @@ pub enum Message {
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
+    /// One of our pages, in the browser.
+    Browse(OurPage),
     Go(Page),
     Pick(Tab),
     Search(String),
@@ -389,6 +391,23 @@ impl Suggestion {
 
     fn is(&self, text: &str) -> bool {
         self.text == text || self.shown() == text
+    }
+}
+
+/// What the person can open of the project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OurPage {
+    /// Where people say what they think.
+    Opinions,
+    Project,
+}
+
+impl OurPage {
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::Opinions => "https://github.com/bila4l4/OptiEleven/discussions",
+            Self::Project => "https://github.com/bila4l4/OptiEleven",
+        }
     }
 }
 
@@ -1217,6 +1236,7 @@ impl State {
             Message::Tools(message) => return self.of_tools(message),
             Message::Play(message) => return self.of_play(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
+            Message::Browse(page) => return vec![Order::Check(CheckOrder::Browse(page.url()))],
             Message::Openings(all) => {
                 for one in &all {
                     let row = self.rows.entry(opening_id(one)).or_default();

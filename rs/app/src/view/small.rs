@@ -245,20 +245,14 @@ fn strip(look: &Look) -> View {
             .font_family("Segoe UI Variable Display")
             .font_size(18.0)
             .font_weight(FontWeight::SEMI_BOLD);
-        let more = quiet(more)
-            .font_size(12.0)
-            .vertical_alignment(VerticalAlignment::Bottom)
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .margin(Thickness::new(0.0, 0.0, 0.0, 2.0))
-            .grid_column(1);
+        // under the bar: a long text does not move the three bars from their line
+        let more = quiet(more).font_size(12.0);
         let name = look.t(name);
-        let head =
-            Grid::new().columns([GridLength::Auto, GridLength::STAR]).children((number, more));
         let bar = ProgressBar::new()
             .maximum(100.0)
             .value(percent.unwrap_or(0.0).round())
             .automation_name(format!("{name}: {shown}"));
-        StackPanel::new().spacing(4.0).children((quiet(name).font_size(12.0), head, bar))
+        StackPanel::new().spacing(4.0).children((quiet(name).font_size(12.0), number, bar, more))
     };
     let all = [processor, card_of_graphics, disk].map(one).into_iter().enumerate();
     let all = all.map(|(at, one)| KeyedView::new(at.to_string(), one.grid_column(at as i32)));

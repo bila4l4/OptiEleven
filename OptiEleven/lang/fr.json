@@ -2671,7 +2671,12 @@
     "Algunos piden el arranque seguro": "Certains demandent le démarrage sécurisé",
     "Algunos piden un TPM 2.0": "Certains demandent un TPM 2.0",
     "Algunos piden arranque seguro y TPM 2.0": "Certains demandent le démarrage sécurisé et un TPM 2.0",
-    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "À coller quand vous demandez de l’aide. Le nom de votre dossier utilisateur est masqué."
+    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "À coller quand vous demandez de l’aide. Le nom de votre dossier utilisateur est masqué.",
+    "Dar tu opinión": "Donner votre avis",
+    "Qué te gusta y qué falta.": "Ce qui vous plaît et ce qui manque.",
+    "Ver el proyecto en GitHub": "Voir le projet sur GitHub",
+    "El código y las versiones.": "Le code et les versions.",
+    "Se abre en el navegador.": "S’ouvre dans le navigateur."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

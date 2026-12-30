@@ -4,7 +4,7 @@ use optieleven_app::check::{Brain, CheckMessage};
 use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
 use optieleven_app::profile::{ProfileMessage, Restore};
-use optieleven_app::state::{Accent, Message, Row, Theme};
+use optieleven_app::state::{Accent, Message, OurPage, Row, Theme};
 use optieleven_app::tray::TrayMessage;
 use optieleven_app::updates::{Around, News, UpdateMessage};
 use optieleven_core::check::ai::Model;
@@ -63,6 +63,8 @@ pub fn page(look: &Look) -> View {
             parts.push(KeyedView::new("asks", asks(look, around)));
         }
     }
+    parts.push(KeyedView::new("opinion", ours(look, OurPage::Opinions)));
+    parts.push(KeyedView::new("project", ours(look, OurPage::Project)));
     let own = part(look, "OptiEleven", together(parts));
     let advanced = part(look, "Avanzado", rows([details(look)]));
     StackPanel::new()
@@ -154,6 +156,23 @@ fn folder(look: &Look) -> View {
         .on_click(look.does(Message::Profile(ProfileMessage::Folder)))
         .content(look.t("Abrir carpeta"));
     line(look, "folder", "Carpeta de OptiEleven", look.t("Tus preferencias y tus medidas."), button)
+}
+
+/// A page of the project, that opens in the browser.
+fn ours(look: &Look, page: OurPage) -> View {
+    let (drawing, id, name, more) = match page {
+        OurPage::Opinions => ("chat", "opinion", "Dar tu opinión", "Qué te gusta y qué falta."),
+        OurPage::Project => {
+            ("code", "project", "Ver el proyecto en GitHub", "El código y las versiones.")
+        }
+    };
+    let button = Button::new()
+        .automation_id(id)
+        .automation_name(look.t(name))
+        .on_click(look.does(Message::Browse(page)))
+        .content(look.t("Abrir"))
+        .tooltip(look.t("Se abre en el navegador."));
+    line(look, drawing, name, look.t(more), button)
 }
 
 fn version(look: &Look) -> View {
