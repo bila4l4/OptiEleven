@@ -40,6 +40,7 @@ fn main() -> ExitCode {
     }
     #[cfg(feature = "demo")]
     if start.demo && start.moment {
+        optieleven_bar::sharp();
         let light = match start.theme {
             Theme::Light => Some(true),
             Theme::Dark => Some(false),
@@ -49,6 +50,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if start.meter {
+        optieleven_bar::sharp();
         return ended(&optieleven_app::over::run(start.demo));
     }
     let opened = match start.does {

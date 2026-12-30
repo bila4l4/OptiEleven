@@ -3,6 +3,7 @@
 
 use std::io::BufReader;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -28,14 +29,33 @@ type Rates = Arc<Mutex<Option<(Instant, Vec<Rate>)>>>;
 struct Live {
     rates: Rates,
     to: Arc<Mutex<Option<Writer>>>,
+    /// Nobody tells anything any more: it could not start, or it ended.
+    over: Arc<AtomicBool>,
+    since: Instant,
+}
+
+/// It says so also when the thread leaves in the middle.
+struct Over(Arc<AtomicBool>);
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
 }
 
 impl Live {
     fn start() -> Self {
-        let live = Self { rates: Rates::default(), to: Arc::default() };
+        let live = Self {
+            rates: Rates::default(),
+            to: Arc::default(),
+            over: Arc::default(),
+            since: Instant::now(),
+        };
+        let over = Over(live.over.clone());
         let (rates, to) = (live.rates.clone(), Arc::downgrade(&live.to));
         // the task of Windows takes a moment to open it, and the meter does not wait for that
         std::thread::spawn(move || {
+            let _over = over;
             let Ok(connection) = launch(&Request::Live) else { return };
             let (from, mut own) = connection.split();
             {
@@ -45,6 +65,10 @@ impl Live {
                     return;
                 }
                 *to.lock().unwrap_or_else(PoisonError::into_inner) = Some(own);
+            }
+            // turned off while it was kept: then nobody asked it to stop, and closing this does
+            if to.strong_count() == 0 {
+                return;
             }
             let mut from = BufReader::new(from);
             while let Ok(Some(event)) = receive(&mut from) {
@@ -58,8 +82,18 @@ impl Live {
                 }
             }
             *rates.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            // with nobody at this side, the administrator program leaves
+            if let Some(to) = to.upgrade() {
+                to.lock().unwrap_or_else(PoisonError::into_inner).take();
+            }
         });
         live
+    }
+
+    /// Time to try again. It never asks the person anything: it is the task of Windows or nothing.
+    fn is_to_repeat(&self) -> bool {
+        const AGAIN: Duration = Duration::from_secs(60);
+        self.over.load(Relaxed) && self.since.elapsed() >= AGAIN
     }
 
     /// Of the program in front. `None`: nobody measures.
@@ -111,6 +145,7 @@ impl Kept {
 
 /// Until it is closed, or the preferences do not want it.
 pub fn run(demo: bool) -> windows::core::Result<()> {
+    const DEMO: u32 = 60;
     let _only = if demo {
         None
     } else {
@@ -142,7 +177,8 @@ pub fn run(demo: bool) -> windows::core::Result<()> {
             }
             seconds += 1;
             kept.read();
-            if !kept.wants.meter {
+            // nothing of the demo can turn it off, and the clicks go through it
+            if !kept.wants.meter || demo && seconds > DEMO {
                 break;
             }
             meter.go(corner(kept.wants.meter_corner));
@@ -150,6 +186,7 @@ pub fn run(demo: bool) -> windows::core::Result<()> {
             match (kept.wants.meter_fps && !demo, &live) {
                 (true, None) => live = Some(Live::start()),
                 (false, Some(_)) => live = None,
+                (true, Some(one)) if one.is_to_repeat() => live = Some(Live::start()),
                 _ => {}
             }
             let now = if demo { made_up(seconds) } else { read(&mut source, live.as_ref()) };

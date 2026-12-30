@@ -20,7 +20,10 @@ use windows::Win32::UI::Controls::{
     TOOLTIPS_CLASSW, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_SETMAXTIPWIDTH, TTS_ALWAYSTIP, TTS_NOPREFIX,
     TTTOOLINFOW, WM_MOUSELEAVE,
 };
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, GetDpiForWindow,
+    MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
@@ -149,6 +152,13 @@ impl Bar {
 fn size(dpi: u32) -> (i32, i32) {
     let whole = |points: f32| (points * dpi as f32 / 96.0).round() as i32;
     (whole(WIDTH), whole(HEIGHT))
+}
+
+/// For a process that has nobody else to say it: without this Windows stretches its windows, and they are blurred on a screen
+/// at 150 %. Before the first window.
+pub fn sharp() {
+    // SAFETY: there are no pointers. If it was said already, nothing changes.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
 /// The part of the screen that the taskbar leaves free, and its points for each inch.

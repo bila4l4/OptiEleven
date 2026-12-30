@@ -85,6 +85,7 @@ fn it_says_what_the_games_with_an_anti_cheat_ask_for() {
     assert_eq!(said(Some(true), "2.0").unwrap(), "Tienes lo que suelen pedir");
     assert_eq!(said(Some(false), "2.0").unwrap(), "Algunos piden el arranque seguro");
     assert_eq!(said(Some(true), "1.2").unwrap(), "Algunos piden un TPM 2.0");
+    assert_eq!(said(Some(false), "–").unwrap(), "Algunos piden arranque seguro y TPM 2.0");
     // Windows did not say one of the two
     assert_eq!((said(None, "2.0"), said(Some(true), "")), (None, None));
 }

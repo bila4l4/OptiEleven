@@ -108,8 +108,12 @@ pub fn live(program: &Path, stop: &AtomicBool, say: &mut dyn FnMut(Vec<Rate>)) -
         let flow = flow.clone();
         // it ends with the program
         std::thread::spawn(move || {
-            for line in BufReader::new(out).lines().map_while(std::result::Result::ok) {
-                flow.lock().unwrap_or_else(PoisonError::into_inner).take(&line);
+            let (mut out, mut line) = (BufReader::new(out), Vec::new());
+            // the name of a program can have letters that are not UTF-8
+            while out.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
+                let text = String::from_utf8_lossy(&line);
+                flow.lock().unwrap_or_else(PoisonError::into_inner).take(text.trim_end());
+                line.clear();
             }
         });
     }
