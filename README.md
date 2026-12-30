@@ -23,7 +23,7 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-en-dark.webp">
-  <img src="docs/screenshots/home-en-light.webp" width="820" alt="The first page of OptiEleven: recommended settings left, four rings with the processor, graphics card, memory and disk, and the last game played">
+  <img src="docs/screenshots/home-en-light.webp" width="820" alt="The first page of OptiEleven: the recommended settings left, six buttons for what you want to do, and how the processor, graphics card, memory and disk are now">
 </picture>
 
 </div>

@@ -23,7 +23,7 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-es-dark.webp">
-  <img src="docs/screenshots/home-es-light.webp" width="820" alt="La portada de OptiEleven: los ajustes recomendados que faltan, cuatro anillos con el procesador, la gráfica, la memoria y el disco, y el último juego">
+  <img src="docs/screenshots/home-es-light.webp" width="820" alt="La portada de OptiEleven: los ajustes recomendados que faltan, seis botones con lo que quieres hacer, y cómo van ahora el procesador, la gráfica, la memoria y el disco">
 </picture>
 
 </div>

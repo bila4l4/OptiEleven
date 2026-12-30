@@ -1,21 +1,81 @@
-/* what the page of 3.0 adds to site.css: the small window of the first screen has three rings */
-.bw--rings { gap: 10px; padding: 14px 12px; background: var(--a-page); }
-.bw__rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
-.bw__rings > span { display: grid; justify-items: center; gap: 4px; }
-.bw__rings svg { grid-area: 1 / 1; width: 76px; height: 76px; fill: none; stroke-width: 6; stroke-linecap: round; }
-.bw__rings .bw__track, .bw__rings .bw__level { stroke-width: 6; }
-.bw__rings b { grid-area: 1 / 1; align-self: center; justify-items: center; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
-.bw__rings small { color: var(--a-ink); font-weight: 600; font-size: 11.5px; white-space: nowrap; }
-.bw__card { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--a-ink) 5%, transparent); }
-.bw__card > b { font-weight: 600; font-size: 13.5px; }
-.bw--rings .bw__btn { margin-top: 4px; border-radius: 6px; }
+/* what the page of 3.x adds to site.css */
+/* the small window of the first screen: the memory first, and the rest in a line */
+.bw--mem { width: 332px; padding: 10px; gap: 8px; background: var(--a-win); text-align: left; }
+.bw__hero { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; width: 100%; padding: 14px; border-radius: 10px; background: linear-gradient(120deg, color-mix(in srgb, var(--a-acc) 8%, var(--a-card)), color-mix(in srgb, var(--a-acc) 26%, var(--a-card))); box-shadow: 0 0 0 1px var(--a-line); }
+.bw__ring { display: grid; place-items: center; } .bw__ring > * { grid-area: 1 / 1; }
+.bw__ring svg { width: 96px; height: 96px; fill: none; stroke-linecap: round; }
+.bw__ring .bw__track, .bw__ring .bw__level { stroke-width: 5.6; }
+.bw__ring b { font-weight: 600; font-size: 19px; font-variant-numeric: tabular-nums; }
+.bw__free { display: grid; justify-items: start; gap: 2px; } .bw__free > b { font-weight: 600; font-size: 18px; line-height: 24px; white-space: nowrap; }
+.bw__free .bw__btn { margin-top: 8px; padding: 7px 14px; border-radius: 5px; white-space: nowrap; }
+.bw__line { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: 100%; padding: 12px 14px; border-radius: 10px; background: var(--a-card); box-shadow: 0 0 0 1px var(--a-line); }
+.bw__line > span { display: grid; gap: 2px; } .bw__line small { white-space: nowrap; } .bw__line b { font-weight: 600; font-size: 14px; }
+.bw__line i, .meter__one i { height: 3px; border-radius: 2px; background: linear-gradient(var(--a-acc), var(--a-acc)) 0 / var(--v) 100% no-repeat, color-mix(in srgb, currentColor 20%, transparent); }
+.bw--mem ~ .desk__cursor { --by: -20px; right: 140px; }
+
+/* what the app shows on the desktop when memory was freed: the logo comes in, opens and counts */
+.freed { --long: 5.2s; position: absolute; z-index: 4; left: 50%; bottom: 68px; display: flex; align-items: center; gap: 6px; height: 68px; padding: 0 30px 0 14px; border-radius: 34px; translate: -50% 0; background: radial-gradient(90px 80px at 34px 50%, rgb(77 196 184 / .3), transparent), linear-gradient(#262b2a, #161a19); color: #fff; font: 400 12px/16px var(--a-font); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 20px 44px -12px rgb(0 0 0 / .7); overflow: hidden; white-space: nowrap; }
+.freed__logo { flex: none; width: 52px; height: 52px; fill: none; stroke: #fff; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+.freed__track { opacity: .18; } .freed__one { stroke: #55cdbf; } .freed__ring { stroke-dasharray: 100 200; }
+.freed__text { display: grid; } .freed__text b { font-weight: 600; font-size: 21px; line-height: 26px; font-variant-numeric: tabular-nums; min-width: 4em; } .freed__text small { font-size: 12px; color: #b9c4c1; }
+@media (prefers-reduced-motion: no-preference) {
+  .desk.is-play .freed { animation: freed-open var(--long) cubic-bezier(.2, .8, .2, 1) both; }
+  .desk.is-play .freed__text { animation: freed-text var(--long) ease both; }
+  .desk.is-play .freed__ring { animation: freed-ring var(--long) ease-out both; }
+  .desk.is-play .freed__one { animation: freed-one var(--long) cubic-bezier(.2, .8, .2, 1) both; }
+  .desk.is-play .freed__one--b { animation-name: freed-one-b; }
+}
+@keyframes freed-open { 0%, 49% { opacity: 0; transform: translateY(24px) scale(.8); clip-path: inset(0 calc(50% - 34px) round 34px); } 55%, 58% { opacity: 1; transform: none; clip-path: inset(0 calc(50% - 34px) round 34px); } 66%, 100% { opacity: 1; transform: none; clip-path: inset(0 0 round 34px); } }
+@keyframes freed-text { 0%, 60% { opacity: 0; } 67%, 100% { opacity: 1; } }
+@keyframes freed-ring { 0%, 61% { stroke-dasharray: 0 200; } 82%, 100% { stroke-dasharray: 100 200; } }
+@keyframes freed-one { 0%, 51% { opacity: 0; transform: translateY(16px); } 57%, 100% { opacity: 1; transform: none; } }
+@keyframes freed-one-b { 0%, 54% { opacity: 0; transform: translateY(16px); } 60%, 100% { opacity: 1; transform: none; } }
+
+/* a picture across the page: the window shows its top, the frame cuts the rest */
+.shot--wide { margin-top: var(--s-6); }
+main > section > .wrap > .shot--wide { min-height: 420px; }
+.shot--wide img { height: 100%; object-fit: cover; object-position: 50% 0; }
+
+/* the meter, over a game that we drew */
+#meter { position: relative; }
+#meter .scene { object-position: 68% 100%; }
+#meter .muted { color: #c9d6d3; }
+.meter-at { display: flex; justify-content: flex-end; align-items: flex-start; }
+.meter { display: grid; grid-template-columns: auto 104px repeat(3, 84px); align-items: center; padding: 14px 24px 16px; border-radius: 24px; background: rgb(16 21 21 / .95); color: #fff; font: 400 13px/18px var(--a-font); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), 0 24px 50px -20px rgb(0 0 0 / .8); }
+.meter small { font-size: 13px; color: #c6cecc; } .meter em { font-style: normal; color: #e6ecea; margin-left: 6px; }
+.meter b { font-weight: 600; font-size: 19px; line-height: 26px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter__fps { display: grid; min-width: 66px; } .meter__fps b { font-size: 34px; line-height: 36px; } .meter__fps small { color: #55cdbf; font-weight: 600; }
+.meter__line { width: 88px; height: 44px; margin: 0 8px; fill: none; border-bottom: 1px solid rgb(255 255 255 / .22); overflow: visible; }
+.meter__path { stroke: #55cdbf; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; } .meter__area { fill: rgb(85 205 191 / .2); }
+.meter__one { --a-acc: #55cdbf; display: grid; padding-left: 14px; border-left: 1px solid rgb(255 255 255 / .16); } .meter__one--high { --a-acc: #ffa04d; }
+.meter__one i { transition: background-size .3s; }
+@media (max-width: 1279px) { .meter-at { justify-content: flex-start; } }
+@media (max-width: 639px) { .hero--centred .hero__window.desk { min-height: 292px; } .bw--mem { width: 300px; } .freed { display: none; } .corner--wide { min-height: 536px; } .corner--wide .flies { gap: 0; inset: 16px 0 62px; } .corner--wide .fly { display: none; } .left__copy { padding: 20px; } .meter { grid-template-columns: repeat(4, auto); gap: 0 10px; padding: 12px 16px 14px; } .meter__line { display: none; } .meter__one { padding-left: 10px; } .meter b { font-size: 16px; } .meter__fps { min-width: 58px; } .meter__fps b { font-size: 29px; line-height: 32px; } .meter em { display: none; } #meter .scene { object-position: 66% 100%; } }
+
+/* the small window, three times on one desktop */
+.corner--wide { margin-top: var(--s-7); min-height: 0; } main > section > .wrap > .corner--wide { min-height: 430px; }
+.corner--wide .flies { inset: 24px 24px 60px; gap: 28px; }
+.corner--wide .fly { flex: 0 1 auto; height: 100%; aspect-ratio: 728 / 1067; } .corner--wide .fly img { height: 100%; }
+
+/* what an uninstaller left: the certain beside the probable */
+.left { margin-top: var(--s-7); align-items: stretch; } .left .hist__row { padding: 19px 0; } .left__side { display: grid; gap: var(--gutter); grid-template-rows: auto 1fr; }
+.left__copy { display: flex; align-items: center; gap: 18px; padding: 24px; border-radius: var(--r-lg); background: var(--surface); } .left__copy .ic { font-size: 28px; color: var(--p-accent); }
 .ai__a .hist__undo { align-self: center; }
 /* the pictures of the small window come with straight corners */
 .fly { border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / .14), 0 26px 50px -20px rgb(0 0 0 / .55); }
-.bw--rings ~ .desk__cursor { --by: 31px; }
 /* EN/ES does not fit beside the six words, least of all in Spanish: until here it is only in the footer */
 @media (max-width: 1430px) { .nav__bar .lang { display: none; } }
 /* six words in the menu do not fit beside the button in a narrow window, and the footer has them all */
 @media (max-width: 1160px) { .nav__links .nav__item:nth-child(5) { display: none; } }
 /* the six questions fit in one screen */
 @media (min-width: 1280px) { .faq > .faq__item { padding: 12px 0; } }
+/* narrower windows: two of the small window on a tablet and one on a phone, always whole */
+@media (max-width: 1279px) { .freed { left: 27%; } .corner--wide .fly { flex: 0 1 340px; height: auto; aspect-ratio: auto; } .corner--wide .fly img { height: auto; } .corner--wide .flies { align-items: center; } }
+@media (min-width: 640px) and (max-width: 1023px) {
+  .corner--wide .fly:first-child { display: none; }
+  .shot--wide img { object-position: 0 0; }
+  .apps-grid span:nth-child(n+5) { display: none; } .term { font-size: 12px; line-height: 1.6; }
+}
+@media (max-width: 639px) { .corner--wide .fly:last-child { display: block; flex: 0 0 312px; } #boost .corner--wide { flex: none; height: 536px; } }
+/* low screens: the first screen ends whole */
+@media (min-width: 640px) and (max-height: 800px) { .hero.hero--centred { padding-top: 94px; padding-bottom: 28px; } .hero--centred .hero__window.desk { min-height: 304px; } }

@@ -45,7 +45,7 @@
 <!-- type: software (a free Windows 11 app)
      deal: hero centred, nav nav-centre, close close-word, footer footer-statement, rhythm surface-pairs with one dark band (the AI), buttons tonal,
      mark: the client's own logo, ground sage, palette from the client's teal (#0d7a72, the app's accent), type geist
-     effect: painterly-landscape in the hero frame, as the desktop's wallpaper; moment: iris-opens on the History section
+     effect: painterly-landscape in the hero frame, as the desktop's wallpaper; moment: iris-opens on the History section; the game scene of the meter is drawn by us (assets/scene-road.svg)
      The captures are the app itself with sample data (docs/screenshots). The words in Spanish are in assets/site.js.
      This page is also run.ps1: everything above the hidden div is inside one PowerShell comment, so the
      two characters that close a PowerShell comment never appear in the HTML. -->
@@ -77,21 +77,25 @@
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
         <h1 id="hero-h" data-t="h1">A Windows 11 <span class="nb">tune-up</span> you can undo</h1>
-        <p class="hero__lead" data-t="lead">Say what you want: a faster PC, more space, something fixed or better games. One button checks your PC and says what can be better, and the tweaks can be undone.</p>
+        <p class="hero__lead" data-t="lead">One button checks your PC and says what can be better. You choose what to change, and the tweaks can be undone.</p>
         <div class="btn-row">
           <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe" data-dl><span data-t="download">Download OptiEleven</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
           <a class="btn btn--secondary" href="#check" data-t="seeCheck">See the PC check</a>
         </div>
         <p class="hero__fact" data-t="fact">Free and open source. 29 MB download for Windows 11.</p>
       </div>
-      <div class="hero__window desk" data-fx="painterly-landscape" data-fx-seed="11" role="img" aria-label="A Windows desktop with OptiEleven open on its Home page. A click on its icon next to the clock opens a small window; a button frees memory and its ring goes down" data-t-label="deskLabel">
+      <div class="hero__window desk" data-fx="painterly-landscape" data-fx-seed="11" role="img" aria-label="A Windows desktop with OptiEleven open on its Home page. A click on its icon next to the clock opens a small window; a button frees memory and the logo of OptiEleven says how much" data-t-label="deskLabel">
         <div class="desk__win" aria-hidden="true"><picture ><source media="(prefers-color-scheme: dark)" srcset="screenshots/home-en-dark.webp"><img src="screenshots/home-en-light.webp" width="1884" height="1092" alt="" fetchpriority="high" data-source="client" data-subject="the OptiEleven app"></picture></div>
-        <div class="bw bw--rings" aria-hidden="true" data-mock>
-          <div class="bw__rings"><span><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bw__track" cx="32" cy="32" r="27"/><circle class="bw__level" pathLength="100" cx="32" cy="32" r="27" transform="rotate(-90 32 32)" style="stroke-dasharray: 33 200"/></svg><b>33 %</b><small>Processor</small></span><span><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bw__track" cx="32" cy="32" r="27"/><circle class="bw__level" pathLength="100" cx="32" cy="32" r="27" transform="rotate(-90 32 32)" style="stroke-dasharray: 48 200"/></svg><b>48 %</b><small>Graphics card</small></span><span><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bw__track" cx="32" cy="32" r="27"/><circle class="bw__level bw__level--mem" pathLength="100" cx="32" cy="32" r="27" transform="rotate(-90 32 32)"/></svg><b class="bw__swap"><span class="is-before">71 %</span><span class="is-after">54 %</span></b><small>Memory</small></span></div>
-          <div class="bw__card"><b>Free up memory</b><small class="bw__swap"><span class="is-before">Recovers what your programs hold and are not using.</span><span class="is-after">2.7 GB more free memory</span></small><span class="bw__btn">Free up</span></div>
+        <div class="bw bw--mem" aria-hidden="true" data-mock>
+          <div class="bw__hero">
+            <span class="bw__ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bw__track" cx="32" cy="32" r="27"/><circle class="bw__level bw__level--mem" pathLength="100" cx="32" cy="32" r="27" transform="rotate(-90 32 32)"/></svg><b class="bw__swap"><span class="is-before">71 %</span><span class="is-after">54 %</span></b></span>
+            <span class="bw__free"><small>Memory</small><b class="bw__swap"><span class="is-before">4.6 GB free</span><span class="is-after">7.3 GB free</span></b><span class="bw__btn">Free up memory</span></span>
+          </div>
+          <div class="bw__line"><span><small>Processor</small><b>33 %</b><i style="--v: 33%"></i></span><span><small>Graphics card</small><b>48 %</b><i style="--v: 48%"></i></span><span><small>Disk</small><b>77 %</b><i style="--v: 77%"></i></span></div>
         </div>
+        <div class="freed" aria-hidden="true" data-mock><svg class="freed__logo" viewBox="0 0 64 64"><path class="freed__track" d="M47.56 18.44A22 22 0 1 1 16.44 18.44"/><path class="freed__ring" pathLength="100" d="M47.56 18.44A22 22 0 1 1 16.44 18.44"/><path class="freed__one" d="M23.5 12.5 27.5 8.5V31"/><path class="freed__one freed__one--b" d="M36.5 12.5 40.5 8.5V31"/></svg><span class="freed__text"><b data-count="2.7">2.7 GB</b><small>Memory freed</small></span></div>
         <svg class="desk__cursor" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l11.5 10.2-5.4.5 3 5.6-2.2 1.1-2.9-5.6L4 17.4z" fill="#fff" stroke="#111" stroke-width="1.1" stroke-linejoin="round"/></svg>
-        <div class="desk__bar" aria-hidden="true"><span class="desk__app"><svg class="ic" aria-hidden="true"><use href="#i-windows-logo"/></svg></span><span class="desk__app"><svg class="ic" aria-hidden="true"><use href="#i-magnifying-glass"/></svg></span><span class="desk__app"><img src="apps/mozilla.firefox.png" alt="" width="22" height="22"></span><span class="desk__app"><img src="apps/spotify.spotify.png" alt="" width="22" height="22"></span><span class="desk__app is-on"><img src="favicon.svg" alt="" width="22" height="22"></span><div class="desk__tray"><svg class="ic" aria-hidden="true"><use href="#i-wifi-high"/></svg><span class="desk__oe"><img src="favicon.svg" alt="" width="18" height="18"></span><span class="desk__clock">21:11<br>24/12/2026</span></div></div>
+        <div class="desk__bar" aria-hidden="true"><span class="desk__app"><svg class="ic" aria-hidden="true"><use href="#i-windows-logo"/></svg></span><span class="desk__app"><svg class="ic" aria-hidden="true"><use href="#i-magnifying-glass"/></svg></span><span class="desk__app"><img src="apps/mozilla.firefox.png" alt="" width="22" height="22"></span><span class="desk__app"><img src="apps/spotify.spotify.png" alt="" width="22" height="22"></span><span class="desk__app is-on"><img src="favicon.svg" alt="" width="22" height="22"></span><div class="desk__tray"><svg class="ic" aria-hidden="true"><use href="#i-wifi-high"/></svg><span class="desk__oe"><img src="favicon.svg" alt="" width="18" height="18"></span><span class="desk__clock">21:11<br>30/12/2026</span></div></div>
       </div>
     </div></div>
   </section>
@@ -101,7 +105,7 @@
       <div class="grid">
         <div class="span-4 stack-4">
           <h2 id="check-h" data-t="chH">The check looks at the parts and at Windows</h2>
-          <p data-t="chP">It reads the health of the disks, the graphics driver, the memory speed, the screen, the antivirus and the crashes of the last 30 days. Then it marks each part of the drawing: fine, can be better or at risk.</p>
+          <p data-t="chP">It reads the disks, the graphics driver, the memory, the screen, the antivirus and the crashes of the last 30 days. Then it marks each part of the drawing: fine, can be better or at risk.</p>
           <p class="muted" data-t="chP2">Open a point to see what happens and how to fix it. Nothing changes until you press the button.</p>
         </div>
         <div class="span-8 start-5">
@@ -155,13 +159,32 @@
   <section class="section" id="games" aria-labelledby="games-h">
     <div class="wrap">
       <div class="grid">
-        <div class="span-4 stack-4">
-          <h2 id="games-h" data-t="gaH">See at what quality your PC runs a game</h2>
-          <p data-t="gaP">It finds the games you have, asks Steam what each one needs and compares that with your graphics card, processor and memory. You can also search for a game before you buy it.</p>
+        <h2 class="span-4" id="games-h" data-t="gaH">How well your PC runs each game</h2>
+        <div class="span-8 start-5 stack-4">
+          <p data-t="gaP">It finds the games you have, asks Steam what each one needs and compares that with your PC. You can also search for a game before you buy it.</p>
           <p class="muted" data-t="gaP2">It is an estimate, so it gives a quality and never invents a number of FPS. The covers in the picture are made up.</p>
         </div>
-        <div class="span-8 start-5">
-          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/games-en-dark.webp"><img src="screenshots/games-en-light.webp" width="1350" height="1050" alt="The Gaming page with drawn covers: under each cover, the quality that this PC can give, from Low to Very high" data-t-alt="gamesAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
+      </div>
+      <picture class="shot shot--wide fill"><source media="(prefers-color-scheme: dark)" srcset="screenshots/games-en-dark.webp"><img src="screenshots/games-en-light.webp" width="1924" height="1092" alt="The Gaming page with drawn covers: under each cover, the quality that this PC can give, from Low to Very high" data-t-alt="gamesAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
+    </div>
+  </section>
+  <section class="section ground-inverse" id="meter" aria-labelledby="meter-h">
+    <img class="layer scene" src="assets/scene-road.svg" width="1600" height="900" alt="" aria-hidden="true" loading="lazy" data-source="client" data-subject="a game scene drawn for this page">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-6 stack-4">
+          <h2 id="meter-h" data-t="meH">See your FPS while you play</h2>
+          <p data-t="meP">A small meter stays in the corner you choose, with the FPS, the graphics card, the processor and the memory.</p>
+          <p class="muted" data-t="meP2">It is a window of its own and never touches the game. Use borderless: exclusive full screen covers it.</p>
+        </div>
+        <div class="span-6 meter-at">
+          <div class="meter" data-mock role="img" aria-label="The meter over a driving game: 147 FPS with their line, the graphics card at 96 percent and 67 degrees, the processor at 41 and the memory at 88" data-t-label="meLabel">
+            <span class="meter__fps"><b>147</b><small>FPS</small></span>
+            <svg class="meter__line" viewBox="0 0 110 44" preserveAspectRatio="none" aria-hidden="true"><path class="meter__area" d=""/><path class="meter__path" d=""/></svg>
+            <span class="meter__one"><small>GPU <em>67°</em></small><b><span data-of="gpu">96</span> %</b><i style="--v: 96%"></i></span>
+            <span class="meter__one"><small>CPU</small><b><span data-of="cpu">41</span> %</b><i style="--v: 41%"></i></span>
+            <span class="meter__one meter__one--high"><small>RAM</small><b><span data-of="ram">88</span> %</b><i style="--v: 88%"></i></span>
+          </div>
         </div>
       </div>
     </div>
@@ -183,21 +206,15 @@
   <section class="section" id="boost" aria-labelledby="boost-h">
     <div class="wrap">
       <div class="grid">
-        <div class="span-4 stack-4">
-          <h2 id="boost-h" data-t="boH">Boost lives next to the clock</h2>
-          <p data-t="boP">One click on the icon opens a small window with everything at hand: free memory, look for viruses, clean, close what is open, and the tools that Windows hides.</p>
-          <ul class="facts">
-            <li><svg class="ic" aria-hidden="true"><use href="#i-game-controller"/></svg><span data-t="bo1">Before a game, press Start: it closes the programs you chose and pauses what Windows does in the background. When you finish, everything comes back.</span></li>
-            <li><svg class="ic" aria-hidden="true"><use href="#i-sign-in"/></svg><span data-t="bo2">The icon starts with Windows. You can turn it off in Settings.</span></li>
-            <li><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg><span data-t="bo3">Right-click it and press Exit OptiEleven to close everything.</span></li>
-          </ul>
+        <h2 class="span-4" id="boost-h" data-t="boH">One click next to the clock</h2>
+        <div class="span-8 start-5 stack-4">
+          <p data-t="boP">One click on the icon opens a small window: free memory, clean, close what is open and get ready to play. When you finish the game, what it closed comes back.</p>
+          <p class="muted" data-t="bo2">The icon starts with Windows. You can turn it off in Settings.</p>
         </div>
-        <div class="span-8 start-5">
-          <div class="corner"><div class="wall"></div>
-            <div class="flies"><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/boost-en-dark.webp"><img src="screenshots/boost-en-light.webp" width="728" height="1067" alt="The window of the icon, with a menu at its side: how busy the processor, the graphics card and the memory are, a button that frees memory and the programs that are open" data-t-alt="boostAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/apps-en-dark.webp"><img src="screenshots/apps-en-light.webp" width="728" height="1067" alt="The Apps part of the same window: uninstall, update and install programs, and the ones that are open with the memory they use and a button to close each one" data-t-alt="appsAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture></div>
-            <div class="desk__bar" aria-hidden="true"><div class="desk__tray"><svg class="ic" aria-hidden="true"><use href="#i-wifi-high"/></svg><span class="desk__oe"><img src="favicon.svg" alt="" width="18" height="18"></span><span class="desk__clock">21:11<br>24/12/2026</span></div></div>
-          </div>
-        </div>
+      </div>
+      <div class="corner corner--wide fill"><div class="wall"></div>
+        <div class="flies"><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/apps-en-dark.webp"><img src="screenshots/apps-en-light.webp" width="728" height="1069" alt="The Apps part of the same window: uninstall, update and install programs, and the ones that are open with the memory they use and a button to close each one" data-t-alt="appsAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/play-en-dark.webp"><img src="screenshots/play-en-light.webp" width="728" height="1069" alt="The Play part of the same window: a Start button that leaves the PC for the game, measure a game and the last measurement" data-t-alt="playAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture><picture class="fly"><source media="(prefers-color-scheme: dark)" srcset="screenshots/boost-en-dark.webp"><img src="screenshots/boost-en-light.webp" width="728" height="1069" alt="The window of the icon: how much memory is free with a large button to free more, how busy the processor, the graphics card and the disk are, and three switches" data-t-alt="boostAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture></div>
+        <div class="desk__bar" aria-hidden="true"><div class="desk__tray"><svg class="ic" aria-hidden="true"><use href="#i-wifi-high"/></svg><span class="desk__oe"><img src="favicon.svg" alt="" width="18" height="18"></span><span class="desk__clock">21:11<br>30/12/2026</span></div></div>
       </div>
     </div>
   </section>
@@ -211,7 +228,7 @@
           <a class="link" href="https://github.com/bila4l4/OptiEleven#is-it-safe" data-t="twLink">Read how changes are kept safe</a>
         </div>
         <div class="span-8 start-5">
-          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/tweaks-en-dark.webp"><img src="screenshots/tweaks-en-light.webp" width="1350" height="1050" alt="The Optimize page: 17 recommended settings left, a button that applies them all and, below, each tweak with a drawing and its switch" data-t-alt="tweaksAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
+          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/tweaks-en-dark.webp"><img src="screenshots/tweaks-en-light.webp" width="1350" height="1050" alt="The Optimize page: 17 recommended settings left, a button that applies them all and, below, each tweak with its icon and its switch" data-t-alt="tweaksAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
         </div>
       </div>
     </div>
@@ -247,24 +264,28 @@
   <section class="section" id="uninstaller" aria-labelledby="un-h">
     <div class="wrap">
       <div class="grid">
-        <div class="span-4 stack-4">
-          <h2 id="un-h" data-t="unH">An uninstaller that finds the leftovers</h2>
-          <p data-t="unP">It runs each program's own uninstaller, without its window when the installer allows it. Then it looks for the folders, registry keys, services, tasks and firewall rules that stayed behind.</p>
-          <p class="muted" data-t="unP2">Only what is certain comes ticked. What you remove goes to a copy you can restore or delete for good.</p>
+        <h2 class="span-4" id="un-h" data-t="unH">An uninstaller that finds the leftovers</h2>
+        <div class="span-8 start-5 stack-4">
+          <p data-t="unP">It runs each program's own uninstaller. Then it looks for the folders, registry keys, services, tasks and firewall rules that stayed behind.</p>
           <a class="link" href="https://github.com/bila4l4/OptiEleven/blob/main/rs/core/src/programs/limits.rs" data-t="unLink">Read what it never touches</a>
         </div>
-        <div class="span-8 start-5">
-          <div class="hist" data-mock role="img" aria-label="The Uninstaller listing what Example Player left: its folder, a shortcut, a service, a task and a firewall rule come ticked; its data and its registry key do not" data-t-label="unLabel">
+      </div>
+      <div class="grid left" data-mock role="img" aria-label="The Uninstaller listing what Example Player left: its folder, a shortcut, a service, a task and a firewall rule come ticked; its data and its registry key do not" data-t-label="unLabel">
+        <div class="hist span-6">
             <div class="hist__day"><span class="chip chip--safe">Its own for sure</span></div>
             <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-trash"/></svg></span><span>Program folder<small>C:\Program Files\Example Player · 46 MB</small></span><span class="sw"><i class="sw__on"></i></span></div>
             <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-sign-in"/></svg></span><span>Shortcut<small>Start Menu\Programs\Example Player.lnk</small></span><span class="sw"><i class="sw__on"></i></span></div>
             <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-arrows-clockwise"/></svg></span><span>Service<small>ExampleUpdater</small></span><span class="sw"><i class="sw__on"></i></span></div>
             <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-timer"/></svg></span><span>Scheduled task<small>Example Player update</small></span><span class="sw"><i class="sw__on"></i></span></div>
             <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-shield-check"/></svg></span><span>Firewall rule<small>Example Player (TCP)</small></span><span class="sw"><i class="sw__on"></i></span></div>
+        </div>
+        <div class="left__side span-6">
+          <div class="hist">
             <div class="hist__day"><span class="chip chip--mod">Probably its own</span></div>
             <div class="hist__row"><span class="ow__well t-net"><svg class="ic"><use href="#i-hard-drives"/></svg></span><span>Has the program's name<small>AppData\Roaming\Example Player · 221 MB</small></span><span class="sw"></span></div>
             <div class="hist__row"><span class="ow__well t-net"><svg class="ic"><use href="#i-sliders-horizontal"/></svg></span><span>Has the program's name<small>HKCU\Software\Example Player</small></span><span class="sw"></span></div>
           </div>
+          <div class="left__copy"><svg class="ic" aria-hidden="true"><use href="#i-arrows-clockwise"/></svg><p data-t="unP2">Only what is certain comes ticked. What you remove goes to a copy you can restore or delete for good.</p></div>
         </div>
       </div>
     </div>
@@ -375,7 +396,7 @@
           <div class="faq__item"><h3 data-t="q2">Does OptiEleven send any data?</h3><p data-t="a2">It has no telemetry. It goes online for updates (GitHub, when you open the app), the programs you install and the connection tests. If you allow it, Steam and GOG receive the name of a game. With your key, VirusTotal receives the fingerprint of a file. When you ask the AI, it receives the report and your question, without your name, the name of the PC or your folders.</p></div>
           <div class="faq__item"><h3 data-t="q3">Can OptiEleven delete my files?</h3><p data-t="a3">Free up space deletes temporary files and update leftovers. Large files and duplicates are only shown: you choose, and they go to the Recycle Bin.</p></div>
           <div class="faq__item"><h3 data-t="q4">How do I uninstall OptiEleven?</h3><p data-t="a4">Settings, Apps, Installed apps, OptiEleven, Uninstall. Undo first, from Undo changes, the tweaks you want back: removing the app leaves them as they are.</p></div>
-          <div class="faq__item"><h3 data-t="q7">What is new in OptiEleven 3.0?</h3><p data-t="a7">It is a new program. On the same computer it opens in 0.3 seconds, against 3.4 for version 2.9, and uses 49 MB of memory instead of 170. It updates by itself and can undo what older versions changed.</p></div>
+          <div class="faq__item"><h3 data-t="q7">What is new in OptiEleven 3.1?</h3><p data-t="a7">A meter over your games, a new small window by the clock and an animation that says how much memory was freed. Version 3 opens in 0.3 seconds on the same computer, against 3.4 for version 2.9, and it updates by itself.</p></div>
           <div class="faq__item"><h3 data-t="q6">Can I read the OptiEleven code first?</h3><p data-t="a6">Yes. The whole project is on GitHub, written in Rust, and GitHub builds each version from that code.</p></div>
         </div>
       </div>
@@ -388,7 +409,7 @@
     <div class="closing__cta close--word">
       <div class="section-head--split">
         <div><h2 id="close-h" data-t="clH">Download OptiEleven for Windows 11</h2><p class="t-lead" data-t="clP">Free and open source. English, Spanish, French and Arabic, light and dark.</p></div>
-        <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe" data-dl><span data-t="download">Download OptiEleven</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        <div class="btn-row"><a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe" data-dl><span data-t="download">Download OptiEleven</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://github.com/bila4l4/OptiEleven"><svg class="ic" aria-hidden="true"><use href="#i-brand-github"/></svg><span data-t="star">Star it on GitHub</span></a></div>
       </div>
       <p class="close__word" aria-hidden="true">OptiEleven</p>
     </div>

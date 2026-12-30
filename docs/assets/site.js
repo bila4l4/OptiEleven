@@ -8,11 +8,11 @@
     skip: 'Saltar al contenido', nCheck: 'Revisar mi PC', nBoost: 'Boost', nTweaks: 'Ajustes', nTools: 'Herramientas', nFaq: 'Preguntas', nHistory: 'Deshacer cambios', nGames: 'Juegos', nInstall: 'Instalar',
     download: 'Descargar OptiEleven', seeCheck: 'Ver la revisión del PC', close: 'Cerrar',
     h1: '<span class="nb">Windows 11</span> a punto, con marcha atrás',
-    lead: 'Di qué quieres: un PC más rápido, más espacio, arreglar algo o jugar mejor. Un botón revisa tu PC y dice qué puede mejorar, y los ajustes se pueden deshacer.',
+    lead: 'Un botón revisa tu PC y dice qué puede ir mejor. Tú&nbsp;eliges qué cambiar, y los ajustes se pueden deshacer.',
     fact: 'Gratis y de código abierto. Descarga de 29 MB para Windows 11.',
-    deskLabel: 'Un escritorio de Windows con OptiEleven abierto en Inicio. Un clic en su icono junto al reloj abre una ventana pequeña; un botón libera memoria y su anillo baja',
+    deskLabel: 'Un escritorio de Windows con OptiEleven abierto en Inicio. Un clic en su icono junto al reloj abre una ventana pequeña; un botón libera memoria y el logo de OptiEleven dice cuánta',
     chH: 'La revisión mira las piezas y Windows',
-    chP: 'Lee la salud de los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Después marca cada pieza del dibujo: bien, puede ir mejor o en riesgo.',
+    chP: 'Lee los discos, el driver de la gráfica, la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Después marca cada pieza del dibujo: bien, puede ir mejor o en riesgo.',
     chP2: 'Abre un punto para ver qué pasa y cómo se arregla. Nada cambia hasta que pulsas el botón.',
     checkAlt: 'La página Revisar y reparar: un dibujo del ordenador con cada pieza marcada y, debajo, un disco que está fallando con los pasos para arreglarlo',
     aiH: 'Una IA gratis explica la revisión',
@@ -21,11 +21,16 @@
     aiLabel: 'Ejemplo: alguien pregunta por qué tarda tanto en arrancar el PC. La IA responde que tres programas se abren con Windows y dice dónde quitar uno',
     aiCan: 'Lo que puede hacer', aiC1: 'Leer el texto de la revisión', aiC2: 'Explicarlo en palabras normales', aiC3: 'Responder a tus preguntas',
     aiCant: 'Lo que no tiene forma de hacer', aiN1: 'Ejecutar un comando o abrir un archivo', aiN2: 'Ver tu nombre o el nombre del PC', aiN3: 'Cambiar algo: los botones son tuyos',
-    boH: 'Boost vive junto al reloj',
-    boP: 'Un clic en el icono abre una ventana pequeña con todo a mano: liberar memoria, buscar virus, limpiar, cerrar lo que está abierto y las herramientas que Windows esconde.',
-    bo1: 'Antes de jugar, pulsa Empezar: cierra los programas que has elegido y pausa lo que Windows hace por detrás. Al terminar, todo vuelve.', bo2: 'El icono arranca con Windows. Se quita en Configuración.', bo3: 'Clic derecho y Salir de OptiEleven lo cierra todo.',
-    boostAlt: 'La ventana del icono, con un menú a un lado: cuánto trabajan el procesador, la gráfica y la memoria, un botón que libera memoria y los programas abiertos',
-    boostFlyAlt: 'La misma ventana un momento después: el 11 del logo sale volando del anillo',
+    boH: 'A un clic, junto al reloj',
+    boP: 'Un clic en el icono abre una ventana pequeña: liberar memoria, limpiar, cerrar lo que está abierto y preparar el PC para jugar. Al terminar la partida, lo que cerró vuelve.',
+    bo2: 'El icono arranca con Windows. Se quita en Configuración.',
+    boostAlt: 'La ventana del icono: cuánta memoria hay libre con un botón grande para liberar más, cuánto trabajan el procesador, la gráfica y el disco, y tres interruptores',
+    playAlt: 'El apartado Jugar de la misma ventana: un botón Empezar que deja el PC para el juego, medir un juego y la última medida',
+    meH: 'Mira tus FPS mientras juegas',
+    meP: 'Un medidor pequeño se queda en la esquina que elijas, con los FPS, la gráfica, el procesador y la memoria.',
+    meP2: 'Es una ventana aparte y nunca toca el juego. Usa el modo sin bordes: la pantalla completa exclusiva lo tapa.',
+    meLabel: 'El medidor encima de un juego de coches: 147 FPS con su línea, la gráfica al 96 por ciento y 67 grados, el procesador al 41 y la memoria al 88',
+    star: 'Dale una estrella en GitHub',
     twH: '42 ajustes, ordenados por para qué sirven',
     twP: 'En Recomendados están los seguros, y un botón los aplica todos. Los demás están en Rapidez, Aspecto de Windows, Privacidad y apps y, en Juegos, los de jugar.',
     twLink: 'Cómo se protegen los cambios', appLabel: 'Los ajustes de Privacidad junto al ajuste abierto Sin Recall ni Click to Do, con los valores del registro y el servicio que cambia',
@@ -33,12 +38,12 @@
     hiP: 'La primera vez que se aplica un ajuste, OptiEleven guarda los valores originales en una carpeta que solo pueden escribir los administradores. Deshacer cambios los lista todos con su fecha, y cada ajuste tiene un botón Deshacer.',
     hiP2: 'Antes del primer cambio del día, OptiEleven crea también un punto de restauración de Windows.', hiLink: 'Leer la política de seguridad',
     histLabel: 'La página Deshacer cambios: cambios del 27 de noviembre, el 12 de octubre y el 3 de septiembre, los ajustes con un botón Deshacer',
-    gaH: 'Mira a qué calidad mueve tu PC un juego',
-    gaP: 'Encuentra los juegos que tienes, pregunta a Steam qué pide cada uno y lo compara con tu gráfica, tu procesador y tu memoria. También puedes buscar un juego antes de comprarlo.',
+    gaH: 'Cómo mueve tu PC cada juego',
+    gaP: 'Encuentra los juegos que tienes, pregunta a Steam qué pide cada uno y lo compara con tu PC. También puedes buscar un juego antes de comprarlo.',
     gaP2: 'Es una estimación, así que da una calidad y nunca se inventa los FPS. Las portadas de la imagen son inventadas.',
     fpsAlt: 'La página Medir FPS con medidas de ejemplo: 125 FPS de media, 80 en el 1 por ciento más lento, igual que antes',
     unH: 'Un desinstalador que encuentra los restos',
-    unP: 'Ejecuta el desinstalador de cada programa, sin su ventana cuando el instalador lo permite. Después busca las carpetas, claves del registro, servicios, tareas y reglas del firewall que se quedaron.',
+    unP: 'Ejecuta el desinstalador de cada programa. Después busca las carpetas, claves del registro, servicios, tareas y reglas del firewall que se quedaron.',
     unP2: 'Solo viene marcado lo seguro. Lo que borras va a una copia que puedes restaurar o borrar para siempre.', unLink: 'Leer lo que nunca toca',
     unLabel: 'El Desinstalador con lo que dejó Example Player: su carpeta, un acceso directo, un servicio, una tarea y una regla del firewall vienen marcados; sus datos y su clave del registro, no',
     toolsH1: 'Las tareas del PC en un solo panel.', toolsH2: 'Programas, reparaciones y fallos, sin buscar por Configuración.',
@@ -75,8 +80,8 @@
     appsAlt: 'El apartado Apps de la misma ventana: desinstalar, actualizar e instalar programas, y los que están abiertos con la memoria que usan y un botón para cerrar cada uno',
     twP2: 'Si una actualización de Windows cambia alguno, OptiEleven te lo enseña.',
     tweaksAlt: 'La página Optimizar: faltan 17 ajustes recomendados, un botón que los aplica todos y, debajo, cada ajuste con un dibujo y su interruptor',
-    q7: '¿Qué hay de nuevo en OptiEleven 3.0?',
-    a7: 'Es un programa nuevo. En el mismo ordenador se abre en 0,3 segundos, frente a los 3,4 de la versión 2.9, y usa 49 MB de memoria en vez de 170. Se actualiza solo y puede deshacer lo que cambiaron las versiones anteriores.'
+    q7: '¿Qué hay de nuevo en OptiEleven 3.1?',
+    a7: 'Un medidor encima de tus juegos, una ventana pequeña nueva junto al reloj y una animación que dice cuánta memoria se ha liberado. La versión 3 se abre en 0,3 segundos en el mismo ordenador, frente a los 3,4 de la 2.9, y se actualiza sola.'
   };
   // what is drawn like the app, by its English text: the same words the app uses in Spanish
   var APP = {
@@ -103,9 +108,11 @@
     'More info': 'Más información', 'Run anyway': 'Ejecutar de todas formas', "Don't run": 'No ejecutar',
     "Fix": 'Arreglar',
     "Memory": 'Memoria',
-    "Free up": 'Liberar',
-    "Recovers what your programs hold and are not using.": 'Recupera la que tus programas tienen y no están usando.',
-    "2.7 GB more free memory": '2,7 GB más de memoria libre',
+    "4.6 GB free": '4,6 GB libres',
+    "7.3 GB free": '7,3 GB libres',
+    "2.7 GB": '2,7 GB',
+    "Memory freed": 'Memoria liberada',
+    "Disk": 'Disco',
     "Its own for sure": 'Suyo seguro',
     "Probably its own": 'Probablemente suyo',
     "Install 3 programs": 'Instalar 3 programas',
@@ -161,7 +168,37 @@
   copies($('#dm-copy'), $('#dm-copy'), function () { return 'https://optieleven.app'; });
 
   // ---------- first screen: it runs once, and again when the pointer comes back to it
-  var desk = $('.desk'), play = function () { desk.classList.remove('is-play'); void desk.offsetWidth; desk.classList.add('is-play'); };
+  var still = matchMedia('(prefers-reduced-motion: reduce)'), point = function (n) { return lang === 'es' ? String(n).replace('.', ',') : String(n); };
+  function run(ms, step) { var from = performance.now(); (function next(now) { var t = Math.min(1, (now - from) / ms); step(t); if (t < 1) requestAnimationFrame(next); })(from); }
+  var desk = $('.desk'), freed = $('[data-count]'), turn = 0;
+  function play() {
+    var mine = ++turn; desk.classList.remove('is-play'); void desk.offsetWidth; desk.classList.add('is-play');
+    if (still.matches) return;
+    // the number of the pill counts while the ring of the logo fills
+    setTimeout(function () { if (mine === turn) run(900, function (t) { if (mine === turn) freed.textContent = point((freed.dataset.count * (1 - Math.pow(1 - t, 3))).toFixed(1)) + ' GB'; }); }, 3350);
+  }
   setTimeout(play, 700);
-  desk.addEventListener('mouseenter', function () { var a = desk.getAnimations ? desk.getAnimations({ subtree: true }).filter(function (x) { return /^bw-/.test(x.animationName || '') && x.playState === 'running'; }) : []; if (!a.length) play(); });
+  desk.addEventListener('mouseenter', function () { var a = desk.getAnimations ? desk.getAnimations({ subtree: true }).filter(function (x) { return /^(bw|freed)-/.test(x.animationName || '') && x.playState === 'running'; }) : []; if (!a.length) play(); });
+
+  // ---------- the meter over the game: a line of the last FPS that moves for a few seconds when it is seen, and again under the pointer
+  var meter = $('.meter'), fps = $('.meter__fps b'), of = {}, busy = false, line = [];
+  $$('[data-of]', meter).forEach(function (e) { of[e.dataset.of] = e; });
+  for (var i = 0; i < 30; i++) line.push(146 + 3 * Math.sin(i / 3) - (i === 9 || i === 22 ? 13 : 0));
+  function draw() {
+    var d = line.map(function (v, i) { return (i ? 'L' : 'M') + (i * 110 / 29).toFixed(1) + ' ' + Math.max(2, 40 - (v - 110) * .8).toFixed(1); }).join('');
+    $('.meter__path').setAttribute('d', d); $('.meter__area').setAttribute('d', d + 'L110 44L0 44Z');
+  }
+  function put(e, v) { e.textContent = v; var bar = e.closest('.meter__one'); if (bar) $('i', bar).style.setProperty('--v', v + '%'); }
+  function drive() {
+    if (busy || still.matches) return; busy = true; var n = 0;
+    var tick = setInterval(function () {
+      n++; var last = n === 14, v = last ? 147 : Math.round(146 + 4 * Math.sin(n / 1.7) - (n === 6 ? 15 : 0));
+      line.shift(); line.push(v); draw(); fps.textContent = v;
+      put(of.gpu, last ? 96 : 95 + n % 4); put(of.cpu, last ? 41 : 39 + (n * 5) % 7); put(of.ram, 88);
+      if (last) { clearInterval(tick); busy = false; }
+    }, 320);
+  }
+  draw();
+  new IntersectionObserver(function (seen, eye) { if (seen[0].isIntersecting) { eye.disconnect(); drive(); } }, { threshold: .6 }).observe(meter);
+  meter.addEventListener('mouseenter', drive);
 })();
