@@ -27,8 +27,9 @@ const aiOwn = (kind, installation, address) => [
 ];
 
 /**
- * Counts one question to the AI if it can be asked. `address` comes already hidden. Gives { full, left, by }: `full` is null, "day" (for everybody) or
- * "yours", `left` what this installation still has, and `by` who has to answer: "first", or "spare" if there is one.
+ * Counts one question to the AI if it can be asked. `address` comes already hidden. Gives { full, left, by }: `full` is
+ * null, "day" (for everybody) or "yours", `left` what this installation still has, and `by` who has to answer: "first",
+ * or "spare" if there is one.
  */
 export function takeAi(sql, kind, installation, address, hasSpare, now) {
     const today = day(now);
