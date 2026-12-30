@@ -519,7 +519,7 @@ impl Place for ThisPc {
 
 /// The task of Windows starts it without a question. If there is none, Windows asks the person. It connects to a pipe that this
 /// window makes.
-fn launch(request: &Request) -> Result<Connection, Gone> {
+pub(crate) fn launch(request: &Request) -> Result<Connection, Gone> {
     /// From when Windows says yes until it connects.
     const LIMIT: Duration = Duration::from_secs(30);
     let name = new_pipe_name();
@@ -533,9 +533,13 @@ fn launch(request: &Request) -> Result<Connection, Gone> {
         match listener.wait(SOON) {
             Ok(connection) => return Ok(connection),
             // the person did not ask for this one: Windows does not ask for it either
-            Err(_) if *request == Request::Update => return Err(Gone::Lost),
+            Err(_) if matches!(request, Request::Update | Request::Live) => return Err(Gone::Lost),
             Err(_) => {}
         }
+    }
+    // the meter opens with Windows: a question then would come from nowhere
+    if *request == Request::Live {
+        return Err(Gone::Refused);
     }
     // the one of before could still come late: this is another name
     let name = new_pipe_name();

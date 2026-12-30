@@ -18,7 +18,8 @@ use windows_reactor::*;
 use super::pc::light;
 use super::programs::{bad, head, ring, waiting};
 use super::{
-    Bar, Look, bars, big, card, cell, cells, number, page_head, parts_of, quiet, row, strong,
+    Bar, Look, alone, bars, big, card, cell, cells, number, page_head, parts_of, quiet, row,
+    strong, together,
 };
 
 pub fn page(look: &Look) -> View {
@@ -39,11 +40,7 @@ fn does(look: &Look, message: RepairMessage) -> Callback<()> {
 }
 
 fn list(rows: Vec<KeyedView>) -> View {
-    StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(rows)
-        .into()
+    together(rows).into()
 }
 
 // ---------- to fix
@@ -435,7 +432,7 @@ fn lag(look: &Look, repairs: &Repairs) -> View {
         .is_enabled(is_free)
         .on_click(does(look, RepairMessage::StartLag))
         .content(look.t(if matches!(lag, Lag::Ended { .. }) { "Repetir" } else { "Medir" }));
-    row(look, "heart", StackPanel::new().spacing(1.0).keyed_children(texts), button)
+    alone(row(look, "heart", StackPanel::new().spacing(1.0).keyed_children(texts), button))
 }
 
 fn stretch(look: &Look, name: &str, one: &Stretch) -> TextBlock {

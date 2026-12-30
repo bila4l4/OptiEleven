@@ -93,7 +93,7 @@ fn the_parts_light_up_and_then_the_points_are_there() {
     assert!(check.has_looked(Part::Ram) && !check.has_looked(Part::Cpu));
     assert!(check.has_looked(Part::Disk(3)), "they are read together");
     w.read(demo_check::facts());
-    assert_eq!(w.keys()[..2], ["disk-1", "signatures"]);
+    assert_eq!(w.keys()[..3], ["disk-1", "updates", "signatures"]);
     assert_eq!(w.state.level(Part::Disk(1)), Some(Level::Risk));
     assert_eq!(w.state.level(Part::Disk(0)), Some(Level::Fine));
     // the first one is open, so that there is something to read
@@ -178,7 +178,8 @@ fn defender_is_asked_through_the_administrator_program() {
     let id = "startup|user|Example".to_string();
     let off = Request::Startup { from: From::User, name: "Example".into(), off: true };
     w.send(off, &id, Some(true), fix("startup-gone"));
-    assert_eq!(w.state.level(Part::Windows), Some(Level::Fine));
+    // the update that did not go in is still there: only Windows can put it
+    assert_eq!(w.state.level(Part::Windows), Some(Level::Better));
     // it is done
     assert_eq!(w.tell(fix("signatures")), []);
     // another check looks again

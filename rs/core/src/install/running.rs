@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result as WinResult, w};
 
 use super::folders::in_use;
-use crate::ours::{self, ICON, SMALL, WINDOW};
+use crate::ours::{self, ICON, METER, SMALL, WINDOW};
 use crate::processes::{self, Handle};
 use crate::system::{Error, Result, why};
 
@@ -62,7 +62,7 @@ pub fn close(folder: &Path) -> Result<()> {
         if start.elapsed() > LONGEST {
             return Err(in_use());
         }
-        for title in [WINDOW, SMALL, ICON] {
+        for title in [WINDOW, SMALL, ICON, METER] {
             if let Some(window) = ours::find_in(folder, title) {
                 window.close();
             }

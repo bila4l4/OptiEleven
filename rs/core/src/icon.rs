@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
@@ -23,8 +23,32 @@ use crate::folders::known;
 
 use crate::system::{Error, Result, System, why};
 
+/// Where the meter is in the screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Corner {
+    TopLeft,
+    #[default]
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Corner {
+    pub const ALL: [Self; 4] = [Self::TopLeft, Self::TopRight, Self::BottomLeft, Self::BottomRight];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::TopLeft => "Arriba a la izquierda",
+            Self::TopRight => "Arriba a la derecha",
+            Self::BottomLeft => "Abajo a la izquierda",
+            Self::BottomRight => "Abajo a la derecha",
+        }
+    }
+}
+
 /// The part of the preferences that the icon needs.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Wants {
     pub language: Option<String>,
@@ -34,10 +58,32 @@ pub struct Wants {
     pub keys: bool,
     /// The floating bar.
     pub bar: bool,
+    /// The one over the games, and where.
+    pub meter: bool,
+    /// With the images of each second.
+    pub meter_fps: bool,
+    pub meter_corner: Corner,
     /// To note the windows that open by themselves, and close the ones that the person chose.
     pub popups: bool,
     /// To say when another app opens the web pages, the PDF files...
     pub defaults: bool,
+}
+
+/// The same as the window: all off, and the meter with the images.
+impl Default for Wants {
+    fn default() -> Self {
+        Self {
+            language: None,
+            low_memory: false,
+            keys: false,
+            bar: false,
+            meter: false,
+            meter_fps: true,
+            meter_corner: Corner::default(),
+            popups: false,
+            defaults: false,
+        }
+    }
 }
 
 impl Wants {

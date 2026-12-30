@@ -14,7 +14,7 @@ use windows_reactor::*;
 
 use super::clean::written;
 use super::shell::Event;
-use super::{Look, big, card, quiet, strong};
+use super::{Look, big, card, quiet, slot, strong, together};
 
 const FOLDER: &str = "\u{E8B7}";
 const FILE: &str = "\u{E8A5}";
@@ -101,11 +101,8 @@ fn key(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn list(rows: impl IntoIterator<Item = KeyedView>) -> StackPanel {
-    StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(rows)
+fn list(rows: impl IntoIterator<Item = KeyedView>) -> Border {
+    together(rows)
 }
 
 fn tone(index: usize) -> Color {
@@ -329,7 +326,7 @@ fn one(look: &Look, file: &Found, stays: bool) -> View {
             size.vertical_alignment(VerticalAlignment::Center),
             small(look, SHOW, "Ver en su carpeta", &name, SpaceMessage::Show(path)),
         ));
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)

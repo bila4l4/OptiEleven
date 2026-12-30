@@ -55,28 +55,35 @@ impl Look<'_> {
 /// The parts of the place of the menu where the person is, all of them in sight: in as many lines as they need.
 fn parts_of(look: &Look) -> View {
     /// Between two of them.
-    const SPACE: f64 = 8.0;
+    const SPACE: f64 = 2.0;
+    /// Around all of them.
+    const EDGE: f64 = 3.0;
     let now = look.state.spot();
     let area = look.state.area();
     let place = area.map(|area| area.name()).unwrap_or_default();
     let mut lines: Vec<Vec<KeyedView>> = vec![Vec::new()];
-    let mut left = look.room;
+    let room = look.room - 2.0 * EDGE - 2.0;
+    let mut left = room;
     for (spot, name) in area.map(|area| area.parts()).unwrap_or_default() {
         let name = look.t(name);
         // about what the letters need, with the edges of the button
         let width = name.chars().count() as f64 * 8.2 + 34.0;
-        if left < width && left < look.room {
+        if left < width && left < room {
             lines.push(Vec::new());
-            left = look.room;
+            left = room;
         }
         left -= width + SPACE;
-        let round = ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(18.0));
         let is_now = *spot == now;
+        // where one is, in grey and in bold: the colour is only for what the page is for
+        let name = TextBlock::new().text(name).font_weight(if is_now {
+            FontWeight::SEMI_BOLD
+        } else {
+            FontWeight::NORMAL
+        });
         let button = Button::new()
-            .resource_overrides(round)
-            .style(if is_now { ButtonStyle::Accent } else { ButtonStyle::Default })
-            .min_height(36.0)
-            .padding(Thickness::new(16.0, 6.0, 16.0, 7.0))
+            .style(if is_now { ButtonStyle::Default } else { ButtonStyle::Subtle })
+            .min_height(32.0)
+            .padding(Thickness::new(14.0, 4.0, 14.0, 5.0))
             .automation_id(format!("part-{}", spot.word()))
             // on some pages there are buttons with the same word
             .automation_help_text(look.t(if is_now { "Estás aquí" } else { place }))
@@ -94,7 +101,14 @@ fn parts_of(look: &Look) -> View {
             .keyed_children(line);
         KeyedView::new(index.to_string(), line)
     });
-    StackPanel::new().spacing(SPACE).keyed_children(lines).into()
+    let tone = if look.dark { 255 } else { 0 };
+    Border::new()
+        .background(Color::argb(12, tone, tone, tone))
+        .corner_radius(7.0)
+        .padding(Thickness::uniform(EDGE))
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .content(StackPanel::new().spacing(SPACE).keyed_children(lines))
+        .into()
 }
 
 /// One of the drawings of `art`. It says nothing to a screen reader: the text beside it does.
@@ -107,17 +121,20 @@ fn art(name: &str, size: f64) -> Border {
     }
 }
 
+/// The drawing of a row.
+const DRAWING: f64 = 32.0;
+
 /// A drawing, and the texts of a card beside it.
-fn beside(name: &str, texts: impl Into<View>) -> Grid {
+fn beside(name: &str, size: f64, texts: impl Into<View>) -> Grid {
     let texts =
         Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
     Grid::new()
         .columns([GridLength::Auto, GridLength::STAR])
         .column_spacing(14.0)
-        .children((art(name, 40.0), texts))
+        .children((art(name, size), texts))
 }
 
-/// The top of a page: the place of the menu where it is, with its drawing, and what it is for.
+/// The top of a page: the place of the menu where it is, and what it is for.
 fn page_head(look: &Look) -> View {
     let Some(area) = look.state.area() else {
         return Border::new().into();
@@ -126,14 +143,7 @@ fn page_head(look: &Look) -> View {
     if !area.about().is_empty() {
         texts.push(KeyedView::new("about", quiet(look.t(area.about())).font_size(14.0)));
     }
-    let texts = StackPanel::new()
-        .grid_column(1)
-        .vertical_alignment(VerticalAlignment::Center)
-        .keyed_children(texts);
-    let head = Grid::new()
-        .columns([GridLength::Auto, GridLength::STAR])
-        .column_spacing(16.0)
-        .children((art(area.drawing(), 48.0), texts));
+    let head = StackPanel::new().spacing(2.0).keyed_children(texts);
     if !look.state.is_guided() {
         return head.into();
     }
@@ -196,18 +206,69 @@ fn card(content: impl Into<View>) -> Border {
         .background(ThemeBrush::CardBackground)
         .border_brush(ThemeBrush::CardStroke)
         .border_thickness(1.0)
-        .corner_radius(6.0)
+        .corner_radius(8.0)
         .padding(Thickness::new(16.0, 10.0, 16.0, 10.0))
         .content(content)
 }
 
-/// A picture, what it is, and what can be done.
+/// Rows that go together, in one card with a line between them.
+fn together(rows: impl IntoIterator<Item = KeyedView>) -> Border {
+    let mut all = Vec::new();
+    for row in rows {
+        if !all.is_empty() {
+            let line = Border::new()
+                .height(1.0)
+                .margin(Thickness::new(57.0, 0.0, 12.0, 0.0))
+                .background(ThemeBrush::CardStroke);
+            all.push(KeyedView::new(format!("line-{}", all.len()), line));
+        }
+        all.push(row);
+    }
+    let all = StackPanel::new()
+        .spacing(1.0)
+        .children_transitions([ThemeTransition::Entrance])
+        .keyed_children(all);
+    card(all).padding(Thickness::uniform(3.0))
+}
+
+/// A row that goes by itself.
+fn alone(row: impl Into<View>) -> View {
+    together([KeyedView::new("row", row)]).into()
+}
+
+/// One of the rows of `together`.
+fn slot(content: impl Into<View>) -> Border {
+    Border::new().min_height(56.0).padding(Thickness::new(13.0, 8.0, 13.0, 8.0)).content(content)
+}
+
+/// The one thing that a page is for, over our colour and our logo.
+fn hero(look: &Look, content: impl Into<View>) -> Border {
+    let back: &'static [u8] = match (look.room >= 420.0, look.dark) {
+        (true, true) => include_bytes!("../../assets/hero/wide-dark.svg"),
+        (true, false) => include_bytes!("../../assets/hero/wide-light.svg"),
+        (false, true) => include_bytes!("../../assets/hero/dark.svg"),
+        (false, false) => include_bytes!("../../assets/hero/light.svg"),
+    };
+    let back = Image::new()
+        .source_svg(EncodedImage::from_static(back))
+        .stretch(Stretch::UniformToFill)
+        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .vertical_alignment(VerticalAlignment::Stretch);
+    let inside = Border::new().padding(Thickness::new(20.0, 18.0, 20.0, 18.0)).content(content);
+    Border::new()
+        .corner_radius(10.0)
+        .border_brush(ThemeBrush::CardStroke)
+        .border_thickness(1.0)
+        .content(Grid::new().children((back, inside)))
+}
+
+/// A picture, what it is, and what can be done: one of the rows of `together`.
 fn row(look: &Look, drawing: &str, texts: impl Into<View>, end: impl Into<View>) -> View {
-    let icon = art(drawing, 40.0);
+    let icon = art(drawing, DRAWING);
     let texts =
         Border::new().grid_column(1).vertical_alignment(VerticalAlignment::Center).content(texts);
     let end = Border::new().vertical_alignment(VerticalAlignment::Center).content(end);
-    let first = GridLength::Pixel(40.0);
+    let first = GridLength::Pixel(DRAWING);
     let grid = Grid::new().column_spacing(14.0);
     let grid: View = if look.narrow {
         let end = end
@@ -224,7 +285,7 @@ fn row(look: &Look, drawing: &str, texts: impl Into<View>, end: impl Into<View>)
             .children((icon, texts, end.grid_column(2)))
             .into()
     };
-    card(grid).into()
+    slot(grid).into()
 }
 
 #[derive(Clone, Copy)]

@@ -28,6 +28,10 @@ pub struct Start {
     pub small: bool,
     /// The floating bar alone, to see it. Only the made-up one takes it: the real one is of the icon.
     pub bar: bool,
+    /// What is seen on the desktop when memory was freed, again and again. As the bar, only of the made-up one.
+    pub moment: bool,
+    /// The meter over the games. It has no window of WinUI.
+    pub meter: bool,
     pub page: Option<Page>,
     /// A part of that page.
     pub part: Option<Spot>,
@@ -51,6 +55,8 @@ impl Start {
                 "--light" => start.theme = Theme::Light,
                 "--dark" => start.theme = Theme::Dark,
                 "--bar" => start.bar = true,
+                "--meter" => start.meter = true,
+                "--moment" => start.moment = true,
                 "--check" => start.does = Does::Check,
                 "--page" | "-page" => {
                     let name = words.next().unwrap_or_default();

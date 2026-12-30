@@ -11,6 +11,8 @@ use optieleven_app::setup::Job;
 use optieleven_app::spots::Spot;
 use optieleven_app::start::{Does, Start};
 use optieleven_app::state::Accent;
+#[cfg(feature = "demo")]
+use optieleven_app::state::Theme;
 use optieleven_app::this_pc;
 use optieleven_core::ours::{self, Lock};
 use view::{Installer, Options, Shell, Wants};
@@ -35,6 +37,21 @@ fn main() -> ExitCode {
     #[cfg(feature = "demo")]
     if start.demo && start.bar {
         return ended(&optieleven_app::demo_bar::run(start.language.as_deref().unwrap_or("en")));
+    }
+    #[cfg(feature = "demo")]
+    if start.demo && start.moment {
+        optieleven_bar::sharp();
+        let light = match start.theme {
+            Theme::Light => Some(true),
+            Theme::Dark => Some(false),
+            _ => None,
+        };
+        optieleven_app::demo_bar::moments(start.language.as_deref().unwrap_or("es"), light);
+        return ExitCode::SUCCESS;
+    }
+    if start.meter {
+        optieleven_bar::sharp();
+        return ended(&optieleven_app::over::run(start.demo));
     }
     let opened = match start.does {
         Does::Window => return window(start),

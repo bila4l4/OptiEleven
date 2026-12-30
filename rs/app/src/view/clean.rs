@@ -10,7 +10,9 @@ use windows_reactor::*;
 
 use super::programs::beside_ring;
 use super::shell::Event;
-use super::{Look, beside, big, card, page_head, parts_of, quiet, space, strong};
+use super::{
+    DRAWING, Look, beside, big, hero, page_head, parts_of, quiet, slot, space, strong, together,
+};
 
 pub fn page(look: &Look) -> View {
     let tab = look.state.space().tab();
@@ -21,12 +23,8 @@ pub fn page(look: &Look) -> View {
             let clean = look.state.clean();
             let items = clean.items().iter();
             let items = items.map(|item| KeyedView::new(item.junk.id(), one(look, item)));
-            let items = StackPanel::new()
-                .spacing(5.0)
-                .children_transitions([ThemeTransition::Entrance])
-                .keyed_children(items);
             parts.push(KeyedView::new("amount", amount(look, clean)));
-            parts.push(KeyedView::new("items", items));
+            parts.push(KeyedView::new("items", together(items)));
         }
         _ => parts.extend(space::parts(look, tab)),
     }
@@ -69,9 +67,7 @@ pub fn amount(look: &Look, clean: &Clean) -> View {
         .columns([GridLength::STAR, GridLength::Auto])
         .column_spacing(16.0)
         .children((texts, end));
-    card(StackPanel::new().spacing(14.0).children((head, bar(look, clean))))
-        .padding(Thickness::new(20.0, 14.0, 20.0, 18.0))
-        .into()
+    hero(look, StackPanel::new().spacing(14.0).children((head, bar(look, clean)))).into()
 }
 
 fn tone(junk: Junk) -> Color {
@@ -153,7 +149,7 @@ fn one(look: &Look, item: &Item) -> View {
         .on_is_checked_changed(look.context.callback(move |on: Option<bool>| {
             Event::State(Message::Clean(CleanMessage::Pick(junk, on == Some(true))))
         }))
-        .content(beside(drawing(junk), texts));
+        .content(beside(drawing(junk), DRAWING, texts));
     let amount = match item.amount {
         _ if item.busy => look.t("Limpiando…"),
         Amount::Measuring => "…".into(),
@@ -174,7 +170,7 @@ fn one(look: &Look, item: &Item) -> View {
         .grid_column(1)
         .vertical_alignment(VerticalAlignment::Center)
         .children((TextBlock::new().text(amount).font_size(13.0), dot));
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)

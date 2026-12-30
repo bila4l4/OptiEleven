@@ -13,6 +13,7 @@ use crate::check::fixes::startup;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
 use crate::fps::Drawn;
+use crate::fps::live::Rate;
 use crate::fps::record::{Plan, Stage};
 use crate::network::Adapter;
 use crate::programs::copies::{Back, Copy, Taken};
@@ -348,6 +349,14 @@ impl System for FakeSystem {
             }
         }
         Ok(self.drawn.clone())
+    }
+
+    fn live(&mut self, stop: &AtomicBool, say: &mut dyn FnMut(Vec<Rate>)) -> Result<()> {
+        while !stop.load(Relaxed) {
+            say(self.drawn.iter().map(|one| Rate { process: one.process, fps: one.fps }).collect());
+            std::thread::sleep(self.second);
+        }
+        Ok(())
     }
 }
 

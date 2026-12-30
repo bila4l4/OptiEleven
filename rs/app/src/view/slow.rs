@@ -4,7 +4,7 @@ use optieleven_app::guide::Advice;
 use optieleven_app::state::{Message, Page};
 use windows_reactor::*;
 
-use super::{Look, art, card, quiet, strong, title};
+use super::{DRAWING, Look, art, quiet, slot, strong, title, together};
 
 pub fn page(look: &Look) -> View {
     let back = Button::new()
@@ -21,7 +21,7 @@ pub fn page(look: &Look) -> View {
     let steps = left.into_iter().enumerate().map(|(index, (step, text))| {
         KeyedView::new(format!("{step:?}"), one(look, index + 1, step, text, first == Some(step)))
     });
-    let steps = StackPanel::new().spacing(10.0).keyed_children(steps);
+    let steps = together(steps);
     let mut parts = vec![
         KeyedView::new("back", back),
         KeyedView::new("title", texts),
@@ -81,7 +81,7 @@ fn one(look: &Look, number: usize, step: Advice, text: Option<String>, is_next: 
         .is_enabled(!is_done || step.spot().is_some())
         .content(look.t(step.button()));
     let drawing: View =
-        if look.narrow { Border::new().into() } else { art(step.drawing(), 44.0).into() };
+        if look.narrow { Border::new().into() } else { art(step.drawing(), DRAWING).into() };
     let end = Border::new().vertical_alignment(VerticalAlignment::Center).content(button);
     let grid = Grid::new().column_spacing(16.0);
     let grid = if look.narrow {
@@ -105,5 +105,5 @@ fn one(look: &Look, number: usize, step: Advice, text: Option<String>, is_next: 
                 end.grid_column(3),
             ))
     };
-    card(grid).corner_radius(12.0).padding(Thickness::new(18.0, 14.0, 18.0, 14.0)).into()
+    slot(grid).into()
 }

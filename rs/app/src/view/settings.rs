@@ -4,7 +4,7 @@ use optieleven_app::check::{Brain, CheckMessage};
 use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
 use optieleven_app::profile::{ProfileMessage, Restore};
-use optieleven_app::state::{Accent, Message, Row, Theme};
+use optieleven_app::state::{Accent, Message, OurPage, Row, Theme};
 use optieleven_app::tray::TrayMessage;
 use optieleven_app::updates::{Around, News, UpdateMessage};
 use optieleven_core::check::ai::Model;
@@ -13,7 +13,7 @@ use windows_reactor::*;
 
 use super::optimize::end;
 use super::shell::Event;
-use super::{Look, beside, card, page_head, quiet, strong};
+use super::{DRAWING, Look, beside, page_head, quiet, slot, strong, together};
 
 const THEMES: [(Theme, &str); 3] =
     [(Theme::System, "Como Windows"), (Theme::Light, "Claro"), (Theme::Dark, "Oscuro")];
@@ -28,7 +28,7 @@ pub fn page(look: &Look) -> View {
     let accent = ACCENTS.iter().position(|(accent, _)| *accent == settings.accent);
     let languages = LANGUAGE_NAMES.map(str::to_string).to_vec();
     let language = LANGUAGES.iter().position(|code| *code == look.state.words().language());
-    let looks = StackPanel::new().spacing(5.0).children((
+    let looks = rows([
         choice(look, "palette", ["Tema", "Claro u oscuro."], themes, theme, |i| {
             Message::Theme(THEMES[i].0)
         }),
@@ -43,48 +43,47 @@ pub fn page(look: &Look) -> View {
         choice(look, "globe", ["Idioma", "Cambia al momento."], languages, language, |i| {
             Message::Language(LANGUAGES[i].into())
         }),
-    ));
-    let internet = StackPanel::new().spacing(5.0).children((
-        group(look, "Internet"),
-        steam(look),
-        virustotal(look),
-        claude(look),
-        ai(look),
-    ));
-    let copies = StackPanel::new().spacing(5.0).children((
-        group(look, "Copias"),
-        point(look),
-        profile(look),
-        folder(look),
-    ));
-    let icon = StackPanel::new().spacing(5.0).children((
-        group(look, "Siempre a mano"),
-        small(look),
-        super::tools::bar(look),
-        keys(look),
-        low_memory(look),
-        starts(look),
-    ));
-    let mut parts = vec![
-        KeyedView::new("name", group(look, "OptiEleven")),
-        KeyedView::new("version", version(look)),
-    ];
+    ]);
+    let internet =
+        part(look, "Internet", rows([steam(look), virustotal(look), claude(look), ai(look)]));
+    let copies = part(look, "Copias", rows([point(look), profile(look), folder(look)]));
+    let mut icon =
+        vec![KeyedView::new("small", small(look)), KeyedView::new("bar", super::tools::bar(look))];
+    icon.extend(super::tools::meter(look));
+    icon.extend([
+        KeyedView::new("keys", keys(look)),
+        KeyedView::new("low-memory", low_memory(look)),
+        KeyedView::new("starts", starts(look)),
+    ]);
+    let icon = part(look, "Siempre a mano", together(icon));
+    let mut parts = vec![KeyedView::new("version", version(look))];
     if let Some(around) = look.state.updates().around() {
         parts.push(KeyedView::new("updates", updates(look, around)));
         if around.installed {
             parts.push(KeyedView::new("asks", asks(look, around)));
         }
     }
-    let own = StackPanel::new().spacing(5.0).keyed_children(parts);
-    let advanced =
-        StackPanel::new().spacing(5.0).children((group(look, "Avanzado"), details(look)));
+    parts.push(KeyedView::new("opinion", ours(look, OurPage::Opinions)));
+    parts.push(KeyedView::new("project", ours(look, OurPage::Project)));
+    let own = part(look, "OptiEleven", together(parts));
+    let advanced = part(look, "Avanzado", rows([details(look)]));
     StackPanel::new()
         .spacing(16.0)
         .children((page_head(look), looks, icon, internet, copies, own, advanced))
         .into()
 }
 
-fn group(look: &Look, name: &str) -> TextBlock {
+/// The ones that are always there.
+fn rows(all: impl IntoIterator<Item = View>) -> Border {
+    together(all.into_iter().enumerate().map(|(i, row)| KeyedView::new(i.to_string(), row)))
+}
+
+/// Rows with a name over them.
+fn part(look: &Look, name: &str, rows: Border) -> StackPanel {
+    StackPanel::new().spacing(6.0).children((heading(look, name), rows))
+}
+
+fn heading(look: &Look, name: &str) -> TextBlock {
     strong(look.t(name))
         .automation_heading_level(AutomationHeadingLevel::Level2)
         .margin(Thickness::new(0.0, 6.0, 0.0, 2.0))
@@ -105,16 +104,15 @@ pub fn line_named(drawing: &str, name: String, more: String, end: impl Into<View
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(texts);
-    let texts = beside(drawing, texts);
+    let texts = beside(drawing, DRAWING, texts);
     let end =
         Border::new().vertical_alignment(VerticalAlignment::Center).grid_column(1).content(end);
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, end)),
     )
-    .min_height(64.0)
     .into()
 }
 
@@ -158,6 +156,23 @@ fn folder(look: &Look) -> View {
         .on_click(look.does(Message::Profile(ProfileMessage::Folder)))
         .content(look.t("Abrir carpeta"));
     line(look, "folder", "Carpeta de OptiEleven", look.t("Tus preferencias y tus medidas."), button)
+}
+
+/// A page of the project, that opens in the browser.
+fn ours(look: &Look, page: OurPage) -> View {
+    let (drawing, id, name, more) = match page {
+        OurPage::Opinions => ("chat", "opinion", "Dar tu opinión", "Qué te gusta y qué falta."),
+        OurPage::Project => {
+            ("code", "project", "Ver el proyecto en GitHub", "El código y las versiones.")
+        }
+    };
+    let button = Button::new()
+        .automation_id(id)
+        .automation_name(look.t(name))
+        .on_click(look.does(Message::Browse(page)))
+        .content(look.t("Abrir"))
+        .tooltip(look.t("Se abre en el navegador."));
+    line(look, drawing, name, look.t(more), button)
 }
 
 fn version(look: &Look) -> View {
@@ -266,7 +281,7 @@ pub fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Mes
         .into()
 }
 
-fn choice(
+pub fn choice(
     look: &Look,
     drawing: &str,
     [name, more]: [&str; 2],
@@ -278,7 +293,7 @@ fn choice(
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t(name)), quiet(look.t(more))));
-    let texts = beside(drawing, texts);
+    let texts = beside(drawing, DRAWING, texts);
     let picked = look.context.callback(move |i: Option<usize>| match i {
         Some(i) if Some(i) != now => Event::State(pick(i)),
         _ => Event::Nothing,
@@ -291,13 +306,12 @@ fn choice(
         .min_width(190.0)
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1);
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, list)),
     )
-    .min_height(64.0)
     .into()
 }
 
@@ -309,7 +323,7 @@ fn claude(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t("Clave de Claude")), quiet(look.t(more))));
-    let texts = beside("magic_wand", texts);
+    let texts = beside("magic_wand", DRAWING, texts);
     let mut parts = Vec::new();
     if has {
         let now = Model::ALL.iter().position(|model| *model == look.state.settings().model);
@@ -341,13 +355,12 @@ fn claude(look: &Look) -> View {
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1)
         .keyed_children(parts);
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, parts)),
     )
-    .min_height(64.0)
     .into()
 }
 
@@ -363,7 +376,7 @@ fn ai(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t("Enviar el informe a la IA")), quiet(look.t(more))));
-    let texts = beside("chat", texts);
+    let texts = beside("chat", DRAWING, texts);
     let mut parts = vec![KeyedView::new("texts", texts)];
     if yes {
         let button = Button::new()
@@ -373,13 +386,12 @@ fn ai(look: &Look) -> View {
             .grid_column(1);
         parts.push(KeyedView::new("ask", button));
     }
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .keyed_children(parts),
     )
-    .min_height(64.0)
     .into()
 }
 
@@ -392,7 +404,7 @@ fn steam(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(name.clone()), quiet(look.t(more))));
-    let texts = beside("video_game", texts);
+    let texts = beside("video_game", DRAWING, texts);
     let switch = ToggleSwitch::new()
         .is_on(look.state.games().allowed())
         .on_content("")
@@ -406,13 +418,12 @@ fn steam(look: &Look) -> View {
         )
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1);
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, switch)),
     )
-    .min_height(64.0)
     .into()
 }
 
@@ -424,7 +435,7 @@ fn virustotal(look: &Look) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .children((strong(look.t("Clave de VirusTotal")), quiet(look.t(more))));
-    let texts = beside("shield", texts);
+    let texts = beside("shield", DRAWING, texts);
     let (word, does) =
         if has { ("Quitar", FileMessage::ForgetKey) } else { ("Añadir", FileMessage::WantKey) };
     let button = Button::new()
@@ -434,12 +445,11 @@ fn virustotal(look: &Look) -> View {
         .content(look.t(word))
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1);
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)
             .children((texts, button)),
     )
-    .min_height(64.0)
     .into()
 }

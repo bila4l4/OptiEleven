@@ -59,6 +59,8 @@ pub struct Shared {
     pub session: Mutex<Option<PathBuf>>,
 }
 
+const FREED: u64 = 870 << 20;
+
 pub struct DemoHands {
     pace: Duration,
     cleaned: Mutex<BTreeSet<Junk>>,
@@ -72,6 +74,8 @@ pub struct DemoHands {
     measures: Mutex<Vec<Measure>>,
     /// So that the numbers that come and go are not always the same.
     beat: AtomicU64,
+    /// The memory that was given back: it is seen in what is free.
+    freed: AtomicU64,
     starts: AtomicBool,
     /// The programs that are open, with what they use.
     open: Mutex<Vec<Open>>,
@@ -89,6 +93,7 @@ impl DemoHands {
             open: Mutex::new(open_programs()),
             pace,
             cleaned: Mutex::default(),
+            freed: AtomicU64::new(0),
             programs: programs(pace, true),
             windows,
             apps,
@@ -869,7 +874,8 @@ impl Hands for DemoHands {
 
     fn free(&self) -> u64 {
         std::thread::sleep(self.pace * 2);
-        870 << 20
+        self.freed.store(FREED, Relaxed);
+        FREED
     }
 
     fn measures(&self) -> Vec<Measure> {
@@ -930,7 +936,10 @@ impl Hands for DemoHands {
                     busy: Some(38.0 + wave(0.6, 17.0)),
                     heat: Some(52 + turn % 4),
                 }),
-                memory: Memory { total: 16 * GB, free: 7 * GB - u64::from(turn % 5) * GB / 10 },
+                memory: Memory {
+                    total: 16 * GB,
+                    free: 7 * GB - u64::from(turn % 5) * GB / 10 + self.freed.load(Relaxed),
+                },
                 disk: Some(Disk { letter: 'C', free: 212 * GB, size: 931 * GB }),
             });
             for _ in 0..30 {

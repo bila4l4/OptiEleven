@@ -39,6 +39,22 @@ pub enum Stage {
     Record,
 }
 
+pub(super) fn could_not() -> Error {
+    Error::new("PresentMon no pudo medir. Cierra otros programas que midan FPS y prueba otra vez.")
+}
+
+/// While it is open here, nobody can write, move or delete it: what runs is what was looked at.
+pub(super) fn hold(program: &Path) -> Result<File> {
+    let held = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ.0).open(program).map_err(
+        |_| Error::new("Falta PresentMon, el programa que mide. Instala OptiEleven otra vez."),
+    )?;
+    let seen = fingerprint(program, &|| false).map_err(|_| could_not())?;
+    if seen.sha256 != FINGERPRINT {
+        return Err(Error::new("El PresentMon que hay no es el de Intel, y no se ha usado."));
+    }
+    Ok(held)
+}
+
 /// Empty: it was stopped, or nothing was drawn. `left`: the stage and its seconds to go, each time that they change.
 pub fn record(
     program: &Path,
@@ -47,19 +63,7 @@ pub fn record(
     stop: &AtomicBool,
     left: &mut dyn FnMut(Stage, u32),
 ) -> Result<Vec<Drawn>> {
-    let could_not = || {
-        Error::new(
-            "PresentMon no pudo medir. Cierra otros programas que midan FPS y prueba otra vez.",
-        )
-    };
-    // while it is open here, nobody can write, move or delete it: what runs is what was looked at
-    let _held = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ.0).open(program).map_err(
-        |_| Error::new("Falta PresentMon, el programa que mide. Instala OptiEleven otra vez."),
-    )?;
-    let seen = fingerprint(program, &|| false).map_err(|_| could_not())?;
-    if seen.sha256 != FINGERPRINT {
-        return Err(Error::new("El PresentMon que hay no es el de Intel, y no se ha usado."));
-    }
+    let _held = hold(program)?;
     let _ = std::fs::remove_file(csv);
     let file = csv.to_string_lossy();
     let seconds = [plan.wait.to_string(), plan.record.to_string()];
@@ -80,13 +84,14 @@ pub fn record(
             &seconds[1],
             "--terminate_after_timed",
         ],
+        Stdio::null(),
     )
     .map_err(|_| could_not())?;
     let ended = wait(&mut child, plan, stop, left);
     if ended.is_none() {
         // killed, it would leave its session open in Windows: it is asked to close it
         if let Ok(mut other) =
-            run(program, &["--session_name", NAME, "--terminate_existing_session"])
+            run(program, &["--session_name", NAME, "--terminate_existing_session"], Stdio::null())
         {
             until(&mut other, Duration::from_secs(10));
         }
@@ -105,10 +110,10 @@ pub fn record(
     drawn
 }
 
-fn run(program: &Path, arguments: &[&str]) -> std::io::Result<Child> {
+pub(super) fn run(program: &Path, arguments: &[&str], out: Stdio) -> std::io::Result<Child> {
     let mut command = Command::new(program);
     command.args(arguments).creation_flags(CREATE_NO_WINDOW.0);
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
+    command.stdin(Stdio::null()).stdout(out).stderr(Stdio::null()).spawn()
 }
 
 /// If it went well. `None`: it was stopped, or it does not end.
@@ -143,7 +148,7 @@ fn wait(
 }
 
 /// It ends by itself in that time, or it is ended.
-fn until(child: &mut Child, limit: Duration) {
+pub(super) fn until(child: &mut Child, limit: Duration) {
     let start = Instant::now();
     while start.elapsed() < limit {
         if !matches!(child.try_wait(), Ok(None)) {

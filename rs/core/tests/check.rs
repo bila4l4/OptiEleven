@@ -5,6 +5,7 @@ use std::path::Path;
 use optieleven_core::check::events::{self, Event};
 use optieleven_core::check::facts::*;
 use optieleven_core::check::rules::{DefenderJob, Fix, Level, Part, Place, Report, rated, report};
+use optieleven_core::check::tries::{Try, failed};
 use optieleven_core::check::{odd, startup};
 use optieleven_core::words::Words;
 
@@ -36,7 +37,7 @@ fn tower() -> Facts {
         crashes: Some(Crashes::default()),
         antivirus: Some(Antivirus { defender: true, ..Antivirus::default() }),
         firewall: Some(true),
-        updates: Some(Updates { days: 9, restart: false }),
+        updates: Some(Updates { days: 9, restart: false, failed: None }),
         days_on: Some(1),
         startup: Some(Vec::new()),
         odd: Some(Vec::new()),
@@ -226,7 +227,7 @@ fn slow_memory_and_the_cable_in_the_board() {
 fn an_old_windows_with_the_disk_full() {
     let mut facts = tower();
     facts.windows.as_mut().unwrap().build = 22631;
-    facts.updates = Some(Updates { days: 200, restart: false });
+    facts.updates = Some(Updates { days: 200, restart: false, failed: None });
     let disk = &mut facts.disks.as_mut().unwrap()[0];
     disk.hard = true;
     disk.volumes[0].free = 3 * GB;
@@ -285,11 +286,11 @@ fn an_old_list_of_threats() {
 #[test]
 fn updates() {
     let mut facts = tower();
-    facts.updates = Some(Updates { days: 44, restart: false });
+    facts.updates = Some(Updates { days: 44, restart: false, failed: None });
     assert_eq!(wrong(&facts), []);
-    facts.updates = Some(Updates { days: 45, restart: false });
+    facts.updates = Some(Updates { days: 45, restart: false, failed: None });
     only(&facts, "updates", Risk);
-    facts.updates = Some(Updates { days: 2, restart: true });
+    facts.updates = Some(Updates { days: 2, restart: true, failed: None });
     facts.days_on = Some(6);
     assert_eq!(wrong(&facts), []);
     facts.days_on = Some(7);
@@ -701,4 +702,36 @@ fn this_pc() {
     parts.sort_unstable();
     let all = [Part::Cpu, Part::Ram, Part::Gpu, Part::Disk(0), Part::Screen, Part::Windows];
     assert_eq!(parts, all, "each one once");
+}
+
+#[test]
+fn an_update_that_does_not_go_in() {
+    let one = |title: &str, day: f64, ok: bool| Try {
+        title: title.into(),
+        day,
+        ok,
+        code: if ok { 0 } else { 0x800f_081f_u32.cast_signed() },
+    };
+    let (windows, net) = ("2026-12 Windows 11 (KB5135566)", "2026-12 .NET (KB5134444)");
+    let today = 100.0;
+    let bad = failed(&[one(windows, 98.5, false)], today).unwrap();
+    assert_eq!((&*bad.name, &*bad.code), ("KB5135566", "0x800f081f"));
+    // another one, minutes later, is not the answer
+    assert!(failed(&[one(windows, 98.5, false), one(net, 98.6, true)], today).is_some());
+    // it went in the second time, or a newer one did
+    assert_eq!(failed(&[one(windows, 98.6, true), one(windows, 98.5, false)], today), None);
+    assert_eq!(failed(&[one(windows, 96.0, false), one(net, 99.0, true)], today), None);
+    // it had gone in, and now it does not
+    assert!(failed(&[one(windows, 97.0, true), one(windows, 98.5, false)], today).is_some());
+    // long ago, or without a number to look for
+    assert_eq!(failed(&[one(windows, 60.0, false)], today), None);
+    assert_eq!(failed(&[one("KBasic", 99.0, false)], today), None);
+
+    let mut facts = tower();
+    let updates = |restart| Updates { days: 20, restart, failed: Some(bad.clone()) };
+    facts.updates = Some(updates(false));
+    only(&facts, "updates", Better);
+    // it can be the one that waits for the restart
+    facts.updates = Some(updates(true));
+    assert_eq!(wrong(&facts), []);
 }

@@ -182,12 +182,22 @@ pub struct Antivirus {
     pub other: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Updates {
     /// Since the last one that was installed.
     pub days: u32,
     /// One waits for a restart.
     pub restart: bool,
+    /// The one that was tried and did not go in.
+    pub failed: Option<Failed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failed {
+    /// `KB5135566`.
+    pub name: String,
+    /// `0x800f081f`.
+    pub code: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

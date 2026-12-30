@@ -13,7 +13,7 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::engine::Change;
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
-use optieleven_core::icon::of_2_9;
+use optieleven_core::icon::{Corner, of_2_9};
 use optieleven_core::link::{Event, Request};
 use optieleven_core::repair::Repair;
 use optieleven_core::repair::crashes::Crash;
@@ -199,6 +199,8 @@ pub enum Message {
     Openings(Vec<Opening>),
     /// A page of Windows.
     Open(Place),
+    /// One of our pages, in the browser.
+    Browse(OurPage),
     Go(Page),
     Pick(Tab),
     Search(String),
@@ -212,6 +214,8 @@ pub enum Message {
     UndoNotice,
     CloseNotice,
     UndoEntry(String),
+    CopyHistory,
+    HistoryCopied(bool),
     Theme(Theme),
     Accent(Accent),
     Language(String),
@@ -390,6 +394,23 @@ impl Suggestion {
     }
 }
 
+/// What the person can open of the project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OurPage {
+    /// Where people say what they think.
+    Opinions,
+    Project,
+}
+
+impl OurPage {
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::Opinions => "https://github.com/bila4l4/OptiEleven/discussions",
+            Self::Project => "https://github.com/bila4l4/OptiEleven",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Day {
     /// `2026-12-28`.
@@ -451,6 +472,10 @@ pub struct Settings {
     pub keys: bool,
     /// The floating bar. This one and the next two are of the icon too.
     pub bar: bool,
+    /// The one over the games, with the images of each second, and where.
+    pub meter: bool,
+    pub meter_fps: bool,
+    pub meter_corner: Corner,
     /// The windows that open by themselves are noted, and the ones that the person chose are closed.
     pub popups: bool,
     /// The person wants to know when another app opens the web pages, the PDF files...
@@ -496,6 +521,9 @@ impl Settings {
             low_memory: of_2_9(folder, "auto.txt"),
             keys: of_2_9(folder, "keys.txt"),
             bar: false,
+            meter: false,
+            meter_fps: true,
+            meter_corner: Corner::default(),
             popups: false,
             defaults: false,
         }
@@ -556,6 +584,7 @@ pub struct State {
     home: Home,
     guide: Guide,
     parts: Parts,
+    copied: Option<bool>,
     tray: Tray,
     boost: Boost,
     updates: Updates,
@@ -584,6 +613,7 @@ impl State {
             home: Home::default(),
             guide: Guide::default(),
             parts: Parts::default(),
+            copied: None,
             tray: Tray::default(),
             boost: Boost::default(),
             updates: Updates::default(),
@@ -1034,6 +1064,34 @@ impl State {
         days
     }
 
+    /// If the history was copied, since the person came to its page.
+    pub fn copied(&self) -> Option<bool> {
+        self.copied
+    }
+
+    /// To paste it when asking for help. Without the name of the folder of the person, that a path can have.
+    fn history_text(&self) -> String {
+        const MOST: usize = 200;
+        let mut text = format!("OptiEleven {}\r\n", env!("CARGO_PKG_VERSION"));
+        let mut left = MOST;
+        for day in self.history() {
+            if left == 0 {
+                break;
+            }
+            text += &format!("\r\n{}\r\n", day.date);
+            for line in day.entries.iter().take(left) {
+                let what = self.t(if line.ok { line.action } else { "No se pudo" });
+                text += &format!("{} · {} · {what}", line.time, line.name);
+                if let Some(error) = &line.error {
+                    text += &format!(" · {error}");
+                }
+                text += "\r\n";
+            }
+            left -= left.min(day.entries.len());
+        }
+        without_person(&text)
+    }
+
     fn told(&self, changes: &[Change]) -> Vec<String> {
         let shown = if self.settings.details { changes } else { &[] };
         let one = |c: &Change| {
@@ -1178,6 +1236,7 @@ impl State {
             Message::Tools(message) => return self.of_tools(message),
             Message::Play(message) => return self.of_play(message),
             Message::Open(place) => return vec![Order::Check(CheckOrder::Open(place))],
+            Message::Browse(page) => return vec![Order::Check(CheckOrder::Browse(page.url()))],
             Message::Openings(all) => {
                 for one in &all {
                     let row = self.rows.entry(opening_id(one)).or_default();
@@ -1188,6 +1247,7 @@ impl State {
                 self.openings = Some(all);
             }
             Message::Go(page) => {
+                self.copied = None;
                 self.page = page;
                 self.only = None;
                 self.guide.leave();
@@ -1230,6 +1290,10 @@ impl State {
             }
             Message::CloseNotice => self.notice = None,
             Message::UndoEntry(id) => return self.switch(id, false),
+            Message::CopyHistory => {
+                return vec![Order::Hand(HandOrder::CopyHistory(self.history_text()))];
+            }
+            Message::HistoryCopied(done) => self.copied = Some(done),
             Message::Theme(theme) => {
                 self.settings.theme = theme;
                 return self.save();
@@ -1350,12 +1414,18 @@ impl State {
         let mut orders = Vec::new();
         let kept = match message {
             ToolMessage::Bar(on) => Some((&mut self.settings.bar, on)),
+            ToolMessage::Meter(on) => Some((&mut self.settings.meter, on)),
+            ToolMessage::MeterFps(on) => Some((&mut self.settings.meter_fps, on)),
             ToolMessage::WatchPopups(on) => Some((&mut self.settings.popups, on)),
             ToolMessage::WatchDefaults(on) => Some((&mut self.settings.defaults, on)),
             _ => None,
         };
         if let Some((kept, on)) = kept {
             *kept = on;
+            orders = self.save();
+        }
+        if let ToolMessage::MeterCorner(corner) = message {
+            self.settings.meter_corner = corner;
             orders = self.save();
         }
         if let ToolMessage::Failed(tool) = message {
@@ -2046,6 +2116,8 @@ impl State {
                 let orders = self.play.heard(event);
                 return self.do_play(orders);
             }
+            // of the meter, that has its own connection
+            Event::Rates { .. } => {}
             Event::Left { .. } | Event::Drew { .. } => {
                 let orders = self.play.heard(event);
                 return self.do_play(orders);
@@ -2300,4 +2372,28 @@ fn do_updates(all: Vec<Do>) -> Vec<Order> {
         Do::Ask(request) => Order::Send(request),
     };
     all.into_iter().map(order).collect()
+}
+
+/// `C:\Users\Ana\x` is `C:\Users\…\x`, in any letter case and also with the other bar.
+fn without_person(text: &str) -> String {
+    const FOLDER: &str = "users";
+    let is_bar = |c: char| c == '\\' || c == '/';
+    let small = text.to_ascii_lowercase();
+    let (mut out, mut from) = (String::new(), 0);
+    for (at, _) in small.match_indices(FOLDER) {
+        let name = at + FOLDER.len() + 1;
+        let is_folder = at > from
+            && text[..at].ends_with(is_bar)
+            && text[at + FOLDER.len()..].starts_with(is_bar);
+        if !is_folder {
+            continue;
+        }
+        // in some errors the bars are written twice
+        let name = name + text[name..].len() - text[name..].trim_start_matches(is_bar).len();
+        let end = text[name..].find(|c| is_bar(c) || matches!(c, '"' | '\r' | '\n' | '|'));
+        out += &text[from..name];
+        out += "…";
+        from = end.map_or(text.len(), |end| name + end);
+    }
+    out + &text[from..]
 }

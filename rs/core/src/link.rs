@@ -15,6 +15,7 @@ use crate::check::facts::From;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
 use crate::fps::Drawn;
+use crate::fps::live::Rate;
 use crate::fps::record::Stage;
 use crate::network::dns::Dns;
 use crate::programs::Change;
@@ -99,7 +100,9 @@ pub enum Request {
     Resume,
     /// The images that the game draws.
     Measure,
-    /// Ends the measure. It has no answer of its own.
+    /// The images of each second for the meter, until it is stopped.
+    Live,
+    /// Ends the measure or the meter. It has no answer of its own.
     Stop,
     /// The newest version of OptiEleven, beside this one. It is the administrator program who looks for it.
     Update,
@@ -148,6 +151,10 @@ pub enum Event {
         ending: Ending,
     },
     /// How the measure goes: the seconds to go.
+    /// What each program drew in the last second.
+    Rates {
+        all: Vec<Rate>,
+    },
     Left {
         stage: Stage,
         seconds: u32,

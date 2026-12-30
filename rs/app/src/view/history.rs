@@ -5,7 +5,7 @@ use optieleven_app::state::{Day, Line, Message};
 use optieleven_app::this_pc::long_date;
 use windows_reactor::*;
 
-use super::{Look, beside, card, page_head, quiet, strong, technical};
+use super::{DRAWING, Look, beside, page_head, quiet, slot, strong, technical, together};
 
 pub fn page(look: &Look) -> View {
     let days = look.state.history();
@@ -13,6 +13,21 @@ pub fn page(look: &Look) -> View {
     if days.is_empty() {
         let text = look.t("Aquí verás cada cambio, y podrás deshacerlo.");
         parts.push(KeyedView::new("none", quiet(text)));
+    }
+    if !days.is_empty() {
+        let copy = Button::new()
+            .automation_id("copy-history")
+            .on_click(look.does(Message::CopyHistory))
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .content(look.t(match look.state.copied() {
+                Some(true) => "Copiado",
+                Some(false) => "No se pudo",
+                None => "Copiar",
+            }))
+            .tooltip(
+                look.t("Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario."),
+            );
+        parts.push(KeyedView::new("copy", copy));
     }
     for day in &days {
         parts.push(KeyedView::new(day.date.clone(), one_day(look, day)));
@@ -25,10 +40,7 @@ fn one_day(look: &Look, day: &Day) -> View {
     let heading = strong(date).automation_heading_level(AutomationHeadingLevel::Level2);
     let lines = day.entries.iter().enumerate();
     let lines = lines.map(|(i, line)| KeyedView::new(day.entries.len() - i, one(look, line)));
-    StackPanel::new()
-        .spacing(6.0)
-        .children((heading, StackPanel::new().spacing(5.0).keyed_children(lines)))
-        .into()
+    StackPanel::new().spacing(6.0).children((heading, together(lines))).into()
 }
 
 /// The drawing of its setting, or else the one of the page where it is done.
@@ -58,7 +70,7 @@ fn one(look: &Look, line: &Line) -> View {
         .spacing(1.0)
         .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(texts);
-    let texts = beside(of_line(line), texts);
+    let texts = beside(of_line(line), DRAWING, texts);
     let end: View = if line.can_undo {
         Button::new()
             .on_click(look.does(Message::UndoEntry(line.id.clone())))
@@ -70,7 +82,7 @@ fn one(look: &Look, line: &Line) -> View {
     } else {
         Border::new().into()
     };
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::STAR, GridLength::Auto])
             .column_spacing(16.0)

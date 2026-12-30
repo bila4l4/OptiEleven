@@ -19,7 +19,7 @@ use windows::Win32::System::EventLog::{
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::UpdateAgent::{
-    ISystemInformation, IUpdateSession, SystemInformation, UpdateSession, orcSucceeded,
+    ISystemInformation, IUpdateSession, SystemInformation, UpdateSession, orcFailed, orcSucceeded,
 };
 use windows::Win32::UI::Shell::{
     FOLDERID_CommonStartup, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
@@ -33,6 +33,7 @@ use super::fixes::{is_on, program};
 use super::odd::{self, Folders};
 use super::read::{exists, is, number, today, value, windows_folder, word};
 use super::startup;
+use super::tries::{Try, failed};
 use crate::files::answer::Signature;
 use crate::files::defender;
 use crate::files::signature::signature;
@@ -175,16 +176,27 @@ pub(super) fn updates() -> Option<Updates> {
         let search = session.CreateUpdateSearcher().ok()?;
         let count = search.GetTotalHistoryCount().ok()?.min(HISTORY_MOST);
         let mut days = Vec::new();
+        let mut tries = Vec::new();
         if count > 0 {
             let history = search.QueryHistory(0, count).ok()?;
             for index in 0..count {
                 let Ok(one) = history.get_Item(index) else { continue };
-                if one.ResultCode().is_ok_and(|code| code == orcSucceeded)
-                    && let (Ok(title), Ok(date)) = (one.Title(), one.Date())
-                    && is_of_windows(&String::from_utf16_lossy(&title))
-                {
-                    // the dates of OLE start on 1899-12-30
-                    days.push((date - 25_569.0) as u32);
+                let (Ok(result), Ok(title), Ok(date)) = (one.ResultCode(), one.Title(), one.Date())
+                else {
+                    continue;
+                };
+                let title = String::from_utf16_lossy(&title);
+                if !is_of_windows(&title) {
+                    continue;
+                }
+                // the dates of OLE start on 1899-12-30
+                let day = date - 25_569.0;
+                if result == orcSucceeded {
+                    days.push(day as u32);
+                }
+                if [orcSucceeded, orcFailed].contains(&result) {
+                    let code = one.HResult().unwrap_or(0);
+                    tries.push(Try { title, day, ok: result == orcSucceeded, code });
                 }
             }
         }
@@ -196,6 +208,7 @@ pub(super) fn updates() -> Option<Updates> {
         Some(Updates {
             days: today().saturating_sub(last),
             restart: restart.is_ok_and(|restart| restart.as_bool()),
+            failed: failed(&tries, f64::from(today())),
         })
     }
 }

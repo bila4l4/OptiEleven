@@ -1,5 +1,6 @@
 //! What the PC is made of. It only reads, and needs no administrator. What Windows does not say stays empty.
 
+use windows::Win32::Foundation::TBS_E_TPM_NOT_FOUND;
 use windows::Win32::Foundation::{ERROR_SUCCESS, HLOCAL, LocalFree};
 use windows::Win32::System::Power::{PowerGetActiveScheme, PowerReadFriendlyName};
 use windows::Win32::System::TpmBaseServices::{TPM_DEVICE_INFO, Tbsi_GetDeviceInfo};
@@ -24,7 +25,7 @@ pub struct Sheet {
     pub memory: Vec<Module>,
     pub disks: Vec<Disk>,
     pub secure_boot: Option<bool>,
-    /// `2.0`. Empty: it has none, or Windows does not say.
+    /// `2.0`. `–`: it has none, or it is off. Empty: Windows does not say.
     pub tpm: String,
     /// The security that runs beside Windows, which takes a bit of speed.
     pub isolation: Option<bool>,
@@ -237,6 +238,7 @@ fn tpm() -> String {
     match (answer, info.tpmVersion) {
         (0, 1) => "1.2".into(),
         (0, 2) => "2.0".into(),
+        (code, _) if code == TBS_E_TPM_NOT_FOUND.0.cast_unsigned() => "–".into(),
         _ => String::new(),
     }
 }

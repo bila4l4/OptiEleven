@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+use optieleven_bar::moment::{self, Moment};
 use optieleven_bar::{Bar, Button, Place, Said};
 use optieleven_core::folders::Folders;
 use optieleven_core::icon::{Screen, Wants, Watch, set_start, starts, startup_folder};
@@ -19,7 +20,8 @@ use optieleven_core::install::{Ended, is_installed};
 use optieleven_core::live::memory;
 use optieleven_core::ours::{self, Lock};
 use optieleven_core::real::{RealSystem, system_folder};
-use optieleven_core::session::person::trim;
+use optieleven_core::session::person;
+use optieleven_core::size::growing;
 use optieleven_core::tools::defaults::{self, Kept, Kind};
 use optieleven_core::tools::toolbox::Tool;
 use optieleven_core::words::{Words, language, windows_language};
@@ -60,6 +62,7 @@ struct Tray {
     /// Windows sends it when the taskbar starts again, without any icon.
     taskbar: u32,
     changed: u32,
+    freed: u32,
     popups: Option<Popups>,
     /// With what it says of each button.
     bar: Option<(Bar, [String; 3])>,
@@ -179,6 +182,8 @@ unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM
                 tray.add();
             } else if message == tray.changed {
                 tray.read();
+            } else if message == tray.freed {
+                tray.show_freed(w.0 as u64);
             }
         }),
     }
@@ -219,7 +224,7 @@ fn ask(window: HWND, x: i32, y: i32) {
             }
         }
         Some(Choice::Exit) => {
-            for title in [ours::SMALL, ours::WINDOW] {
+            for title in [ours::SMALL, ours::WINDOW, ours::METER] {
                 if let Some(window) = ours::find(title) {
                     window.close();
                 }
@@ -257,6 +262,7 @@ impl Tray {
             since: Instant::now(),
             taskbar,
             changed: ours::changed(),
+            freed: ours::freed(),
             popups: None,
             bar: None,
             about: None,
@@ -278,6 +284,10 @@ impl Tray {
         }
         self.start_popups();
         self.start_bar();
+        // it reads the preferences by itself, and leaves when it is not wanted. If there is one, the new one leaves
+        if self.wants.meter && ours::find(ours::METER).is_none() {
+            open(&["--meter"]);
+        }
         self.look_at_defaults();
     }
 
@@ -328,7 +338,8 @@ impl Tray {
             .and_then(|text| serde_json::from_str(&text).ok());
         let say = move |said| match said {
             Said::Pressed(Button::Free) => {
-                std::thread::spawn(trim);
+                // `spawn` would end the icon when there is no memory for a thread, and that is when this is pressed
+                let _ = std::thread::Builder::new().spawn(|| ours::tell_freed(person::free()));
             }
             Said::Pressed(Button::Cut) => {
                 Tool::Cut.open();
@@ -447,8 +458,36 @@ impl Tray {
         }
         if self.watch.is_due(used(), Screen::now(), self.since.elapsed()) {
             // it looks at every program: the menu does not wait for that
-            std::thread::spawn(trim);
+            let _ = std::thread::Builder::new().spawn(|| {
+                // nobody asked for it: only what is worth a look
+                let bytes = person::free();
+                if bytes >= 200 << 20 {
+                    ours::tell_freed(bytes);
+                }
+            });
         }
+    }
+
+    /// Not over a game, a video or a presentation.
+    fn show_freed(&self, bytes: u64) {
+        if Screen::now() == Screen::Busy {
+            return;
+        }
+        let now = memory();
+        // so little comes and goes by itself: how much there is says more
+        let (bytes, label) = if bytes < 50_000_000 {
+            (now.free, "Memoria libre ahora")
+        } else {
+            (bytes.min(now.total), "Memoria liberada")
+        };
+        let language = self.words.language();
+        moment::show(Moment {
+            number: Box::new(move |part| growing(bytes, part.into(), language)),
+            label: self.words.t(label),
+            right_to_left: self.words.right_to_left(),
+            light: None,
+            still: false,
+        });
     }
 
     fn leave(&self) {

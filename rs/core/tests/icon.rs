@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use optieleven_core::fake::FakeSystem;
-use optieleven_core::icon::{LINK, Screen, Wants, Watch, set_start, starts};
+use optieleven_core::icon::{Corner, LINK, Screen, Wants, Watch, set_start, starts};
 use optieleven_core::ours::{Lock, find};
 use optieleven_core::programs::run::target;
 
@@ -14,6 +14,22 @@ fn the_icon_reads_what_the_window_saved() {
     std::fs::write(folder.path().join("settings.json"), text).unwrap();
     let wants = Wants::load(folder.path());
     assert_eq!(wants, Wants { language: Some("fr".into()), low_memory: true, ..Wants::default() });
+}
+
+#[test]
+fn where_the_meter_is_and_what_it_says() {
+    let folder = tempfile::tempdir().unwrap();
+    let wants = |text: &str| {
+        std::fs::write(folder.path().join("settings.json"), text).unwrap();
+        Wants::load(folder.path())
+    };
+    // one that had 3.0: off, and with the images when it is put
+    let old = wants("{}");
+    assert!(!old.meter && old.meter_fps);
+    assert_eq!(old.meter_corner, Corner::TopRight);
+    let new = wants(r#"{"meter":true,"meter_fps":false,"meter_corner":"bottomLeft"}"#);
+    assert!(new.meter && !new.meter_fps);
+    assert_eq!(new.meter_corner, Corner::BottomLeft);
 }
 
 #[test]

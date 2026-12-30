@@ -4,6 +4,7 @@ use optieleven_app::art::{of_kind, of_tool};
 use optieleven_app::state::Message;
 use optieleven_app::this_pc::long_date;
 use optieleven_app::tools::{ToolMessage, ToolTab, Tools, day_and_hour, words};
+use optieleven_core::icon::Corner;
 use optieleven_core::time::now;
 use optieleven_core::tools::defaults::{Apps, Kind};
 use optieleven_core::tools::popups::Seen;
@@ -11,8 +12,10 @@ use optieleven_core::tools::toolbox::Tool;
 use windows_reactor::*;
 
 use super::programs::waiting;
-use super::settings::{line_named, switch};
-use super::{Look, beside, page_head, parts_of, quiet, row, strong};
+use super::settings::{choice, line_named, switch};
+use super::{
+    DRAWING, Look, alone, beside, card, page_head, parts_of, quiet, row, strong, together,
+};
 
 pub fn page(look: &Look) -> View {
     let tools = look.state.tools();
@@ -31,11 +34,7 @@ fn does(look: &Look, message: ToolMessage) -> Callback<()> {
 }
 
 fn list(rows: Vec<KeyedView>) -> View {
-    StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(rows)
-        .into()
+    together(rows).into()
 }
 
 fn texts(name: String, more: Vec<String>) -> StackPanel {
@@ -64,7 +63,9 @@ fn work(
 // ---------- the tools of Windows
 
 /// Between two of them.
-const SPACE: f64 = 8.0;
+const SPACE: f64 = 2.0;
+/// Around all of them.
+const EDGE: f64 = 6.0;
 
 /// The bar over the desktop. It is with the icon, that draws it.
 pub fn bar(look: &Look) -> View {
@@ -81,6 +82,35 @@ pub fn bar(look: &Look) -> View {
     )
 }
 
+/// The one over the games, and while it is on, what it shows and where.
+pub fn meter(look: &Look) -> Vec<KeyedView> {
+    let settings = look.state.settings();
+    let more = "FPS, gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes.";
+    let on = work(look, ["speed", "Medidor sobre el juego", more], "meter", settings.meter, |on| {
+        Message::Tools(ToolMessage::Meter(on))
+    });
+    let mut all = vec![KeyedView::new("meter", on)];
+    if settings.meter {
+        let more = "Los mide PresentMon, de Intel. Si un juego tiene antitrampas estricto, consulta antes sus normas.";
+        let id = "meter-fps";
+        let name = ["video_game", "Ver los FPS", more];
+        let fps = work(look, name, id, settings.meter_fps, |on| {
+            Message::Tools(ToolMessage::MeterFps(on))
+        });
+        all.push(KeyedView::new(id, fps));
+        let names = Corner::ALL.map(|corner| look.t(corner.name())).to_vec();
+        let now = Corner::ALL.iter().position(|corner| *corner == settings.meter_corner);
+        let texts = ["Sitio del medidor", "En la pantalla principal."];
+        let corner = choice(look, "desktop", texts, names, now, |i| {
+            Message::Tools(ToolMessage::MeterCorner(
+                Corner::ALL.get(i).copied().unwrap_or_default(),
+            ))
+        });
+        all.push(KeyedView::new("meter-corner", corner));
+    }
+    all
+}
+
 pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
     let Some(there) = tools.there() else {
         parts.push(KeyedView::new("wait", waiting(look, "Buscando…")));
@@ -91,7 +121,9 @@ pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
         room if room >= 600.0 => 3,
         _ => 2,
     };
-    let width = ((look.room - SPACE * f64::from(across - 1)) / f64::from(across)).floor();
+    let width = ((look.room - 2.0 * EDGE - 2.0 - SPACE * f64::from(across - 1))
+        / f64::from(across))
+    .floor();
     let tiles = there.iter().enumerate().map(|(i, one)| {
         let place = Border::new()
             .grid_column(i as i32 % across)
@@ -105,23 +137,25 @@ pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
         .column_spacing(SPACE)
         .row_spacing(SPACE)
         .keyed_children(tiles);
-    parts.push(KeyedView::new("tools", grid));
+    parts.push(KeyedView::new("tools", card(grid).padding(Thickness::uniform(EDGE))));
 }
 
 fn tile(look: &Look, tool: Tool, width: f64) -> View {
     let name = look.t(words(tool)[0]);
     Button::new()
+        .style(ButtonStyle::Subtle)
         .on_click(does(look, ToolMessage::Open(tool)))
         .automation_id(format!("tool-{tool:?}"))
         .automation_name(name.clone())
         .horizontal_alignment(HorizontalAlignment::Stretch)
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
-        .min_height(72.0)
+        .min_height(56.0)
         .padding(Thickness::new(14.0, 10.0, 12.0, 10.0))
         .content(beside(
             of_tool(tool),
+            DRAWING,
             // the drawing, its space and the edges. Without a width, a text that just fits is measured in two lines
-            strong(name).width((width - 40.0 - 14.0 - 28.0).max(60.0)),
+            strong(name).width((width - DRAWING - 14.0 - 28.0).max(60.0)),
         ))
         .into()
 }
@@ -141,7 +175,7 @@ fn popups(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
         on,
         |on| Message::Tools(ToolMessage::WatchPopups(on)),
     );
-    parts.push(KeyedView::new("watch", watch));
+    parts.push(KeyedView::new("watch", alone(watch)));
     if !on {
         return;
     }
@@ -210,7 +244,7 @@ fn defaults(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
         look.state.settings().defaults,
         |on| Message::Tools(ToolMessage::WatchDefaults(on)),
     );
-    parts.push(KeyedView::new("watch", watch));
+    parts.push(KeyedView::new("watch", alone(watch)));
     let Some((now, before)) = tools.defaults() else {
         parts.push(KeyedView::new("wait", waiting(look, "Buscando…")));
         return;

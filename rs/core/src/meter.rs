@@ -23,6 +23,35 @@ pub struct Pulse {
     pub disk: Option<Disk>,
 }
 
+impl Pulse {
+    /// Whether a person would not see the change: drawing it again costs more than measuring it.
+    pub fn is_like(&self, other: &Self) -> bool {
+        const POINTS: f64 = 2.0;
+        const BYTES: u64 = 50 << 20;
+        let close = |a: Option<f64>, b: Option<f64>| match (a, b) {
+            (Some(a), Some(b)) => (a - b).abs() < POINTS,
+            (a, b) => a == b,
+        };
+        let near = |a: u64, b: u64| a.abs_diff(b) < BYTES;
+        let card = match (&self.card, &other.card) {
+            (Some(a), Some(b)) => {
+                a.name == b.name
+                    && close(a.busy, b.busy)
+                    && close(a.heat.map(f64::from), b.heat.map(f64::from))
+            }
+            (a, b) => a == b,
+        };
+        let disk = match (&self.disk, &other.disk) {
+            (Some(a), Some(b)) => a.letter == b.letter && a.size == b.size && near(a.free, b.free),
+            (a, b) => a == b,
+        };
+        card && disk
+            && close(self.processor, other.processor)
+            && self.memory.total == other.memory.total
+            && near(self.memory.free, other.memory.free)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Graphics {
     pub name: String,

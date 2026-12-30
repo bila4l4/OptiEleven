@@ -18,7 +18,7 @@ use windows_reactor::*;
 
 use super::clean::written;
 use super::shell::Event;
-use super::{Look, big, card, page_head, parts_of, picture, quiet, strong};
+use super::{Look, big, card, hero, page_head, parts_of, picture, quiet, slot, strong, together};
 
 pub fn page(look: &Look) -> View {
     let programs = look.state.programs();
@@ -88,7 +88,7 @@ pub fn head(look: &Look, first: impl Into<View>, text: String, end: impl Into<Vi
             .children((texts, end.grid_column(1)))
             .into()
     };
-    card(inside).padding(Thickness::new(20.0, 14.0, 20.0, 18.0)).into()
+    hero(look, inside).into()
 }
 
 /// A button and the ring of what it started. It stays in its place and turns off: if it were gone, the keyboard would go to
@@ -223,7 +223,9 @@ fn install(look: &Look, programs: &Programs, parts: &mut Vec<KeyedView>) {
             .column_spacing(6.0)
             .row_spacing(6.0)
             .keyed_children(tiles);
-        let group = StackPanel::new().spacing(8.0).children((heading(look.t(name)), grid));
+        let group = StackPanel::new()
+            .spacing(8.0)
+            .children((heading(look.t(name)), card(grid).padding(Thickness::uniform(6.0))));
         parts.push(KeyedView::new(name, group));
     }
 }
@@ -288,10 +290,11 @@ fn tile(look: &Look, programs: &Programs, app: &'static App) -> View {
             Event::State(Message::Programs(message))
         }))
         .content(inside);
-    card(check)
-        .min_height(58.0)
+    Border::new()
+        .min_height(50.0)
         .vertical_alignment(VerticalAlignment::Stretch)
-        .padding(Thickness::new(14.0, 6.0, 12.0, 6.0))
+        .padding(Thickness::new(10.0, 4.0, 8.0, 4.0))
+        .content(check)
         .into()
 }
 
@@ -323,11 +326,8 @@ fn update(look: &Look, programs: &Programs, parts: &mut Vec<KeyedView>) {
     parts.push(KeyedView::new("list", list(rows)));
 }
 
-fn list(rows: impl IntoIterator<Item = KeyedView>) -> StackPanel {
-    StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(rows)
+fn list(rows: impl IntoIterator<Item = KeyedView>) -> Border {
+    together(rows)
 }
 
 /// The picture, the texts and what is at the end.
@@ -339,13 +339,12 @@ fn row(icon: View, texts: Vec<KeyedView>, end: impl Into<View>) -> View {
         .keyed_children(texts);
     let end =
         Border::new().vertical_alignment(VerticalAlignment::Center).grid_column(2).content(end);
-    card(
+    slot(
         Grid::new()
             .columns([GridLength::Pixel(28.0), GridLength::STAR, GridLength::Auto])
             .column_spacing(14.0)
             .children((icon, texts, end)),
     )
-    .min_height(60.0)
     .into()
 }
 

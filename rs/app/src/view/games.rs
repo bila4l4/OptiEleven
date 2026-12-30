@@ -163,14 +163,22 @@ fn ring() -> View {
 /// In rows that are only there while they are on the screen: each picture takes a megabyte, and a
 /// person can have hundreds of games.
 fn grid(look: &Look, cards: &[Card]) -> View {
-    let rows = cards.chunks(in_a_row(look.room)).enumerate().map(|(row, cards)| {
+    let count = in_a_row(look.room);
+    // the last one of a line ends where the page does
+    let left = look.room + 20.0 - count as f64 * PLACE.0;
+    let space = if cards.len() < count || count < 2 { 0.0 } else { left / (count - 1) as f64 };
+    let space = space.floor().max(0.0);
+    let rows = cards.chunks(count).enumerate().map(|(row, cards)| {
         let cards = cards.iter().map(|card| {
             let place =
                 // more with the large text of Windows
                 Border::new().width(PLACE.0).min_height(PLACE.1).padding(Thickness::uniform(1.0));
             KeyedView::new(card.id.clone(), place.content(one_tile(look, card)))
         });
-        let cards = StackPanel::new().orientation(Orientation::Horizontal).keyed_children(cards);
+        let cards = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(space)
+            .keyed_children(cards);
         KeyedView::new(format!("row {row}"), cards)
     });
     // the covers start where the texts start

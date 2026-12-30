@@ -1,5 +1,6 @@
 //! What the pages of the tools ask to Windows that needs no administrator. Each thing in its own thread: none waits for another.
 
+use std::cell::RefCell;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -57,6 +58,8 @@ const PACE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum HandOrder {
+    /// To copy what was changed.
+    CopyHistory(String),
     /// The programs that open with Windows.
     Openings,
     /// How much there is to clean.
@@ -350,13 +353,23 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                     }
                     say(Message::Tray(TrayMessage::Starts(hands.starts())));
                 }
+                HandOrder::CopyHistory(text) => {
+                    say(Message::HistoryCopied(hands.copy(&text)));
+                }
                 HandOrder::Sheet(work) => say(Message::Sheet(match work {
                     SheetWork::Read => SheetMessage::Read(Box::new(hands.sheet())),
                     SheetWork::Copy(text) => SheetMessage::Copied(hands.copy(&text)),
                 })),
                 HandOrder::Pulse(false) => {}
                 HandOrder::Pulse(true) => {
-                    hands.pulse(&stop, &|pulse| say(Message::Home(HomeMessage::Now(pulse))));
+                    let shown = RefCell::new(None);
+                    hands.pulse(&stop, &|pulse| {
+                        let is_new = !shown.borrow().as_ref().is_some_and(|it| pulse.is_like(it));
+                        if is_new {
+                            shown.replace(Some(pulse.clone()));
+                            say(Message::Home(HomeMessage::Now(pulse)));
+                        }
+                    });
                 }
                 HandOrder::Play(work) => {
                     if let Some(message) = of_play(&*hands, work, &stop) {

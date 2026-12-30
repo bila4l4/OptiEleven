@@ -221,6 +221,13 @@ fn windows() -> Vec<(isize, u32)> {
 }
 
 /// Asks the programs of the person for the memory that they are not using. Windows gives it back to who needs it.
+/// The same, and how much memory there is of more after it.
+pub fn free() -> u64 {
+    let before = crate::live::memory().free;
+    trim();
+    crate::live::memory().free.saturating_sub(before)
+}
+
 pub fn trim() {
     // the game, or whatever is in front, is left alone: it would have to ask for it again at once
     let front = crate::live::front();

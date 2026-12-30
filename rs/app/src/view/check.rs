@@ -10,7 +10,10 @@ use optieleven_core::check::rules::{Fix, Level, Part, Point};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, beside, card, page_head, parts_of, pc, quiet, sheet, strong};
+use super::{
+    DRAWING, Look, beside, card, hero, page_head, parts_of, pc, quiet, sheet, slot, strong,
+    together,
+};
 
 /// From here on, the points go beside the drawing.
 const BESIDE: f64 = 800.0;
@@ -28,7 +31,7 @@ pub fn page(look: &Look) -> View {
     }
     parts.push(KeyedView::new("top", top(look)));
     let beside = look.room >= BESIDE;
-    let width = if beside { look.room * 0.5 } else { look.room.min(ALONE) };
+    let width = if beside { look.room * 0.55 } else { look.room.min(ALONE) };
     let drawing = pc::drawing(look, width);
     let mut talk = None;
     let has_points = check.report().is_some_and(|report| !report.points.is_empty());
@@ -39,11 +42,16 @@ pub fn page(look: &Look) -> View {
             talk = Some(KeyedView::new("ai", ai(look)));
         }
     }
-    let rows = if check.report().is_some() { points(look) } else { looked(look) };
-    let points = StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(rows);
+    let points: View = if check.report().is_some() {
+        StackPanel::new()
+            .spacing(5.0)
+            .children_transitions([ThemeTransition::Entrance])
+            .keyed_children(points(look))
+            .into()
+    } else {
+        together(looked(look)).vertical_alignment(VerticalAlignment::Top).into()
+    };
+    let points = Border::new().content(points);
     let mut left = vec![KeyedView::new("drawing", drawing)];
     // when all goes in one column, what was found is first
     let last = if beside { None } else { talk.take() };
@@ -94,15 +102,13 @@ fn top(look: &Look) -> View {
         .vertical_alignment(VerticalAlignment::Center);
     let start = if first { start.style(ButtonStyle::Accent) } else { start };
     let row = Grid::new().row_spacing(12.0).column_spacing(16.0);
-    if look.narrow {
+    let row = if look.narrow {
         row.rows([GridLength::Auto, GridLength::Auto])
             .children((texts, start.grid_row(1).horizontal_alignment(HorizontalAlignment::Left)))
-            .into()
     } else {
-        row.columns([GridLength::STAR, GridLength::Auto])
-            .children((texts, start.grid_column(1)))
-            .into()
-    }
+        row.columns([GridLength::STAR, GridLength::Auto]).children((texts, start.grid_column(1)))
+    };
+    hero(look, row).into()
 }
 
 fn words(look: &Look, check: &Check) -> (String, Option<String>) {
@@ -176,8 +182,8 @@ fn looked(look: &Look) -> Vec<KeyedView> {
         let row = Grid::new()
             .columns([GridLength::STAR, GridLength::Pixel(20.0)])
             .column_spacing(12.0)
-            .children((beside(drawing, texts), sign));
-        KeyedView::new(format!("{:?}", spot.part), card(row))
+            .children((beside(drawing, DRAWING, texts), sign));
+        KeyedView::new(format!("{:?}", spot.part), slot(row))
     };
     spots(check.is_laptop(), &[]).into_iter().map(row).collect()
 }

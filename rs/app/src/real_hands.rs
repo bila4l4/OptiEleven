@@ -389,9 +389,9 @@ impl Hands for RealHands {
     }
 
     fn free(&self) -> u64 {
-        let before = live::memory().free;
-        person::trim();
-        live::memory().free.saturating_sub(before)
+        let bytes = person::free();
+        ours::tell_freed(bytes);
+        bytes
     }
 
     fn measures(&self) -> Vec<Measure> {

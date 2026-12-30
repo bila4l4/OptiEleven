@@ -2,6 +2,7 @@
 //!
 //! PresentMon (Intel, MIT) writes down each image from what Windows already says. The game is not touched.
 
+pub mod live;
 pub mod record;
 
 use std::collections::BTreeMap;

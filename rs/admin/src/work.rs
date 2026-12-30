@@ -12,6 +12,7 @@ use optieleven_core::check::fixes::{defender_id, startup, startup_id};
 use optieleven_core::clean::{Junk, Side};
 use optieleven_core::engine::{self, Change, Engine, Mode, Special};
 use optieleven_core::fps::MEASURE;
+use optieleven_core::fps::live::LIVE;
 use optieleven_core::games::library::windows_folder;
 use optieleven_core::games::settings::{PRIORITY, is_of_windows, priority};
 use optieleven_core::history::{Entry, History};
@@ -139,6 +140,11 @@ impl<S: System> Work<S> {
                     Err(e) => Some(e.message),
                 };
                 say(Event::Done { id, state: Some(error.is_none()), error, reboot: false });
+            }
+            Request::Live => {
+                let ended = self.sys.live(&self.stop, &mut |all| say(Event::Rates { all }));
+                let error = ended.err().map(|e| e.message);
+                say(Event::Done { id: LIVE.into(), state: None, error, reboot: false });
             }
             // it is for the measure that is being made, and there is none
             // `main` answers the last three

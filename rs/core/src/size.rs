@@ -2,14 +2,20 @@
 
 /// `4,2 GB` in Spanish, `4.2 GB` in English, `4,2 Go` in French.
 pub fn size(bytes: u64, language: &str) -> String {
+    growing(bytes, 1.0, language)
+}
+
+/// A part of it, from 0 to 1, always with the letters of the whole: for a number that counts up to it.
+pub fn growing(bytes: u64, part: f64, language: &str) -> String {
     const UNITS: [(char, u32); 4] = [('T', 40), ('G', 30), ('M', 20), ('K', 10)];
     let (letter, shift) =
         UNITS.into_iter().find(|(_, shift)| bytes >> shift > 0).unwrap_or(('K', 10));
-    let amount = bytes as f64 / (1_u64 << shift) as f64;
+    let whole = bytes as f64 / (1_u64 << shift) as f64;
+    let amount = whole * part;
     let text = match letter {
-        'T' | 'G' if amount < 99.95 => format!("{amount:.1}"),
+        'T' | 'G' if whole < 99.95 => format!("{amount:.1}"),
         // less than one is not nothing
-        'K' if bytes > 0 => format!("{:.0}", amount.max(1.0)),
+        'K' if bytes > 0 => format!("{:.0}", whole.max(1.0) * part),
         _ => format!("{amount:.0}"),
     };
     let comma = matches!(language, "es" | "fr");
@@ -38,7 +44,7 @@ pub fn count(number: u64, language: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{count, size};
+    use super::{count, growing, size};
 
     #[test]
     fn a_large_number_in_threes() {
@@ -47,6 +53,17 @@ mod tests {
         assert_eq!(count(1_234_567, "es"), "1.234.567");
         assert_eq!(count(1234, "en"), "1,234");
         assert_eq!(count(1234, "fr"), "1\u{202f}234");
+    }
+
+    #[test]
+    fn a_number_that_counts_keeps_its_letters() {
+        const GB: u64 = 1 << 30;
+        assert_eq!(growing(GB * 16 / 10, 0.0, "es"), "0,0 GB");
+        assert_eq!(growing(GB * 16 / 10, 0.5, "es"), "0,8 GB");
+        assert_eq!(growing(GB * 16 / 10, 1.0, "es"), size(GB * 16 / 10, "es"));
+        assert_eq!(growing(GB * 200, 0.1, "en"), "20 GB");
+        assert_eq!(growing(300 << 20, 0.5, "fr"), "150 Mo");
+        assert_eq!(growing(1, 0.0, "en"), "0 KB");
     }
 
     #[test]

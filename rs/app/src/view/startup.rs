@@ -7,7 +7,7 @@ use windows_reactor::*;
 
 use super::optimize::{end, problem};
 use super::shell::Event;
-use super::{Look, card, picture, quiet, strong};
+use super::{Look, card, picture, quiet, slot, strong, together};
 
 pub fn tab(look: &Look) -> View {
     let Some(all) = look.state.openings() else {
@@ -21,13 +21,7 @@ pub fn tab(look: &Look) -> View {
             .into();
     };
     let rows = all.iter().map(|one| KeyedView::new(opening_id(one), row(look, one)));
-    let mut parts = vec![KeyedView::new("count", count(look, all))];
-    parts.extend(rows);
-    StackPanel::new()
-        .spacing(5.0)
-        .children_transitions([ThemeTransition::Entrance])
-        .keyed_children(parts)
-        .into()
+    StackPanel::new().spacing(14.0).children((count(look, all), together(rows))).into()
 }
 
 fn count(look: &Look, all: &[Opening]) -> View {
@@ -98,7 +92,7 @@ fn row(look: &Look, one: &Opening) -> View {
         .margin(Thickness::new(0.0, 0.0, -8.0, 0.0))
         .vertical_alignment(VerticalAlignment::Center);
     let end = end(row, look.t(word), Some(KeyedView::new("switch", switch))).grid_column(2);
-    let row = card(
+    let row = slot(
         Grid::new()
             .columns([GridLength::Auto, GridLength::STAR, GridLength::Auto])
             .column_spacing(14.0)

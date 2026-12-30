@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+use optieleven_core::fps::live::{Flow, Rate, live};
 use optieleven_core::fps::record::{PROGRAM, Plan, Stage, record};
 use optieleven_core::fps::{
     Busy, Drawn, Limit, Load, Measure, Times, Verdict, busy, change, game, limit, load, read, save,
@@ -167,4 +168,43 @@ fn measures_with_the_real_one_and_stops_when_it_is_asked() {
     // the session of Windows is closed: another one can start
     record(&program, &csv, Plan { wait: 0, record: 1 }, &AtomicBool::new(false), &mut |_, _| {})
         .unwrap();
+}
+
+#[test]
+fn the_images_of_the_last_second_of_each_program() {
+    let mut flow = Flow::default();
+    let mut take = |text: &str| text.lines().for_each(|line| flow.take(line));
+    // before its first line it does not know the columns
+    take("nothing");
+    take(HEAD);
+    take(&lines("game.exe", 7, &[20.0; 100]));
+    // it goes faster now: only the last second counts
+    take(&lines("game.exe", 7, &[10.0; 100]));
+    take(&lines("chat.exe", 8, &[50.0; 5]));
+    take(&lines("dwm.exe", 9, &[5.0; 100]));
+    take("game.exe,7,0x1,DXGI,not a number,1\ngame.exe,7,0x1,DXGI,0,1\ngame.exe,7,0x1");
+    assert_eq!(flow.now(), [Rate { process: 7, fps: 100.0 }, Rate { process: 8, fps: 20.0 }]);
+    // nothing new was drawn
+    assert_eq!(flow.now(), []);
+}
+
+#[test]
+#[ignore = "changes Windows: only on GitHub runners"]
+fn tells_each_second_with_the_real_one_and_closes_its_session() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let program = Path::new(&std::env::var("RUNNER_TEMP").unwrap()).join(PROGRAM);
+    // twice: the second one could not start with the session of the first one open
+    for _ in 0..2 {
+        let stop = AtomicBool::new(false);
+        let start = Instant::now();
+        let mut said = 0;
+        live(&program, &stop, &mut |all| {
+            println!("{all:?}");
+            said += 1;
+            stop.store(said == 4, std::sync::atomic::Ordering::Relaxed);
+        })
+        .unwrap();
+        assert_eq!(said, 4);
+        assert!(start.elapsed().as_secs() < 25);
+    }
 }

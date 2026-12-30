@@ -21,6 +21,8 @@ use crate::processes::Handle;
 /// The titles of each one, the same in every language.
 pub const WINDOW: &str = "OptiEleven";
 pub const SMALL: &str = "OptiEleven Boost";
+/// The one over the games, that takes no clicks.
+pub const METER: &str = "OptiEleven Meter";
 /// Nobody sees this one either: through it, the small window tells the whole one what to show.
 const PLACES: &str = "OptiEleven Places";
 /// Nobody sees this window: it is the one that has the icon.
@@ -192,6 +194,19 @@ pub fn tell_icon() {
     if let Some(window) = find(ICON) {
         window.post(changed(), 0);
     }
+}
+
+/// Memory was freed: the icon shows it on the desktop. Any program of the person can send one, so it only shows a number.
+pub fn tell_freed(bytes: u64) {
+    if let Some(window) = find(ICON) {
+        window.post(freed(), usize::try_from(bytes).unwrap_or(usize::MAX));
+    }
+}
+
+/// The number of the message that `tell_freed` sends.
+pub fn freed() -> u32 {
+    // SAFETY: the text is fixed.
+    unsafe { RegisterWindowMessageW(w!("OptiEleven.Freed")) }
 }
 
 /// The number of the message that `tell_icon` sends.
