@@ -2,6 +2,10 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 3.1.0 (not published)
+
+- **You see the memory that was freed.** Our logo comes in at the bottom of the desktop, opens and counts how much, and goes in about two seconds. It takes no clicks and never the keyboard, it is not shown over a game, and it stays still when Windows has its animations off.
+
 ## 3.0.0 (2026-12-30)
 
 OptiEleven is a new program, written in Rust with the window of Windows 11. Version 2.9 updates itself to it, and comes back if 3.0 does not open. 3.0 can undo what 2.9 changed.

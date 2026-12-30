@@ -2506,7 +2506,9 @@
     "Haz los pasos en orden. Puedes parar cuando quieras.": "Do the steps in order. You can stop at any time.",
     "Hecho.": "Done.",
     "Ya está todo. Reinicia el PC y mira si va mejor.": "All done. Restart the PC and see if it runs better.",
-    "Herramientas de Windows": "Windows tools"
+    "Herramientas de Windows": "Windows tools",
+    "Memoria liberada": "Memory freed",
+    "Memoria libre ahora": "Memory free now"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],

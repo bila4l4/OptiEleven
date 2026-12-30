@@ -140,6 +140,7 @@ The design is [install and update](../design/2026-12-29-install-and-update.md).
 
 `OptiEleven-Tray.exe` is only the icon and its menu, drawn by Windows. The window starts it, and it can open with Windows through the same shortcut as 2.9 (`OptiEleven Boost.lnk`). A click opens `OptiEleven.exe --small`: the same program and the same code as the whole window, with memory, the game session, FPS and cleaning. It ends when it is closed, so nothing big stays in memory.
 
+- **What is seen when memory was freed** (`rs/bar/src/moment.rs`). Whoever frees it sends the bytes to the icon (`ours::tell_freed`), and only the icon draws. It is a layered window in a thread of its own, drawn with the processor at the pace of the screen, that ends with it. `--demo --moment` shows it with made-up numbers, and `cargo run -p optieleven-bar --example pictures -- folder` writes its frames.
 - **One of each.** A named lock for each window and for the icon, different in each folder. The second one brings the first to the front and leaves. `--demo` does not count.
 - **What it does by itself.** Two things, off until the person turns them on in Settings: free up memory when more than 85% is in use twice in a row (once every half hour, never with something in full screen), and Ctrl + Alt + B. It needs no administrator for either. What was chosen in 2.9 counts.
 - **How they talk.** The window saves `settings.json` and sends the icon a message, and the icon reads the file again. *Exit OptiEleven* closes the windows as their X does.

@@ -1,9 +1,11 @@
 //! The floating bar: the memory in use and three buttons, at the edge of the screen. It is a plain window of Windows, drawn with
 //! Direct2D, so that the icon next to the clock stays small. It never takes the keyboard: everything here is in the small
-//! window too.
+//! window too. And the moment that is seen when memory was freed.
 
+pub mod moment;
 mod paint;
 mod place;
+mod sheet;
 
 use std::cell::RefCell;
 
@@ -12,6 +14,7 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Controls::{
     TOOLTIPS_CLASSW, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_SETMAXTIPWIDTH, TTS_ALWAYSTIP, TTS_NOPREFIX,
     TTTOOLINFOW, WM_MOUSELEAVE,
@@ -222,6 +225,25 @@ fn hints(window: HWND, program: HINSTANCE, texts: [String; 3], dpi: u32) -> Resu
         }
     }
     Ok(())
+}
+
+/// The colour of the taskbar: what is on the desktop goes with it.
+fn is_light() -> bool {
+    let mut light = 0_u32;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: the places live through the call, and have the size that it says.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("SystemUsesLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut light).cast()),
+            Some(&mut size),
+        )
+    };
+    read.is_ok() && light == 1
 }
 
 fn mouse() -> POINT {
