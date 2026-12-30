@@ -14,6 +14,21 @@ pub fn page(look: &Look) -> View {
         let text = look.t("Aquí verás cada cambio, y podrás deshacerlo.");
         parts.push(KeyedView::new("none", quiet(text)));
     }
+    if !days.is_empty() {
+        let copy = Button::new()
+            .automation_id("copy-history")
+            .on_click(look.does(Message::CopyHistory))
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .content(look.t(match look.state.copied() {
+                Some(true) => "Copiado",
+                Some(false) => "No se pudo",
+                None => "Copiar",
+            }))
+            .tooltip(
+                look.t("Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario."),
+            );
+        parts.push(KeyedView::new("copy", copy));
+    }
     for day in &days {
         parts.push(KeyedView::new(day.date.clone(), one_day(look, day)));
     }

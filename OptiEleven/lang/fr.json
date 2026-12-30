@@ -2662,7 +2662,16 @@
     "Arriba a la izquierda": "En haut à gauche",
     "Arriba a la derecha": "En haut à droite",
     "Abajo a la izquierda": "En bas à gauche",
-    "Abajo a la derecha": "En bas à droite"
+    "Abajo a la derecha": "En bas à droite",
+    "Windows no pudo instalar la {0} (error {1}).": "Windows n’a pas pu installer {0} (erreur {1}).",
+    "Busca actualizaciones otra vez. Si vuelve a fallar, en Arreglar está «Las actualizaciones fallan o se atascan».": "Recherchez à nouveau les mises à jour. Si l’échec se répète, Réparer contient « Les mises à jour échouent ou se bloquent ».",
+    "Una actualización no se instala": "Une mise à jour ne s’installe pas",
+    "Juegos con antitrampas": "Jeux avec anti-triche",
+    "Tienes lo que suelen pedir": "Vous avez ce qu’ils demandent en général",
+    "Algunos piden el arranque seguro": "Certains demandent le démarrage sécurisé",
+    "Algunos piden un TPM 2.0": "Certains demandent un TPM 2.0",
+    "Algunos piden arranque seguro y TPM 2.0": "Certains demandent le démarrage sécurisé et un TPM 2.0",
+    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "À coller quand vous demandez de l’aide. Le nom de votre dossier utilisateur est masqué."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

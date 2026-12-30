@@ -132,6 +132,10 @@ pub fn groups(sheet: &Sheet, words: &Words) -> Vec<Group> {
             vec![
                 line("Arranque seguro", state(sheet.secure_boot)),
                 line("TPM", sheet.tpm.clone()),
+                line(
+                    "Juegos con antitrampas",
+                    anticheat(sheet).map(|what| words.t(what).to_string()).unwrap_or_default(),
+                ),
                 line("Aislamiento del núcleo", state(sheet.isolation)),
                 line("GPU por hardware (HAGS)", state(sheet.card_orders)),
                 line("Plan de energía", sheet.plan.clone()),
@@ -143,6 +147,18 @@ pub fn groups(sheet: &Sheet, words: &Words) -> Vec<Group> {
         Group { name, lines }
     });
     groups.filter(|group| !group.lines.is_empty()).collect()
+}
+
+/// What some games ask for to play online: Call of Duty and Battlefield, with their anti-cheat. It does not say that they will
+/// open. Nothing if Windows did not tell one of the two.
+fn anticheat(sheet: &Sheet) -> Option<&'static str> {
+    Some(match (sheet.secure_boot?, sheet.tpm.as_str()) {
+        (_, "") => return None,
+        (true, "2.0") => "Tienes lo que suelen pedir",
+        (false, "2.0") => "Algunos piden el arranque seguro",
+        (true, _) => "Algunos piden un TPM 2.0",
+        (false, _) => "Algunos piden arranque seguro y TPM 2.0",
+    })
 }
 
 /// To paste it in a forum or in a chat of support.

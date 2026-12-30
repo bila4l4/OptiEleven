@@ -58,6 +58,8 @@ const PACE: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum HandOrder {
+    /// To copy what was changed.
+    CopyHistory(String),
     /// The programs that open with Windows.
     Openings,
     /// How much there is to clean.
@@ -350,6 +352,9 @@ pub fn start<H: Hands>(open: impl FnOnce() -> H + Send + 'static, say: Say) -> S
                         TrayWork::At(spot) => return hands.open_at(spot),
                     }
                     say(Message::Tray(TrayMessage::Starts(hands.starts())));
+                }
+                HandOrder::CopyHistory(text) => {
+                    say(Message::HistoryCopied(hands.copy(&text)));
                 }
                 HandOrder::Sheet(work) => say(Message::Sheet(match work {
                     SheetWork::Read => SheetMessage::Read(Box::new(hands.sheet())),

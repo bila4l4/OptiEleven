@@ -83,7 +83,11 @@ pub fn facts() -> Facts {
             other: None,
         }),
         firewall: Some(true),
-        updates: Some(Updates { days: 9, restart: false }),
+        updates: Some(Updates {
+            days: 9,
+            restart: false,
+            failed: Some(Failed { name: "KB5135566".into(), code: "0x800f081f".into() }),
+        }),
         days_on: Some(2),
         startup: Some(vec![Startup { from: From::User, name: "Example".into(), gone: true }]),
         odd: Some(Vec::new()),

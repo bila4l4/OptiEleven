@@ -9,6 +9,9 @@ What changed in each release. The full notes and downloads are on the [releases 
 - **A meter over your games.** Images per second with their line of the last half minute, graphics card, processor and memory, in the corner that you choose. It is turned on from the small window or from Settings. It is a window of its own that never touches the game and takes no clicks, so it is not seen over a game in exclusive full screen: use borderless. The images need the administrator program without questions; without it, the meter shows the rest.
 - **A calmer panel.** What each page is for goes first, over our colour. The lists are in one card instead of one box for each thing, the tabs are quieter, and the green is only on the button that matters.
 - **Quieter when nothing happens.** The first page is only drawn again when the numbers change enough to see it.
+- **Which update fails.** When Windows could not install an update and has not done it since, Check my PC says which one and with what error.
+- **Games with anti-cheat.** The parts of the PC say if it has Secure Boot and TPM 2.0, that some games ask for to play online.
+- **The history can be copied**, to paste it when you ask for help. The name of your user folder is hidden.
 
 ## 3.0.0 (2026-12-30)
 

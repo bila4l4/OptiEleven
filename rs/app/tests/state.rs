@@ -1,5 +1,6 @@
 //! What the window does with each thing that happens, without a window.
 
+use optieleven_app::hands::HandOrder;
 use optieleven_app::state::{
     Dialog, Gone, Message, Order, Page, Progress, Settings, State, Tab, Target,
 };
@@ -609,4 +610,36 @@ fn the_arrows_go_through_all_the_results() {
     assert_eq!(s.search(), found[1]);
     let now: Vec<String> = s.suggestions().into_iter().map(|found| found.text).collect();
     assert_eq!(now, found);
+}
+
+#[test]
+fn the_history_is_copied_without_the_name_of_the_person() {
+    let mut s = state();
+    let entry = |id: &str, ok: bool, error: Option<&str>| Entry {
+        time: "2026-12-28T10:05:00".into(),
+        id: id.into(),
+        action: "apply".into(),
+        ok,
+        error: error.map(str::to_string),
+        ..Entry::default()
+    };
+    s.update(Message::HistoryRead(vec![
+        entry("ui-ext", true, None),
+        entry(
+            "one",
+            false,
+            Some(r#"No hay C:\Users\Ana López\a.txt ni "c:/users/Ana López" aquí"#),
+        ),
+        entry("two", false, Some(r"C:\USERS\Ana López\b y D:\Myusers\c")),
+    ]));
+    let orders = s.update(Message::CopyHistory);
+    let [Order::Hand(HandOrder::CopyHistory(text))] = &orders[..] else { panic!("{orders:?}") };
+    assert!(text.contains("2026-12-28") && text.contains("10:05 · "), "{text}");
+    assert!(text.contains("Aplicado") && text.contains("No se pudo"), "{text}");
+    assert!(!text.contains("Ana") && !text.contains("López"), "{text}");
+    assert!(text.contains(r"C:\Users\…\a.txt") && text.contains(r"D:\Myusers\c"), "{text}");
+    s.update(Message::HistoryCopied(true));
+    assert_eq!(s.copied(), Some(true));
+    s.update(Message::Go(Page::History));
+    assert_eq!(s.copied(), None);
 }

@@ -2662,7 +2662,16 @@
     "Arriba a la izquierda": "أعلى اليسار",
     "Arriba a la derecha": "أعلى اليمين",
     "Abajo a la izquierda": "أسفل اليسار",
-    "Abajo a la derecha": "أسفل اليمين"
+    "Abajo a la derecha": "أسفل اليمين",
+    "Windows no pudo instalar la {0} (error {1}).": "‏‏لم يتمكن Windows من تثبيت {0} (الخطأ {1}).",
+    "Busca actualizaciones otra vez. Si vuelve a fallar, en Arreglar está «Las actualizaciones fallan o se atascan».": "ابحث عن التحديثات مرة أخرى. إذا فشلت مجددًا، ستجد في «إصلاح» خيار «التحديثات تفشل أو تتوقف».",
+    "Una actualización no se instala": "تحديث لا يتم تثبيته",
+    "Juegos con antitrampas": "الألعاب المزودة بنظام مكافحة الغش",
+    "Tienes lo que suelen pedir": "لديك ما تطلبه عادةً",
+    "Algunos piden el arranque seguro": "بعضها يطلب التشغيل الآمن",
+    "Algunos piden un TPM 2.0": "بعضها يطلب TPM 2.0",
+    "Algunos piden arranque seguro y TPM 2.0": "بعضها يطلب التشغيل الآمن وTPM 2.0",
+    "Para pegarlo al pedir ayuda. Tapa el nombre de tu carpeta de usuario.": "للصقه عند طلب المساعدة. يُخفي اسم مجلد المستخدم الخاص بك."
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 غير مطبّقة. يمكن التراجع عنها"],

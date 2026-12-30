@@ -73,3 +73,18 @@ fn the_search_goes_to_the_parts() {
     assert!(orders.contains(&Order::Hand(HandOrder::Sheet(SheetWork::Read))), "{orders:?}");
     assert!(state.page() == Page::Check && state.parts().is_open());
 }
+
+#[test]
+fn it_says_what_the_games_with_an_anti_cheat_ask_for() {
+    let state = State::new(built_in().tweaks, Settings::default(), "es-ES");
+    let said = |secure_boot: Option<bool>, tpm: &str| {
+        let sheet = Sheet { secure_boot, tpm: tpm.into(), ..Sheet::default() };
+        let lines = groups(&sheet, state.words()).into_iter().flat_map(|group| group.lines);
+        lines.filter(|(name, _)| name == "Juegos con antitrampas").map(|(_, value)| value).next()
+    };
+    assert_eq!(said(Some(true), "2.0").unwrap(), "Tienes lo que suelen pedir");
+    assert_eq!(said(Some(false), "2.0").unwrap(), "Algunos piden el arranque seguro");
+    assert_eq!(said(Some(true), "1.2").unwrap(), "Algunos piden un TPM 2.0");
+    // Windows did not say one of the two
+    assert_eq!((said(None, "2.0"), said(Some(true), "")), (None, None));
+}

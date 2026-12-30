@@ -317,13 +317,21 @@ fn security(facts: &Facts, points: &mut Points) {
             Some(Fix::Open(Place::Updates)),
         );
     }
-    if let Some(updates) = facts.updates {
+    if let Some(updates) = &facts.updates {
         let days_on = facts.days_on.unwrap_or(0);
         let fix = Some(Fix::Open(Place::Updates));
         if updates.days >= UPDATE_DAYS && !old {
             let text = with("La última actualización se instaló hace {0} días.", [&updates.days]);
             let title = t("Windows no se actualiza");
             points.add("updates", part, Level::Risk, title, vec![text], fix);
+        } else if let (Some(failed), false) = (&updates.failed, updates.restart) {
+            let text =
+                with("Windows no pudo instalar la {0} (error {1}).", [&failed.name, &failed.code]);
+            let then = t(
+                "Busca actualizaciones otra vez. Si vuelve a fallar, en Arreglar está «Las actualizaciones fallan o se atascan».",
+            );
+            let title = t("Una actualización no se instala");
+            points.add("updates", part, Level::Better, title, vec![text, then], fix);
         } else if updates.restart && days_on >= DAYS_ON {
             let text = with(
                 "Hay una actualización a medias y el PC lleva {0} días sin reiniciar.",
@@ -825,7 +833,7 @@ fn fine(facts: &Facts, points: &mut Points) -> Vec<Part> {
 
     const SECURITY: [&str; 6] =
         ["threats", "antivirus", "support", "updates", "signatures", "firewall"];
-    let Some((antivirus, _)) = facts.antivirus.as_ref().zip(facts.updates) else {
+    let Some((antivirus, _)) = facts.antivirus.as_ref().zip(facts.updates.as_ref()) else {
         unread.push(Part::Windows);
         return unread;
     };

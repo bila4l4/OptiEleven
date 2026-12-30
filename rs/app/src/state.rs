@@ -212,6 +212,8 @@ pub enum Message {
     UndoNotice,
     CloseNotice,
     UndoEntry(String),
+    CopyHistory,
+    HistoryCopied(bool),
     Theme(Theme),
     Accent(Accent),
     Language(String),
@@ -563,6 +565,7 @@ pub struct State {
     home: Home,
     guide: Guide,
     parts: Parts,
+    copied: Option<bool>,
     tray: Tray,
     boost: Boost,
     updates: Updates,
@@ -591,6 +594,7 @@ impl State {
             home: Home::default(),
             guide: Guide::default(),
             parts: Parts::default(),
+            copied: None,
             tray: Tray::default(),
             boost: Boost::default(),
             updates: Updates::default(),
@@ -1041,6 +1045,34 @@ impl State {
         days
     }
 
+    /// If the history was copied, since the person came to its page.
+    pub fn copied(&self) -> Option<bool> {
+        self.copied
+    }
+
+    /// To paste it when asking for help. Without the name of the folder of the person, that a path can have.
+    fn history_text(&self) -> String {
+        const MOST: usize = 200;
+        let mut text = format!("OptiEleven {}\r\n", env!("CARGO_PKG_VERSION"));
+        let mut left = MOST;
+        for day in self.history() {
+            if left == 0 {
+                break;
+            }
+            text += &format!("\r\n{}\r\n", day.date);
+            for line in day.entries.iter().take(left) {
+                let what = self.t(if line.ok { line.action } else { "No se pudo" });
+                text += &format!("{} · {} · {what}", line.time, line.name);
+                if let Some(error) = &line.error {
+                    text += &format!(" · {error}");
+                }
+                text += "\r\n";
+            }
+            left -= left.min(day.entries.len());
+        }
+        without_person(&text)
+    }
+
     fn told(&self, changes: &[Change]) -> Vec<String> {
         let shown = if self.settings.details { changes } else { &[] };
         let one = |c: &Change| {
@@ -1195,6 +1227,7 @@ impl State {
                 self.openings = Some(all);
             }
             Message::Go(page) => {
+                self.copied = None;
                 self.page = page;
                 self.only = None;
                 self.guide.leave();
@@ -1237,6 +1270,10 @@ impl State {
             }
             Message::CloseNotice => self.notice = None,
             Message::UndoEntry(id) => return self.switch(id, false),
+            Message::CopyHistory => {
+                return vec![Order::Hand(HandOrder::CopyHistory(self.history_text()))];
+            }
+            Message::HistoryCopied(done) => self.copied = Some(done),
             Message::Theme(theme) => {
                 self.settings.theme = theme;
                 return self.save();
@@ -2315,4 +2352,28 @@ fn do_updates(all: Vec<Do>) -> Vec<Order> {
         Do::Ask(request) => Order::Send(request),
     };
     all.into_iter().map(order).collect()
+}
+
+/// `C:\Users\Ana\x` is `C:\Users\…\x`, in any letter case and also with the other bar.
+fn without_person(text: &str) -> String {
+    const FOLDER: &str = "users";
+    let is_bar = |c: char| c == '\\' || c == '/';
+    let small = text.to_ascii_lowercase();
+    let (mut out, mut from) = (String::new(), 0);
+    for (at, _) in small.match_indices(FOLDER) {
+        let name = at + FOLDER.len() + 1;
+        let is_folder = at > from
+            && text[..at].ends_with(is_bar)
+            && text[at + FOLDER.len()..].starts_with(is_bar);
+        if !is_folder {
+            continue;
+        }
+        // in some errors the bars are written twice
+        let name = name + text[name..].len() - text[name..].trim_start_matches(is_bar).len();
+        let end = text[name..].find(|c| is_bar(c) || matches!(c, '"' | '\r' | '\n' | '|'));
+        out += &text[from..name];
+        out += "…";
+        from = end.map_or(text.len(), |end| name + end);
+    }
+    out + &text[from..]
 }
