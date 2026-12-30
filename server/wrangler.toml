@@ -6,7 +6,7 @@ routes = [{ pattern = "api.optieleven.app", custom_domain = true }]
 workers_dev = false
 preview_urls = false
 
-# The three secrets are not here. They are set with `wrangler secret put` and VIRUSTOTAL_KEY, IP_SECRET or GROQ_KEY.
+# The two secrets are not here. They are set with `wrangler secret put` and IP_SECRET or GROQ_KEY.
 # Without GROQ_KEY there is no AI in reserve.
 
 [[durable_objects.bindings]]

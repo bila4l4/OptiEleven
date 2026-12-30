@@ -1,15 +1,15 @@
-// What Cloudflare runs, so that the people who use OptiEleven do not need keys of their own: it asks VirusTotal for the
-// fingerprint of a file, and an AI about the report of Check my PC. It never sees a file or the name of a person.
+// What Cloudflare runs, so that the people who use OptiEleven do not need a key of their own for the AI: it asks one about
+// the report of Check my PC. It never sees a file or the name of a person.
 import { DurableObject } from "cloudflare:workers";
 
-import { answer } from "./answer.js";
+import { wrong } from "./answer.js";
 import { check } from "./check.js";
-import { forget, giveBack, open, take, takeAi, takeSpare } from "./limits.js";
+import { forget, giveBack, open, takeAi, takeSpare } from "./limits.js";
 
 export default {
     fetch(request, env) {
         const { pathname } = new URL(request.url);
-        return pathname === "/check" ? check(request, env) : answer(request, env);
+        return pathname === "/check" ? check(request, env) : wrong(404, "UnknownPathError", "POST /check");
     },
 };
 
@@ -20,15 +20,7 @@ export class Limits extends DurableObject {
         open(ctx.storage.sql);
     }
 
-    /** What the limit is that does not let the question go on, or null. */
-    async take(installation, address) {
-        const { storage } = this.ctx;
-        const full = take(storage.sql, installation, address, Date.now());
-        await this.#remember();
-        return full;
-    }
-
-    /** The same for the AI: { full, left, by }. `kind` is "reports" or "questions". */
+    /** Counts one question if it can be asked: { full, left, by }. `kind` is "reports" or "questions". */
     async takeAi(kind, installation, address, hasSpare) {
         const taken = takeAi(this.ctx.storage.sql, kind, installation, address, hasSpare, Date.now());
         await this.#remember();
