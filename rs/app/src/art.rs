@@ -27,6 +27,7 @@ pub fn of_page(page: Page) -> &'static str {
         Page::Tools => "tools",
         Page::History => "history",
         Page::Settings => "gear",
+        Page::Slow => "speed",
     }
 }
 

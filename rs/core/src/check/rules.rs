@@ -766,7 +766,7 @@ fn others(facts: &Facts, points: &mut Points) {
             Part::Windows,
             Level::Better,
             title,
-            vec![t("Son seguros y se deshacen en Historial.")],
+            vec![t("Son seguros y se pueden deshacer.")],
             Some(Fix::Tweaks),
         );
     }

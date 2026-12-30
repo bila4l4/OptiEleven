@@ -15,12 +15,13 @@ mod repair;
 mod settings;
 mod sheet;
 mod shell;
+mod slow;
 mod small;
 mod space;
 mod startup;
 mod tools;
 
-use optieleven_app::state::State;
+use optieleven_app::state::{Message, Page, State};
 use windows_reactor::*;
 
 pub use installer::{Installer, Wants};
@@ -46,43 +47,54 @@ impl Look<'_> {
         self.state.t(text)
     }
 
-    fn does(&self, message: optieleven_app::state::Message) -> Callback<()> {
+    fn does(&self, message: Message) -> Callback<()> {
         self.context.message(Event::State(message))
     }
 }
 
-/// The parts of a page.
-fn tabs<T: Copy + PartialEq + std::fmt::Debug + 'static>(
-    look: &Look,
-    all: &[T],
-    name: fn(T) -> &'static str,
-    now: T,
-    pick: fn(T) -> optieleven_app::state::Message,
-) -> View {
-    let names: Vec<_> = all.iter().map(|tab| (*tab, look.t(name(*tab)))).collect();
-    let items = names.clone().into_iter().map(|(tab, name)| {
-        let item = SelectorBarItem::new().text(name).is_selected(tab == now);
-        KeyedView::new(format!("{tab:?}"), item)
-    });
-    let bar = SelectorBar::new().keyed_items(items);
-    let picked = look.context.callback(move |text: Option<std::rc::Rc<str>>| {
-        let tab = names.iter().find(|(_, name)| text.as_deref() == Some(name.as_str()));
-        match tab {
-            Some((tab, _)) if *tab != now => Event::State(pick(*tab)),
-            _ => Event::Nothing,
+/// The parts of the place of the menu where the person is, all of them in sight: in as many lines as they need.
+fn parts_of(look: &Look) -> View {
+    /// Between two of them.
+    const SPACE: f64 = 8.0;
+    let now = look.state.spot();
+    let area = look.state.area();
+    let place = area.map(|area| area.name()).unwrap_or_default();
+    let mut lines: Vec<Vec<KeyedView>> = vec![Vec::new()];
+    let mut left = look.room;
+    for (spot, name) in area.map(|area| area.parts()).unwrap_or_default() {
+        let name = look.t(name);
+        // about what the letters need, with the edges of the button
+        let width = name.chars().count() as f64 * 8.2 + 34.0;
+        if left < width && left < look.room {
+            lines.push(Vec::new());
+            left = look.room;
         }
+        left -= width + SPACE;
+        let round = ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(18.0));
+        let is_now = *spot == now;
+        let button = Button::new()
+            .resource_overrides(round)
+            .style(if is_now { ButtonStyle::Accent } else { ButtonStyle::Default })
+            .min_height(36.0)
+            .padding(Thickness::new(16.0, 6.0, 16.0, 7.0))
+            .automation_id(format!("part-{}", spot.word()))
+            // on some pages there are buttons with the same word
+            .automation_help_text(look.t(if is_now { "Estás aquí" } else { place }))
+            .on_click(look.does(Message::Part(*spot)))
+            .content(name);
+        lines
+            .last_mut()
+            .expect("there is always one")
+            .push(KeyedView::new(format!("{spot:?}"), button));
+    }
+    let lines = lines.into_iter().enumerate().map(|(index, line)| {
+        let line = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(SPACE)
+            .keyed_children(line);
+        KeyedView::new(index.to_string(), line)
     });
-    slides(bar.on_selected_text_changed(picked))
-}
-
-/// The tabs start where the texts start, and slide when there is no room for all of them.
-fn slides(bar: SelectorBar) -> View {
-    ScrollViewer::new()
-        .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
-        .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-        .margin(Thickness::new(-12.0, -6.0, 0.0, 0.0))
-        .content(bar)
-        .into()
+    StackPanel::new().spacing(SPACE).keyed_children(lines).into()
 }
 
 /// One of the drawings of `art`. It says nothing to a screen reader: the text beside it does.
@@ -105,12 +117,33 @@ fn beside(name: &str, texts: impl Into<View>) -> Grid {
         .children((art(name, 40.0), texts))
 }
 
-/// The top of a page: its drawing, the same one of the menu, and its name.
-fn page_head(look: &Look, page: optieleven_app::state::Page) -> StackPanel {
-    StackPanel::new()
-        .orientation(Orientation::Horizontal)
-        .spacing(14.0)
-        .children((art(optieleven_app::art::of_page(page), 36.0), title(look.t(page.name()))))
+/// The top of a page: the place of the menu where it is, with its drawing, and what it is for.
+fn page_head(look: &Look) -> View {
+    let Some(area) = look.state.area() else {
+        return Border::new().into();
+    };
+    let mut texts = vec![KeyedView::new("name", title(look.t(area.name())))];
+    if !area.about().is_empty() {
+        texts.push(KeyedView::new("about", quiet(look.t(area.about())).font_size(14.0)));
+    }
+    let texts = StackPanel::new()
+        .grid_column(1)
+        .vertical_alignment(VerticalAlignment::Center)
+        .keyed_children(texts);
+    let head = Grid::new()
+        .columns([GridLength::Auto, GridLength::STAR])
+        .column_spacing(16.0)
+        .children((art(area.drawing(), 48.0), texts));
+    if !look.state.is_guided() {
+        return head.into();
+    }
+    let back = Button::new()
+        .style(ButtonStyle::Accent)
+        .automation_id("guide")
+        .on_click(look.does(Message::Go(Page::Slow)))
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .content(look.t("Volver a la guía"));
+    StackPanel::new().spacing(12.0).children((back, head)).into()
 }
 
 fn title(text: String) -> TextBlock {

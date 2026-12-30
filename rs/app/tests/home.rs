@@ -66,7 +66,14 @@ fn it_is_the_first_page_and_only_asks_while_it_is_seen() {
     let mut s = state();
     assert_eq!(s.page(), Page::Home);
     let orders = s.update(Message::Go(Page::Home));
-    assert_eq!(orders, [hand(HandOrder::Play(PlayWork::Look)), hand(HandOrder::Pulse(true))]);
+    assert_eq!(
+        orders,
+        [
+            hand(HandOrder::Play(PlayWork::Look)),
+            hand(HandOrder::Measure),
+            hand(HandOrder::Pulse(true))
+        ]
+    );
     let now = Pulse { processor: Some(12.0), ..Pulse::default() };
     assert_eq!(s.update(Message::Home(HomeMessage::Now(now.clone()))), []);
     assert_eq!(*s.home().pulse(), now);
@@ -74,7 +81,7 @@ fn it_is_the_first_page_and_only_asks_while_it_is_seen() {
     assert_eq!(s.update(Message::Go(Page::Files)), []);
     // also when the way out is not the menu
     s.update(Message::Go(Page::Home));
-    s.update(Message::Search("historial".into()));
+    s.update(Message::Search("deshacer".into()));
     assert!(s.update(Message::Chosen(String::new())).contains(&hand(HandOrder::Pulse(false))));
 }
 
@@ -147,7 +154,7 @@ fn without_a_date_there_is_no_last_game() {
 fn it_can_open_in_any_page_by_its_name_also_by_the_ones_of_2_9() {
     let own = [
         "home", "check", "optimize", "games", "files", "clean", "programs", "repair", "tools",
-        "history", "settings",
+        "history", "settings", "slow",
     ];
     assert_eq!(own.map(Page::named), Page::ALL.map(Some));
     assert_eq!(Page::named("Cleanup"), Some(Page::Clean));

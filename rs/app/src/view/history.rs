@@ -1,7 +1,7 @@
 //! History: what was changed, day by day.
 
 use optieleven_app::art::of_tweak;
-use optieleven_app::state::{Day, Line, Message, Page};
+use optieleven_app::state::{Day, Line, Message};
 use optieleven_app::this_pc::long_date;
 use windows_reactor::*;
 
@@ -9,7 +9,7 @@ use super::{Look, beside, card, page_head, quiet, strong, technical};
 
 pub fn page(look: &Look) -> View {
     let days = look.state.history();
-    let mut parts = vec![KeyedView::new("title", page_head(look, Page::History))];
+    let mut parts = vec![KeyedView::new("title", page_head(look))];
     if days.is_empty() {
         let text = look.t("Aquí verás cada cambio, y podrás deshacerlo.");
         parts.push(KeyedView::new("none", quiet(text)));

@@ -2,23 +2,20 @@
 
 use optieleven_app::clean::{Amount, Clean, CleanMessage, Item, words};
 use optieleven_app::palette::color;
-use optieleven_app::space::{CleanTab, SpaceMessage};
-use optieleven_app::state::{Message, Page};
+use optieleven_app::space::CleanTab;
+use optieleven_app::state::Message;
 use optieleven_core::clean::Junk;
 use optieleven_core::size::size;
 use windows_reactor::*;
 
 use super::programs::beside_ring;
 use super::shell::Event;
-use super::{Look, beside, big, card, page_head, quiet, space, strong, tabs};
+use super::{Look, beside, big, card, page_head, parts_of, quiet, space, strong};
 
 pub fn page(look: &Look) -> View {
     let tab = look.state.space().tab();
-    let pick = |tab| Message::Space(SpaceMessage::Tab(tab));
-    let mut parts = vec![
-        KeyedView::new("title", page_head(look, Page::Clean)),
-        KeyedView::new("tabs", tabs(look, &CleanTab::ALL, CleanTab::name, tab, pick)),
-    ];
+    let mut parts =
+        vec![KeyedView::new("title", page_head(look)), KeyedView::new("tabs", parts_of(look))];
     match tab {
         CleanTab::Junk => {
             let clean = look.state.clean();

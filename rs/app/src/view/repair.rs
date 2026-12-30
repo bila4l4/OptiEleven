@@ -6,7 +6,7 @@ use optieleven_app::repair::{
 };
 use optieleven_app::speed::{Phase, Speed};
 use optieleven_app::spots::dns_words;
-use optieleven_app::state::{Message, Page};
+use optieleven_app::state::Message;
 use optieleven_core::check::rules;
 use optieleven_core::network::dns::Dns;
 use optieleven_core::network::lag::{Stretch, Verdict};
@@ -17,16 +17,15 @@ use windows_reactor::*;
 
 use super::pc::light;
 use super::programs::{bad, head, ring, waiting};
-use super::{Bar, Look, bars, big, card, cell, cells, number, page_head, quiet, row, strong, tabs};
+use super::{
+    Bar, Look, bars, big, card, cell, cells, number, page_head, parts_of, quiet, row, strong,
+};
 
 pub fn page(look: &Look) -> View {
     let repairs = look.state.repairs();
     let tab = repairs.tab();
-    let pick = |tab| Message::Repair(RepairMessage::Tab(tab));
-    let mut parts = vec![
-        KeyedView::new("title", page_head(look, Page::Repair)),
-        KeyedView::new("tabs", tabs(look, &RepairTab::ALL, RepairTab::name, tab, pick)),
-    ];
+    let mut parts =
+        vec![KeyedView::new("title", page_head(look)), KeyedView::new("tabs", parts_of(look))];
     match tab {
         RepairTab::Fix => fix(look, repairs, &mut parts),
         RepairTab::Net => net(look, repairs, &mut parts),

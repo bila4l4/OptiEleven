@@ -25,14 +25,6 @@ pub enum ProgramTab {
 
 impl ProgramTab {
     pub const ALL: [Self; 3] = [Self::Install, Self::Update, Self::Remove];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Install => "Instalar",
-            Self::Update => "Actualizar",
-            Self::Remove => "Desinstalar",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

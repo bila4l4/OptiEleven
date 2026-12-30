@@ -22,15 +22,6 @@ pub enum GameTab {
 
 impl GameTab {
     pub const ALL: [Self; 3] = [Self::Mine, Self::Session, Self::Fps];
-
-    /// In Spanish.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Mine => "Mis juegos",
-            Self::Session => "Sesión de juego",
-            Self::Fps => "Medir FPS",
-        }
-    }
 }
 
 /// What the person wants a session to do. It is kept with the preferences.

@@ -5,17 +5,18 @@ use std::rc::Rc;
 
 use optieleven_app::drawing::ring;
 use optieleven_app::files::{Asked, Checked, FileMessage, trouble, word};
-use optieleven_app::state::{Message, Page};
+use optieleven_app::state::Message;
 use optieleven_core::files::answer::{Defender, Signature, Word};
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, art, beside, card, page_head, quiet, strong};
+use super::{Look, art, beside, card, page_head, parts_of, quiet, strong};
 
 pub fn page(look: &Look) -> View {
     let files = look.state.files();
     let mut parts = vec![
-        KeyedView::new("title", page_head(look, Page::Files)),
+        KeyedView::new("title", page_head(look)),
+        KeyedView::new("tabs", parts_of(look)),
         KeyedView::new("place", place(look)),
     ];
     if let Some(problem) = files.problem() {

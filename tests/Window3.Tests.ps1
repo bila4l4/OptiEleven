@@ -51,7 +51,9 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         function Push-Switch([string]$Id) { (Find-Id $Id).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
         function Read-Value([string]$Path, [string]$Name) { (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue).$Name }
         function Read-Settings { Get-Content (Join-Path $env:LOCALAPPDATA 'OptiEleven\data\settings.json') -Raw | ConvertFrom-Json }
-        # a page of the menu or a part of a page
+        # a part of a page: the round buttons under its name
+        function Open-Part([string]$Id) { Push-Button (Find-Id "part-$Id") }
+        # a page of the menu
         function Select-One([string]$Name) {
             $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $Name
             $done = Wait-For {
@@ -92,7 +94,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         $script:Handle = Wait-For { $Process.Refresh(); if (-not $Process.HasExited) { [int64]$Process.MainWindowHandle } } 60
         if (-not $Handle) { Save-Picture 'no-window'; throw "the window did not open (it ended: $($Process.HasExited), $($Process.ExitCode))" }
         $script:Root = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$Handle)
-        [void](Find-Id 'home-check')
+        [void](Find-Id 'goal-Slow')
         Start-Sleep 3
         Save-Picture 'open'
         $script:Rings = @($Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::ProgressBar))) | ForEach-Object { $_.Current.Name })
@@ -163,7 +165,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
 
     It 'Ctrl+K goes to the search from any page' {
         # no AppActivate here: it gives the keyboard to the frame of the window, outside its content, which no person can do
-        Select-One 'History'
+        Select-One 'Undo changes'
         [Windows.Automation.AutomationElement]::FocusedElement.Current.ProcessId | Should -Be $Process.Id
         $box = Find-Now ([Windows.Automation.AutomationElement]::ClassNameProperty) 'TextBox'
         $box.Current.HasKeyboardFocus | Should -BeFalse
@@ -299,14 +301,14 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     }
 
     It 'says what this PC is made of' {
-        Select-One 'Parts'
+        Open-Part 'check.parts'
         [void](Find-Id 'copy-parts')
         Start-Sleep 1
         Save-Picture 'parts'
         $windows = "Windows Server*"
         $texts = $Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
         @($texts -like $windows).Count | Should -BeGreaterThan 0
-        Select-One 'Check'
+        Open-Part 'check'
         [void](Find-Id 'check-pc')
     }
 
@@ -332,7 +334,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     It 'a game session pauses Windows and gives everything back' {
         $kept = Join-Path $env:ProgramData 'OptiEleven.secure\boost.json'
         Select-One 'Gaming'
-        Select-One 'Game session'
+        Open-Part 'games.session'
         # so that there is one to pause, whatever this machine has running
         Start-Service BITS -ErrorAction SilentlyContinue
         $was = (Get-Service BITS).Status
@@ -350,7 +352,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     }
 
     It 'a measure of FPS starts and can be cancelled' {
-        Select-One 'Measure FPS'
+        Open-Part 'games.fps'
         Push-Button (Find-Id 'fps-measure')
         $texts = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Text)
         $goes = Wait-For { $Root.FindAll('Descendants', $texts) | Where-Object { $_.Current.Name -like 'Measuring: *' } } 60
@@ -363,7 +365,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
 
     It 'says the name of everything that the keyboard reaches' {
         $kind = { "$($_.ControlType.ProgrammaticName -replace 'ControlType.')" }
-        $bad = foreach ($page in 'Home', 'Check my PC', 'Optimize', 'Gaming', 'Check a file', 'Clean', 'Programs', 'Repair', 'Tools', 'History', 'Settings') {
+        $bad = foreach ($page in 'Home', 'Check and repair', 'Free up space', 'Optimize', 'Gaming', 'Programs', 'Protection', 'Undo changes', 'Settings') {
             Select-One $page
             Start-Sleep -Milliseconds 1500
             $all = $Root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current } |
@@ -383,8 +385,10 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     }
 
     It 'shows the tools of Windows, and the floating bar comes and goes' {
-        Select-One 'Tools'
+        Select-One 'Programs'
+        Open-Part 'tools.windows'
         Find-Id 'tool-Tasks' | Should -Not -BeNullOrEmpty
+        Select-One 'Settings'
         Get-Switch 'bar' | Should -Be 'Off'
         Push-Switch 'bar'
         $bar = Wait-For { $one = [OE.Old]::FindWindow('OptiElevenBar', 'OptiEleven Bar'); if ([OE.Old]::IsWindowVisible($one)) { $one } }
@@ -431,7 +435,8 @@ public static class Limited {
             $sale
         }
 
-        Select-One 'Pop-up windows'
+        Select-One 'Protection'
+        Open-Part 'tools.popups'
         Push-Switch 'popups'
         Wait-For { (Read-Settings).popups } | Should -BeTrue
         $sale = Open-Sale
@@ -452,9 +457,9 @@ public static class Limited {
         $noted.stays | Should -BeFalse
 
         # everything at once: it has to stay small
-        Select-One 'Default apps'
+        Open-Part 'tools.defaults'
         Push-Switch 'defaults'
-        Select-One 'Shortcuts'
+        Select-One 'Settings'
         Push-Switch 'bar'
         Wait-For { Test-Path (Join-Path $data 'defaults.json') } | Should -BeTrue
         Start-Sleep 5
@@ -463,11 +468,12 @@ public static class Limited {
         "the icon with everything on uses $size MB" | ForEach-Object { Write-Host $_; Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $_ -Encoding utf8 }
         $size | Should -BeLessThan 40
         Push-Switch 'bar'
-        Select-One 'Default apps'
+        Select-One 'Protection'
+        Open-Part 'tools.defaults'
         Save-Picture 'tools-defaults'
         Push-Switch 'defaults'
         Wait-For { -not (Test-Path (Join-Path $data 'defaults.json')) } | Should -BeTrue
-        Select-One 'Pop-up windows'
+        Open-Part 'tools.popups'
         Push-Switch 'popups'
         Wait-For { -not (Test-Path $seen) -and -not (Test-Path (Join-Path $data 'popups.json')) } | Should -BeTrue
         $sale = Open-Sale

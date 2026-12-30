@@ -24,15 +24,6 @@ pub enum RepairTab {
 
 impl RepairTab {
     pub const ALL: [Self; 3] = [Self::Fix, Self::Net, Self::Crashes];
-
-    /// In Spanish.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Fix => "Arreglar",
-            Self::Net => "Red e Internet",
-            Self::Crashes => "Fallos y reinicios",
-        }
-    }
 }
 
 /// How many signals of the live line are kept: one each second.

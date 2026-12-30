@@ -231,7 +231,7 @@ fn a_late_reading_does_not_undo_what_is_being_done() {
 fn every_active_tweak_is_in_a_tab() {
     let s = state();
     let mut seen: Vec<String> = Vec::new();
-    for tab in [Tab::Performance, Tab::Games, Tab::Privacy] {
+    for tab in [Tab::Performance, Tab::Looks, Tab::Games, Tab::Privacy] {
         assert!(!s.shown(tab).is_empty());
         seen.extend(s.shown(tab).iter().map(|t| t.id.clone()));
     }
@@ -271,7 +271,7 @@ fn the_search_finds_without_accents_and_in_english() {
     assert!(find("extensión").contains(&ext));
     assert!(find("EXTENSIONES DE").contains(&ext));
     assert!(find("file ext").contains(&ext));
-    assert!(find("historial").contains(&Target::Page(Page::History)));
+    assert!(find("deshacer").contains(&Target::Spot(Spot::In(Page::History))));
     assert!(find("").is_empty());
     assert!(find("zzzz").is_empty());
 }
@@ -294,7 +294,7 @@ fn choosing_a_result_goes_to_it() {
 fn enter_looks_for_what_is_written_also_when_the_last_letters_come_late() {
     let mut s = state();
     s.update(Message::Search("archivo".into()));
-    assert_eq!(s.suggestions()[0].target, Target::Page(Page::Files));
+    assert_eq!(s.suggestions()[0].target, Target::Spot(Spot::In(Page::Files)));
     s.update(Message::Chosen("extensiones".into()));
     assert_eq!(s.page(), Page::Optimize);
     // and what nothing matches goes nowhere
@@ -389,15 +389,22 @@ fn the_settings_of_older_versions_are_kept() {
     assert_eq!(Settings::load(folder.path(), &[]), new);
 }
 
-use optieleven_app::programs::{ProgramTab, Sort};
-use optieleven_app::space::CleanTab;
+use optieleven_app::areas::Area;
+use optieleven_app::guide::{Advice, Goal};
+use optieleven_app::programs::Sort;
+use optieleven_app::spots::Spot;
 use optieleven_core::clean::Junk;
 use optieleven_core::disk::kinds::Kind;
 use optieleven_core::programs::list::GROUPS;
 
 #[test]
 fn the_texts_that_the_other_test_cannot_find_are_translated() {
-    let names = Page::ALL.map(Page::name).into_iter().chain(Tab::ALL.map(Tab::name));
+    let names = Area::ALL.into_iter().flat_map(|area| {
+        let own = [area.name(), area.short(), area.about()].into_iter();
+        own.chain(area.parts().iter().map(|(_, name)| *name)).filter(|text| !text.is_empty())
+    });
+    let guide = Goal::ALL.map(Goal::name).into_iter().chain(Advice::ALL.map(Advice::name));
+    let names = names.chain(guide).chain(Advice::ALL.map(Advice::button));
     let gone = [Gone::Refused, Gone::NotFound, Gone::Lost].map(Gone::why);
     let actions = ["Aplicado", "Deshecho", "No se pudo"];
     let states = [
@@ -445,10 +452,9 @@ fn the_texts_that_the_other_test_cannot_find_are_translated() {
         "Ha cambiado desde que se miró.",
         "Es la última copia que queda.",
     ];
-    let kinds = Kind::ALL.map(Kind::name).into_iter().chain(CleanTab::ALL.map(CleanTab::name));
+    let kinds = Kind::ALL.map(Kind::name).into_iter();
     let junk = Junk::ALL.into_iter().flat_map(optieleven_app::clean::words);
-    let programs = ProgramTab::ALL.map(ProgramTab::name).into_iter();
-    let programs = programs.chain(Sort::ALL.map(Sort::name)).chain(GROUPS.iter().map(|g| g.name));
+    let programs = Sort::ALL.map(Sort::name).into_iter().chain(GROUPS.iter().map(|g| g.name));
     let texts: Vec<_> = names
         .chain(programs)
         .chain(gone)
@@ -482,21 +488,19 @@ fn boost() -> Vec<&'static str> {
 
 /// Of the page of tools and of the floating bar.
 fn tools() -> Vec<&'static str> {
-    use optieleven_app::tools::{ToolTab, words};
+    use optieleven_app::tools::words;
     use optieleven_core::tools::{defaults, toolbox::Tool};
-    let mut all: Vec<_> = ToolTab::ALL.map(ToolTab::name).into();
-    all.extend(defaults::Kind::ALL.map(defaults::Kind::name));
+    let mut all: Vec<_> = defaults::Kind::ALL.map(defaults::Kind::name).into();
     all.extend(Tool::ALL.map(|tool| words(tool)[0]));
     all.extend(optieleven_app::tray::BAR);
     all
 }
 
 fn play() -> Vec<&'static str> {
-    use optieleven_app::play::{GameTab, limit_words, warnings};
+    use optieleven_app::play::{limit_words, warnings};
     use optieleven_core::fps::{Limit, Measure};
     use optieleven_core::session::{APPS, Rest};
-    let mut all: Vec<_> = GameTab::ALL.map(GameTab::name).into();
-    all.extend(APPS.iter().map(|app| app.about));
+    let mut all: Vec<_> = APPS.iter().map(|app| app.about).collect();
     all.extend(["Enlace móvil", "Navegadores"]);
     // the name of that service is the same in every language
     all.extend(Rest::ALL.into_iter().flat_map(Rest::words).filter(|text| *text != "SysMain"));
@@ -521,7 +525,7 @@ fn repairs() -> Vec<&'static str> {
     use optieleven_core::network::lag::Verdict;
     use optieleven_core::repair::crashes::{Crash, Kind};
     use optieleven_core::repair::{Ending, Repair};
-    let mut all: Vec<_> = repair::RepairTab::ALL.map(repair::RepairTab::name).into();
+    let mut all = Vec::new();
     let endings = [Ending::Nothing, Ending::Fixed, Ending::Stays, Ending::Restart, Ending::Done];
     for one in Repair::ALL {
         all.extend(repair::words(one));

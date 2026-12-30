@@ -8,7 +8,7 @@ use optieleven_app::games::{
 };
 use optieleven_app::net::NetError;
 use optieleven_app::picture::Picture;
-use optieleven_app::play::{GameTab, PlayMessage};
+use optieleven_app::play::GameTab;
 use optieleven_app::state::{Message, Page};
 use optieleven_core::games::answer::{Answer, Line, Part, Quality};
 use optieleven_core::games::requirements::Needs;
@@ -18,7 +18,7 @@ use windows_reactor::*;
 
 use super::optimize::{problem, switch};
 use super::shell::Event;
-use super::{Look, card, page_head, play, quiet, strong, tabs, title};
+use super::{Look, card, page_head, parts_of, play, quiet, strong, title};
 
 const QUALITIES: [Quality; 4] = [Quality::Low, Quality::Medium, Quality::High, Quality::VeryHigh];
 
@@ -31,11 +31,8 @@ pub fn page(look: &Look) -> View {
     if let (GameTab::Mine, Some(game)) = (tab, look.state.games().opened()) {
         return one(look, game);
     }
-    let pick = |tab| Message::Play(PlayMessage::Tab(tab));
-    let mut parts = vec![
-        KeyedView::new("title", page_head(look, Page::Games)),
-        KeyedView::new("tabs", tabs(look, &GameTab::ALL, GameTab::name, tab, pick)),
-    ];
+    let mut parts =
+        vec![KeyedView::new("title", page_head(look)), KeyedView::new("tabs", parts_of(look))];
     match tab {
         GameTab::Mine => all(look, &mut parts),
         GameTab::Session => play::session(look, &mut parts),

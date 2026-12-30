@@ -22,6 +22,7 @@ use optieleven_core::size::size;
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
+use crate::areas::Area;
 use crate::boost::{Boost, BoostMessage, BoostTab, BoostWork};
 use crate::check::{Check, CheckMessage, CheckOrder};
 use crate::clean::{Clean, CleanMessage, CleanOrder};
@@ -30,6 +31,7 @@ use crate::games::{
     GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
     setting_words,
 };
+use crate::guide::{Advice, Goal, Guide};
 use crate::hands::{HandOrder, Opening};
 use crate::home::{Home, HomeMessage, Matter};
 use crate::play::{GameTab, Picks, Play, PlayMessage, PlayOrder, is_of_play};
@@ -56,6 +58,8 @@ pub enum Page {
     Tools,
     History,
     Settings,
+    /// The guide for a slow PC.
+    Slow,
 }
 
 impl Page {
@@ -73,6 +77,7 @@ impl Page {
             Self::Tools => "tools",
             Self::History => "history",
             Self::Settings => "settings",
+            Self::Slow => "slow",
         }
     }
 
@@ -90,11 +95,12 @@ impl Page {
             "tools" => Self::Tools,
             "history" => Self::History,
             "settings" => Self::Settings,
+            "slow" => Self::Slow,
             _ => return None,
         })
     }
 
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Home,
         Self::Check,
         Self::Optimize,
@@ -106,30 +112,16 @@ impl Page {
         Self::Tools,
         Self::History,
         Self::Settings,
+        Self::Slow,
     ];
-
-    /// In Spanish, like all the texts in the code.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Home => "Inicio",
-            Self::Check => "Revisar mi PC",
-            Self::Optimize => "Optimizar",
-            Self::Games => "Juegos",
-            Self::Files => "Comprobar un archivo",
-            Self::Clean => "Limpiar",
-            Self::Programs => "Programas",
-            Self::Repair => "Reparar",
-            Self::Tools => "Herramientas",
-            Self::History => "Historial",
-            Self::Settings => "Configuración",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Recommended,
     Performance,
+    /// The desktop and File Explorer.
+    Looks,
     Games,
     Privacy,
     /// What opens with Windows.
@@ -137,17 +129,19 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] =
-        [Self::Recommended, Self::Performance, Self::Games, Self::Privacy, Self::Startup];
+    pub const ALL: [Self; 6] = [
+        Self::Recommended,
+        Self::Performance,
+        Self::Looks,
+        Self::Games,
+        Self::Privacy,
+        Self::Startup,
+    ];
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Recommended => "Recomendado",
-            Self::Performance => "Rendimiento",
-            Self::Games => "Juegos y latencia",
-            Self::Privacy => "Privacidad y apps",
-            Self::Startup => "Al encender el PC",
-        }
+    /// The one where a setting always is, also when it is not recommended.
+    pub fn of(t: &Tweak) -> Self {
+        let own = [Self::Looks, Self::Games, Self::Privacy].into_iter().find(|tab| tab.has(t));
+        own.unwrap_or(Self::Performance)
     }
 
     fn has(self, t: &Tweak) -> bool {
@@ -155,8 +149,11 @@ impl Tab {
             Self::Recommended => is_recommended(t),
             Self::Games => matches!(t.category.as_str(), "Juegos" | "Latencia"),
             Self::Privacy => matches!(t.category.as_str(), "Privacidad" | "Apps"),
+            Self::Looks => t.category == "Interfaz",
             // the rest, so that a new category is never lost
-            Self::Performance => !Self::Games.has(t) && !Self::Privacy.has(t),
+            Self::Performance => {
+                ![Self::Looks, Self::Games, Self::Privacy].iter().any(|tab| tab.has(t))
+            }
             Self::Startup => false,
         }
     }
@@ -180,8 +177,12 @@ pub enum Message {
     /// This window is the small one, of the icon next to the clock.
     Small,
     Boost(BoostMessage),
-    /// Another window of ours asks to see that.
+    /// Another window of ours asks to see that, or the person does.
     Place(Spot),
+    /// Another part of the place where the person is.
+    Part(Spot),
+    /// To do that step of the guide.
+    Step(Advice),
     Profile(ProfileMessage),
     /// A restore point, now.
     Point,
@@ -362,7 +363,6 @@ pub struct Notice {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    Page(Page),
     Spot(Spot),
     Tweak(String),
     Game(String),
@@ -371,7 +371,23 @@ pub enum Target {
 #[derive(Clone, Debug)]
 pub struct Suggestion {
     pub text: String,
+    /// Where it is, with the names that the menu has.
+    pub place: String,
     pub target: Target,
+}
+
+impl Suggestion {
+    /// With its place, so that the next time the person finds it alone.
+    pub fn shown(&self) -> String {
+        if self.place.is_empty() || self.place == self.text {
+            return self.text.clone();
+        }
+        format!("{}  ·  {}", self.text, self.place)
+    }
+
+    fn is(&self, text: &str) -> bool {
+        self.text == text || self.shown() == text
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -538,6 +554,7 @@ pub struct State {
     entries: Vec<Entry>,
     restart: bool,
     home: Home,
+    guide: Guide,
     parts: Parts,
     tray: Tray,
     boost: Boost,
@@ -565,6 +582,7 @@ impl State {
             tweaks: Rc::new(tweaks),
             words: Rc::new(words),
             home: Home::default(),
+            guide: Guide::default(),
             parts: Parts::default(),
             tray: Tray::default(),
             boost: Boost::default(),
@@ -627,6 +645,93 @@ impl State {
 
     pub fn tab(&self) -> Tab {
         self.tab
+    }
+
+    /// The part of the page that is seen.
+    pub fn spot(&self) -> Spot {
+        match self.page {
+            Page::Check if self.parts.is_open() => Spot::Parts,
+            Page::Optimize => Spot::Optimize(self.tab),
+            Page::Games => Spot::Games(self.play.tab()),
+            Page::Clean => Spot::Clean(self.space.tab()),
+            Page::Programs => Spot::Programs(self.programs.tab()),
+            Page::Repair => Spot::Repair(self.repairs.tab()),
+            Page::Tools => Spot::Tools(self.tools.tab()),
+            page => Spot::In(page),
+        }
+    }
+
+    /// The place of the menu where the person is. `None`: in a guide.
+    pub fn area(&self) -> Option<Area> {
+        Area::of(self.spot())
+    }
+
+    /// They came from the guide to do one of its steps.
+    pub fn is_guided(&self) -> bool {
+        self.guide.is_away()
+    }
+
+    /// What there is to say of a step of the guide, or that it is done.
+    pub fn step(&self, step: Advice) -> Option<String> {
+        let count = |text: &str, count: usize| self.with(text, &[&count.to_string()]);
+        match step {
+            Advice::Startup => {
+                let on = |one: &&Opening| self.opens(&opening_id(one));
+                let on = self.openings.as_ref().map(|all| all.iter().filter(on).count());
+                match on {
+                    Some(0) => None,
+                    _ if self.guide.is_seen(step) => None,
+                    Some(1) => Some(self.t("Ahora se abre 1.")),
+                    Some(on) => Some(count("Ahora se abren {0}.", on)),
+                    None => Some(self.t("Apaga los que no uses a diario.")),
+                }
+            }
+            Advice::Settings => match self.recommended_left() {
+                0 => None,
+                1 => Some(self.t("Falta 1. Es seguro y se puede deshacer.")),
+                left => Some(count("Faltan {0}. Son seguros y se pueden deshacer.", left)),
+            },
+            Advice::Clean if self.clean.freed() > 0 => None,
+            Advice::Clean => match self.clean.total() {
+                0 if self.clean.is_measuring() || self.clean.is_more() => {
+                    Some(self.t("Mira qué sobra y elige qué borrar."))
+                }
+                0 => None,
+                bytes => {
+                    let bytes = size(bytes, self.words.language());
+                    Some(self.with("Hay {0} para borrar.", &[&bytes]))
+                }
+            },
+            Advice::Check if self.guide.is_seen(step) => None,
+            Advice::Check => Some(self.t("Mira si falla alguna pieza. No cambia nada.")),
+        }
+    }
+
+    /// What the first page says under each thing that a person wants to do.
+    pub fn goal(&self, goal: Goal) -> String {
+        let count = |text: &str, count: usize| self.with(text, &[&count.to_string()]);
+        match goal {
+            Goal::Slow => self.t("Te guío en 4 pasos"),
+            Goal::Full => match self.clean.total() {
+                0 => self.t("Borra lo que sobra"),
+                bytes => {
+                    let bytes = size(bytes, self.words.language());
+                    self.with("{0} para borrar", &[&bytes])
+                }
+            },
+            Goal::Broken => self.t("Internet, errores y más"),
+            Goal::Play => match self.games.cards().map_or(0, <[_]>::len) {
+                0 => self.t("Mira cómo irán tus juegos"),
+                1 => self.t("1 juego en este PC"),
+                all => count("{0} juegos en este PC", all),
+            },
+            Goal::Programs => match self.programs.updates().map_or(0, <[_]>::len) {
+                0 => self.t("Eliges y se hace solo"),
+                1 => self.t("1 tiene versión nueva"),
+                all => count("{0} tienen versión nueva", all),
+            },
+            Goal::File => self.t("Compruébalo antes de abrirlo"),
+        }
     }
 
     pub fn is_one_result(&self) -> bool {
@@ -823,10 +928,26 @@ impl State {
             return Vec::new();
         }
         let has = |text: &str| plain(text).contains(&wanted);
-        let pages = Page::ALL
-            .into_iter()
-            .map(|page| Suggestion { text: self.t(page.name()), target: Target::Page(page) });
-        let pages = pages.filter(|found| has(&found.text));
+        // a whole sentence finds something too, after what has all of it: what matters are its longer words
+        let words: Vec<&str> = wanted.split(' ').filter(|word| word.chars().count() > 3).collect();
+        let is_word = |text: &str| plain(text).split(' ').any(|own| words.contains(&own));
+        let of = |spot| Area::of(spot).map_or_else(String::new, |area| self.t(area.name()));
+        let place = |name: &str, spot| Suggestion {
+            text: self.t(name),
+            place: of(spot),
+            target: Target::Spot(spot),
+        };
+        let is_goal = |goal: &Goal| {
+            has(&self.t(goal.name()))
+                || goal.words().split(' ').any(|word| plain(word).starts_with(&wanted))
+        };
+        let goal = |goal: Goal| place(goal.name(), goal.spot());
+        let goals = Goal::ALL.into_iter().filter(is_goal).map(goal);
+        let areas = Area::ALL.into_iter().map(|area| place(area.name(), area.first()));
+        let pages = areas.filter(|found| has(&found.text)).chain(goals.take(2));
+        let parts = Area::ALL.into_iter().flat_map(|area| area.parts());
+        let parts = parts.filter(|(_, name)| !name.is_empty() && has(&self.t(name)));
+        let pages = pages.chain(parts.map(|(spot, name)| place(name, *spot)));
         let seen = || self.tweaks.iter().filter(|t| self.is_seen(t));
         let in_name = |t: &Tweak| has(&self.words.of(&t.name)) || t.name.0.values().any(|n| has(n));
         let in_rest = |t: &Tweak| {
@@ -835,19 +956,33 @@ impl State {
         let games = self.games.cards().unwrap_or_default().iter().filter(|card| has(&card.name));
         let games = games.map(|card| Suggestion {
             text: card.name.clone(),
+            place: self.t(Area::Games.name()),
             target: Target::Game(card.id.clone()),
         });
         let names = seen().filter(|t| in_name(t));
         let rest = seen().filter(|t| !in_name(t) && in_rest(t));
         let tweaks = names.chain(rest).map(|t| Suggestion {
             text: self.words.of(&t.name),
+            place: of(Spot::Optimize(Tab::of(t))),
             target: Target::Tweak(t.id.clone()),
         });
         let spots = spots::all().into_iter().map(|(name, more, spot)| (self.t(name), more, spot));
-        let spots = spots.filter(|(name, more, _)| has(name) || has(more));
-        let spots = spots.map(|(text, _, spot)| Suggestion { text, target: Target::Spot(spot) });
+        let spots: Vec<_> = spots.collect();
+        let spot = |(text, _, spot): &(String, &str, Spot)| Suggestion {
+            text: text.clone(),
+            place: of(*spot),
+            target: Target::Spot(*spot),
+        };
+        let like = Goal::ALL.into_iter();
+        let like = like.filter(|goal| is_word(&self.t(goal.name())) || is_word(goal.words()));
+        let near = spots.iter().filter(|(name, more, _)| is_word(name) || is_word(more)).map(spot);
+        let like = like.map(goal).chain(near);
+        let spots = spots.iter().filter(|(name, more, _)| has(name) || has(more)).map(spot);
         let first = pages.chain(games.take(MOST / 2)).chain(spots.take(MOST / 2));
-        first.chain(tweaks).take(MOST).collect()
+        // the same name twice cannot be told apart in the list
+        let mut names = HashSet::new();
+        let all = first.chain(tweaks).chain(like).filter(|found| names.insert(found.text.clone()));
+        all.take(MOST).collect()
     }
 
     /// The newest first.
@@ -1010,6 +1145,19 @@ impl State {
                 return orders;
             }
             Message::Place(spot) => return self.go_to(spot),
+            Message::Part(spot) if spot.page() == self.page => {
+                self.only = None;
+                return self.show(spot);
+            }
+            Message::Part(spot) => return self.go_to(spot),
+            Message::Step(step) => {
+                let Some(spot) = step.spot() else {
+                    return self.update(Message::ApplyAll);
+                };
+                let orders = self.go_to(spot);
+                self.guide.go(step);
+                return orders;
+            }
             Message::Point if self.point == Restore::Making => {}
             Message::Point => {
                 self.point = Restore::Making;
@@ -1042,6 +1190,7 @@ impl State {
             Message::Go(page) => {
                 self.page = page;
                 self.only = None;
+                self.guide.leave();
                 let left = self.repairs.leave();
                 let mut orders = self.do_repairs(left);
                 orders.extend(do_tools(self.tools.leave()));
@@ -1054,7 +1203,7 @@ impl State {
                 return self.look_at_openings();
             }
             Message::Search(text) => {
-                if !self.suggestions().iter().any(|found| found.text == text) {
+                if !self.suggestions().iter().any(|found| found.is(&text)) {
                     self.wanted.clone_from(&text);
                 }
                 self.search = text;
@@ -1107,6 +1256,12 @@ impl State {
                 let mut orders = wrap(self.games.enter_home());
                 let more = self.play.look();
                 orders.extend(self.do_play(more));
+                orders.extend(self.measure_once());
+                orders
+            }
+            Page::Slow => {
+                let mut orders = self.measure_once();
+                orders.push(Order::Hand(HandOrder::Openings));
                 orders
             }
             Page::Games => {
@@ -1522,23 +1677,38 @@ impl State {
 
     fn go_to(&mut self, spot: Spot) -> Vec<Order> {
         let mut orders = self.update(Message::Go(spot.page()));
-        orders.extend(self.update(match spot {
+        orders.extend(self.show(spot));
+        orders
+    }
+
+    /// The first page and the guide say how much can be deleted: they look only if nobody has.
+    fn measure_once(&mut self) -> Vec<Order> {
+        if !self.clean.is_measuring() {
+            return Vec::new();
+        }
+        let orders = self.clean.enter();
+        self.do_clean(orders)
+    }
+
+    /// That part of the page where the person is.
+    fn show(&mut self, spot: Spot) -> Vec<Order> {
+        self.update(match spot {
             Spot::Parts => Message::Sheet(SheetMessage::Show(true)),
-            Spot::In(_) => return orders,
+            Spot::In(Page::Check) => Message::Sheet(SheetMessage::Show(false)),
+            Spot::In(_) => return Vec::new(),
             Spot::Games(tab) => Message::Play(PlayMessage::Tab(tab)),
             Spot::Repair(tab) => Message::Repair(RepairMessage::Tab(tab)),
             Spot::Clean(tab) => Message::Space(SpaceMessage::Tab(tab)),
             Spot::Tools(tab) => Message::Tools(ToolMessage::Tab(tab)),
             Spot::Optimize(tab) => Message::Pick(tab),
             Spot::Programs(tab) => Message::Programs(ProgramMessage::Tab(tab)),
-        }));
-        orders
+        })
     }
 
     fn choose(&mut self, text: &str) -> Vec<Order> {
         let mut all = self.suggestions();
         // whoever writes fast presses Enter before the last letters have come
-        if !text.is_empty() && text != self.wanted && !all.iter().any(|found| found.text == text) {
+        if !text.is_empty() && text != self.wanted && !all.iter().any(|found| found.is(text)) {
             text.clone_into(&mut self.wanted);
             text.clone_into(&mut self.search);
             all = self.suggestions();
@@ -1546,16 +1716,16 @@ impl State {
         if all.is_empty() {
             return Vec::new();
         }
-        let found = all.swap_remove(all.iter().position(|found| found.text == text).unwrap_or(0));
+        let found = all.swap_remove(all.iter().position(|found| found.is(text)).unwrap_or(0));
         self.search.clear();
         self.wanted.clear();
         match found.target {
-            Target::Page(page) => self.update(Message::Go(page)),
             Target::Spot(spot) => self.go_to(spot),
             Target::Tweak(id) => {
-                self.page = Page::Optimize;
+                let tab = self.tweaks.iter().find(|t| t.id == id).map_or(Tab::Recommended, Tab::of);
+                let orders = self.go_to(Spot::Optimize(tab));
                 self.only = Some(id);
-                Vec::new()
+                orders
             }
             Target::Game(id) => self.open_game(id),
         }

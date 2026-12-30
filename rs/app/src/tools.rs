@@ -15,15 +15,6 @@ pub enum ToolTab {
 
 impl ToolTab {
     pub const ALL: [Self; 3] = [Self::Shortcuts, Self::Popups, Self::Defaults];
-
-    /// In Spanish, like all the texts in the code.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Shortcuts => "Accesos",
-            Self::Popups => "Ventanas molestas",
-            Self::Defaults => "Predeterminados",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

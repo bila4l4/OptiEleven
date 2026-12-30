@@ -1,5 +1,6 @@
 //! The window. See `design/2026-12-28-optieleven-3.md`.
 
+pub mod areas;
 pub mod art;
 pub mod blocks;
 pub mod boost;
@@ -22,6 +23,7 @@ pub mod drawing;
 pub mod files;
 pub mod games;
 pub mod guard;
+pub mod guide;
 pub mod hands;
 pub mod home;
 pub mod icon;

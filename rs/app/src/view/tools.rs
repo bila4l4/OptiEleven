@@ -1,7 +1,7 @@
 //! The page with the tools that Windows hides, the windows that open by themselves and the app that opens each thing.
 
 use optieleven_app::art::{of_kind, of_tool};
-use optieleven_app::state::{Message, Page};
+use optieleven_app::state::Message;
 use optieleven_app::this_pc::long_date;
 use optieleven_app::tools::{ToolMessage, ToolTab, Tools, day_and_hour, words};
 use optieleven_core::time::now;
@@ -12,15 +12,12 @@ use windows_reactor::*;
 
 use super::programs::waiting;
 use super::settings::{line_named, switch};
-use super::{Look, beside, page_head, quiet, row, strong, tabs};
+use super::{Look, beside, page_head, parts_of, quiet, row, strong};
 
 pub fn page(look: &Look) -> View {
     let tools = look.state.tools();
-    let pick = |tab| Message::Tools(ToolMessage::Tab(tab));
-    let mut parts = vec![
-        KeyedView::new("title", page_head(look, Page::Tools)),
-        KeyedView::new("tabs", tabs(look, &ToolTab::ALL, ToolTab::name, tools.tab(), pick)),
-    ];
+    let mut parts =
+        vec![KeyedView::new("title", page_head(look)), KeyedView::new("tabs", parts_of(look))];
     match tools.tab() {
         ToolTab::Shortcuts => shortcuts(look, tools, &mut parts),
         ToolTab::Popups => popups(look, tools, &mut parts),
@@ -69,8 +66,9 @@ fn work(
 /// Between two of them.
 const SPACE: f64 = 8.0;
 
-pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
-    let bar = work(
+/// The bar over the desktop. It is with the icon, that draws it.
+pub fn bar(look: &Look) -> View {
+    work(
         look,
         [
             "sidebar",
@@ -80,8 +78,10 @@ pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
         "bar",
         look.state.settings().bar,
         |on| Message::Tools(ToolMessage::Bar(on)),
-    );
-    parts.push(KeyedView::new("bar", bar));
+    )
+}
+
+pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {
     let Some(there) = tools.there() else {
         parts.push(KeyedView::new("wait", waiting(look, "Buscando…")));
         return;

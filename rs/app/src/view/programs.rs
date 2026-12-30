@@ -7,7 +7,7 @@ use optieleven_app::programs::{
     Going, Installed, Item, ProgramMessage, ProgramTab, Programs, Progress, Removal, Sort, Step,
     logo,
 };
-use optieleven_app::state::{Message, Page};
+use optieleven_app::state::Message;
 use optieleven_core::clean::Side;
 use optieleven_core::programs::copies::Copy;
 use optieleven_core::programs::left::{Kind, Sure, What};
@@ -18,18 +18,12 @@ use windows_reactor::*;
 
 use super::clean::written;
 use super::shell::Event;
-use super::{Look, big, card, page_head, picture, quiet, strong, tabs};
+use super::{Look, big, card, page_head, parts_of, picture, quiet, strong};
 
 pub fn page(look: &Look) -> View {
     let programs = look.state.programs();
-    let pick = |tab| Message::Programs(ProgramMessage::Tab(tab));
-    let mut parts = vec![
-        KeyedView::new("title", page_head(look, Page::Programs)),
-        KeyedView::new(
-            "tabs",
-            tabs(look, &ProgramTab::ALL, ProgramTab::name, programs.tab(), pick),
-        ),
-    ];
+    let mut parts =
+        vec![KeyedView::new("title", page_head(look)), KeyedView::new("tabs", parts_of(look))];
     match programs.tab() {
         ProgramTab::Install => install(look, programs, &mut parts),
         ProgramTab::Update => update(look, programs, &mut parts),

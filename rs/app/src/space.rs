@@ -28,16 +28,6 @@ pub enum CleanTab {
 
 impl CleanTab {
     pub const ALL: [Self; 4] = [Self::Junk, Self::Large, Self::Same, Self::Disk];
-
-    /// In Spanish.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Junk => "Basura",
-            Self::Large => "Archivos grandes",
-            Self::Same => "Repetidos",
-            Self::Disk => "Qué ocupa el disco",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

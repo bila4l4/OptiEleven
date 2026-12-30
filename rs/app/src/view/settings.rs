@@ -4,7 +4,7 @@ use optieleven_app::check::{Brain, CheckMessage};
 use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
 use optieleven_app::profile::{ProfileMessage, Restore};
-use optieleven_app::state::{Accent, Message, Page, Row, Theme};
+use optieleven_app::state::{Accent, Message, Row, Theme};
 use optieleven_app::tray::TrayMessage;
 use optieleven_app::updates::{Around, News, UpdateMessage};
 use optieleven_core::check::ai::Model;
@@ -58,8 +58,9 @@ pub fn page(look: &Look) -> View {
         folder(look),
     ));
     let icon = StackPanel::new().spacing(5.0).children((
-        group(look, "Icono junto al reloj"),
+        group(look, "Siempre a mano"),
         small(look),
+        super::tools::bar(look),
         keys(look),
         low_memory(look),
         starts(look),
@@ -79,7 +80,7 @@ pub fn page(look: &Look) -> View {
         StackPanel::new().spacing(5.0).children((group(look, "Avanzado"), details(look)));
     StackPanel::new()
         .spacing(16.0)
-        .children((page_head(look, Page::Settings), looks, icon, internet, copies, own, advanced))
+        .children((page_head(look), looks, icon, internet, copies, own, advanced))
         .into()
 }
 

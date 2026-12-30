@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use optieleven_app::areas::Area;
 use optieleven_app::art;
 use optieleven_app::boost::{BoostMessage, BoostTab};
 use optieleven_app::check::{Brain, CheckOrder};
@@ -28,7 +29,7 @@ use windows_reactor::*;
 
 use super::{
     Look, check, clean, files, games, history, home, optimize, programs, quiet, repair, settings,
-    small, strong, tools,
+    slow, small, strong, tools,
 };
 
 /// What the command line said.
@@ -68,6 +69,8 @@ pub enum Event {
     NoticeOver(u64),
     /// Files over the page that checks them.
     Over(bool),
+    /// A place of the menu.
+    Area(Area),
     Dropped(Vec<PathBuf>),
     /// It was drawn, and it did not fall.
     Works,
@@ -75,7 +78,9 @@ pub enum Event {
 }
 
 /// How wide the menu is when it is open, and the page at most.
-const MENU: f64 = 220.0;
+const MENU: f64 = 232.0;
+/// The narrow menu: each name goes under its drawing.
+const RAIL: f64 = 100.0;
 const PAGE: f64 = 1040.0;
 
 pub struct Shell {
@@ -98,6 +103,11 @@ impl Shell {
     /// There is room for the menu beside the page.
     fn wide(&self) -> bool {
         self.width >= 1000.0
+    }
+
+    /// The names go under the drawings, because there is no room beside them or because the person wants it so.
+    fn has_rail(&self) -> bool {
+        self.width >= 640.0 && !(self.wide() && self.menu)
     }
 
     fn with(state: State, orders: Orders, width: f64) -> Self {
@@ -266,11 +276,14 @@ impl Component for Shell {
             Event::Works => std::process::exit(0),
             // without it nothing is lost: the search is there to click on it
             Event::Find => _ = self.search.request_focus(),
-            Event::Menu if self.wide() => self.menu = !self.menu,
+            Event::Menu if self.width >= 640.0 => self.menu = !self.menu,
             Event::Menu => self.menu_over = !self.menu_over,
             // beside the page only the button closes it: the changes of size close it too, and say so late
             Event::MenuIs(open) => self.menu_over = open && !self.wide(),
             Event::NoticeOver(which) if which == self.notices => self.act(Message::CloseNotice),
+            // the menu says it too when the person got there in another way
+            Event::Area(area) if self.state.area() == Some(area) => {}
+            Event::Area(area) => self.act(Message::Place(area.first())),
             Event::Over(over) => self.over = over,
             Event::Dropped(paths) => {
                 self.over = false;
@@ -305,7 +318,7 @@ impl Component for Shell {
         let edge = if narrow { 16.0 } else { 36.0 };
         let menu = match self.width {
             _ if self.wide() && self.menu => MENU,
-            width if width >= 640.0 => 48.0,
+            _ if self.has_rail() => RAIL,
             _ => 0.0,
         };
         let room = (self.width - menu).min(PAGE) - 2.0 * edge;
@@ -322,6 +335,7 @@ impl Component for Shell {
             Page::Tools => tools::page(&look),
             Page::History => history::page(&look),
             Page::Settings => settings::page(&look),
+            Page::Slow => slow::page(&look),
         };
         // at the end there is room for the notice of the corner
         let page = Border::new()
@@ -333,56 +347,38 @@ impl Component for Shell {
         let page = Grid::new().children((page,));
         // a new page starts at its top
         let game = state.games().opened().map_or("", |card| &card.id);
-        let inside = match state.page() {
-            Page::Optimize => format!("{:?}{}", state.tab(), state.is_one_result()),
-            Page::Clean => format!("{:?}", state.space().tab()),
-            Page::Repair => format!("{:?}", state.repairs().tab()),
-            Page::Tools => format!("{:?}", state.tools().tab()),
-            Page::Programs => {
-                let programs = state.programs();
-                format!("{:?}{}", programs.tab(), programs.removal().is_some())
-            }
-            _ => String::new(),
-        };
-        let place = format!("{:?}{inside}{game}", state.page());
+        let removal = state.programs().removal().is_some();
+        let place = format!("{:?}{}{removal}{game}", state.spot(), state.is_one_result());
         let page = Grid::new().keyed_children([
             KeyedView::new(place, ScrollViewer::new().content(page)),
             KeyedView::new("corner", corner(&look)),
         ]);
         let page =
             if state.page() == Page::Files { files::takes_files(&look, page) } else { page.into() };
+        let items = |last: bool| {
+            let all = Area::ALL.into_iter().filter(move |area| area.is_last() == last);
+            all.map(|area| item(&look, area, self.has_rail())).collect::<Vec<_>>()
+        };
         let menu_open = if self.wide() { self.menu } else { self.menu_over };
         let menu = NavigationView::new()
             .grid_row(1)
             .is_settings_visible(false)
             // its button is in the title bar, where it does not cover the page when there is little room
             .is_pane_toggle_button_visible(false)
-            .is_pane_open(menu_open)
+            .is_pane_open(menu_open || self.has_rail())
             .pane_display_mode(match self.width {
-                _ if self.wide() => NavigationViewPaneDisplayMode::Left,
-                width if width >= 640.0 => NavigationViewPaneDisplayMode::LeftCompact,
+                _ if self.wide() || self.has_rail() => NavigationViewPaneDisplayMode::Left,
                 _ => NavigationViewPaneDisplayMode::LeftMinimal,
             })
             .on_is_pane_open_changed(context.callback(Event::MenuIs))
             .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
             .always_show_header(false)
-            .open_pane_length(MENU)
-            .keyed_menu_items([
-                item(&look, Page::Home),
-                item(&look, Page::Check),
-                item(&look, Page::Optimize),
-                item(&look, Page::Games),
-                item(&look, Page::Files),
-                item(&look, Page::Clean),
-                item(&look, Page::Programs),
-                item(&look, Page::Repair),
-                item(&look, Page::Tools),
-                item(&look, Page::History),
-            ])
-            .keyed_footer_menu_items([item(&look, Page::Settings)])
+            .open_pane_length(if self.has_rail() { RAIL } else { MENU })
+            .keyed_menu_items(items(false))
+            .keyed_footer_menu_items(items(true))
             .on_selected_tag_changed(context.callback(|tag: Option<Rc<str>>| {
-                let page = Page::ALL.into_iter().find(|p| tag.as_deref() == Some(p.name()));
-                page.map_or(Event::Nothing, |page| Event::State(Message::Go(page)))
+                let area = Area::ALL.into_iter().find(|a| tag.as_deref() == Some(a.name()));
+                area.map_or(Event::Nothing, Event::Area)
             }))
             .content(page);
         Grid::new()
@@ -406,11 +402,15 @@ pub(super) fn logo(dark: bool) -> Icon {
 }
 
 fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
-    let found = look.state.suggestions().into_iter().map(|found| found.text);
+    let found = look.state.suggestions().into_iter().map(|found| found.shown());
     let search = AutoSuggestBox::new()
         .element_ref(search)
-        .placeholder_text(look.t("Buscar un ajuste, un juego o un problema"))
-        .automation_name(look.t("Buscar un ajuste, un juego o un problema"))
+        .placeholder_text(look.t(if look.narrow {
+            "Buscar"
+        } else {
+            "Busca lo que necesitas: espacio, Internet, anuncios…"
+        }))
+        .automation_name(look.t("Buscar"))
         .query_icon(Symbol::Find)
         .items_source(found)
         .text(look.state.search())
@@ -433,15 +433,26 @@ fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
         .into()
 }
 
-fn item(look: &Look, page: Page) -> KeyedView {
-    let file = art::file(art::of_page(page)).unwrap_or_default();
-    let icon = Icon::image_svg(EncodedImage::from_static(file));
+fn item(look: &Look, area: Area, rail: bool) -> KeyedView {
     let item = NavigationViewItem::new()
-        .tag(page.name())
-        .icon(icon)
-        .is_selected(look.state.page() == page)
-        .content(look.t(page.name()));
-    KeyedView::new(page.name(), item)
+        .tag(area.name())
+        .is_selected(look.state.area() == Some(area))
+        .automation_name(look.t(area.name()));
+    if rail {
+        let name = TextBlock::new()
+            .text(look.t(area.short()))
+            .font_size(12.0)
+            .horizontal_alignment(HorizontalAlignment::Center);
+        let under = StackPanel::new()
+            .width(RAIL - 8.0)
+            .spacing(2.0)
+            .margin(Thickness::new(-16.0, 5.0, -8.0, 5.0))
+            .children((super::art(area.drawing(), 24.0), name));
+        return KeyedView::new(format!("{} rail", area.name()), item.content(under));
+    }
+    let file = art::file(area.drawing()).unwrap_or_default();
+    let icon = Icon::image_svg(EncodedImage::from_static(file));
+    KeyedView::new(area.name(), item.icon(icon).content(look.t(area.name())))
 }
 
 /// Over the page: what is being done, or what was done.

@@ -1,6 +1,7 @@
-//! The first page: the one thing that matters, how the PC is now, and the last game.
+//! The first page: what the person wants to do, the one thing that matters, how the PC is now, and the last game.
 
 use optieleven_app::games::{Card, GameMessage, Who, in_a_row};
+use optieleven_app::guide::Goal;
 use optieleven_app::home::{HomeMessage, Matter};
 use optieleven_app::play::{GameTab, PlayMessage};
 use optieleven_app::state::{Message, Page, Tab};
@@ -11,10 +12,11 @@ use super::clean::written;
 use super::games::cover;
 use super::play::memory;
 use super::shell::Event;
-use super::{Look, art, card, cells, number, page_head, quiet, row, strong};
+use super::{Look, art, beside, card, number, quiet, row, strong, title};
 
 pub fn page(look: &Look) -> View {
-    let mut parts = vec![KeyedView::new("title", page_head(look, Page::Home))];
+    let mut parts = vec![KeyedView::new("title", title(look.t("¿Qué quieres hacer?")))];
+    parts.push(KeyedView::new("goals", goals(look)));
     if let Some(news) = news(look) {
         parts.push(KeyedView::new("news", news));
     }
@@ -31,6 +33,52 @@ pub fn page(look: &Look) -> View {
         }
     }
     StackPanel::new().spacing(14.0).keyed_children(parts).into()
+}
+
+/// Each thing that a person wants to do, on a big button that takes there.
+fn goals(look: &Look) -> View {
+    const SPACE: f64 = 10.0;
+    let across = match look.room {
+        room if room >= 780.0 => 3,
+        room if room >= 480.0 => 2,
+        _ => 1,
+    };
+    let width = ((look.room - SPACE * f64::from(across - 1)) / f64::from(across)).floor();
+    let all = Goal::ALL.into_iter().enumerate().map(|(i, goal)| {
+        let name = look.t(goal.name());
+        let more = look.state.goal(goal);
+        // the drawing, its space and the edges. Without a width, a text that just fits is measured in two lines
+        let texts = StackPanel::new()
+            .spacing(1.0)
+            .width((width - 40.0 - 14.0 - 34.0).max(60.0))
+            .children((strong(name.clone()).font_size(15.0), quiet(more.clone())));
+        let round = ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(12.0));
+        let button = Button::new()
+            .resource_overrides(round)
+            .on_click(look.does(Message::Place(goal.spot())))
+            .automation_id(format!("goal-{goal:?}"))
+            .automation_name(name)
+            .automation_help_text(more)
+            .horizontal_alignment(HorizontalAlignment::Stretch)
+            .horizontal_content_alignment(HorizontalAlignment::Stretch)
+            // all the ones of a line are as tall as the tallest
+            .vertical_alignment(VerticalAlignment::Stretch)
+            .min_height(88.0)
+            .padding(Thickness::new(16.0, 14.0, 16.0, 14.0))
+            .content(beside(goal.drawing(), texts));
+        let place = Border::new()
+            .grid_column(i as i32 % across)
+            .grid_row(i as i32 / across)
+            .content(button);
+        KeyedView::new(format!("{goal:?}"), place)
+    });
+    Grid::new()
+        .columns(vec![GridLength::STAR; across as usize])
+        .rows(vec![GridLength::Auto; Goal::ALL.len().div_ceil(across as usize)])
+        .column_spacing(SPACE)
+        .row_spacing(SPACE)
+        .keyed_children(all)
+        .into()
 }
 
 /// A new version of OptiEleven. What goes on behind says nothing here.
@@ -119,7 +167,11 @@ fn matter(look: &Look) -> View {
                 with("Faltan {0} ajustes recomendados", count)
             },
             look.t("Son seguros y se pueden deshacer uno a uno."),
-            Some(("Ver", Message::Go(Page::Optimize), Some(Message::Pick(Tab::Recommended)))),
+            Some((
+                "Ver cuáles",
+                Message::Go(Page::Optimize),
+                Some(Message::Pick(Tab::Recommended)),
+            )),
         ),
         Matter::NotLooked => stage(
             look,
@@ -148,80 +200,70 @@ fn button(
     button.content(look.t(word))
 }
 
-/// The one thing that matters, big: what a person sees first when the window opens.
+/// The one thing that matters now.
 fn stage(look: &Look, (drawing, tone): Mark, text: String, more: String, does: Does) -> View {
     let mut buttons = Vec::new();
-    let is_first = does.is_some();
+    let is_missing = matches!(look.state.matter(), Some(Matter::Missing(_)));
+    let has_own = does.is_some();
     if let Some(does) = does {
-        let button = button(look, "home-matter", text.clone(), does).style(ButtonStyle::Accent);
+        let button = button(look, "home-matter", text.clone(), does).style(if is_missing {
+            ButtonStyle::Default
+        } else {
+            ButtonStyle::Accent
+        });
         buttons.push(KeyedView::new("does", button));
     }
-    let check = Button::new()
-        .style(if is_first { ButtonStyle::Default } else { ButtonStyle::Accent })
-        .automation_id("home-check")
-        .on_click(look.does(Message::Home(HomeMessage::Check)))
-        .content(look.t("Revisar mi PC"));
-    buttons.push(KeyedView::new("check", check));
+    let press = |id: &str, message, word: &str| {
+        Button::new().automation_id(id).on_click(look.does(message)).content(look.t(word))
+    };
+    if is_missing {
+        let all = press("home-all", Message::ApplyAll, "Ponerlos").style(ButtonStyle::Accent);
+        buttons.push(KeyedView::new("all", all));
+    } else {
+        let check = press("home-check", Message::Home(HomeMessage::Check), "Revisar mi PC")
+            .style(if has_own { ButtonStyle::Default } else { ButtonStyle::Accent });
+        buttons.push(KeyedView::new("check", check));
+    }
     let buttons = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(8.0)
-        .margin(Thickness::new(0.0, 14.0, 0.0, 0.0))
+        .vertical_alignment(VerticalAlignment::Center)
         .keyed_children(buttons);
     let text = TextBlock::new()
         .text(text)
         .font_family("Segoe UI Variable Display")
-        .font_size(if look.narrow { 22.0 } else { 28.0 })
+        .font_size(if look.narrow { 17.0 } else { 20.0 })
         .font_weight(FontWeight::SEMI_BOLD)
         .text_wrapping(TextWrapping::Wrap)
         .automation_live_setting(AutomationLiveSetting::Polite);
     let mut texts = vec![KeyedView::new("text", text)];
     if !more.is_empty() {
-        texts.push(KeyedView::new("more", quiet(more).font_size(14.0)));
+        texts.push(KeyedView::new("more", quiet(more)));
     }
-    texts.push(KeyedView::new("buttons", buttons));
     let texts = StackPanel::new()
-        .spacing(4.0)
+        .spacing(2.0)
         .vertical_alignment(VerticalAlignment::Center)
+        .grid_column(1)
         .keyed_children(texts);
-    let (r, g, b) = tone;
-    let beside: View = if look.narrow {
-        Border::new().into()
+    let grid = Grid::new().column_spacing(18.0).row_spacing(14.0);
+    let grid = if look.narrow {
+        grid.columns([GridLength::Auto, GridLength::STAR])
+            .rows([GridLength::Auto, GridLength::Auto])
+            .children((art(drawing, 44.0), texts, buttons.grid_column(1).grid_row(1)))
     } else {
-        // three circles, each one softer than the one inside it
-        let ring = |size: f64, alpha: u8| {
-            Border::new()
-                .width(size)
-                .height(size)
-                .corner_radius(size / 2.0)
-                .horizontal_alignment(HorizontalAlignment::Center)
-                .vertical_alignment(VerticalAlignment::Center)
-                .background(Color::argb(alpha, r, g, b))
-        };
-        let middle = Border::new()
-            .horizontal_alignment(HorizontalAlignment::Center)
-            .vertical_alignment(VerticalAlignment::Center)
-            .content(art(drawing, 92.0));
-        Grid::new()
-            .width(180.0)
-            .height(180.0)
-            .grid_column(1)
-            .children((ring(180.0, 16), ring(148.0, 22), ring(116.0, 30), middle))
-            .into()
+        grid.columns([GridLength::Auto, GridLength::STAR, GridLength::Auto]).children((
+            art(drawing, 56.0),
+            texts,
+            buttons.grid_column(2),
+        ))
     };
-    let grid = Grid::new()
-        .columns([GridLength::STAR, GridLength::Auto])
-        .column_spacing(if look.narrow { 0.0 } else { 24.0 })
-        .children((texts, beside));
+    let (r, g, b) = tone;
     Border::new()
         .background(Color::argb(if look.dark { 26 } else { 34 }, r, g, b))
         .border_brush(ThemeBrush::CardStroke)
         .border_thickness(1.0)
         .corner_radius(12.0)
-        .padding(if look.narrow {
-            Thickness::uniform(20.0)
-        } else {
-            Thickness::new(32.0, 16.0, 28.0, 16.0)
-        })
+        .padding(Thickness::new(20.0, 18.0, 20.0, 18.0))
         .content(grid)
         .into()
 }
@@ -242,16 +284,61 @@ fn said(look: &Look, drawing: &str, id: &str, text: String, more: String, does: 
     row(look, drawing, texts, end)
 }
 
-/// The four rings, each one on its card.
+/// How the PC is now, in one card: four thin bars, each one with a word that anybody understands.
 fn now(look: &Look) -> View {
-    let all = rings(look).into_iter();
-    let all = all
-        .map(|ring| card(ring).corner_radius(12.0).padding(Thickness::new(12.0, 18.0, 12.0, 14.0)));
-    cells(look, all.map(Into::into).collect())
+    let across = if look.room >= 700.0 { 4 } else { 2 };
+    let bars = measures(look).into_iter().enumerate().map(|(i, one)| {
+        let place = Border::new()
+            .grid_column(i as i32 % across)
+            .grid_row(i as i32 / across)
+            .content(bar(look, one));
+        KeyedView::new(i.to_string(), place)
+    });
+    let bars = Grid::new()
+        .columns(vec![GridLength::STAR; across as usize])
+        .rows(vec![GridLength::Auto; 4 / across as usize])
+        .column_spacing(24.0)
+        .row_spacing(16.0)
+        .keyed_children(bars);
+    let name = strong(look.t("Tu PC ahora"))
+        .automation_heading_level(AutomationHeadingLevel::Level2)
+        .margin(Thickness::new(0.0, 0.0, 0.0, 12.0));
+    card(StackPanel::new().children((name, bars)))
+        .corner_radius(12.0)
+        .padding(Thickness::new(20.0, 16.0, 20.0, 18.0))
+        .into()
 }
 
+fn bar(look: &Look, (name, percent, more): Measure) -> View {
+    let word = if !more.is_empty() {
+        more
+    } else {
+        match percent {
+            None => "–".into(),
+            Some(part) if part < 40.0 => look.t("Tranquilo"),
+            Some(part) if part < 80.0 => look.t("Trabajando"),
+            Some(_) => look.t("A tope"),
+        }
+    };
+    let shown =
+        percent.map_or_else(|| "–".into(), |percent| format!("{} %", number(look, percent, 0)));
+    let name = look.t(name);
+    let bar = ProgressBar::new()
+        .is_indeterminate(false)
+        .value(percent.unwrap_or(0.0).round())
+        .automation_name(format!("{name}: {shown}"));
+    let top = Grid::new().columns([GridLength::STAR, GridLength::Auto]).children((
+        strong(name),
+        quiet(shown).grid_column(1).vertical_alignment(VerticalAlignment::Center),
+    ));
+    StackPanel::new().spacing(6.0).children((top, bar, quiet(word))).into()
+}
+
+/// A name, how full it is and what there is to say.
+type Measure = (&'static str, Option<f64>, String);
+
 /// The processor, the graphics card, the memory and the disk.
-pub fn rings(look: &Look) -> Vec<View> {
+fn measures(look: &Look) -> [Measure; 4] {
     let pulse = look.state.home().pulse();
     let percent = |part: u64, all: u64| (all > 0).then_some(100.0 * part as f64 / all as f64);
     let memory = pulse.memory;
@@ -260,22 +347,26 @@ pub fn rings(look: &Look) -> Vec<View> {
     let heat = of_card.and_then(|card| card.heat).map(|heat| format!("{heat} °C"));
     let left = |free: u64| look.state.with("{0} libres", &[&written(look, free)]);
     let disk = pulse.disk;
-    vec![
-        ring(look, "Procesador", pulse.processor, String::new()),
-        ring(look, "Gráfica", of_card.and_then(|card| card.busy), heat.unwrap_or_default()),
-        ring(
-            look,
+    [
+        ("Procesador", pulse.processor, String::new()),
+        ("Gráfica", of_card.and_then(|card| card.busy), heat.unwrap_or_default()),
+        (
             "Memoria",
             percent(used, memory.total),
             if memory.total > 0 { left(memory.free) } else { String::new() },
         ),
-        ring(
-            look,
+        (
             "Disco",
             disk.and_then(|disk| percent(disk.size - disk.free, disk.size)),
             disk.map(|disk| left(disk.free)).unwrap_or_default(),
         ),
     ]
+}
+
+/// The same in rings, for the small window.
+pub fn rings(look: &Look) -> Vec<View> {
+    let all = measures(look).into_iter();
+    all.map(|(name, percent, more)| ring(look, name, percent, more)).collect()
 }
 
 fn ring(look: &Look, name: &'static str, percent: Option<f64>, more: String) -> View {

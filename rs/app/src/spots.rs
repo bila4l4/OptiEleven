@@ -26,8 +26,15 @@ pub enum Spot {
 }
 
 /// The parts of a page that another window of ours can ask for, with what is written after `--page`.
-const PARTS: [(&str, Spot); 14] = [
+const PARTS: [(&str, Spot); 23] = [
+    ("check.parts", Spot::Parts),
+    ("optimize.recommended", Spot::Optimize(Tab::Recommended)),
+    ("optimize.performance", Spot::Optimize(Tab::Performance)),
+    ("optimize.looks", Spot::Optimize(Tab::Looks)),
+    ("optimize.games", Spot::Optimize(Tab::Games)),
+    ("optimize.privacy", Spot::Optimize(Tab::Privacy)),
     ("optimize.startup", Spot::Optimize(Tab::Startup)),
+    ("games.mine", Spot::Games(GameTab::Mine)),
     ("games.session", Spot::Games(GameTab::Session)),
     ("games.fps", Spot::Games(GameTab::Fps)),
     ("clean.junk", Spot::Clean(CleanTab::Junk)),
@@ -39,6 +46,8 @@ const PARTS: [(&str, Spot); 14] = [
     ("programs.remove", Spot::Programs(ProgramTab::Remove)),
     ("repair.fix", Spot::Repair(RepairTab::Fix)),
     ("repair.net", Spot::Repair(RepairTab::Net)),
+    ("repair.crashes", Spot::Repair(RepairTab::Crashes)),
+    ("tools.windows", Spot::Tools(ToolTab::Shortcuts)),
     ("tools.popups", Spot::Tools(ToolTab::Popups)),
     ("tools.defaults", Spot::Tools(ToolTab::Defaults)),
 ];
@@ -86,6 +95,12 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
     use Spot::{Clean, Games, In, Programs, Repair as Fix};
     let (fix, net) = (Fix(RepairTab::Fix), Fix(RepairTab::Net));
     let mut all = vec![
+        ("Deshacer cambios", "historial volver atras history undo changes", In(Page::History)),
+        (
+            "Herramientas de Windows",
+            "accesos utilidades tools shortcuts",
+            Spot::Tools(ToolTab::Shortcuts),
+        ),
         (
             "Sesión de juego",
             "booster boost cerrar programas liberar memoria ram rendimiento free memory session",
@@ -130,11 +145,7 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
             "navegador pdf correo abrir con cambiado default apps browser",
             Spot::Tools(ToolTab::Defaults),
         ),
-        (
-            "Barra flotante",
-            "widget memoria escritorio floating bar toolbar",
-            Spot::Tools(ToolTab::Shortcuts),
-        ),
+        ("Barra flotante", "widget memoria escritorio floating bar toolbar", In(Page::Settings)),
         (
             "Icono junto al reloj",
             "bandeja tray ventana pequeña atajo teclas inicio boost shortcut",

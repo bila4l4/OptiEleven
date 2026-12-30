@@ -1,23 +1,23 @@
 //! Optimize: the tabs, how many recommended ones are left, and a row for each setting.
 
 use optieleven_app::art::of_tweak;
-use optieleven_app::state::{Message, Page, Row, Tab};
+use optieleven_app::state::{Message, Row, Tab};
 use optieleven_core::catalog::Tweak;
 use windows_reactor::*;
 
 use super::shell::Event;
-use super::{Look, art, card, page_head, quiet, startup, strong, technical};
+use super::{Look, art, card, page_head, parts_of, quiet, startup, strong, technical};
 
 pub fn page(look: &Look) -> View {
     let state = look.state;
-    let mut parts = vec![KeyedView::new("title", page_head(look, Page::Optimize))];
+    let mut parts = vec![KeyedView::new("title", page_head(look))];
     if state.is_one_result() {
         let all = Button::new()
             .on_click(look.does(Message::Pick(state.tab())))
             .content(look.t("Ver todos los ajustes"));
         parts.push(KeyedView::new("all", all.horizontal_alignment(HorizontalAlignment::Left)));
     } else {
-        parts.push(KeyedView::new("tabs", tabs(look)));
+        parts.push(KeyedView::new("tabs", parts_of(look)));
         if state.tab() == Tab::Recommended {
             parts.push(KeyedView::new("recommended", recommended(look)));
         }
@@ -49,27 +49,6 @@ fn grid(look: &Look, all: &[&Tweak]) -> View {
         .children_transitions([ThemeTransition::Entrance])
         .keyed_children(cards)
         .into()
-}
-
-fn tabs(look: &Look) -> View {
-    // the five of them do not fit in a narrow window with their whole names
-    let name = |tab: Tab| match tab {
-        Tab::Games if look.narrow => "Juegos",
-        Tab::Privacy if look.narrow => "Privacidad",
-        Tab::Startup if look.narrow => "Arranque",
-        tab => tab.name(),
-    };
-    let names = Tab::ALL.map(|tab| (tab, look.t(name(tab))));
-    let items = names.clone().map(|(tab, name)| {
-        let item = SelectorBarItem::new().text(name).is_selected(tab == look.state.tab());
-        KeyedView::new(format!("{tab:?}"), item)
-    });
-    let picked = look.context.callback(move |text: Option<std::rc::Rc<str>>| {
-        let tab = names.iter().find(|(_, name)| text.as_deref() == Some(name.as_str()));
-        tab.map_or(Event::Nothing, |(tab, _)| Event::State(Message::Pick(*tab)))
-    });
-    let bar = SelectorBar::new().keyed_items(items).on_selected_text_changed(picked);
-    super::slides(bar)
 }
 
 fn recommended(look: &Look) -> View {

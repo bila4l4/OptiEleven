@@ -159,7 +159,6 @@ fn it_says_when_windows_does_not_open_one() {
 fn the_search_finds_what_is_inside() {
     for (text, tab) in [
         ("calculadora", ToolTab::Shortcuts),
-        ("barra flotante", ToolTab::Shortcuts),
         ("anuncios", ToolTab::Popups),
         ("apps predeterminadas", ToolTab::Defaults),
     ] {

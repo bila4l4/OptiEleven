@@ -78,7 +78,7 @@ impl Installer {
             (Step::Working, Job::Remove) => ("Quitando OptiEleven…", ""),
             (Step::Asks, _) => (
                 "¿Quitar OptiEleven de este PC?",
-                "Los cambios que hiciste en Windows se quedan. Si no los quieres, deshazlos antes en el Historial.",
+                "Los cambios que hiciste en Windows se quedan. Si no los quieres, deshazlos antes en Deshacer cambios.",
             ),
             (Step::Stopped(ended), Job::Install) => ("OptiEleven no se ha instalado", ended.why()),
             (Step::Stopped(Ended::Open), Job::Remove) => {
