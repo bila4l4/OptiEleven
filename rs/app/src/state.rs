@@ -13,7 +13,7 @@ use optieleven_core::clean::{Junk, Side};
 use optieleven_core::engine::Change;
 use optieleven_core::games::settings::{PRIORITY, Setting};
 use optieleven_core::history::Entry;
-use optieleven_core::icon::of_2_9;
+use optieleven_core::icon::{Corner, of_2_9};
 use optieleven_core::link::{Event, Request};
 use optieleven_core::repair::Repair;
 use optieleven_core::repair::crashes::Crash;
@@ -451,6 +451,10 @@ pub struct Settings {
     pub keys: bool,
     /// The floating bar. This one and the next two are of the icon too.
     pub bar: bool,
+    /// The one over the games, with the images of each second, and where.
+    pub meter: bool,
+    pub meter_fps: bool,
+    pub meter_corner: Corner,
     /// The windows that open by themselves are noted, and the ones that the person chose are closed.
     pub popups: bool,
     /// The person wants to know when another app opens the web pages, the PDF files...
@@ -496,6 +500,9 @@ impl Settings {
             low_memory: of_2_9(folder, "auto.txt"),
             keys: of_2_9(folder, "keys.txt"),
             bar: false,
+            meter: false,
+            meter_fps: true,
+            meter_corner: Corner::default(),
             popups: false,
             defaults: false,
         }
@@ -1350,12 +1357,18 @@ impl State {
         let mut orders = Vec::new();
         let kept = match message {
             ToolMessage::Bar(on) => Some((&mut self.settings.bar, on)),
+            ToolMessage::Meter(on) => Some((&mut self.settings.meter, on)),
+            ToolMessage::MeterFps(on) => Some((&mut self.settings.meter_fps, on)),
             ToolMessage::WatchPopups(on) => Some((&mut self.settings.popups, on)),
             ToolMessage::WatchDefaults(on) => Some((&mut self.settings.defaults, on)),
             _ => None,
         };
         if let Some((kept, on)) = kept {
             *kept = on;
+            orders = self.save();
+        }
+        if let ToolMessage::MeterCorner(corner) = message {
+            self.settings.meter_corner = corner;
             orders = self.save();
         }
         if let ToolMessage::Failed(tool) = message {
@@ -2046,6 +2059,8 @@ impl State {
                 let orders = self.play.heard(event);
                 return self.do_play(orders);
             }
+            // of the meter, that has its own connection
+            Event::Rates { .. } => {}
             Event::Left { .. } | Event::Drew { .. } => {
                 let orders = self.play.heard(event);
                 return self.do_play(orders);

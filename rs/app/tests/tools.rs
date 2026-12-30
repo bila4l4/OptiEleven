@@ -11,7 +11,7 @@ use optieleven_app::state::{Message, Order, Page, Settings, State};
 use optieleven_app::tools::{ToolMessage, ToolTab, ToolWork, day_and_hour};
 use optieleven_app::tray::TrayWork;
 use optieleven_core::catalog::built_in;
-use optieleven_core::icon::Wants;
+use optieleven_core::icon::{Corner, Wants};
 use optieleven_core::tools::defaults::{App, Apps, Kind};
 use optieleven_core::tools::popups::{Blocked, Key, Notes, Seen};
 use optieleven_core::tools::toolbox::Tool;
@@ -76,6 +76,28 @@ fn the_switches_are_kept_and_the_icon_understands_them() {
     let wants = Wants::load(folder.path());
     assert!(wants.bar && wants.popups && wants.defaults && !wants.low_memory);
     assert_eq!(&Settings::load(folder.path(), &[]), state.settings());
+}
+
+#[test]
+fn the_meter_is_opened_by_the_icon_and_keeps_its_place() {
+    let mut state = new(Settings::default());
+    let orders = tell(&mut state, ToolMessage::Meter(true));
+    let mut wanted = Settings { meter: true, ..Settings::default() };
+    assert_eq!(orders[0], Order::Save(wanted.clone()));
+    assert_eq!(orders[1..], work([ToolWork::Wake]));
+    // the one that is open reads what is saved: nobody has to be told
+    wanted.meter_corner = Corner::BottomRight;
+    let orders = tell(&mut state, ToolMessage::MeterCorner(Corner::BottomRight));
+    assert_eq!(orders, [Order::Save(wanted.clone())]);
+    wanted.meter_fps = false;
+    assert_eq!(tell(&mut state, ToolMessage::MeterFps(false)), [Order::Save(wanted.clone())]);
+    let folder = tempfile::tempdir().unwrap();
+    wanted.save(folder.path()).unwrap();
+    let wants = Wants::load(folder.path());
+    assert!(wants.meter && !wants.meter_fps);
+    assert_eq!(wants.meter_corner, Corner::BottomRight);
+    wanted.meter = false;
+    assert_eq!(tell(&mut state, ToolMessage::Meter(false)), [Order::Save(wanted)]);
 }
 
 #[test]

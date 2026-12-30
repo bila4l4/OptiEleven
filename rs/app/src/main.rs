@@ -48,6 +48,9 @@ fn main() -> ExitCode {
         optieleven_app::demo_bar::moments(start.language.as_deref().unwrap_or("es"), light);
         return ExitCode::SUCCESS;
     }
+    if start.meter {
+        return ended(&optieleven_app::over::run(start.demo));
+    }
     let opened = match start.does {
         Does::Window => return window(start),
         Does::Check => {

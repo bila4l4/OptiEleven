@@ -224,7 +224,7 @@ fn ask(window: HWND, x: i32, y: i32) {
             }
         }
         Some(Choice::Exit) => {
-            for title in [ours::SMALL, ours::WINDOW] {
+            for title in [ours::SMALL, ours::WINDOW, ours::METER] {
                 if let Some(window) = ours::find(title) {
                     window.close();
                 }
@@ -284,6 +284,10 @@ impl Tray {
         }
         self.start_popups();
         self.start_bar();
+        // it reads the preferences by itself, and leaves when it is not wanted. If there is one, the new one leaves
+        if self.wants.meter && ours::find(ours::METER).is_none() {
+            open(&["--meter"]);
+        }
         self.look_at_defaults();
     }
 
@@ -334,7 +338,8 @@ impl Tray {
             .and_then(|text| serde_json::from_str(&text).ok());
         let say = move |said| match said {
             Said::Pressed(Button::Free) => {
-                std::thread::spawn(|| ours::tell_freed(person::free()));
+                // `spawn` would end the icon when there is no memory for a thread, and that is when this is pressed
+                let _ = std::thread::Builder::new().spawn(|| ours::tell_freed(person::free()));
             }
             Said::Pressed(Button::Cut) => {
                 Tool::Cut.open();
@@ -453,7 +458,7 @@ impl Tray {
         }
         if self.watch.is_due(used(), Screen::now(), self.since.elapsed()) {
             // it looks at every program: the menu does not wait for that
-            std::thread::spawn(|| {
+            let _ = std::thread::Builder::new().spawn(|| {
                 // nobody asked for it: only what is worth a look
                 let bytes = person::free();
                 if bytes >= 200 << 20 {

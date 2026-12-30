@@ -2651,7 +2651,18 @@
     "Herramientas de Windows": "Outils de Windows",
     "Memoria liberada": "Mémoire libérée",
     "Memoria libre ahora": "Mémoire libre maintenant",
-    "Siempre a la vista, en el borde.": "Toujours visible, sur le bord."
+    "Siempre a la vista, en el borde.": "Toujours visible, sur le bord.",
+    "Medidor sobre el juego": "Compteur sur le jeu",
+    "FPS, gráfica, procesador y memoria.": "FPS, carte graphique, processeur et mémoire.",
+    "FPS, gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes.": "FPS, carte graphique, processeur et mémoire dans un coin. Il ne touche pas au jeu et ne prend pas les clics. Invisible en plein écran exclusif : utilisez une fenêtre sans bordure.",
+    "Ver los FPS": "Afficher les FPS",
+    "Los mide PresentMon, de Intel. Si un juego tiene antitrampas estricto, consulta antes sus normas.": "Mesurés par PresentMon, d’Intel. Si un jeu a un anti-triche strict, consultez d’abord ses règles.",
+    "Sitio del medidor": "Emplacement du compteur",
+    "En la pantalla principal.": "Sur l’écran principal.",
+    "Arriba a la izquierda": "En haut à gauche",
+    "Arriba a la derecha": "En haut à droite",
+    "Abajo a la izquierda": "En bas à gauche",
+    "Abajo a la derecha": "En bas à droite"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 non appliqués. Vous pouvez les annuler"],

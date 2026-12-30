@@ -1,5 +1,6 @@
 //! Pictures of what is drawn on the desktop, without a window: `cargo run -p optieleven-bar --example pictures -- folder`.
 
+use optieleven_bar::meter::{self, Reading};
 use optieleven_bar::moment::{Moment, picture};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -19,6 +20,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (size, pixels) = picture(&what, at as f32, 144)?;
             write(&folder.join(format!("moment-{name}-{at:04}.bgra")), size, &pixels)?;
         }
+    }
+    let game = |second: u32| Reading {
+        fps: Some(Some(
+            138.0 + 12.0 * (f64::from(second) / 3.0).sin()
+                - if second % 13 == 0 { 40.0 } else { 0.0 },
+        )),
+        graphics: Some(96.0),
+        heat: Some(67),
+        processor: Some(41.0),
+        memory: Some(88.0),
+    };
+    let all: Vec<_> = (0..60).map(game).collect();
+    let last = all[59];
+    for (name, all) in [
+        ("1", all),
+        ("2", vec![Reading { fps: None, graphics: Some(12.0), memory: Some(57.0), ..last }]),
+        ("3", vec![Reading { fps: Some(None), graphics: None, heat: None, ..last }]),
+    ] {
+        let (size, pixels) = meter::picture(&all, 192)?;
+        write(&folder.join(format!("meter-{name}.bgra")), size, &pixels)?;
     }
     Ok(())
 }

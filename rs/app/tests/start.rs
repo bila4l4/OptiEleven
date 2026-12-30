@@ -11,6 +11,8 @@ fn of(words: &str) -> Start {
 fn nothing_opens_the_window() {
     assert_eq!(of(""), Start::default());
     assert_eq!(of("--small"), Start { small: true, ..Start::default() });
+    // the icon opens this one
+    assert_eq!(of("--meter"), Start { meter: true, ..Start::default() });
 }
 
 #[test]

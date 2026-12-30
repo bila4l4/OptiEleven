@@ -373,11 +373,15 @@ pub fn show(what: Moment) {
     if ON.swap(true, Ordering::AcqRel) {
         return;
     }
-    std::thread::spawn(move || {
+    let started = std::thread::Builder::new().spawn(move || {
         // it only says what was done already: if Windows cannot draw it, nothing is lost
         let _ = run(&what);
         ON.store(false, Ordering::Release);
     });
+    // there was no memory for it
+    if started.is_err() {
+        ON.store(false, Ordering::Release);
+    }
 }
 
 unsafe extern "system" fn heard(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {

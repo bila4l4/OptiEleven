@@ -61,6 +61,7 @@ pub fn page(look: &Look) -> View {
         group(look, "Siempre a mano"),
         small(look),
         super::tools::bar(look),
+        StackPanel::new().spacing(5.0).keyed_children(super::tools::meter(look)),
         keys(look),
         low_memory(look),
         starts(look),
@@ -266,7 +267,7 @@ pub fn switch(look: &Look, name: &str, id: &str, on: bool, says: fn(bool) -> Mes
         .into()
 }
 
-fn choice(
+pub fn choice(
     look: &Look,
     drawing: &str,
     [name, more]: [&str; 2],

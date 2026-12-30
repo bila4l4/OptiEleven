@@ -2,6 +2,7 @@
 //! Direct2D, so that the icon next to the clock stays small. It never takes the keyboard: everything here is in the small
 //! window too. And the moment that is seen when memory was freed.
 
+pub mod meter;
 pub mod moment;
 mod paint;
 mod place;

@@ -21,6 +21,8 @@ use crate::processes::Handle;
 /// The titles of each one, the same in every language.
 pub const WINDOW: &str = "OptiEleven";
 pub const SMALL: &str = "OptiEleven Boost";
+/// The one over the games, that takes no clicks.
+pub const METER: &str = "OptiEleven Meter";
 /// Nobody sees this one either: through it, the small window tells the whole one what to show.
 const PLACES: &str = "OptiEleven Places";
 /// Nobody sees this window: it is the one that has the icon.

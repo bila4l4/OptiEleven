@@ -44,6 +44,7 @@ pub use apps::onedrive_block;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
 use crate::fps::Drawn;
+use crate::fps::live::{self, Rate};
 use crate::fps::record::{self, PLAN, Stage};
 use crate::network::Adapter;
 use crate::repair::{Ending, Going, Repair};
@@ -392,6 +393,11 @@ impl System for RealSystem {
         // where nobody else writes
         let csv = crate::folders::Folders::of_this_pc()?.secure.join("fps.csv");
         record::record(&me.with_file_name(record::PROGRAM), &csv, PLAN, stop, left)
+    }
+
+    fn live(&mut self, stop: &AtomicBool, say: &mut dyn FnMut(Vec<Rate>)) -> Result<()> {
+        let me = std::env::current_exe().map_err(|e| Error::new(e.to_string()))?;
+        live::live(&me.with_file_name(record::PROGRAM), stop, say)
     }
 }
 

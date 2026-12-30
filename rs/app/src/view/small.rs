@@ -216,6 +216,7 @@ fn hero(look: &Look) -> View {
     let [_, _, (name, percent, left), _] = measures(look);
     let is_freeing = session.freed() == Some(None);
     let title = TextBlock::new()
+        .automation_name(format!("{}: {left}", look.t(name)))
         .text(if left.is_empty() { look.t(name) } else { left })
         .font_family("Segoe UI Variable Display")
         .font_size(24.0)
@@ -274,7 +275,6 @@ fn strip(look: &Look) -> View {
             .font_weight(FontWeight::SEMI_BOLD);
         let more = quiet(more)
             .font_size(12.0)
-            .text_wrapping(TextWrapping::NoWrap)
             .vertical_alignment(VerticalAlignment::Bottom)
             .horizontal_alignment(HorizontalAlignment::Right)
             .margin(Thickness::new(0.0, 0.0, 0.0, 2.0))
@@ -311,6 +311,13 @@ fn home(look: &Look, parts: &mut Vec<KeyedView>) {
                 ["bolt", "Liberar la memoria sola", "Cuando quede poca."],
                 settings.low_memory,
                 |on| Message::Tray(TrayMessage::LowMemory(on)),
+            ),
+            turns(
+                look,
+                "meter",
+                ["speed", "Medidor sobre el juego", "FPS, gráfica, procesador y memoria."],
+                settings.meter,
+                |on| Message::Tools(ToolMessage::Meter(on)),
             ),
             turns(
                 look,

@@ -8,6 +8,7 @@ use optieleven_core::check::rules::DefenderJob;
 use optieleven_core::clean::Junk;
 use optieleven_core::fake::{FakePrograms, FakeSystem};
 use optieleven_core::fps::Drawn;
+use optieleven_core::fps::live::{LIVE, Rate};
 use optieleven_core::fps::record::Stage;
 use optieleven_core::history::History;
 use optieleven_core::link::{Event, Request};
@@ -530,6 +531,23 @@ fn measures_what_is_drawn_and_can_be_stopped() {
     pc.work.stop.store(true, std::sync::atomic::Ordering::Relaxed);
     assert_eq!(pc.ask(Request::Measure)[1], Event::Drew { all: vec![] });
     assert_eq!(pc.ask(Request::Stop), []);
+}
+
+#[test]
+fn the_meter_is_told_until_it_is_stopped() {
+    let mut pc = Pc::new();
+    pc.work.sys.drawn =
+        vec![Drawn { program: "juego.exe".into(), process: 7, fps: 90.0, ..Drawn::default() }];
+    let stop = pc.work.stop.clone();
+    let mut said = Vec::new();
+    pc.work.answer(Request::Live, &mut |event| {
+        said.push(event);
+        stop.store(said.len() == 3, std::sync::atomic::Ordering::Relaxed);
+    });
+    let rates = Event::Rates { all: vec![Rate { process: 7, fps: 90.0 }] };
+    assert_eq!(said[..3], [rates.clone(), rates.clone(), rates]);
+    let done = Event::Done { id: LIVE.into(), state: None, error: None, reboot: false };
+    assert_eq!(said[3], done);
 }
 
 #[test]

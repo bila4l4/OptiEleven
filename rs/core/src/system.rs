@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::check::rules::DefenderJob;
 use crate::clean::Junk;
 use crate::fps::Drawn;
+use crate::fps::live::Rate;
 use crate::fps::record::Stage;
 use crate::network::Adapter;
 use crate::repair::{Ending, Going, Repair};
@@ -170,6 +171,8 @@ pub trait System {
         stop: &AtomicBool,
         left: &mut dyn FnMut(Stage, u32),
     ) -> Result<Vec<Drawn>>;
+    /// The images of each second, until it is stopped.
+    fn live(&mut self, stop: &AtomicBool, say: &mut dyn FnMut(Vec<Rate>)) -> Result<()>;
 }
 
 /// The bytes that Windows keeps for this value.

@@ -4,6 +4,7 @@ use optieleven_app::art::{of_kind, of_tool};
 use optieleven_app::state::Message;
 use optieleven_app::this_pc::long_date;
 use optieleven_app::tools::{ToolMessage, ToolTab, Tools, day_and_hour, words};
+use optieleven_core::icon::Corner;
 use optieleven_core::time::now;
 use optieleven_core::tools::defaults::{Apps, Kind};
 use optieleven_core::tools::popups::Seen;
@@ -11,7 +12,7 @@ use optieleven_core::tools::toolbox::Tool;
 use windows_reactor::*;
 
 use super::programs::waiting;
-use super::settings::{line_named, switch};
+use super::settings::{choice, line_named, switch};
 use super::{Look, beside, page_head, parts_of, quiet, row, strong};
 
 pub fn page(look: &Look) -> View {
@@ -79,6 +80,35 @@ pub fn bar(look: &Look) -> View {
         look.state.settings().bar,
         |on| Message::Tools(ToolMessage::Bar(on)),
     )
+}
+
+/// The one over the games, and while it is on, what it shows and where.
+pub fn meter(look: &Look) -> Vec<KeyedView> {
+    let settings = look.state.settings();
+    let more = "FPS, gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes.";
+    let on = work(look, ["speed", "Medidor sobre el juego", more], "meter", settings.meter, |on| {
+        Message::Tools(ToolMessage::Meter(on))
+    });
+    let mut all = vec![KeyedView::new("meter", on)];
+    if settings.meter {
+        let more = "Los mide PresentMon, de Intel. Si un juego tiene antitrampas estricto, consulta antes sus normas.";
+        let id = "meter-fps";
+        let name = ["video_game", "Ver los FPS", more];
+        let fps = work(look, name, id, settings.meter_fps, |on| {
+            Message::Tools(ToolMessage::MeterFps(on))
+        });
+        all.push(KeyedView::new(id, fps));
+        let names = Corner::ALL.map(|corner| look.t(corner.name())).to_vec();
+        let now = Corner::ALL.iter().position(|corner| *corner == settings.meter_corner);
+        let texts = ["Sitio del medidor", "En la pantalla principal."];
+        let corner = choice(look, "desktop", texts, names, now, |i| {
+            Message::Tools(ToolMessage::MeterCorner(
+                Corner::ALL.get(i).copied().unwrap_or_default(),
+            ))
+        });
+        all.push(KeyedView::new("meter-corner", corner));
+    }
+    all
 }
 
 pub fn shortcuts(look: &Look, tools: &Tools, parts: &mut Vec<KeyedView>) {

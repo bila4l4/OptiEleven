@@ -2509,7 +2509,18 @@
     "Herramientas de Windows": "Windows tools",
     "Memoria liberada": "Memory freed",
     "Memoria libre ahora": "Memory free now",
-    "Siempre a la vista, en el borde.": "Always in sight, at the edge."
+    "Siempre a la vista, en el borde.": "Always in sight, at the edge.",
+    "Medidor sobre el juego": "Meter over the game",
+    "FPS, gráfica, procesador y memoria.": "FPS, graphics card, processor and memory.",
+    "FPS, gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes.": "FPS, graphics card, processor and memory in a corner. It does not touch the game or take clicks. It is not seen in exclusive full screen: use a borderless window.",
+    "Ver los FPS": "Show the FPS",
+    "Los mide PresentMon, de Intel. Si un juego tiene antitrampas estricto, consulta antes sus normas.": "PresentMon, from Intel, measures them. If a game has a strict anti-cheat, check its rules first.",
+    "Sitio del medidor": "Place of the meter",
+    "En la pantalla principal.": "On the main screen.",
+    "Arriba a la izquierda": "Top left",
+    "Arriba a la derecha": "Top right",
+    "Abajo a la izquierda": "Bottom left",
+    "Abajo a la derecha": "Bottom right"
   },
   "patterns": [
     ["^(\\d+) sin aplicar\\. Se pueden deshacer$", "$1 not applied. You can undo them"],

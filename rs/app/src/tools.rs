@@ -1,6 +1,7 @@
 //! The state of the page of tools: the ones of Windows, the windows that open by themselves and the app that opens each thing.
 //! The icon next to the clock does the work; the page shows what it noted and keeps what the person chooses.
 
+use optieleven_core::icon::Corner;
 use optieleven_core::tools::defaults::{App, Apps, Kind};
 use optieleven_core::tools::popups::{Blocked, Key, Notes};
 use optieleven_core::tools::toolbox::Tool;
@@ -32,6 +33,10 @@ pub enum ToolMessage {
     Open(Tool),
     /// The floating bar.
     Bar(bool),
+    /// The one over the games.
+    Meter(bool),
+    MeterFps(bool),
+    MeterCorner(Corner),
     WatchPopups(bool),
     WatchDefaults(bool),
     Block(Key, bool),
@@ -143,8 +148,11 @@ impl Tools {
             }
             ToolMessage::Tab(tab) => return self.show(tab, on),
             ToolMessage::Open(tool) => return vec![ToolWork::Open(tool)],
-            ToolMessage::Bar(true) => return vec![ToolWork::Wake],
-            ToolMessage::Bar(false) => {}
+            ToolMessage::Bar(true) | ToolMessage::Meter(true) => return vec![ToolWork::Wake],
+            ToolMessage::Bar(false)
+            | ToolMessage::Meter(false)
+            | ToolMessage::MeterFps(_)
+            | ToolMessage::MeterCorner(_) => {}
             ToolMessage::WatchPopups(true) => {
                 let mut works = vec![ToolWork::Wake];
                 works.extend(self.show(self.tab, on));
