@@ -5,7 +5,7 @@
 # OptiEleven
 
 **A Windows 11 tune-up you can undo.**
-One button checks your PC and says what is at risk and what can be better. Each point has its fix, and History undoes the tweaks.
+Say what you want: a faster PC, more space, something fixed or better games. One button checks your PC and says what can be better, and the tweaks can be undone.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7a72)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
@@ -30,7 +30,7 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 
 ## Why OptiEleven
 
-- **It can be undone.** The original state is saved before the first change, and **History** gives it back even months later. 4 of the 42 tweaks remove apps and cannot be undone: they ask first. See [what can't be undone](#what-cant-be-undone).
+- **It can be undone.** The original state is saved before the first change, and **Undo changes** gives it back even months later. 4 of the 42 tweaks remove apps and cannot be undone: they ask first. See [what can't be undone](#what-cant-be-undone).
 - **Nothing changes by itself.** The check only looks. You press each fix.
 - **It is light.** On the same PC, 3.0 opens in 0.3 seconds and uses 49 MB of memory. Version 2.9 took 3.4 seconds and 170 MB.
 - **No telemetry, no account, no ads.** The code is here, and GitHub builds each release from it.
@@ -39,23 +39,21 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 
 | | |
 |---|---|
-| **Home** | What matters most now, the processor, graphics card, memory and disk live, and **Free up memory**. |
-| **Check my PC** | Looks at the disks, the graphics driver, the speed of the memory, the screen, the antivirus and the crashes of the last 30 days. A drawing marks each part: fine, can be better or at risk. An AI can explain the result and answer questions. |
-| **Optimize** | 42 tweaks for performance, games, latency, privacy and preinstalled apps, and the programs that open with Windows. **Recommended** has the 20 that are safe for almost every PC, with one button for all. If a Windows update changes one, OptiEleven shows it. |
-| **Gaming** | Finds your Steam, Epic and GOG games and says at what quality your PC can run each one. **Game session** closes what you choose while you play and brings it back after. **Measure FPS** compares two runs and says what holds the game back. |
-| **Check a file** | Asks Microsoft Defender and, with your free key, VirusTotal (about 70 antivirus engines). It looks at who signed the file, and gives you a number and a word. |
-| **Clean** | Temporary files, update leftovers and caches, with their size first. Also large files, duplicates and what fills the disk. |
-| **Programs** | Installs 107 programs with winget and updates the ones you have. **Create installer** makes one file that installs yours on another PC. The uninstaller finds what a program left behind and keeps a copy of what you remove. |
-| **Repair** | DISM, SFC, disk check, Windows Update, the Store and the network. DNS in one click, a speed test, and why the PC or a game closed, in plain words. |
-| **Tools** | The ones that Windows hides, together. It can also close the pop-up windows that you block, tell you when something changes your default apps, and show a small floating bar with the memory. |
-| **History** | Each change with its date, and **Undo** for the tweaks. |
+| **Home** | Asks what you want to do, with six big buttons: my PC is slow, I need space, something doesn't work, play better, programs, is this file safe. A slow PC gets a guide of four steps. Below, what matters most now, the processor, graphics card, memory and disk live, and **Free up memory**. |
+| **Check and repair** | Looks at the disks, the graphics driver, the speed of the memory, the screen, the antivirus and the crashes of the last 30 days. A drawing marks each part: fine, can be better or at risk. An AI can explain the result and answer questions. Also DISM, SFC, disk check, Windows Update, the Store and the network, DNS in one click, a speed test, and why the PC or a game closed. |
+| **Free up space** | Temporary files, update leftovers and caches, with their size first. Also large files, duplicates and what fills the disk. |
+| **Optimize** | The Windows tweaks, 42 with the ones for gaming: speed, how Windows looks, privacy and preinstalled apps. **Recommended** has the 20 that are safe for almost every PC, with one button for all. If a Windows update changes one, OptiEleven shows it. |
+| **Gaming** | Finds your Steam, Epic and GOG games and says at what quality your PC can run each one. **Before you play** closes what you choose while you play and brings it back after. **Measure FPS** compares two runs and says what holds the game back. |
+| **Programs** | Installs 107 programs with winget and updates the ones you have. **Create installer** makes one file that installs yours on another PC. The uninstaller finds what a program left behind and keeps a copy of what you remove. Here too, what opens with Windows and the tools that Windows hides. |
+| **Protection** | Checks a file with Microsoft Defender and, with your free key, VirusTotal (about 70 antivirus engines), looks at who signed it, and gives you a number and a word. It can also close the pop-up windows that you block, and tell you when something changes your default apps. |
+| **Undo changes** | Each change with its date, and **Undo** for the tweaks. |
 | **The icon next to the clock** | A small window with six parts: Home, Protect (quick virus scan), Space, Apps (close the programs that are open), Shortcuts and Play. |
 
 **Ctrl+K** searches settings, games and problems ("blue screen", "disk full"). OptiEleven speaks English, Spanish, French and Arabic, and has a light and a dark theme.
 
 <table>
 <tr>
-<td><img src="docs/screenshots/check-en-light.webp" alt="Check my PC: a drawing of the PC with a disk at risk and the steps to follow"></td>
+<td><img src="docs/screenshots/check-en-light.webp" alt="Check and repair: a drawing of the PC with a disk at risk and the steps to follow"></td>
 <td><img src="docs/screenshots/games-en-light.webp" alt="Gaming: the covers of the games, each with the quality that the PC can run"></td>
 <td><img src="docs/screenshots/tweaks-en-light.webp" alt="Optimize: the recommended settings, each with its switch"></td>
 </tr>
@@ -67,7 +65,7 @@ The pictures are of a made-up PC, with drawn covers.
 
 1. Open **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. If Windows shows a blue window, press **More info** > **Run anyway** ([why](#code-signing-policy)).
 2. Say yes to the administrator prompt. OptiEleven goes to `Program Files\OptiEleven` and opens.
-3. Press **Check my PC**.
+3. Say what you want to do, or press **Check and repair**.
 
 It needs Windows 11.
 
@@ -103,7 +101,7 @@ The program is in `Program Files\OptiEleven\app`. It asks nothing, leaves out wh
 
 ### Uninstall
 
-First undo, from **History**, the tweaks that you want back: taking the app out leaves them as they are. Then go to Settings > Apps > Installed apps > OptiEleven > **Uninstall**. Your preferences, keys and measurements go too.
+First undo, from **Undo changes**, the tweaks that you want back: taking the app out leaves them as they are. Then go to Settings > Apps > Installed apps > OptiEleven > **Uninstall**. Your preferences, keys and measurements go too.
 
 The history and the undo copies stay in `%ProgramData%\OptiEleven` and `%ProgramData%\OptiEleven.secure`, so a new install can still undo. Delete those two folders if you do not want them.
 
@@ -119,7 +117,7 @@ OptiEleven changes system settings, so read what each one does first. This is wh
 ### What can't be undone
 
 - **4 tweaks**: Remove preinstalled apps, Remove Phone Link, Remove Xbox apps and Uninstall OneDrive. They have a **Remove** button instead of a switch. No preset or profile turns them on.
-- **What Clean deletes.** Large files and duplicates go to the Recycle Bin instead.
+- **What Free up space deletes.** Large files and duplicates go to the Recycle Bin instead.
 - **Programs that you install, update or uninstall.** What the uninstaller removes after a program goes to a copy that you can restore.
 - **Repairs.** They are the tools of Windows. Your DNS servers can be put back.
 

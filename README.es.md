@@ -5,7 +5,7 @@
 # OptiEleven
 
 **Windows 11 a punto, con marcha atrás.**
-Un botón revisa tu PC y dice qué está en riesgo y qué puede ir mejor. Cada punto trae su arreglo, y el Historial deshace los ajustes.
+Di qué quieres: un PC más rápido, más espacio, arreglar algo o jugar mejor. Un botón revisa tu PC y dice qué puede mejorar, y los ajustes se pueden deshacer.
 
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0d7a72)](LICENSE)
 [![Última versión](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
@@ -30,7 +30,7 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 
 ## Por qué OptiEleven
 
-- **Se puede deshacer.** Antes del primer cambio guarda el estado original, y el **Historial** lo devuelve aunque pasen meses. 4 de los 42 ajustes quitan apps y no tienen vuelta atrás: preguntan antes. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
+- **Se puede deshacer.** Antes del primer cambio guarda el estado original, y **Deshacer cambios** lo devuelve aunque pasen meses. 4 de los 42 ajustes quitan apps y no tienen vuelta atrás: preguntan antes. Mira [qué no se puede deshacer](#qué-no-se-puede-deshacer).
 - **Nada cambia solo.** La revisión solo mira. Cada arreglo lo pulsas tú.
 - **Es ligero.** En el mismo PC, la 3.0 se abre en 0,3 segundos y usa 49 MB de memoria. La 2.9 tardaba 3,4 segundos y usaba 170 MB.
 - **Sin telemetría, sin cuenta y sin anuncios.** El código está aquí, y GitHub construye cada versión a partir de él.
@@ -39,23 +39,21 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 
 | | |
 |---|---|
-| **Inicio** | Lo más importante ahora, el procesador, la gráfica, la memoria y el disco en directo, y **Liberar memoria**. |
-| **Revisar mi PC** | Mira los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Un dibujo marca cada pieza: bien, puede ir mejor o en riesgo. Una IA puede explicar el resultado y responder preguntas. |
-| **Optimizar** | 42 ajustes de rendimiento, juegos, latencia, privacidad y apps preinstaladas, y los programas que se abren con Windows. **Recomendado** tiene los 20 seguros para casi todos los PC, con un botón para todos. Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. |
-| **Juegos** | Encuentra tus juegos de Steam, Epic y GOG y dice a qué calidad mueve tu PC cada uno. **Sesión de juego** cierra lo que elijas mientras juegas y lo devuelve al terminar. **Medir FPS** compara dos partidas y dice qué frena el juego. |
-| **Comprobar un archivo** | Pregunta a Microsoft Defender y, con tu clave gratis, a VirusTotal (unos 70 antivirus). Mira quién firma el archivo y te da un número y una palabra. |
-| **Limpiar** | Archivos temporales, restos de actualizaciones y cachés, con su tamaño antes. También archivos grandes, repetidos y qué ocupa el disco. |
-| **Programas** | Instala 107 programas con winget y actualiza los que tienes. **Crear instalador** hace un archivo que instala los tuyos en otro PC. El desinstalador encuentra lo que deja un programa y guarda una copia de lo que quitas. |
-| **Reparar** | DISM, SFC, revisión del disco, Windows Update, la Store y la red. DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego, en palabras normales. |
-| **Herramientas** | Las que Windows esconde, juntas. También puede cerrar las ventanas molestas que bloquees, avisarte si algo cambia tus apps predeterminadas y enseñar una barra flotante con la memoria. |
-| **Historial** | Cada cambio con su fecha, y **Deshacer** en los ajustes. |
+| **Inicio** | Pregunta qué quieres hacer, con seis botones grandes: mi PC va lento, no me queda espacio, algo no funciona, quiero jugar mejor, programas, ¿es seguro este archivo? Si va lento, te guía en cuatro pasos. Debajo, lo más importante ahora, el procesador, la gráfica, la memoria y el disco en directo, y **Liberar memoria**. |
+| **Revisar y reparar** | Mira los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Un dibujo marca cada pieza: bien, puede ir mejor o en riesgo. Una IA puede explicar el resultado y responder preguntas. También DISM, SFC, revisión del disco, Windows Update, la Store y la red, DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego. |
+| **Liberar espacio** | Archivos temporales, restos de actualizaciones y cachés, con su tamaño antes. También archivos grandes, repetidos y qué ocupa el disco. |
+| **Optimizar** | Los ajustes de Windows, 42 con los de jugar: rapidez, aspecto, privacidad y apps preinstaladas. **Recomendados** tiene los 20 seguros para casi todos los PC, con un botón para todos. Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. |
+| **Juegos** | Encuentra tus juegos de Steam, Epic y GOG y dice a qué calidad mueve tu PC cada uno. **Antes de jugar** cierra lo que elijas mientras juegas y lo devuelve al terminar. **Medir FPS** compara dos partidas y dice qué frena el juego. |
+| **Programas** | Instala 107 programas con winget y actualiza los que tienes. **Crear instalador** hace un archivo que instala los tuyos en otro PC. El desinstalador encuentra lo que deja un programa y guarda una copia de lo que quitas. Aquí están también lo que se abre con Windows y las herramientas que Windows esconde. |
+| **Protección** | Comprueba un archivo con Microsoft Defender y, con tu clave gratis, con VirusTotal (unos 70 antivirus), mira quién lo firma y te da un número y una palabra. También puede cerrar las ventanas molestas que bloquees y avisarte si algo cambia tus programas de siempre. |
+| **Deshacer cambios** | Cada cambio con su fecha, y **Deshacer** en los ajustes. |
 | **El icono junto al reloj** | Una ventana pequeña con seis apartados: Inicio, Proteger (análisis rápido de virus), Espacio, Apps (cerrar los programas abiertos), Accesos y Jugar. |
 
 **Ctrl+K** busca ajustes, juegos y problemas («pantalla azul», «disco lleno»). OptiEleven habla español, inglés, francés y árabe, y tiene tema claro y oscuro.
 
 <table>
 <tr>
-<td><img src="docs/screenshots/check-es-light.webp" alt="Revisar mi PC: un dibujo del PC con un disco en riesgo y los pasos a seguir"></td>
+<td><img src="docs/screenshots/check-es-light.webp" alt="Revisar y reparar: un dibujo del PC con un disco en riesgo y los pasos a seguir"></td>
 <td><img src="docs/screenshots/games-es-light.webp" alt="Juegos: las portadas, cada una con la calidad que mueve el PC"></td>
 <td><img src="docs/screenshots/tweaks-es-light.webp" alt="Optimizar: los ajustes recomendados, cada uno con su interruptor"></td>
 </tr>
@@ -67,7 +65,7 @@ Las imágenes son de un PC inventado, con portadas dibujadas.
 
 1. Abre **[OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)**. Si Windows enseña una ventana azul, pulsa **Más información** > **Ejecutar de todas formas** ([por qué](#política-de-firma-de-código)).
 2. Di que sí al permiso de administrador. OptiEleven va a `Archivos de programa\OptiEleven` y se abre.
-3. Pulsa **Revisar mi PC**.
+3. Di qué quieres hacer, o pulsa **Revisar y reparar**.
 
 Necesita Windows 11.
 
@@ -103,7 +101,7 @@ El programa está en `Archivos de programa\OptiEleven\app`. No pregunta nada, de
 
 ### Desinstalar
 
-Antes, deshaz desde el **Historial** los ajustes que quieras recuperar: al quitar la app se quedan como están. Después ve a Configuración > Aplicaciones > Aplicaciones instaladas > OptiEleven > **Desinstalar**. Tus preferencias, claves y medidas también se borran.
+Antes, deshaz desde **Deshacer cambios** los ajustes que quieras recuperar: al quitar la app se quedan como están. Después ve a Configuración > Aplicaciones > Aplicaciones instaladas > OptiEleven > **Desinstalar**. Tus preferencias, claves y medidas también se borran.
 
 El historial y las copias para deshacer se quedan en `%ProgramData%\OptiEleven` y `%ProgramData%\OptiEleven.secure`, para que otra instalación pueda deshacer. Borra esas dos carpetas si no las quieres.
 
@@ -119,7 +117,7 @@ OptiEleven cambia ajustes del sistema, así que lee antes qué hace cada uno. Es
 ### Qué no se puede deshacer
 
 - **4 ajustes**: Quitar apps preinstaladas, Quitar Enlace móvil, Quitar apps de Xbox y Desinstalar OneDrive. Tienen un botón **Quitar** en vez de un interruptor. Ningún preset ni perfil los activa.
-- **Lo que borra Limpiar.** Los archivos grandes y los repetidos van a la Papelera.
+- **Lo que borra Liberar espacio.** Los archivos grandes y los repetidos van a la Papelera.
 - **Los programas que instalas, actualizas o desinstalas.** Lo que el desinstalador quita después va a una copia que puedes restaurar.
 - **Las reparaciones.** Son las herramientas de Windows. Tus servidores DNS sí se pueden recuperar.
 

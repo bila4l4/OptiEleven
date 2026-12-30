@@ -8,13 +8,15 @@ OptiEleven is a new program, written in Rust with the window of Windows 11. Vers
 
 - **It opens at once and uses less.** On the same PC, 0.3 seconds instead of 3.4, and 49 MB of memory instead of 170.
 - **The window has no administrator rights.** A second program makes the changes, from a closed list. Windows asks when you install and not after that, unless you want it to.
-- **Check my PC** draws your PC and marks each part: fine, can be better or at risk, with the steps to fix it. The parts are listed too, to copy them.
+- **It asks what you want to do.** Home has six big buttons in ordinary words, and a slow PC gets a guide of four steps. The menu has seven places, the names are always seen, and the search says where each thing is.
+- **Check and repair** draws your PC and marks each part: fine, can be better or at risk, with the steps to fix it. The parts are listed too, to copy them.
 - **A free AI** puts that report in plain words and answers your questions, without an account or a key: 1 report and 3 questions a week. Nothing is sent until you ask, and you see it word for word before. You can also use your own Claude key, or copy the report for the AI that you already use.
 - **Check a file**: Microsoft Defender, who signed it and, with your free key, VirusTotal. It gives a number and a word.
-- **Gaming**: your Steam, Epic and GOG games with their covers, and at what quality your PC can run each one. Game session closes what you choose and brings it back. Measure FPS compares two runs.
-- **Clean**: also large files, duplicates and what fills the disk. Those two only go to the Recycle Bin, and only the ones that you choose.
+- **Gaming**: your Steam, Epic and GOG games with their covers, and at what quality your PC can run each one. Before you play closes what you choose and brings it back. Measure FPS compares two runs.
+- **Free up space**: also large files, duplicates and what fills the disk. Those two only go to the Recycle Bin, and only the ones that you choose.
 - **Programs**: installs 107, updates the ones that you have, and its uninstaller finds what a program left behind.
-- **Tools**: the ones that Windows hides, together. It can also close the pop-up windows that you block, tell you when something changes your default apps, and show a small floating bar.
+- **Protection** also closes the pop-up windows that you block, and tells you when something changes your default apps.
+- **The tools that Windows hides**, together in Programs, and a small floating bar with the memory.
 - **The icon next to the clock** opens a small window with six parts: Home, Protect, Space, Apps, Shortcuts and Play.
 - **Updates wait for you.** They download behind, are tried out of sight and go in when you close the window.
 - **From the terminal**: `OptiEleven-Console` says the state of each tweak and applies a preset or your profile.

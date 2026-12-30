@@ -77,7 +77,7 @@
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
         <h1 id="hero-h" data-t="h1">A Windows 11 <span class="nb">tune-up</span> you can undo</h1>
-        <p class="hero__lead" data-t="lead">One button checks your PC and says what is at risk and what can be better. Each point has its fix, and History undoes the tweaks.</p>
+        <p class="hero__lead" data-t="lead">Say what you want: a faster PC, more space, something fixed or better games. One button checks your PC and says what can be better, and the tweaks can be undone.</p>
         <div class="btn-row">
           <a class="btn btn--primary" href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe" data-dl><span data-t="download">Download OptiEleven</span><svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
           <a class="btn btn--secondary" href="#check" data-t="seeCheck">See the PC check</a>
@@ -100,12 +100,12 @@
     <div class="wrap">
       <div class="grid">
         <div class="span-4 stack-4">
-          <h2 id="check-h" data-t="chH">Check my PC looks at the parts and at Windows</h2>
+          <h2 id="check-h" data-t="chH">The check looks at the parts and at Windows</h2>
           <p data-t="chP">It reads the health of the disks, the graphics driver, the memory speed, the screen, the antivirus and the crashes of the last 30 days. Then it marks each part of the drawing: fine, can be better or at risk.</p>
           <p class="muted" data-t="chP2">Open a point to see what happens and how to fix it. Nothing changes until you press the button.</p>
         </div>
         <div class="span-8 start-5">
-          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/check-en-dark.webp"><img src="screenshots/check-en-light.webp" width="1350" height="1050" alt="The Check my PC page: a drawing of the computer with each part marked and, below, a disk that is failing with the steps to fix it" data-t-alt="checkAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
+          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/check-en-dark.webp"><img src="screenshots/check-en-light.webp" width="1350" height="1050" alt="The Check and repair page: a drawing of the computer with each part marked and, below, a disk that is failing with the steps to fix it" data-t-alt="checkAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
         </div>
       </div>
     </div>
@@ -206,7 +206,7 @@
       <div class="grid">
         <div class="span-4 stack-4">
           <h2 id="tweaks-h" data-t="twH">42 tweaks, sorted by what they are for</h2>
-          <p data-t="twP">Recommended has the safe ones, and one button applies them all. The rest are in Performance, Games and latency, and Privacy and apps.</p>
+          <p data-t="twP">Recommended has the safe ones, and one button applies them all. The rest are in Speed, How Windows looks, Privacy and apps and, in Gaming, the ones for playing.</p>
           <p class="muted" data-t="twP2">If a Windows update changes one of them back, OptiEleven shows you.</p>
           <a class="link" href="https://github.com/bila4l4/OptiEleven#is-it-safe" data-t="twLink">Read how changes are kept safe</a>
         </div>
@@ -221,13 +221,13 @@
     <div class="wrap">
       <div class="grid">
         <div class="span-4 stack-4">
-          <h2 id="history-h" data-t="hiH">History undoes a tweak months later</h2>
-          <p data-t="hiP">The first time a tweak is applied, OptiEleven saves the original values in a folder only administrators can write to. History lists every change with its date, and each tweak has an Undo button.</p>
+          <h2 id="history-h" data-t="hiH">A tweak can be undone months later</h2>
+          <p data-t="hiP">The first time a tweak is applied, OptiEleven saves the original values in a folder only administrators can write to. Undo changes lists every one with its date, and each tweak has an Undo button.</p>
           <p class="muted" data-t="hiP2">Before the first change of the day, OptiEleven also makes a Windows restore point.</p>
           <a class="link" href="https://github.com/bila4l4/OptiEleven/blob/main/SECURITY.md" data-t="hiLink">Read the security policy</a>
         </div>
         <div class="span-8 start-5">
-          <div class="hist" data-mock role="img" aria-label="The History page: changes from 27 November, 12 October and 3 September, the tweaks with an Undo button" data-t-label="histLabel">
+          <div class="hist" data-mock role="img" aria-label="The Undo changes page: changes from 27 November, 12 October and 3 September, the tweaks with an Undo button" data-t-label="histLabel">
             <div class="hist__day">27 November</div>
             <div class="hist__row"><span class="ow__well t-priv"><svg class="ic"><use href="#i-shield-check"/></svg></span><span>Applied 3 privacy tweaks<small>Minimal telemetry, No ads or suggestions, No Recall or Click to Do</small></span><span class="hist__undo">Undo</span></div>
             <div class="hist__row"><span class="ow__well t-acc"><svg class="ic"><use href="#i-lightning"/></svg></span><span>Freed memory<small>1.4 GB of RAM and 812 MB of disk</small></span><span></span></div>
@@ -373,8 +373,8 @@
         <div class="faq span-8 start-5">
           <div class="faq__item"><h3 data-t="q1">Is OptiEleven free?</h3><p data-t="a1">Yes. It is open source under the MIT licence, with no account, ads or paid tier. The AI is free up to its weekly limit. Only if you add your own Claude key do you pay, and you pay Anthropic.</p></div>
           <div class="faq__item"><h3 data-t="q2">Does OptiEleven send any data?</h3><p data-t="a2">It has no telemetry. It goes online for updates (GitHub, when you open the app), the programs you install and the connection tests. If you allow it, Steam and GOG receive the name of a game. With your key, VirusTotal receives the fingerprint of a file. When you ask the AI, it receives the report and your question, without your name, the name of the PC or your folders.</p></div>
-          <div class="faq__item"><h3 data-t="q3">Can OptiEleven delete my files?</h3><p data-t="a3">Clean deletes temporary files and update leftovers. Large files and duplicates are only shown: you choose, and they go to the Recycle Bin.</p></div>
-          <div class="faq__item"><h3 data-t="q4">How do I uninstall OptiEleven?</h3><p data-t="a4">Settings, Apps, Installed apps, OptiEleven, Uninstall. Undo first, from History, the tweaks you want back: removing the app leaves them as they are.</p></div>
+          <div class="faq__item"><h3 data-t="q3">Can OptiEleven delete my files?</h3><p data-t="a3">Free up space deletes temporary files and update leftovers. Large files and duplicates are only shown: you choose, and they go to the Recycle Bin.</p></div>
+          <div class="faq__item"><h3 data-t="q4">How do I uninstall OptiEleven?</h3><p data-t="a4">Settings, Apps, Installed apps, OptiEleven, Uninstall. Undo first, from Undo changes, the tweaks you want back: removing the app leaves them as they are.</p></div>
           <div class="faq__item"><h3 data-t="q7">What is new in OptiEleven 3.0?</h3><p data-t="a7">It is a new program. On the same computer it opens in 0.3 seconds, against 3.4 for version 2.9, and uses 49 MB of memory instead of 170. It updates by itself and can undo what older versions changed.</p></div>
           <div class="faq__item"><h3 data-t="q6">Can I read the OptiEleven code first?</h3><p data-t="a6">Yes. The whole project is on GitHub, written in Rust, and GitHub builds each version from that code.</p></div>
         </div>
@@ -398,7 +398,7 @@
           <a class="nav__logo" href="#top"><img src="favicon.svg" alt="" width="28" height="28" loading="lazy">OptiEleven</a>
           <p class="footer__lede" data-t="ftLede">A free, open-source panel to clean, tune and repair Windows 11.</p>
         </div>
-        <div class="span-2 footer__col"><h3 data-t="ftApp">App</h3><ul><li><a href="#check" data-t="nCheck">Check my PC</a></li><li><a href="#file" data-t="nFile">Check a file</a></li><li><a href="#games" data-t="nGames">Games</a></li><li><a href="#tweaks" data-t="nTweaks">Tweaks</a></li><li><a href="#history" data-t="nHistory">History</a></li><li><a href="#install" data-t="nInstall">Install</a></li></ul></div>
+        <div class="span-2 footer__col"><h3 data-t="ftApp">App</h3><ul><li><a href="#check" data-t="nCheck">Check my PC</a></li><li><a href="#file" data-t="nFile">Check a file</a></li><li><a href="#games" data-t="nGames">Games</a></li><li><a href="#tweaks" data-t="nTweaks">Tweaks</a></li><li><a href="#history" data-t="nHistory">Undo changes</a></li><li><a href="#install" data-t="nInstall">Install</a></li></ul></div>
         <div class="span-2 footer__col"><h3 data-t="ftProject">Project</h3><ul><li><a href="https://github.com/bila4l4/OptiEleven" data-t="ftSource">Source code</a></li><li><a href="https://github.com/bila4l4/OptiEleven/releases" data-t="ftReleases">Releases</a></li><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/CHANGELOG.md" data-t="ftChangelog">Changelog</a></li></ul></div>
         <div class="span-2 footer__col"><h3 data-t="ftHelp">Help</h3><ul><li><a href="#faq" data-t="nFaq">Questions</a></li><li><a href="https://github.com/bila4l4/OptiEleven/issues/new/choose" data-t="ftBug">Report a bug</a></li><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/run.ps1" data-t="ftScript">Install script</a></li></ul></div>
         <div class="span-2 footer__col"><h3 data-t="ftSafety">Safety</h3><ul><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/SECURITY.md" data-t="ftSecurity">Security policy</a></li><li><a href="https://github.com/bila4l4/OptiEleven/blob/main/LICENSE" data-t="ftLicence">MIT licence</a></li></ul></div>

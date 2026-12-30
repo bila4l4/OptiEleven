@@ -32,13 +32,13 @@ Note the Windows edition, version and build (`winver`).
 
 Try each one without reading the README first.
 
-- [ ] **Check my PC:** run the check, press a part of the drawing, and ask the AI to explain the report.
-- [ ] **Apply and undo a tweak:** in **Optimize**, turn on *Show file extensions*. File Explorer shows them. Undo it from **History**.
-- [ ] **Clean:** wait for the scan, then clean the ticked items. The freed size shows.
+- [ ] **Check and repair:** run the check, press a part of the drawing, and ask the AI to explain the report.
+- [ ] **Apply and undo a tweak:** in **Optimize**, turn on *Show file extensions*. File Explorer shows them. Undo it from **Undo changes**.
+- [ ] **Free up space:** wait for the scan, then clean the ticked items. The freed size shows.
 - [ ] **Programs:** install one small program, for example 7-Zip, and uninstall it.
-- [ ] **Check a file:** choose the installer that you downloaded.
-- [ ] **Repair:** run the speed test.
-- [ ] **Tools:** open three of them, and turn on the floating bar.
+- [ ] **Protection:** choose the installer that you downloaded.
+- [ ] **Check and repair > Internet:** run the speed test.
+- [ ] **Programs > From Windows:** open three of them. In **Settings**, turn on the floating bar.
 - [ ] The icon next to the clock: open its window and go through its six parts.
 
 ## 5. When you say no
