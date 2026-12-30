@@ -254,11 +254,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
             $path = Join-Path $env:RUNNER_TEMP $File
             Copy-Item $Window $path -Force
         }
-        $menu = $Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $is::NameProperty, 'Check a file'))
-        foreach ($one in $menu) {
-            $can = $null
-            if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can)) { $can.Select(); break }
-        }
+        Select-One 'Protection'
         Push-Button (Find-Id 'choose-file')
         $dialog = New-Object Windows.Automation.PropertyCondition $is::ClassNameProperty, '#32770'
         $of = New-Object Windows.Automation.PropertyCondition $is::ProcessIdProperty, $Process.Id
@@ -284,12 +280,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     }
 
     It 'checks this PC without changing it' {
-        $is = [Windows.Automation.AutomationElement]
-        $menu = $Root.FindAll('Descendants', (New-Object Windows.Automation.PropertyCondition $is::NameProperty, 'Check my PC'))
-        foreach ($one in $menu) {
-            $can = $null
-            if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can)) { $can.Select(); break }
-        }
+        Select-One 'Check and repair'
         Push-Button (Find-Id 'check-pc')
         $again = Wait-For { Find-Button 'Check again' } 90
         Start-Sleep 1
@@ -550,13 +541,8 @@ class Report { [STAThread] static void Main() { var form = new Form { Text = "Re
             if (-not $done -and -not $small.HasExited) { $small.Kill() }
             if (-not $report.HasExited) { $report.Kill() }
         }
-        $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), 'Large files'
-        $there = Wait-For {
-            foreach ($one in $Root.FindAll('Descendants', $named)) {
-                $can = $null
-                if ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$can) -and $can.Current.IsSelected) { return $true }
-            }
-        }
+        $id = [Windows.Automation.AutomationElement]::AutomationIdProperty
+        $there = Wait-For { $part = Find-Now $id 'part-clean.large'; $part -and $part.Current.HelpText -eq 'You are here' }
         Save-Picture 'small-to-whole'
         [void]$small.CloseMainWindow()
         $small.WaitForExit(10000) | Should -BeTrue

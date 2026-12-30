@@ -120,7 +120,10 @@ pub fn page(look: &Look) -> View {
         BoostTab::Protect => protect(look, &mut parts),
         BoostTab::Space => space(look, &mut parts),
         BoostTab::Apps => apps(look, &mut parts),
-        BoostTab::Tools => tools::shortcuts(look, look.state.tools(), &mut parts),
+        BoostTab::Tools => {
+            parts.push(KeyedView::new("bar", tools::bar(look)));
+            tools::shortcuts(look, look.state.tools(), &mut parts);
+        }
         BoostTab::Play => play(look, &mut parts),
     }
     StackPanel::new().spacing(8.0).keyed_children(parts).into()
