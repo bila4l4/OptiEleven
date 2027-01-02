@@ -162,7 +162,7 @@ OptiEleven has no telemetry. Every service it talks to can see your IP address, 
 
 A link that you check opens on the website of VirusTotal, in your browser. Microsoft Defender may ask Microsoft's cloud about a file, and some repairs (DISM, the Store) download from Microsoft, as Windows does by itself.
 
-**The AI** receives your question, the version of Windows, the parts of the PC, the names of the programs that open with it and the points that the check found. The app shows you the exact text before the first time. Your name and the name of the PC are changed for `***`. No file is ever sent. The AI has no tools: it cannot run anything, and it cannot add a fix that the check did not find.
+**The AI** receives your question, the version of Windows, the parts of the PC, the names of the programs that open with it and the points that the check found. The first time, the app says what kind of things go out and waits for your yes. The exact text of each report stays on your PC, in **Undo changes**, for you to see after it is sent. Your name and the name of the PC are changed for `***`. No file is ever sent. The AI has no tools: it cannot run anything, and it cannot add a fix that the check did not find.
 
 - **Free, with our server:** 1 report and 3 questions a week. The server gets a random number of your installation, to count them, and the report is read by an AI from Cloudflare. [What it keeps](server/README.md).
 - **With your own Claude key:** no weekly limit. It goes to Anthropic, which charges you and has its own [privacy policy](https://www.anthropic.com/legal/privacy).

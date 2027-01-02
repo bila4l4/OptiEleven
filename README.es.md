@@ -162,7 +162,7 @@ OptiEleven no tiene telemetría. Cada servicio al que se conecta puede ver tu di
 
 Un enlace que compruebas se abre en la web de VirusTotal, en tu navegador. Microsoft Defender puede preguntar a la nube de Microsoft por un archivo, y algunas reparaciones (DISM, la Store) descargan de Microsoft, como hace Windows por su cuenta.
 
-**La IA** recibe tu pregunta, la versión de Windows, las piezas del PC, los nombres de los programas que se abren con él y los puntos que encontró la revisión. La app te enseña el texto exacto antes de la primera vez. Tu nombre y el nombre del PC se cambian por `***`. Nunca se envía ningún archivo. La IA no tiene herramientas: no puede ejecutar nada ni añadir un arreglo que la revisión no encontró.
+**La IA** recibe tu pregunta, la versión de Windows, las piezas del PC, los nombres de los programas que se abren con él y los puntos que encontró la revisión. La primera vez, la app te dice qué tipo de datos salen y espera tu sí. El texto exacto de cada informe se queda en tu PC, en **Deshacer cambios**, para que lo veas después de enviarlo. Tu nombre y el nombre del PC se cambian por `***`. Nunca se envía ningún archivo. La IA no tiene herramientas: no puede ejecutar nada ni añadir un arreglo que la revisión no encontró.
 
 - **Gratis, con nuestro servidor:** 1 informe y 3 preguntas a la semana. El servidor recibe un número al azar de tu instalación, para contarlos, y el informe lo lee una IA de Cloudflare. [Qué guarda](server/README.md) (en inglés).
 - **Con tu clave de Claude:** sin límite semanal. Va a Anthropic, que te cobra lo que uses y tiene su propia [política de privacidad](https://www.anthropic.com/legal/privacy).
