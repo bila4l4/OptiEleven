@@ -25,16 +25,17 @@ if (Test-Path -LiteralPath $app) { throw "$app is there already" }
 $version = [regex]::Match([IO.File]::ReadAllText($cargo), '(?m)^version = "([^"]+)"').Groups[1].Value
 $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
 if (-not $kit) { throw 'the SDK of Windows is not in this PC' }
+# The Store brings the libraries of the window (Windows App Runtime) and keeps them up to date: the package does not carry them
+$runtime = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'rs\reactor\src\native\bootstrap.rs')), 'RUNTIME_VERSION: &str = "(\d+)(\.\d+\.\d+)"')
+if (-not $runtime.Success) { throw 'the version of Windows App Runtime is not known' }
+$major = $runtime.Groups[1].Value
 
 $env:RUSTFLAGS = '-C target-feature=+crt-static'
-& cargo build --manifest-path $cargo --locked --release --target-dir $target -p optieleven-app --features optieleven-app/runtime,optieleven-app/store
+& cargo build --manifest-path $cargo --locked --release --target-dir $target -p optieleven-app --features optieleven-app/store
 if ($LASTEXITCODE -ne 0) { throw 'cargo failed' }
 $built = Join-Path $target 'release'
 New-Item -ItemType Directory -Path $app, (Join-Path $app 'Assets'), (Join-Path $app 'licenses') | Out-Null
 Copy-Item -LiteralPath (Join-Path $built 'OptiEleven.exe') -Destination $app
-Get-ChildItem -LiteralPath $built -File | Where-Object { $_.Extension -in '.dll', '.pri' } | Copy-Item -Destination $app
-Get-ChildItem -LiteralPath $built -Directory | Where-Object { $_.Name -eq 'Microsoft.UI.Xaml' -or $_.Name -match '^(en|es|fr|ar)-' } | Copy-Item -Destination $app -Recurse
-if (-not (Test-Path -LiteralPath (Join-Path $app 'Microsoft.ui.xaml.dll'))) { throw 'the libraries of the window are not there' }
 
 # the licenses of everything that goes inside
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY.md') -Destination (Join-Path $app 'licenses')
@@ -69,7 +70,8 @@ foreach ($pair in @{ Name = $Name; Publisher = $Publisher; PublisherName = $Publ
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
   <Identity Name="$($safe.Name)" Publisher="$($safe.Publisher)" Version="$version.0" ProcessorArchitecture="x64" />
   <Properties><DisplayName>OptiEleven</DisplayName><PublisherDisplayName>$($safe.PublisherName)</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
-  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+    <PackageDependency Name="Microsoft.WindowsAppRuntime.$major" MinVersion="$major$($runtime.Groups[2].Value).0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" /></Dependencies>
   <Resources><Resource Language="en-us" /><Resource Language="es-es" /><Resource Language="fr-fr" /><Resource Language="ar-sa" /></Resources>
   <Applications>
     <Application Id="App" Executable="OptiEleven.exe" EntryPoint="Windows.FullTrustApplication">
@@ -80,12 +82,10 @@ foreach ($pair in @{ Name = $Name; Publisher = $Publisher; PublisherName = $Publ
 </Package>
 "@, $utf8)
 
-# One index with the name of the package. The one that the libraries bring has the texts of the controls: only our pictures are added to it,
-# because it already has the names of its other files
+# one index, with our pictures
 $parts = Join-Path $Dist 'store-index'
 New-Item -ItemType Directory -Path $parts | Out-Null
 Copy-Item -LiteralPath (Join-Path $app 'Assets') -Destination $parts -Recurse
-Move-Item -LiteralPath (Join-Path $app 'resources.pri') -Destination $parts
 $index = Join-Path $Dist 'store-index.xml'
 & "$($kit.DirectoryName)\makepri.exe" createconfig /cf $index /dq en-US /o | Out-Null
 if ($LASTEXITCODE) { throw 'the settings of the index were not made' }

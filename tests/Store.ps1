@@ -19,6 +19,25 @@ $file = Join-Path $env:RUNNER_TEMP 'trial.cer'
 & $kit.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $Package | Select-Object -Last 1
 if ($LASTEXITCODE) { throw 'the package was not signed' }
 
+# The Store brings this by itself; here it comes from Microsoft's own package
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($Package)
+$reader = New-Object IO.StreamReader $zip.GetEntry('AppxManifest.xml').Open()
+$needs = ([xml]$reader.ReadToEnd()).Package.Dependencies.PackageDependency
+$reader.Dispose(); $zip.Dispose()
+$version = $needs.MinVersion -replace '\.0$', ''
+$nuget = Join-Path $env:RUNNER_TEMP 'runtime.zip'
+(New-Object Net.WebClient).DownloadFile("https://api.nuget.org/v3-flatcontainer/microsoft.windowsappsdk.runtime/$version/microsoft.windowsappsdk.runtime.$version.nupkg", $nuget)
+$runtime = Join-Path $env:RUNNER_TEMP "$($needs.Name).msix"
+$zip = [IO.Compression.ZipFile]::OpenRead($nuget)
+$entry = $zip.Entries | Where-Object { $_.FullName -match 'win10-x64/' -and $_.Name -eq "$($needs.Name).msix" } | Select-Object -First 1
+[IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $runtime)
+$zip.Dispose()
+$signature = Get-AuthenticodeSignature $runtime
+if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -ne $needs.Publisher) { throw "the runtime is not Microsoft's: $($signature.Status)" }
+Add-AppxPackage $runtime
+Say "runtime: $($needs.Name) $($needs.MinVersion)"
+
 if ($Part -eq 'exam') {
     $exam = 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'
     & $exam reset | Out-Null
