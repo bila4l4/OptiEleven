@@ -6,8 +6,10 @@ use optieleven_app::check::{CheckMessage, CheckOrder};
 use optieleven_app::clean::CleanMessage;
 use optieleven_app::edition::report_of;
 use optieleven_app::guide::Goal;
+use optieleven_app::hands::HandOrder;
 use optieleven_app::home::Matter;
 use optieleven_app::state::{Message, Order, Settings, State, Target};
+use optieleven_app::updates::UpdateMessage;
 use optieleven_core::catalog::built_in;
 use optieleven_core::check::facts::{Antivirus, Facts};
 use optieleven_core::check::rules::{Fix, Place};
@@ -20,6 +22,14 @@ fn state() -> State {
 /// Where the menu takes to.
 fn places() -> Vec<optieleven_app::spots::Spot> {
     Area::shown().iter().flat_map(|area| area.parts()).map(|(spot, _)| *spot).collect()
+}
+
+#[test]
+fn our_updater_never_starts() {
+    let mut s = state();
+    assert!(s.update(Message::Updates(UpdateMessage::Look)).is_empty());
+    assert!(s.update(Message::Updates(UpdateMessage::Bring)).is_empty());
+    assert!(s.updates().around().is_none());
 }
 
 #[test]
@@ -86,6 +96,8 @@ fn each_part_of_the_menu_opens_without_the_administrator_program() {
         let orders = s.update(Message::Place(spot));
         assert_eq!(s.spot(), spot);
         assert!(!orders.iter().any(|order| matches!(order, Order::Send(_))), "{spot:?}");
+        let updates = |order: &Order| matches!(order, Order::Hand(HandOrder::Update(_)));
+        assert!(!orders.iter().any(updates), "{spot:?}");
     }
 }
 

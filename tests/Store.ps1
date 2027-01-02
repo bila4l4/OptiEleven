@@ -65,7 +65,7 @@ Start-Sleep 5
 $root = $is::FromHandle($p.MainWindowHandle)
 
 # nothing of what this edition does not have, and no word about it
-$never = '(?i)optieleven\.(app|es)\b|releases|Administrator|restore point|Undo|Recommended|Uninstall|winget|Floating bar|Change DNS'
+$never = '(?i)optieleven\.(app|es)\b|releases|Administrator|restore point|Undo|Recommended|Uninstall|winget|Floating bar|Change DNS|Update by itself|Ask for permission|GitHub'
 foreach ($page in 'home', 'check', 'repair.net', 'repair.crashes', 'check.parts', 'clean.junk', 'clean.large', 'clean.same', 'clean.disk', 'games', 'tools', 'files', 'settings') {
     Invoke-CommandInDesktopPackage -PackageFamilyName $own.PackageFamilyName -AppId App -Command $program -Args "--page $page"
     Start-Sleep 6

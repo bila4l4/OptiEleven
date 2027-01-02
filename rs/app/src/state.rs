@@ -1211,6 +1211,8 @@ impl State {
             Message::Profile(message) => return self.of_profile(message),
             Message::Sheet(message) => return self.of_sheet(message),
             Message::Tray(message) => return self.of_tray(message),
+            // the Store does it
+            Message::Updates(_) if STORE => {}
             Message::Updates(message) => {
                 let all = self.updates.update(message);
                 return do_updates(all);
@@ -1385,6 +1387,7 @@ impl State {
             }
             // what was found goes first
             Page::Check => self.of_sheet(SheetMessage::Show(false)),
+            Page::Settings if STORE => Vec::new(),
             Page::Settings => vec![
                 Order::Hand(HandOrder::Tray(TrayWork::Look)),
                 Order::Hand(HandOrder::Update(UpdateWork::LookAround)),
