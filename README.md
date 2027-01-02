@@ -7,19 +7,23 @@
 **A Windows 11 tune-up you can undo.**
 Say what you want: a faster PC, more space, something fixed or better games. One button checks your PC and says what can be better, and the tweaks can be undone.
 
+[![Download for Windows 11](https://img.shields.io/badge/Download-for_Windows_11-0d7a72?style=for-the-badge)](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)
+
+Or paste this in PowerShell:
+
+```powershell
+irm optieleven.app | iex
+```
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d7a72)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
 [![Tests](https://github.com/bila4l4/OptiEleven/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/bila4l4/OptiEleven/actions/workflows/rust.yml)
 ![Windows 11](https://img.shields.io/badge/Windows-11-1a1c1c)
 ![Rust](https://img.shields.io/badge/Rust-WinUI%203-1a1c1c)
 
-**[Download OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)** and open it. Or paste this in PowerShell:
+[Features](#what-it-does) · [Install](#get-started) · [Is it safe?](#is-it-safe) · [Privacy](#privacy) · [Problems](#common-problems) · [Contribute](#contributing)
 
-```powershell
-irm optieleven.app | iex
-```
-
-Website: **[optieleven.app](https://optieleven.app)** · English · [Español](README.es.md)
+**[optieleven.app](https://optieleven.app)** · English · [Español](README.es.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-en-dark.webp">
@@ -37,29 +41,68 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 
 ## What it does
 
-| | |
-|---|---|
-| **Home** | Asks what you want to do, with six big buttons: my PC is slow, I need space, something doesn't work, play better, programs, is this file safe. A slow PC gets a guide of four steps. Below, what matters most now, the processor, graphics card, memory and disk live, and **Free up memory**. |
-| **Check and repair** | Looks at the disks, the graphics driver, the speed of the memory, the screen, the antivirus and the crashes of the last 30 days. Each part has a mark: fine, can be better or at risk. What cannot wait goes first, and the fix is beside it. An AI can explain the result and answer questions. Also DISM, SFC, disk check, Windows Update, the Store and the network, DNS in one click, a speed test, and why the PC or a game closed. |
-| **Free up space** | Temporary files, update leftovers and caches, with their size first. Also large files, duplicates and what fills the disk. |
-| **Optimize** | The Windows tweaks, 42 with the ones for gaming: speed, how Windows looks, privacy and preinstalled apps. **Recommended** has the 20 that are safe for almost every PC, with one button for all. If a Windows update changes one, OptiEleven shows it. |
-| **Gaming** | Finds your Steam, Epic and GOG games and says at what quality your PC can run each one. **Before you play** closes what you choose while you play and brings it back after. **Measure FPS** compares two runs and says what holds the game back. |
-| **Programs** | Installs 107 programs with winget and updates the ones you have. **Create installer** makes one file that installs yours on another PC. The uninstaller finds what a program left behind and keeps a copy of what you remove. Here too, what opens with Windows and the tools that Windows hides. |
-| **Protection** | Checks a file with Microsoft Defender and, with your free key, VirusTotal (about 70 antivirus engines), looks at who signed it, and gives you a number and a word. It can also close the pop-up windows that you block, and tell you when something changes your default apps. |
-| **Undo changes** | Each change with its date, and **Undo** for the tweaks. |
-| **The icon next to the clock** | A small window with six parts: Home, Protect (quick virus scan), Space, Apps (close the programs that are open), Shortcuts and Play. From here you also turn on the **meter over your games**: FPS, graphics card, processor and memory in a corner of the screen. It is a window of its own that never touches the game, so it is not seen over one in exclusive full screen. |
-
-**Ctrl+K** searches settings, games and problems ("blue screen", "disk full"). OptiEleven speaks English, Spanish, French and Arabic, and has a light and a dark theme.
-
 <table>
 <tr>
-<td><img src="docs/screenshots/check-en-light.webp" alt="Check and repair: how many things are at risk, can be better and are fine, each part of the PC, and a failing disk with the steps to follow"></td>
-<td><img src="docs/screenshots/games-en-light.webp" alt="Gaming: the covers of the games, each with the quality that the PC can run"></td>
-<td><img src="docs/screenshots/tweaks-en-light.webp" alt="Optimize: the recommended settings, each with its switch"></td>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/check-en-dark.webp"><img src="docs/screenshots/check-en-light.webp" alt="Check and repair: how many things are at risk, can be better and are fine, each part of the PC, and a failing disk with the steps to follow"></picture></td>
+<td>
+
+### Check your PC
+
+One button looks at the disks, the graphics driver, the speed of the memory, the screen, the antivirus and the crashes of the last 30 days.
+
+Each part has a mark: fine, can be better or at risk. What cannot wait goes first, with the fix beside it. An AI can explain the result and answer questions.
+
+</td>
+</tr>
+<tr>
+<td>
+
+### Play better
+
+Finds your Steam, Epic and GOG games and says at what quality your PC can run each one.
+
+**Before you play** closes what you choose while you play and brings it back after. **Measure FPS** compares two runs and says what holds the game back.
+
+</td>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/games-en-dark.webp"><img src="docs/screenshots/games-en-light.webp" alt="Gaming: the covers of the games, each with the quality that the PC can run"></picture></td>
+</tr>
+<tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tweaks-en-dark.webp"><img src="docs/screenshots/tweaks-en-light.webp" alt="Optimize: the recommended settings, each with its switch"></picture></td>
+<td>
+
+### Tune Windows, and go back
+
+42 tweaks with the ones for gaming: speed, how Windows looks, privacy and preinstalled apps. **Recommended** has the 20 that are safe for almost every PC, with one button for all.
+
+If a Windows update changes one, OptiEleven shows it. **Undo changes** has each change with its date.
+
+</td>
+</tr>
+<tr>
+<td>
+
+### Know if a file is safe
+
+Asks Microsoft Defender and, with your free key, VirusTotal (about 70 antivirus engines), looks at who signed it, and gives you a number and a word.
+
+</td>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/file-en-dark.webp"><img src="docs/screenshots/file-en-light.webp" alt="Check a file: a number, a word, and what Microsoft Defender, VirusTotal and the signature say"></picture></td>
 </tr>
 </table>
 
-<img src="docs/screenshots/demo-en-dark.webp" width="820" alt="Freeing up memory from the small window, its other parts, and undoing a change">
+**And also:**
+
+| | |
+|---|---|
+| **Free up space** | Temporary files, update leftovers and caches, with their size first. Large files, duplicates and what fills the disk. |
+| **Repair** | DISM, SFC, disk check, Windows Update, the Store and the network, DNS in one click, a speed test, and why the PC or a game closed. |
+| **Programs** | Installs 107 programs with winget and updates the ones you have. **Create installer** makes one file that installs yours on another PC. The uninstaller finds what a program left behind and keeps a copy of what you remove. |
+| **Protection** | Closes the pop-up windows that you block, and tells you when something changes your default apps. |
+| **The icon next to the clock** | A small window to free up memory, scan for viruses, close programs and play. From here you also turn on the **meter over your games**: FPS, graphics card, processor and memory in a corner. It never touches the game, so it is not seen over one in exclusive full screen. |
+
+**Ctrl+K** searches settings, games and problems ("blue screen", "disk full"). OptiEleven speaks English, Spanish, French and Arabic, and has a light and a dark theme.
+
+<div align="center"><img src="docs/screenshots/demo-en-dark.webp" width="820" alt="Freeing up memory from the small window, its other parts, and undoing a change"></div>
 
 The pictures are of a made-up PC, with drawn covers.
 
@@ -77,35 +120,7 @@ It needs Windows 11.
 
 **To check a download**, compare `Get-FileHash .\OptiEleven-Setup.exe` with `SHA256SUMS.txt` on the [release page](https://github.com/bila4l4/OptiEleven/releases/latest).
 
-### Coming from 2.9
-
-There is nothing to do. Version 2.9 updates itself to 3.0, and if 3.0 does not open on your PC, 2.9 comes back. 3.0 can undo the changes that 2.9 made, and keeps your measurements and your Claude key.
-
-### Updates
-
-OptiEleven looks for a new version once a day, tries it out of sight and installs it when you close the window. If the new version does not open, you keep the one you have. Turn it off in **Settings** > **Update by itself**.
-
-### One administrator prompt
-
-The window has no administrator rights. A second program, `OptiEleven-Admin.exe`, makes the changes, and it only accepts a closed list of them. Windows asks when you install. After that, a task in Task Scheduler opens that program without asking.
-
-To be asked at every change, turn on **Settings** > **Ask for permission every time**. If your User Account Control is at **Always notify**, OptiEleven respects it and makes no task. [SECURITY.md](SECURITY.md) explains what this means.
-
-### Command line
-
-```text
-OptiEleven-Console --status                        the state of each tweak, changes nothing
-OptiEleven-Console --preset recommended|advanced   turns on what is off (as administrator)
-OptiEleven-Console --profile profile.json          the file that Settings saves (as administrator)
-```
-
-The program is in `Program Files\OptiEleven\app`. It asks nothing, leaves out what has no undo, and changes nothing if Windows cannot make a restore point. Close the window first. It answers 0 when all went well, 1 when it could not begin, 2 without a restore point and 3 when a tweak failed.
-
-### Uninstall
-
-First undo, from **Undo changes**, the tweaks that you want back: taking the app out leaves them as they are. Then go to Settings > Apps > Installed apps > OptiEleven > **Uninstall**. Your preferences, keys and measurements go too.
-
-The history and the undo copies stay in `%ProgramData%\OptiEleven` and `%ProgramData%\OptiEleven.secure`, so a new install can still undo. Delete those two folders if you do not want them.
+Updates, the administrator prompt, the command line and how to uninstall are in the **[manual](docs/manual.md)**.
 
 ## Is it safe?
 
@@ -177,13 +192,29 @@ OptiEleven is for people who want to check the PC, change it and go back from on
 
 ## Contributing
 
-Reports, tweaks and translations are welcome. Each tweak is one file: see [CONTRIBUTING.md](CONTRIBUTING.md), and [docs/architecture.md](docs/architecture.md) for how the parts fit. What changed in each version is in the [CHANGELOG](CHANGELOG.md).
+Reports, tweaks and translations are welcome, in English or Spanish. Each tweak is one file: see [CONTRIBUTING.md](CONTRIBUTING.md). For ideas and questions there are [Discussions](https://github.com/bila4l4/OptiEleven/discussions).
+
+To try the window with a made-up PC, which changes nothing in yours, you need [Rust](https://rustup.rs):
+
+```powershell
+cargo run --manifest-path rs/Cargo.toml -p optieleven-app --features optieleven-app/demo -- --demo
+```
+
+| Folder | What it has |
+|---|---|
+| [`rs`](rs) | The app, in Rust: the window, the administrator program, the icon, the installer and what they share |
+| [`OptiEleven`](OptiEleven) | The tweaks and the languages, one file each, and the app of 2.9 |
+| [`server`](server) | The free AI, which runs on Cloudflare |
+| [`docs`](docs) | The website, the [manual](docs/manual.md) and [how the parts fit](docs/architecture.md) |
+| [`tests`](tests) | The tests of the window, of installing and of updating, which run on GitHub |
+
+What changed in each version is in the [CHANGELOG](CHANGELOG.md).
 
 To start from a clean ISO, there is an [NTLite guide](docs/ntlite-guide.es.md) in Spanish.
 
 ## Credits
 
-Icons: Segoe Fluent Icons (part of Windows), [Phosphor Icons](https://phosphoricons.com) (MIT) and [Simple Icons](https://simpleicons.org) (CC0). FPS are measured with [PresentMon](https://github.com/GameTechDev/PresentMon) (MIT). Brand logos belong to their owners. The full list is in [THIRD-PARTY.md](THIRD-PARTY.md).
+Icons: [Solar](https://www.figma.com/community/file/1166831539721848736) by 480 Design ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), Segoe Fluent Icons (part of Windows), [Phosphor Icons](https://phosphoricons.com) (MIT) and [Simple Icons](https://simpleicons.org) (CC0). FPS are measured with [PresentMon](https://github.com/GameTechDev/PresentMon) (MIT). Brand logos belong to their owners. The full list is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Ideas came from [Optimizer](https://github.com/hellzerg/optimizer), [WinUtil](https://github.com/ChrisTitusTech/winutil), [ReviOS](https://revi.cc) and others.
 

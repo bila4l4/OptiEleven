@@ -7,19 +7,23 @@
 **Windows 11 a punto, con marcha atrás.**
 Di qué quieres: un PC más rápido, más espacio, arreglar algo o jugar mejor. Un botón revisa tu PC y dice qué puede mejorar, y los ajustes se pueden deshacer.
 
+[![Descargar para Windows 11](https://img.shields.io/badge/Descargar-para_Windows_11-0d7a72?style=for-the-badge)](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)
+
+O pega esto en PowerShell:
+
+```powershell
+irm optieleven.app | iex
+```
+
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0d7a72)](LICENSE)
 [![Última versión](https://img.shields.io/github/v/release/bila4l4/OptiEleven?color=0d7a72)](https://github.com/bila4l4/OptiEleven/releases/latest)
 [![Pruebas](https://github.com/bila4l4/OptiEleven/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/bila4l4/OptiEleven/actions/workflows/rust.yml)
 ![Windows 11](https://img.shields.io/badge/Windows-11-1a1c1c)
 ![Rust](https://img.shields.io/badge/Rust-WinUI%203-1a1c1c)
 
-**[Descarga OptiEleven-Setup.exe](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)** y ábrelo. O pega esto en PowerShell:
+[Qué hace](#qué-hace) · [Instalar](#empezar) · [¿Es seguro?](#es-seguro) · [Privacidad](#privacidad) · [Problemas](#problemas-frecuentes) · [Contribuir](#contribuir)
 
-```powershell
-irm optieleven.app | iex
-```
-
-Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Español
+**[optieleven.app](https://optieleven.app)** · [English](README.md) · Español
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-es-dark.webp">
@@ -37,27 +41,68 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 
 ## Qué hace
 
+<table>
+<tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/check-es-dark.webp"><img src="docs/screenshots/check-es-light.webp" alt="Revisar y reparar: cuántas cosas están en riesgo, pueden mejorar o van bien, cada pieza del PC, y un disco que falla con los pasos a seguir"></picture></td>
+<td>
+
+### Revisa tu PC
+
+Un botón mira los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días.
+
+Cada pieza lleva una marca: bien, puede ir mejor o en riesgo. Lo que no puede esperar va primero, con su arreglo al lado. Una IA puede explicar el resultado y responder preguntas.
+
+</td>
+</tr>
+<tr>
+<td>
+
+### Juega mejor
+
+Encuentra tus juegos de Steam, Epic y GOG y dice a qué calidad mueve tu PC cada uno.
+
+**Antes de jugar** cierra lo que elijas mientras juegas y lo devuelve al terminar. **Medir FPS** compara dos partidas y dice qué frena el juego.
+
+</td>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/games-es-dark.webp"><img src="docs/screenshots/games-es-light.webp" alt="Juegos: las portadas, cada una con la calidad que mueve el PC"></picture></td>
+</tr>
+<tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tweaks-es-dark.webp"><img src="docs/screenshots/tweaks-es-light.webp" alt="Optimizar: los ajustes recomendados, cada uno con su interruptor"></picture></td>
+<td>
+
+### Ajusta Windows, y vuelve atrás
+
+42 ajustes con los de jugar: rapidez, aspecto, privacidad y apps preinstaladas. **Recomendados** tiene los 20 seguros para casi todos los PC, con un botón para todos.
+
+Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. **Deshacer cambios** tiene cada cambio con su fecha.
+
+</td>
+</tr>
+<tr>
+<td>
+
+### Saber si un archivo es seguro
+
+Pregunta a Microsoft Defender y, con tu clave gratis, a VirusTotal (unos 70 antivirus), mira quién lo firma y te da un número y una palabra.
+
+</td>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/file-es-dark.webp"><img src="docs/screenshots/file-es-light.webp" alt="Comprobar un archivo: un número, una palabra, y lo que dicen Microsoft Defender, VirusTotal y la firma"></picture></td>
+</tr>
+</table>
+
+**Y además:**
+
 | | |
 |---|---|
-| **Inicio** | Pregunta qué quieres hacer, con seis botones grandes: mi PC va lento, no me queda espacio, algo no funciona, quiero jugar mejor, programas, ¿es seguro este archivo? Si va lento, te guía en cuatro pasos. Debajo, lo más importante ahora, el procesador, la gráfica, la memoria y el disco en directo, y **Liberar memoria**. |
-| **Revisar y reparar** | Mira los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Cada pieza lleva una marca: bien, puede ir mejor o en riesgo. Lo que no puede esperar va primero, con su arreglo al lado. Una IA puede explicar el resultado y responder preguntas. También DISM, SFC, revisión del disco, Windows Update, la Store y la red, DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego. |
-| **Liberar espacio** | Archivos temporales, restos de actualizaciones y cachés, con su tamaño antes. También archivos grandes, repetidos y qué ocupa el disco. |
-| **Optimizar** | Los ajustes de Windows, 42 con los de jugar: rapidez, aspecto, privacidad y apps preinstaladas. **Recomendados** tiene los 20 seguros para casi todos los PC, con un botón para todos. Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. |
-| **Juegos** | Encuentra tus juegos de Steam, Epic y GOG y dice a qué calidad mueve tu PC cada uno. **Antes de jugar** cierra lo que elijas mientras juegas y lo devuelve al terminar. **Medir FPS** compara dos partidas y dice qué frena el juego. |
-| **Programas** | Instala 107 programas con winget y actualiza los que tienes. **Crear instalador** hace un archivo que instala los tuyos en otro PC. El desinstalador encuentra lo que deja un programa y guarda una copia de lo que quitas. Aquí están también lo que se abre con Windows y las herramientas que Windows esconde. |
-| **Protección** | Comprueba un archivo con Microsoft Defender y, con tu clave gratis, con VirusTotal (unos 70 antivirus), mira quién lo firma y te da un número y una palabra. También puede cerrar las ventanas molestas que bloquees y avisarte si algo cambia tus programas de siempre. |
-| **Deshacer cambios** | Cada cambio con su fecha, y **Deshacer** en los ajustes. |
-| **El icono junto al reloj** | Una ventana pequeña con seis apartados: Inicio, Proteger (análisis rápido de virus), Espacio, Apps (cerrar los programas abiertos), Accesos y Jugar. Desde aquí también enciendes el **medidor sobre el juego**: FPS, gráfica, procesador y memoria en una esquina de la pantalla. Es una ventana aparte que no toca el juego, así que no se ve sobre uno en pantalla completa exclusiva. |
+| **Liberar espacio** | Archivos temporales, restos de actualizaciones y cachés, con su tamaño antes. Archivos grandes, repetidos y qué ocupa el disco. |
+| **Reparar** | DISM, SFC, revisión del disco, Windows Update, la Store y la red, DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego. |
+| **Programas** | Instala 107 programas con winget y actualiza los que tienes. **Crear instalador** hace un archivo que instala los tuyos en otro PC. El desinstalador encuentra lo que deja un programa y guarda una copia de lo que quitas. |
+| **Protección** | Cierra las ventanas molestas que bloquees y te avisa si algo cambia tus programas de siempre. |
+| **El icono junto al reloj** | Una ventana pequeña para liberar memoria, buscar virus, cerrar programas y jugar. Desde aquí también enciendes el **medidor sobre el juego**: FPS, gráfica, procesador y memoria en una esquina. No toca el juego, así que no se ve sobre uno en pantalla completa exclusiva. |
 
 **Ctrl+K** busca ajustes, juegos y problemas («pantalla azul», «disco lleno»). OptiEleven habla español, inglés, francés y árabe, y tiene tema claro y oscuro.
 
-<table>
-<tr>
-<td><img src="docs/screenshots/check-es-light.webp" alt="Revisar y reparar: cuántas cosas están en riesgo, pueden mejorar o van bien, cada pieza del PC, y un disco que falla con los pasos a seguir"></td>
-<td><img src="docs/screenshots/games-es-light.webp" alt="Juegos: las portadas, cada una con la calidad que mueve el PC"></td>
-<td><img src="docs/screenshots/tweaks-es-light.webp" alt="Optimizar: los ajustes recomendados, cada uno con su interruptor"></td>
-</tr>
-</table>
+<div align="center"><img src="docs/screenshots/demo-en-dark.webp" width="820" alt="Liberar memoria desde la ventana pequeña, sus otros apartados, y deshacer un cambio"></div>
 
 Las imágenes son de un PC inventado, con portadas dibujadas.
 
@@ -75,35 +120,7 @@ Necesita Windows 11.
 
 **Para comprobar una descarga**, compara `Get-FileHash .\OptiEleven-Setup.exe` con `SHA256SUMS.txt` en la [página de la versión](https://github.com/bila4l4/OptiEleven/releases/latest).
 
-### Si vienes de la 2.9
-
-No tienes que hacer nada. La 2.9 se actualiza sola a la 3.0, y si la 3.0 no se abre en tu PC, vuelve la 2.9. La 3.0 puede deshacer los cambios que hizo la 2.9, y conserva tus medidas y tu clave de Claude.
-
-### Actualizaciones
-
-OptiEleven busca una versión nueva una vez al día, la prueba sin que se vea y la instala cuando cierras la ventana. Si la versión nueva no se abre, te quedas con la que tienes. Se quita en **Configuración** > **Actualizarse sola**.
-
-### Un solo aviso de administrador
-
-La ventana no tiene permisos de administrador. Los cambios los hace otro programa, `OptiEleven-Admin.exe`, que solo acepta una lista cerrada. Windows pregunta al instalar. Después, una tarea del Programador de tareas abre ese programa sin preguntar.
-
-Para que pregunte en cada cambio, activa **Configuración** > **Pedir permiso cada vez**. Si tu Control de cuentas de usuario está en **Notificarme siempre**, OptiEleven lo respeta y no crea la tarea. [SECURITY.md](SECURITY.md) explica qué significa (en inglés).
-
-### Línea de comandos
-
-```text
-OptiEleven-Console --status                        el estado de cada ajuste, no cambia nada
-OptiEleven-Console --preset recommended|advanced   activa lo que está apagado (como administrador)
-OptiEleven-Console --profile perfil.json           el archivo que guarda Configuración (como administrador)
-```
-
-El programa está en `Archivos de programa\OptiEleven\app`. No pregunta nada, deja fuera lo que no tiene vuelta atrás y no cambia nada si Windows no puede crear un punto de restauración. Cierra antes la ventana. Responde 0 si todo fue bien, 1 si no pudo empezar, 2 sin punto de restauración y 3 si falló un ajuste.
-
-### Desinstalar
-
-Antes, deshaz desde **Deshacer cambios** los ajustes que quieras recuperar: al quitar la app se quedan como están. Después ve a Configuración > Aplicaciones > Aplicaciones instaladas > OptiEleven > **Desinstalar**. Tus preferencias, claves y medidas también se borran.
-
-El historial y las copias para deshacer se quedan en `%ProgramData%\OptiEleven` y `%ProgramData%\OptiEleven.secure`, para que otra instalación pueda deshacer. Borra esas dos carpetas si no las quieres.
+Las actualizaciones, el permiso de administrador, la línea de comandos y cómo desinstalar están en el **[manual](docs/manual.es.md)**.
 
 ## ¿Es seguro?
 
@@ -175,13 +192,29 @@ OptiEleven es para quien quiere revisar el PC, cambiarlo y volver atrás desde u
 
 ## Contribuir
 
-Avisos, ajustes y traducciones son bienvenidos. Cada ajuste es un archivo: mira [CONTRIBUTING.md](CONTRIBUTING.md), y [docs/architecture.md](docs/architecture.md) para ver cómo encajan las piezas. Lo que cambió en cada versión está en el [CHANGELOG](CHANGELOG.md).
+Avisos, ajustes y traducciones son bienvenidos, en español o en inglés. Cada ajuste es un archivo: mira [CONTRIBUTING.md](CONTRIBUTING.md) (en inglés). Para ideas y preguntas están las [conversaciones](https://github.com/bila4l4/OptiEleven/discussions).
+
+Para probar la ventana con un PC inventado, que no cambia nada en el tuyo, hace falta [Rust](https://rustup.rs):
+
+```powershell
+cargo run --manifest-path rs/Cargo.toml -p optieleven-app --features optieleven-app/demo -- --demo
+```
+
+| Carpeta | Qué tiene |
+|---|---|
+| [`rs`](rs) | La app, en Rust: la ventana, el programa de administrador, el icono, el instalador y lo que comparten |
+| [`OptiEleven`](OptiEleven) | Los ajustes y los idiomas, un archivo cada uno, y la app de la 2.9 |
+| [`server`](server) | La IA gratis, que funciona en Cloudflare |
+| [`docs`](docs) | La web, el [manual](docs/manual.es.md) y [cómo encajan las piezas](docs/architecture.md) (en inglés) |
+| [`tests`](tests) | Las pruebas de la ventana, de instalar y de actualizar, que se hacen en GitHub |
+
+Lo que cambió en cada versión está en el [CHANGELOG](CHANGELOG.md).
 
 Para empezar desde una ISO limpia hay una [guía de NTLite](docs/ntlite-guide.es.md).
 
 ## Créditos
 
-Iconos: Segoe Fluent Icons (parte de Windows), [Phosphor Icons](https://phosphoricons.com) (MIT) y [Simple Icons](https://simpleicons.org) (CC0). Los FPS se miden con [PresentMon](https://github.com/GameTechDev/PresentMon) (MIT). Los logos son de sus dueños. La lista completa está en [THIRD-PARTY.md](THIRD-PARTY.md).
+Iconos: [Solar](https://www.figma.com/community/file/1166831539721848736) de 480 Design ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), Segoe Fluent Icons (parte de Windows), [Phosphor Icons](https://phosphoricons.com) (MIT) y [Simple Icons](https://simpleicons.org) (CC0). Los FPS se miden con [PresentMon](https://github.com/GameTechDev/PresentMon) (MIT). Los logos son de sus dueños. La lista completa está en [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Hay ideas de [Optimizer](https://github.com/hellzerg/optimizer), [WinUtil](https://github.com/ChrisTitusTech/winutil), [ReviOS](https://revi.cc) y otros.
 
