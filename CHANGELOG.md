@@ -2,6 +2,11 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 3.2.1 (2027-01-02)
+
+- **A short notice before the AI gets the report.** It says what kind of things are sent, and that your name and your personal data are not.
+- **The history keeps what was sent.** Each report for the AI is a line of **Undo changes**, and **See details** shows it word for word. Before, the whole text was in the window that asks.
+
 ## 3.2.0 (2027-01-02)
 
 - **A new page for Check my PC.** A ring says at a glance how many things are at risk, can be better and are fine. What cannot wait goes first, and the button that fixes each thing is in its own line.
