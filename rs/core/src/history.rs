@@ -22,6 +22,9 @@ pub struct Entry {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<Change>,
+    /// What went to the AI, word for word.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent: Option<String>,
 }
 
 pub struct History {

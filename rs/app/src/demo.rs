@@ -122,6 +122,10 @@ impl Place for Demo {
         self.work.history.all()
     }
 
+    fn note(&mut self, entry: &Entry) {
+        self.work.history.add(entry);
+    }
+
     fn save(&mut self, _: &Settings) {}
 
     fn send(&mut self, request: Request, say: &Say) {

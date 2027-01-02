@@ -57,6 +57,8 @@ pub fn start<D: Doctor>(open: impl FnOnce() -> D + Send + 'static, say: Say) -> 
                     let (doctor, say) = (doctor.clone(), say.clone());
                     spawn(move || {
                         let said = doctor.ask(&text, model);
+                        let went = !matches!(said, Err(Trouble::Offline));
+                        say(Message::WentToAi { text, went });
                         say(Message::Check(CheckMessage::Said { number, said }));
                     });
                 }

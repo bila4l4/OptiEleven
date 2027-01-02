@@ -35,6 +35,7 @@ fn entry(id: &str, action: &str, time: &str) -> Entry {
         ok: true,
         error: None,
         changes: Vec::new(),
+        sent: None,
     }
 }
 

@@ -662,34 +662,30 @@ fn dialog(look: &Look) -> ContentDialog {
                 "{why}\n\n{}",
                 look.t("Cada ajuste guarda su propia copia para deshacer, así que puedes seguir.")
             ))),
-        Dialog::Sent { text, sends, .. } => {
-            let more = if *sends {
-                "Esto es todo lo que se envía a la IA. No lleva tu nombre, el del PC ni carpetas."
-            } else {
-                "Esto es lo que se enviaría ahora."
-            };
+        Dialog::AskAi { .. } => {
+            let what = "Solo se envían la información técnica de tu PC y lo que preguntes. Tu nombre y tus datos personales, no.";
+            let mut parts = vec![KeyedView::new("what", strong(look.t(what)))];
+            if state.check().brain() == Some(Brain::Ours) {
+                let who = "Lo lee una IA de Cloudflare.";
+                parts.push(KeyedView::new("who", quiet(look.t(who))));
+            }
+            let after = "Podrás ver cada envío en Deshacer cambios.";
+            parts.push(KeyedView::new("after", quiet(look.t(after))));
+            base.title(look.t("Enviar el informe a la IA"))
+                .content(StackPanel::new().spacing(8.0).keyed_children(parts))
+                .primary_button_text(look.t("Enviar"))
+                .default_button(ContentDialogButton::Primary)
+        }
+        Dialog::Sent(text) => {
             let text = TextBlock::new()
                 .text(text)
                 .font_family("Consolas")
                 .font_size(12.0)
                 .is_text_selection_enabled(true)
                 .text_wrapping(TextWrapping::Wrap);
-            let text = ScrollViewer::new().max_height(300.0).content(text);
-            let mut parts = vec![KeyedView::new("more", strong(look.t(more)))];
-            if state.check().brain() == Some(Brain::Ours) {
-                let who = "Lo lee una IA de Cloudflare.";
-                parts.push(KeyedView::new("who", quiet(look.t(who))));
-            }
-            parts.push(KeyedView::new("text", text));
-            let base = base
-                .title(look.t("Lo que se envía"))
-                .content(StackPanel::new().spacing(12.0).keyed_children(parts));
-            if *sends {
-                base.primary_button_text(look.t("Enviar"))
-                    .default_button(ContentDialogButton::Primary)
-            } else {
-                base.close_button_text(look.t("Cerrar"))
-            }
+            base.title(look.t("Lo que se envió"))
+                .content(ScrollViewer::new().max_height(300.0).content(text))
+                .close_button_text(look.t("Cerrar"))
         }
         Dialog::Several { names, restart } => {
             let count = names.len().to_string();

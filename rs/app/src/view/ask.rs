@@ -115,7 +115,7 @@ fn line() -> Border {
     Border::new().height(1.0).background(ThemeBrush::CardStroke)
 }
 
-/// What is left of the week, and what goes out.
+/// What is left of the week, and where to see what went out.
 fn small(look: &Look) -> View {
     let check = look.state.check();
     let text = |text: String| quiet(text).font_size(12.0);
@@ -130,6 +130,9 @@ fn small(look: &Look) -> View {
     }
     let wrong = text(look.t("La IA puede equivocarse. No cambia nada."));
     lines.push(KeyedView::new("wrong", wrong));
+    if !look.state.has_sent() {
+        return StackPanel::new().spacing(2.0).keyed_children(lines).into();
+    }
     let see = Button::new()
         .style(ButtonStyle::TextLink)
         .is_enabled(!check.is_busy())
@@ -137,7 +140,7 @@ fn small(look: &Look) -> View {
         // its letters start where the others do
         .padding(Thickness::new(4.0, 2.0, 4.0, 3.0))
         .margin(Thickness::new(-5.0, 0.0, 0.0, 0.0))
-        .content(TextBlock::new().text(look.t("Ver lo que se envía")).font_size(12.0))
+        .content(TextBlock::new().text(look.t("Ver lo que se envió")).font_size(12.0))
         .horizontal_alignment(HorizontalAlignment::Left);
     lines.push(KeyedView::new("see", see));
     StackPanel::new().spacing(2.0).keyed_children(lines).into()

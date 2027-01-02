@@ -4,6 +4,7 @@
 
 use optieleven_app::check::{Brain, CheckMessage as M, CheckOrder as O, Stand, Talk};
 use optieleven_app::demo_check;
+use optieleven_app::hands::HandOrder;
 use optieleven_app::state::{Dialog, Message, Order, Page, Settings, State, Tab};
 use optieleven_core::catalog::built_in;
 use optieleven_core::check::ai::{Left, Model, Trouble};
@@ -291,7 +292,7 @@ const SAID: &str = r#"{"summary": "Va mal.", "answer": "Por el disco.",
 fn nothing_goes_out_without_a_yes() {
     let mut w = Window::checked();
     assert_eq!(w.tell(M::Explain), []);
-    let Some(Dialog::Sent { text, sends: true, .. }) = w.state.dialog().cloned() else { panic!() };
+    let Some(Dialog::AskAi { text, .. }) = w.state.dialog().cloned() else { panic!() };
     assert!(text.contains(r#""key": "disk-1""#));
     assert_eq!(w.state.update(Message::No), []);
     assert_eq!(w.state.settings().ai, None);
@@ -358,14 +359,30 @@ fn a_trouble_can_be_tried_again() {
 }
 
 #[test]
-fn seeing_what_is_sent_does_not_send_it() {
-    let mut w = Window::with(Settings { ai: Some(true), ..Settings::default() });
-    w.start();
-    w.read(demo_check::facts());
+fn what_went_to_the_ai_is_in_the_history() {
+    let mut w = Window::new();
+    assert!(!w.state.has_sent());
+    let orders = w.state.update(Message::WentToAi { text: "{the report}".into(), went: true });
+    let [Order::Note(entry)] = &orders[..] else { panic!("{orders:?}") };
+    w.state.update(Message::HistoryRead(vec![*entry.clone()]));
+    assert!(w.state.has_sent());
+
     assert_eq!(w.tell(M::SeeSent), []);
-    assert!(matches!(w.state.dialog(), Some(Dialog::Sent { sends: false, .. })));
+    assert_eq!(w.state.page(), Page::History);
+    let line = w.state.history()[0].entries[0].clone();
+    assert_eq!((line.action, line.ok, line.can_undo), ("Enviado", true, false));
+    assert_eq!(w.state.update(Message::SeeSent(line.sent.unwrap())), []);
+    assert!(matches!(w.state.dialog(), Some(Dialog::Sent(text)) if text == "{the report}"));
     assert_eq!(w.state.update(Message::Yes), []);
     assert!(w.state.dialog().is_none() && !w.state.check().is_busy());
+
+    // what is copied to ask for help says that it was sent, and not what it said
+    let orders = w.state.update(Message::CopyHistory);
+    let [Order::Hand(HandOrder::CopyHistory(text))] = &orders[..] else { panic!("{orders:?}") };
+    assert!(text.contains("Informe para la IA") && !text.contains("the report"), "{text}");
+
+    let orders = w.state.update(Message::WentToAi { text: String::new(), went: false });
+    assert!(matches!(&orders[..], [Order::Note(entry)] if !entry.ok));
 }
 
 #[test]

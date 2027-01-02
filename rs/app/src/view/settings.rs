@@ -370,7 +370,7 @@ fn ai(look: &Look) -> View {
     let more = if yes {
         "Cuando lo pides, se envía el informe, sin tu nombre."
     } else {
-        "La próxima vez verás antes lo que se envía."
+        "La próxima vez te preguntará antes."
     };
     let texts = StackPanel::new()
         .spacing(1.0)

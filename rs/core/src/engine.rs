@@ -493,6 +493,7 @@ fn logged(engine: &mut Engine, history: &History, t: &Tweak, mode: Mode) -> Resu
             ok: result.is_ok(),
             error: result.as_ref().err().map(|e| e.message.clone()),
             changes,
+            sent: None,
         });
     }
     result

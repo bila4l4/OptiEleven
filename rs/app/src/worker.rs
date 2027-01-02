@@ -22,6 +22,8 @@ pub type Say = Arc<dyn Fn(Message) + Send + Sync>;
 pub trait Place {
     fn read(&mut self, ids: &[String], say: &Say);
     fn history(&mut self) -> Vec<Entry>;
+    /// One more line in the history.
+    fn note(&mut self, entry: &Entry);
     fn save(&mut self, settings: &Settings);
     /// The answers come through `say`, maybe from another thread and later.
     fn send(&mut self, request: Request, say: &Say);
@@ -74,6 +76,10 @@ pub fn start<P: Place, T: Tools, D: Doctor, H: Hands>(
                 Order::Send(request) => place.send(request, &say),
                 Order::Read(ids) => place.read(&ids, &say),
                 Order::ReadHistory => say(Message::HistoryRead(place.history())),
+                Order::Note(entry) => {
+                    place.note(&entry);
+                    say(Message::HistoryRead(place.history()));
+                }
                 Order::Save(settings) => place.save(&settings),
                 // the others do it
                 Order::Games(_) | Order::Files(_) | Order::Check(_) | Order::Hand(_) => {}
