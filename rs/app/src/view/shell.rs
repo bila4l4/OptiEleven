@@ -410,6 +410,8 @@ fn bar(look: &Look, search: &ElementRef<AutoSuggestBox>) -> View {
         .element_ref(search)
         .placeholder_text(look.t(if look.narrow {
             "Buscar"
+        } else if STORE {
+            "Busca lo que necesitas: espacio, Internet, juegos…"
         } else {
             "Busca lo que necesitas: espacio, Internet, anuncios…"
         }))

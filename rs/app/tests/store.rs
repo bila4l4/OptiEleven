@@ -28,7 +28,7 @@ fn there_are_no_settings_of_windows() {
     assert!(s.tweaks().is_empty());
     assert_eq!(s.recommended_left(), 0);
     s.update(Message::Read(Vec::new()));
-    assert!(!matches!(s.matter(), Some(Matter::Missing(_) | Matter::Undone(_))));
+    assert_eq!(s.matter(), Some(Matter::NotLooked));
 }
 
 #[test]
@@ -95,6 +95,10 @@ fn it_only_deletes_what_is_of_the_person() {
     let all: Vec<Junk> = s.clean().items().iter().map(|item| item.junk).collect();
     assert!(all.contains(&Junk::Temp) && all.contains(&Junk::Dumps));
     assert!(all.iter().all(|junk| junk.is_of(Side::Person)));
+    // all of them are measured, also the ones that are not on the page
+    for junk in Junk::ALL {
+        s.update(Message::Clean(CleanMessage::Measured(junk, Some(1000))));
+    }
     // the bin asks first
     for junk in all.into_iter().filter(|junk| *junk != Junk::Bin) {
         s.update(Message::Clean(CleanMessage::Measured(junk, Some(1000))));

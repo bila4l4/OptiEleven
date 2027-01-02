@@ -80,18 +80,21 @@ foreach ($pair in @{ Name = $Name; Publisher = $Publisher; PublisherName = $Publ
 </Package>
 "@, $utf8)
 
-# the index of the pictures and of the texts of the controls, with the name of the package
+# One index with the name of the package. The one that the libraries bring has the texts of the controls: only our pictures are added to it,
+# because it already has the names of its other files
+$parts = Join-Path $Dist 'store-index'
+New-Item -ItemType Directory -Path $parts | Out-Null
+Copy-Item -LiteralPath (Join-Path $app 'Assets') -Destination $parts -Recurse
+Move-Item -LiteralPath (Join-Path $app 'resources.pri') -Destination $parts
 $index = Join-Path $Dist 'store-index.xml'
-& "$($kit.DirectoryName)\makepri.exe" createconfig /cf $index /dq en-US_es-ES_fr-FR_ar-SA /o | Out-Null
+& "$($kit.DirectoryName)\makepri.exe" createconfig /cf $index /dq en-US /o | Out-Null
 if ($LASTEXITCODE) { throw 'the settings of the index were not made' }
-# all in one index: without this, each language would be another package
-$text = [IO.File]::ReadAllText($index) -replace '(?s)<packaging>.*?</packaging>', ''
-[IO.File]::WriteAllText($index, $text, $utf8)
-$new = Join-Path $Dist 'store-resources.pri'
-& "$($kit.DirectoryName)\makepri.exe" new /pr $app /cf $index /mn (Join-Path $app 'AppxManifest.xml') /of $new /o | Select-Object -Last 3
+# without this, each language and each size would go to an index of its own
+[IO.File]::WriteAllText($index, ([IO.File]::ReadAllText($index) -replace '(?s)<packaging>.*?</packaging>', ''), $utf8)
+& "$($kit.DirectoryName)\makepri.exe" new /pr $parts /cf $index /mn (Join-Path $app 'AppxManifest.xml') /of (Join-Path $app 'resources.pri') /o | Select-Object -Last 3
 if ($LASTEXITCODE) { throw 'the index was not made' }
-Move-Item -LiteralPath $new -Destination (Join-Path $app 'resources.pri') -Force
 Remove-Item -LiteralPath $index
+Remove-Item -LiteralPath $parts -Recurse
 
 & $kit.FullName pack /o /d $app /p $msix | Select-Object -Last 1
 if ($LASTEXITCODE) { throw 'the package was not made' }

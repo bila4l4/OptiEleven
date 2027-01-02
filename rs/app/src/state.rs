@@ -951,7 +951,7 @@ impl State {
         if risks > 0 {
             return Some(Matter::Risks(risks));
         }
-        if self.tweaks.iter().all(|t| self.row(&t.id).on.is_none()) {
+        if !STORE && self.tweaks.iter().all(|t| self.row(&t.id).on.is_none()) {
             return None;
         }
         let undone = self.undone();

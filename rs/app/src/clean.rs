@@ -142,6 +142,7 @@ impl Clean {
 
     pub fn update(&mut self, message: CleanMessage) -> Vec<CleanOrder> {
         match message {
+            CleanMessage::Measured(junk, _) if !is_here(junk) => {}
             CleanMessage::Measured(junk, bytes) => {
                 self.item(junk).amount = bytes.map_or(Amount::Hidden, Amount::Bytes);
             }

@@ -179,7 +179,7 @@ fn matter(look: &Look) -> View {
             TIP,
             look.t("¿Cómo está tu PC?"),
             look.t("Mira en un momento qué va bien y qué se puede mejorar."),
-            Some(("Revisar", Message::Home(HomeMessage::Check), None)),
+            None,
         ),
         Matter::NotLooked => stage(
             look,

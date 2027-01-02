@@ -61,6 +61,10 @@ fn parts_of(look: &Look) -> View {
     const EDGE: f64 = 3.0;
     let now = look.state.spot();
     let area = look.state.area();
+    // one that is alone has nowhere to go
+    if area.is_some_and(|area| area.parts().len() == 1) {
+        return Border::new().into();
+    }
     let place = area.map(|area| area.name()).unwrap_or_default();
     let mut lines: Vec<Vec<KeyedView>> = vec![Vec::new()];
     let room = look.room - 2.0 * EDGE - 2.0;
