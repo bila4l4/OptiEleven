@@ -79,7 +79,8 @@ pub enum Event {
 }
 
 /// How wide the menu is when it is open, and the page at most.
-const MENU: f64 = 232.0;
+/// The Store has one longer name in it, "Herramientas de Windows".
+const MENU: f64 = if STORE { 248.0 } else { 232.0 };
 /// The narrow menu: each name goes under its drawing.
 const RAIL: f64 = 100.0;
 const PAGE: f64 = 1040.0;
