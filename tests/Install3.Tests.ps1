@@ -129,7 +129,7 @@ Describe 'Install' {
 
 Describe 'Update by itself' {
     It 'comes behind and goes in when the window closes' {
-        Publish-Release (New-Release 'v3.2.1') 'v3.2.1'
+        Publish-Release (New-Release 'v3.2.2') 'v3.2.2'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         # the administrator program came by its task, without a question. The window closes in the middle of the work
@@ -138,12 +138,12 @@ Describe 'Update by itself' {
         $closed = Get-Window
         $closed.CloseMainWindow() | Should -BeTrue
         $closed.WaitForExit(20000) | Should -BeTrue
-        Wait-For { (Get-Version $app) -eq 'v3.2.1' } 90 'the new version in its place'
+        Wait-For { (Get-Version $app) -eq 'v3.2.2' } 90 'the new version in its place'
         Wait-For { -not (Test-Path "$app.prev") } 60 'the one of before goes away'
         Get-Window | Should -BeNullOrEmpty
     }
     It 'opens again when the person presses the button' {
-        Publish-Release (New-Release 'v3.2.2') 'v3.2.2'
+        Publish-Release (New-Release 'v3.2.3') 'v3.2.3'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         $first = (Get-Window).Id
@@ -158,25 +158,25 @@ Describe 'Update by itself' {
         } 120 'the notice in the first page'
         $script:button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-For { $w = Get-Window; $w -and $w.Id -ne $first } 90 'the window of the new version'
-        Get-Version $app | Should -Be 'v3.2.2'
+        Get-Version $app | Should -Be 'v3.2.3'
         # with what it is installed, Settings > Apps too
-        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.2.2' } 30 'the entry of Settings'
+        Wait-For { (Get-ItemProperty $entry).DisplayVersion -eq '3.2.3' } 30 'the entry of Settings'
         Stop-Ours
     }
     It 'stays with the one it has when the new one does not open' {
-        Publish-Release (New-Release 'v3.2.3' -Broken) 'v3.2.3'
+        Publish-Release (New-Release 'v3.2.4' -Broken) 'v3.2.4'
         Start-Process (Join-Path $app 'OptiEleven.exe')
         Wait-For { Get-Window } 30 'the window'
         Wait-For { Test-Path (Join-Path $app '.update-skip') } 150 'the mark of the version that does not open'
         Test-Path "$app.next" | Should -BeFalse
         [void](Get-Window).CloseMainWindow()
         Start-Sleep 5
-        Get-Version $app | Should -Be 'v3.2.2'
+        Get-Version $app | Should -Be 'v3.2.3'
         Stop-Ours
     }
     It 'does not go back with an older installer' {
         Invoke-Setup $setup '-Quiet' | Should -Be 5
-        Get-Version $app | Should -Be 'v3.2.2'
+        Get-Version $app | Should -Be 'v3.2.3'
     }
 }
 
