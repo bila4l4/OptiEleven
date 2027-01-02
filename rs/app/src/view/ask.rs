@@ -66,7 +66,7 @@ fn ai(look: &Look, width: f64) -> View {
         parts.push(KeyedView::new("explain", explain));
     }
     if check.is_explaining() {
-        parts.push(KeyedView::new("explaining", theirs(look, most, thinking(look))));
+        parts.push(KeyedView::new("explaining", theirs(look, most, thinking(look, most))));
     }
     match check.explained() {
         Some(Ok(answer)) if !answer.summary.is_empty() => {
@@ -80,7 +80,10 @@ fn ai(look: &Look, width: f64) -> View {
     }
     for (i, talk) in check.talks().iter().enumerate() {
         parts.push(KeyedView::new(format!("mine {i}"), mine(look, most, &talk.question)));
-        parts.push(KeyedView::new(format!("theirs {i}"), theirs(look, most, said(look, talk))));
+        parts.push(KeyedView::new(
+            format!("theirs {i}"),
+            theirs(look, most, said(look, talk, most)),
+        ));
     }
     if check.talks().is_empty() && !check.is_busy() {
         let round =
@@ -211,9 +214,10 @@ fn with_sign(sign: impl Into<View>, text: TextBlock) -> View {
         .into()
 }
 
-fn thinking(look: &Look) -> View {
+fn thinking(look: &Look, most: f64) -> View {
     let text = quiet(look.t("Pensando… Puede tardar un minuto."))
-        .text_wrapping(TextWrapping::NoWrap)
+        // the edges of what it says, the ring and its space
+        .max_width(most - 24.0 - 26.0)
         .automation_live_setting(AutomationLiveSetting::Polite);
     with_sign(ProgressRing::new().is_active(true).width(16.0).height(16.0), text)
 }
@@ -222,9 +226,9 @@ fn trouble(look: &Look, why: Trouble) -> View {
     strong(look.t(why.why())).automation_live_setting(AutomationLiveSetting::Assertive).into()
 }
 
-fn said(look: &Look, talk: &Talk) -> View {
+fn said(look: &Look, talk: &Talk, most: f64) -> View {
     match &talk.said {
-        None => thinking(look),
+        None => thinking(look, most),
         Some(Err(why)) => trouble(look, *why),
         Some(Ok(text)) => answer_of(text),
     }

@@ -101,8 +101,10 @@ pub fn ring(amounts: &[(usize, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "demo")]
     use crate::demo_check;
 
+    #[cfg(feature = "demo")]
     #[test]
     fn the_first_disk_is_the_one_of_windows() {
         let mut disks = demo_check::facts().disks.unwrap();
@@ -129,6 +131,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "demo")]
     #[test]
     fn each_piece_says_what_it_is() {
         let facts = demo_check::facts();
