@@ -1,0 +1,70 @@
+# The edition of the Microsoft Store: its own tests, its package, and the exam that the Store also runs. No secrets, nothing is published.
+name: Store
+
+on:
+  push:
+    paths: ['rs/app/**', 'rs/core/**', 'rs/reactor/**', 'rs/Cargo.*', 'OptiEleven/lang/**', 'build/Store.ps1', 'tests/Store.ps1', '.github/workflows/store.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo clippy --manifest-path rs/Cargo.toml -p optieleven-app --all-targets --locked --features store,demo -- -D warnings
+      - run: cargo test --manifest-path rs/Cargo.toml -p optieleven-app --locked --features store,demo --test store
+      - run: cargo test --manifest-path rs/Cargo.toml -p optieleven-app --locked --features store,demo --lib -- areas edition
+
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make the package
+        shell: powershell
+        run: .\build\Store.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-package
+          path: dist/OptiEleven-Store.msix
+          retention-days: 7
+
+  try:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [open, exam]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bring the package
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -R ${{ github.repository }} -n store-package -D "$env:RUNNER_TEMP\package"
+      - name: Try it
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          .\tests\Store.ps1 -Package "$env:RUNNER_TEMP\package\OptiEleven-Store.msix" -Part ${{ matrix.part }} -Result "$env:RUNNER_TEMP\result"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: store-${{ matrix.part }}
+          path: ${{ runner.temp }}/result
+          retention-days: 7

@@ -14,6 +14,8 @@ OptiEleven is written in Rust (`rs/`) since 3.0. The window is WinUI.
 | `OptiEleven-Console.exe` | `rs/console` | Yours, or administrator to change something | OptiEleven from the terminal |
 | `OptiEleven-Setup.exe` | `rs/setup` | Administrator | The installer. The zip is inside it |
 
+The Microsoft Store has an edition of its own, with only `OptiEleven.exe` (`--features store`, `rs/app/src/edition.rs`). A package of the Store cannot ask for administrator permission, and what it writes in the registry is only seen by itself, so that edition shows no tweaks, no program installer and no repairs, and the Store updates it. `build/Store.ps1` makes the package. The program of the website is built without that feature and does not change.
+
 What they share is in `rs/core`. The tweaks (`OptiEleven/tools/tweaks/`) and the translations (`OptiEleven/lang/`) are data and are built into the programs. `server/` is the server of the free AI.
 
 The rest of `OptiEleven/`, `launcher/` and `build/Build.ps1` are version 2.9, in PowerShell and C#. No release has them any more. They stay for now because `tests/Parity.Tests.ps1` compares the engine with the one of 2.9, and because they are the reference of what that version left in each PC.

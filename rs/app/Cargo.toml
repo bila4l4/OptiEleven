@@ -12,6 +12,8 @@ path = "src/main.rs"
 [features]
 # `--demo`: the window on a made-up Windows
 demo = ["dep:optieleven-admin", "dep:tempfile"]
+# the limited edition of the Microsoft Store: see `edition.rs`
+store = []
 # the libraries of Windows for the window beside the program, instead of the ones installed in the PC
 runtime = []
 local-releases = ["optieleven-core/local-releases"]

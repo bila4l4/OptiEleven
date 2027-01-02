@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use crate::edition::STORE;
 use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::RepairTab;
@@ -18,11 +19,21 @@ pub enum Goal {
     Play,
     Programs,
     File,
+    /// Only in the Store, in the place of the programs.
+    Parts,
 }
 
 impl Goal {
     pub const ALL: [Self; 6] =
         [Self::Slow, Self::Full, Self::Broken, Self::Play, Self::Programs, Self::File];
+
+    /// The ones of this edition.
+    pub fn shown() -> &'static [Self] {
+        const WHOLE: &[Goal] = &Goal::ALL;
+        const IN_STORE: &[Goal] =
+            &[Goal::Slow, Goal::Full, Goal::Broken, Goal::Play, Goal::Parts, Goal::File];
+        if STORE { IN_STORE } else { WHOLE }
+    }
 
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
@@ -33,6 +44,7 @@ impl Goal {
             Self::Play => "Quiero jugar mejor",
             Self::Programs => "Instalar o quitar programas",
             Self::File => "¿Es seguro este archivo?",
+            Self::Parts => "Ver qué lleva mi PC",
         }
     }
 
@@ -44,17 +56,21 @@ impl Goal {
             Self::Play => "video_game",
             Self::Programs => "package",
             Self::File => "shield",
+            Self::Parts => "chip",
         }
     }
 
     pub fn spot(self) -> Spot {
         match self {
+            Self::Slow if STORE => Spot::In(Page::Check),
             Self::Slow => Spot::In(Page::Slow),
             Self::Full => Spot::Clean(CleanTab::Junk),
+            Self::Broken if STORE => Spot::Repair(RepairTab::Net),
             Self::Broken => Spot::Repair(RepairTab::Fix),
             Self::Play => Spot::Games(GameTab::Mine),
             Self::Programs => Spot::Programs(ProgramTab::Install),
             Self::File => Spot::In(Page::Files),
+            Self::Parts => Spot::Parts,
         }
     }
 
@@ -69,6 +85,9 @@ impl Goal {
             }
             Self::Broken => {
                 "arreglar reparar problema error fallo sonido wifi broken fix repair problem panne reparer probleme إصلاح مشكلة"
+            }
+            Self::Parts => {
+                "componentes piezas procesador grafica ram memoria specs hardware cpu gpu composants materiel قطع مواصفات"
             }
             Self::Play => "juegos jugar partida fps games play gaming jeux jouer ألعاب لعب",
             Self::Programs => {

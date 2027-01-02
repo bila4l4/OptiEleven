@@ -1,6 +1,7 @@
 //! The menu: few places, each one for something that a person wants to do, with the parts of the pages that are for it.
 //! A page keeps its state and its work wherever its parts are shown.
 
+use crate::edition::STORE;
 use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::RepairTab;
@@ -35,6 +36,21 @@ impl Area {
         Self::Settings,
     ];
 
+    /// The ones of this edition.
+    pub fn shown() -> &'static [Self] {
+        const WHOLE: &[Area] = &Area::ALL;
+        const IN_STORE: &[Area] = &[
+            Area::Home,
+            Area::Fix,
+            Area::Space,
+            Area::Games,
+            Area::Programs,
+            Area::Protect,
+            Area::Settings,
+        ];
+        if STORE { IN_STORE } else { WHOLE }
+    }
+
     /// The ones at the bottom of the menu: they are not for doing something with the PC.
     pub fn is_last(self) -> bool {
         matches!(self, Self::Undo | Self::Settings)
@@ -44,10 +60,12 @@ impl Area {
     pub fn name(self) -> &'static str {
         match self {
             Self::Home => "Inicio",
+            Self::Fix if STORE => "Revisar el PC",
             Self::Fix => "Revisar y reparar",
             Self::Space => "Liberar espacio",
             Self::Optimize => "Optimizar",
             Self::Games => "Juegos",
+            Self::Programs if STORE => "Herramientas de Windows",
             Self::Programs => "Programas",
             Self::Protect => "Protección",
             Self::Undo => "Deshacer cambios",
@@ -58,7 +76,9 @@ impl Area {
     /// One word, for a menu with little room.
     pub fn short(self) -> &'static str {
         match self {
+            Self::Fix if STORE => "Revisar",
             Self::Fix => "Reparar",
+            Self::Programs if STORE => "Windows",
             Self::Space => "Espacio",
             Self::Undo => "Deshacer",
             Self::Settings => "Opciones",
@@ -70,6 +90,10 @@ impl Area {
     pub fn about(self) -> &'static str {
         match self {
             Self::Home | Self::Settings => "",
+            Self::Fix if STORE => "Mira qué le pasa a tu PC y qué puedes hacer.",
+            Self::Games if STORE => "Mira cómo irán tus juegos en este PC.",
+            Self::Programs if STORE => "Las que Windows trae y cuesta encontrar.",
+            Self::Protect if STORE => "Comprueba un archivo antes de abrirlo.",
             Self::Fix => "Mira qué le pasa a tu PC y arréglalo.",
             Self::Space => "Borra lo que sobra y mira qué ocupa más.",
             Self::Optimize => "Ajustes de Windows. Los que cambies se pueden deshacer.",
@@ -96,6 +120,26 @@ impl Area {
 
     /// Its parts, the first one first, with their names. One that is alone needs no name.
     pub fn parts(self) -> &'static [(Spot, &'static str)] {
+        if STORE { self.parts_in_store() } else { self.all_parts() }
+    }
+
+    fn parts_in_store(self) -> &'static [(Spot, &'static str)] {
+        match self {
+            Self::Fix => &[
+                (Spot::In(Page::Check), "Revisión"),
+                (Spot::Repair(RepairTab::Net), "Internet"),
+                (Spot::Repair(RepairTab::Crashes), "Fallos y reinicios"),
+                (Spot::Parts, "Qué lleva mi PC"),
+            ],
+            Self::Games => &[(Spot::Games(GameTab::Mine), "")],
+            Self::Programs => &[(Spot::Tools(ToolTab::Shortcuts), "")],
+            Self::Protect => &[(Spot::In(Page::Files), "")],
+            Self::Optimize | Self::Undo => &[],
+            Self::Home | Self::Space | Self::Settings => self.all_parts(),
+        }
+    }
+
+    fn all_parts(self) -> &'static [(Spot, &'static str)] {
         match self {
             Self::Home => &[(Spot::In(Page::Home), "")],
             Self::Fix => &[
@@ -168,10 +212,33 @@ mod tests {
         all.extend(ToolTab::ALL.map(Spot::Tools));
         all.extend(Tab::ALL.map(Spot::Optimize));
         for spot in &all {
-            let places = Area::ALL.iter().flat_map(|area| area.parts());
+            let places = Area::ALL.iter().flat_map(|area| area.all_parts());
             assert_eq!(places.filter(|(part, _)| part == spot).count(), 1, "{spot:?}");
         }
-        assert_eq!(Area::ALL.iter().map(|area| area.parts().len()).sum::<usize>(), all.len());
+        assert_eq!(Area::ALL.iter().map(|area| area.all_parts().len()).sum::<usize>(), all.len());
+    }
+
+    #[test]
+    fn the_store_has_nothing_that_needs_permission() {
+        let hidden = [Area::Optimize, Area::Undo];
+        for area in Area::ALL {
+            let parts = area.parts_in_store();
+            assert_eq!(parts.is_empty(), hidden.contains(&area), "{area:?}");
+            for (spot, _) in parts {
+                assert!(area.all_parts().iter().any(|(own, _)| own == spot), "{spot:?}");
+                let needs = matches!(
+                    spot,
+                    Spot::Optimize(_)
+                        | Spot::Programs(_)
+                        | Spot::Repair(RepairTab::Fix)
+                        | Spot::Games(GameTab::Session | GameTab::Fps)
+                        | Spot::Tools(ToolTab::Popups | ToolTab::Defaults)
+                        | Spot::In(Page::History)
+                );
+                assert!(!needs, "{spot:?}");
+            }
+        }
+        assert!(Area::shown().iter().all(|area| !area.parts().is_empty()));
     }
 
     #[test]

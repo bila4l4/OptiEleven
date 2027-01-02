@@ -1,6 +1,7 @@
 //! Settings: how the window looks and its language.
 
 use optieleven_app::check::{Brain, CheckMessage};
+use optieleven_app::edition::STORE;
 use optieleven_app::files::FileMessage;
 use optieleven_app::games::GameMessage;
 use optieleven_app::profile::{ProfileMessage, Restore};
@@ -64,8 +65,13 @@ pub fn page(look: &Look) -> View {
         }
     }
     parts.push(KeyedView::new("opinion", ours(look, OurPage::Opinions)));
-    parts.push(KeyedView::new("project", ours(look, OurPage::Project)));
+    let page = if STORE { OurPage::Privacy } else { OurPage::Project };
+    parts.push(KeyedView::new("project", ours(look, page)));
     let own = part(look, "OptiEleven", together(parts));
+    if STORE {
+        let all = (page_head(look), looks, internet, own);
+        return StackPanel::new().spacing(16.0).children(all).into();
+    }
     let advanced = part(look, "Avanzado", rows([details(look)]));
     StackPanel::new()
         .spacing(16.0)
@@ -165,6 +171,7 @@ fn ours(look: &Look, page: OurPage) -> View {
         OurPage::Project => {
             ("code", "project", "Ver el proyecto en GitHub", "El código y las versiones.")
         }
+        OurPage::Privacy => ("lock", "privacy", "Privacidad", "Qué sale de tu PC y qué no."),
     };
     let button = Button::new()
         .automation_id(id)
@@ -176,6 +183,10 @@ fn ours(look: &Look, page: OurPage) -> View {
 }
 
 fn version(look: &Look) -> View {
+    if STORE {
+        let name = look.state.with("Versión {0}", &[env!("CARGO_PKG_VERSION")]);
+        return line_named("gift", name, look.t("La actualiza Microsoft Store."), Border::new());
+    }
     let updates = look.state.updates();
     let around = updates.around();
     let version = around.map_or(env!("CARGO_PKG_VERSION"), |around| around.version.as_str());

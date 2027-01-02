@@ -1,5 +1,6 @@
 //! The first page: what the person wants to do, the one thing that matters, how the PC is now, and the last game.
 
+use optieleven_app::edition::STORE;
 use optieleven_app::games::{Card, GameMessage, Who, in_a_row};
 use optieleven_app::guide::Goal;
 use optieleven_app::home::{HomeMessage, Matter};
@@ -44,7 +45,7 @@ fn goals(look: &Look) -> View {
         _ => 1,
     };
     let width = ((look.room - SPACE * f64::from(across - 1)) / f64::from(across)).floor();
-    let all = Goal::ALL.into_iter().enumerate().map(|(i, goal)| {
+    let all = Goal::shown().iter().copied().enumerate().map(|(i, goal)| {
         let name = look.t(goal.name());
         let more = look.state.goal(goal);
         // the drawing, its space and the edges. Without a width, a text that just fits is measured in two lines
@@ -74,7 +75,7 @@ fn goals(look: &Look) -> View {
     });
     Grid::new()
         .columns(vec![GridLength::STAR; across as usize])
-        .rows(vec![GridLength::Auto; Goal::ALL.len().div_ceil(across as usize)])
+        .rows(vec![GridLength::Auto; Goal::shown().len().div_ceil(across as usize)])
         .column_spacing(SPACE)
         .row_spacing(SPACE)
         .keyed_children(all)
@@ -172,6 +173,13 @@ fn matter(look: &Look) -> View {
                 Message::Go(Page::Optimize),
                 Some(Message::Pick(Tab::Recommended)),
             )),
+        ),
+        Matter::NotLooked if STORE => stage(
+            look,
+            TIP,
+            look.t("¿Cómo está tu PC?"),
+            look.t("Mira en un momento qué va bien y qué se puede mejorar."),
+            Some(("Revisar", Message::Home(HomeMessage::Check), None)),
         ),
         Matter::NotLooked => stage(
             look,

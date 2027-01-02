@@ -7,6 +7,7 @@ mod view;
 use std::process::ExitCode;
 use std::sync::atomic::Ordering::Relaxed;
 
+use optieleven_app::edition::STORE;
 use optieleven_app::setup::Job;
 use optieleven_app::spots::Spot;
 use optieleven_app::start::{Does, Start};
@@ -91,7 +92,7 @@ fn installer(start: Start, job: Job) -> windows_core::Result<()> {
 fn window(start: Start) -> ExitCode {
     // the made-up Windows can be open many times, and touches nothing of this one
     if !start.demo {
-        if let Some(ended) = this_pc::first_time(start.page) {
+        if !STORE && let Some(ended) = this_pc::first_time(start.page) {
             return ended;
         }
         this_pc::name_in_the_taskbar();
@@ -105,7 +106,7 @@ fn window(start: Start) -> ExitCode {
         ours::show_soon(title);
         return ExitCode::SUCCESS;
     }
-    if !start.demo {
+    if !start.demo && !STORE {
         this_pc::open_icon();
         this_pc::settle();
     }

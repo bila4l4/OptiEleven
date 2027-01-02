@@ -8,6 +8,7 @@ use optieleven_app::areas::Area;
 use optieleven_app::art;
 use optieleven_app::boost::{BoostMessage, BoostTab};
 use optieleven_app::check::{Brain, CheckOrder};
+use optieleven_app::edition::STORE;
 use optieleven_app::files::{FileMessage, FileOrder};
 use optieleven_app::games::GameOrder;
 use optieleven_app::hands::HandOrder;
@@ -230,7 +231,9 @@ impl Component for Shell {
         orders.send(Order::Games(GameOrder::Find));
         orders.send(Order::Files(FileOrder::LookForKey));
         orders.send(Order::Check(CheckOrder::LookAround));
-        orders.send(Order::Hand(HandOrder::Update(UpdateWork::LookAround)));
+        if !STORE {
+            orders.send(Order::Hand(HandOrder::Update(UpdateWork::LookAround)));
+        }
         let first = Message::Go(options.page.unwrap_or(Page::Home));
         for order in state.update(options.part.map_or(first, Message::Place)) {
             orders.send(order);
@@ -356,7 +359,7 @@ impl Component for Shell {
         let page =
             if state.page() == Page::Files { files::takes_files(&look, page) } else { page.into() };
         let items = |last: bool| {
-            let all = Area::ALL.into_iter().filter(move |area| area.is_last() == last);
+            let all = Area::shown().iter().copied().filter(move |area| area.is_last() == last);
             all.map(|area| item(&look, area, self.has_rail())).collect::<Vec<_>>()
         };
         let menu_open = if self.wide() { self.menu } else { self.menu_over };
@@ -377,7 +380,7 @@ impl Component for Shell {
             .keyed_menu_items(items(false))
             .keyed_footer_menu_items(items(true))
             .on_selected_tag_changed(context.callback(|tag: Option<Rc<str>>| {
-                let area = Area::ALL.into_iter().find(|a| tag.as_deref() == Some(a.name()));
+                let area = Area::shown().iter().copied().find(|a| tag.as_deref() == Some(a.name()));
                 area.map_or(Event::Nothing, Event::Area)
             }))
             .content(page);

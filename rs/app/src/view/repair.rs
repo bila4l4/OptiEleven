@@ -1,5 +1,6 @@
 //! The page that repairs: what goes wrong and its button, how the connection is, and what failed in the last days.
 
+use optieleven_app::edition::STORE;
 use optieleven_app::repair::{
     BEATS, Lag, MOMENTS, RepairMessage, RepairTab, Repairs, State, Testing, busy, result, says,
     words,
@@ -225,8 +226,10 @@ fn net(look: &Look, repairs: &Repairs, parts: &mut Vec<KeyedView>) {
     }
     parts.push(KeyedView::new("speed", speed(look, repairs)));
     parts.push(KeyedView::new("lag", lag(look, repairs)));
-    parts.push(KeyedView::new("dns", dns(look, repairs)));
-    parts.push(KeyedView::new("names", repair(look, repairs, Repair::Names)));
+    if !STORE {
+        parts.push(KeyedView::new("dns", dns(look, repairs)));
+        parts.push(KeyedView::new("names", repair(look, repairs, Repair::Names)));
+    }
 }
 
 /// The connection and its last minute.

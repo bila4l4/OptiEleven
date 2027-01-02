@@ -20,6 +20,7 @@ pub mod demo_games;
 pub mod demo_hands;
 pub mod doctor;
 pub mod drawing;
+pub mod edition;
 pub mod files;
 pub mod games;
 pub mod guard;

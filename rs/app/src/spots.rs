@@ -4,6 +4,8 @@ use optieleven_core::network::dns::Dns;
 use optieleven_core::repair::Repair;
 use optieleven_core::tools::toolbox::Tool;
 
+use crate::areas::Area;
+use crate::edition::STORE;
 use crate::play::GameTab;
 use crate::programs::ProgramTab;
 use crate::repair::{self, RepairTab};
@@ -205,6 +207,13 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
         };
         (repair::words(one)[0], more, if one == Repair::Names { net } else { fix })
     }));
+    if STORE {
+        // on these two pages there are also things that this edition does not have
+        let gone = ["Servidores DNS", repair::words(Repair::Names)[0]];
+        all.retain(|(name, _, spot)| {
+            Area::of(*spot).is_some() && *spot != In(Page::Settings) && !gone.contains(name)
+        });
+    }
     all
 }
 

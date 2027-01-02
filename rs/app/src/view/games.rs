@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use optieleven_app::edition::STORE;
 use optieleven_app::games::{
     About, COVER, Card, GameMessage, PLACE, SETTINGS, Search, Who, holds_back, in_a_row,
     setting_id, setting_words, tidy, verdict,
@@ -575,6 +576,9 @@ fn whole(look: &Look, details: &Details) -> View {
 }
 
 fn settings(look: &Look, game: &Card) -> Option<View> {
+    if STORE {
+        return None;
+    }
     game.game.as_ref()?;
     let exe = look.state.games().exe(&game.id)?;
     let rows = SETTINGS.map(|setting| {

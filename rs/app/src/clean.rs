@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use optieleven_core::clean::{Junk, Side};
 
+use crate::edition::STORE;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CleanMessage {
     /// How much there is. `None`: Windows does not let the window look.
@@ -54,6 +56,11 @@ pub struct Clean {
     ended: bool,
 }
 
+/// What is of Windows is only deleted by an administrator.
+fn is_here(junk: Junk) -> bool {
+    !STORE || junk.is_of(Side::Person)
+}
+
 impl Default for Clean {
     fn default() -> Self {
         let item = |junk: Junk| Item {
@@ -64,7 +71,7 @@ impl Default for Clean {
             problem: None,
         };
         Self {
-            items: Junk::ALL.map(item).into(),
+            items: Junk::ALL.into_iter().filter(|junk| is_here(*junk)).map(item).collect(),
             freed: BTreeMap::new(),
             person: false,
             windows: false,
@@ -185,7 +192,10 @@ impl Clean {
             let items = self.items.iter().filter(|item| item.picked && item.junk.is_of(side));
             items.map(|item| item.junk).collect::<Vec<_>>()
         };
-        let (person, windows) = (of(Side::Person), of(Side::Windows));
+        let (person, mut windows) = (of(Side::Person), of(Side::Windows));
+        if STORE {
+            windows.clear();
+        }
         (self.person, self.windows) = (!person.is_empty(), !windows.is_empty());
         let mut orders = Vec::new();
         if self.person {

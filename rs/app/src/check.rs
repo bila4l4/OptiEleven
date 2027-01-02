@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use optieleven_core::check::ai::{self, Answer, Left, Model, QUESTION_MOST, Trouble};
 use optieleven_core::check::facts::{Disk, Facts, Maker, Shape};
-use optieleven_core::check::rules::{Fix, Level, Part, Place, Point, Report, report};
+use optieleven_core::check::rules::{Fix, Level, Part, Place, Point, Report};
 use optieleven_core::words::Words;
 
+use crate::edition::report_of;
 use crate::files::Typed;
 use crate::key::{Key, Whose};
 
@@ -301,7 +302,7 @@ impl Check {
                 self.looked.insert(part);
             }
             CheckMessage::Read { number, facts, private } if number == self.number => {
-                let report = report(&facts);
+                let report = report_of(&facts);
                 self.looking = false;
                 self.shape = facts.shape.or(self.shape);
                 let first = report.points.first().filter(|point| point.level != Level::Fine);

@@ -26,6 +26,7 @@ use crate::areas::Area;
 use crate::boost::{Boost, BoostMessage, BoostTab, BoostWork};
 use crate::check::{Check, CheckMessage, CheckOrder, Stand};
 use crate::clean::{Clean, CleanMessage, CleanOrder};
+use crate::edition::STORE;
 use crate::files::{FileMessage, FileOrder, Files};
 use crate::games::{
     GameMessage, GameOrder, Games, SETTINGS as GAME_SETTINGS, plain, setting_id, setting_of,
@@ -400,6 +401,7 @@ pub enum OurPage {
     /// Where people say what they think.
     Opinions,
     Project,
+    Privacy,
 }
 
 impl OurPage {
@@ -407,6 +409,7 @@ impl OurPage {
         match self {
             Self::Opinions => "https://github.com/bila4l4/OptiEleven/discussions",
             Self::Project => "https://github.com/bila4l4/OptiEleven",
+            Self::Privacy => "https://github.com/bila4l4/OptiEleven#privacy",
         }
     }
 }
@@ -604,7 +607,10 @@ pub struct State {
 
 impl State {
     /// `windows` is the language of Windows, like `es-ES`.
-    pub fn new(tweaks: Vec<Tweak>, settings: Settings, windows: &str) -> Self {
+    pub fn new(mut tweaks: Vec<Tweak>, settings: Settings, windows: &str) -> Self {
+        if STORE {
+            tweaks.clear();
+        }
         let words = Words::new(language(settings.language.as_deref(), windows));
         Self {
             rows: tweaks.iter().map(|t| (t.id.clone(), Row::default())).collect(),
@@ -741,7 +747,9 @@ impl State {
     pub fn goal(&self, goal: Goal) -> String {
         let count = |text: &str, count: usize| self.with(text, &[&count.to_string()]);
         match goal {
+            Goal::Slow if STORE => self.t("Mira qué lo frena"),
             Goal::Slow => self.t("Te guío en 4 pasos"),
+            Goal::Parts => self.t("Procesador, gráfica, memoria y más"),
             Goal::Full => match self.clean.total() {
                 0 => self.t("Borra lo que sobra"),
                 bytes => {
@@ -994,10 +1002,10 @@ impl State {
                 || goal.words().split(' ').any(|word| plain(word).starts_with(&wanted))
         };
         let goal = |goal: Goal| place(goal.name(), goal.spot());
-        let goals = Goal::ALL.into_iter().filter(is_goal).map(goal);
-        let areas = Area::ALL.into_iter().map(|area| place(area.name(), area.first()));
+        let goals = Goal::shown().iter().copied().filter(is_goal).map(goal);
+        let areas = Area::shown().iter().map(|area| place(area.name(), area.first()));
         let pages = areas.filter(|found| has(&found.text)).chain(goals.take(2));
-        let parts = Area::ALL.into_iter().flat_map(|area| area.parts());
+        let parts = Area::shown().iter().flat_map(|area| area.parts());
         let parts = parts.filter(|(_, name)| !name.is_empty() && has(&self.t(name)));
         let pages = pages.chain(parts.map(|(spot, name)| place(name, *spot)));
         let seen = || self.tweaks.iter().filter(|t| self.is_seen(t));
@@ -1025,7 +1033,7 @@ impl State {
             place: of(*spot),
             target: Target::Spot(*spot),
         };
-        let like = Goal::ALL.into_iter();
+        let like = Goal::shown().iter().copied();
         let like = like.filter(|goal| is_word(&self.t(goal.name())) || is_word(goal.words()));
         let near = spots.iter().filter(|(name, more, _)| is_word(name) || is_word(more)).map(spot);
         let like = like.map(goal).chain(near);
