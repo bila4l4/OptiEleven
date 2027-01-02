@@ -142,16 +142,16 @@ Start-Sleep 7
 $small = Get-CimInstance Win32_Process -Filter "Name = 'OptiEleven.exe'" | Where-Object CommandLine -match '--small' | Select-Object -First 1
 if ($small) {
     $root = $is::FromHandle((Get-Process -Id $small.ProcessId).MainWindowHandle)
-    foreach ($part in 0..4) {
+    foreach ($tab in 0..4) {
         $list = (Find-Part 'parts').FindAll('Children', [Windows.Automation.Condition]::TrueCondition)
-        $list[$part].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $list[$tab].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Start-Sleep 3
         $words = Get-Words
-        $words | Set-Content "$Result\small-$part.txt" -Encoding UTF8
-        Save-Picture "small-$part"
+        $words | Set-Content "$Result\small-$tab.txt" -Encoding UTF8
+        Save-Picture "small-$tab"
         $bad = @($words -match $never)
-        Say "small window ${part}: $($words.Count) texts, $($list.Count) parts$(if ($bad) { ", and it says: $($bad -join ' | ')" })"
-        if ($bad -or $words.Count -lt 8 -or $list.Count -ne 5) { $wrong += "small window $part" }
+        Say "small window ${tab}: $($words.Count) texts, $($list.Count) parts$(if ($bad) { ", and it says: $($bad -join ' | ')" })"
+        if ($bad -or $words.Count -lt 8 -or $list.Count -ne 5) { $wrong += "small window $tab" }
     }
     $list[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Start-Sleep 2
