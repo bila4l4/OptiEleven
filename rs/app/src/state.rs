@@ -19,6 +19,7 @@ use optieleven_core::repair::Repair;
 use optieleven_core::repair::crashes::Crash;
 use optieleven_core::restore;
 use optieleven_core::size::size;
+use optieleven_core::time;
 use optieleven_core::words::{Words, language};
 use serde::{Deserialize, Serialize};
 
@@ -169,6 +170,13 @@ pub enum Message {
     /// How some tweaks are now. `None`: it could not be read.
     Read(Vec<(String, Option<bool>)>),
     HistoryRead(Vec<Entry>),
+    /// This text was sent, whatever came back. `went`: there was a connection.
+    WentToAi {
+        text: String,
+        went: bool,
+    },
+    /// From the history.
+    SeeSent(String),
     Admin(Event),
     AdminGone(Gone),
     Home(HomeMessage),
@@ -252,6 +260,7 @@ pub enum Order {
     Send(Request),
     Read(Vec<String>),
     ReadHistory,
+    Note(Box<Entry>),
     Save(Settings),
     /// For the two threads of the games.
     Games(GameOrder),
@@ -351,12 +360,13 @@ pub enum Dialog {
         copy: String,
         name: String,
     },
-    /// What goes to the AI, word for word. `sends`: when the person says yes. If not, it is only to look at it.
-    Sent {
+    /// The first time that something goes to the AI.
+    AskAi {
         question: String,
         text: String,
-        sends: bool,
     },
+    /// What went to the AI, word for word. Only to look at it.
+    Sent(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -433,6 +443,8 @@ pub struct Line {
     pub can_undo: bool,
     /// What was changed in Windows, if the person wants to see it.
     pub changes: Vec<String>,
+    /// What went to the AI.
+    pub sent: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1079,12 +1091,14 @@ impl State {
                     "dns" => "Cambiado",
                     "start" => "Empezada",
                     "stop" => "Terminada",
+                    "ask" => "Enviado",
                     _ => "Aplicado",
                 },
                 ok: entry.ok,
                 error: entry.error.as_deref().map(|error| self.t(error)),
                 can_undo,
                 changes: self.told(&entry.changes),
+                sent: entry.sent.clone(),
             };
             match days.last_mut() {
                 Some(day) if day.date == date => day.entries.push(line),
@@ -1205,6 +1219,19 @@ impl State {
                 self.entries = entries;
                 return self.look_at_new();
             }
+            Message::WentToAi { text, went } => {
+                return vec![Order::Note(Box::new(Entry {
+                    time: time::now(),
+                    source: "ai".into(),
+                    action: "ask".into(),
+                    id: "ai".into(),
+                    text: "Informe para la IA".into(),
+                    ok: went,
+                    sent: Some(text),
+                    ..Entry::default()
+                }))];
+            }
+            Message::SeeSent(text) => self.dialog = Some(Dialog::Sent(text)),
             Message::Admin(event) => return self.heard(event),
             Message::AdminGone(gone) => return self.gone(gone),
             Message::Home(message) => return self.of_home(message),
@@ -1864,19 +1891,16 @@ impl State {
             }
             CheckMessage::Read { facts, .. } => facts.tweaks = self.left().count(),
             CheckMessage::Fix(key) => return self.fix(key),
-            CheckMessage::Explain => return self.talk(String::new(), true),
+            CheckMessage::Explain => return self.talk(String::new()),
             CheckMessage::Entered(question) => {
                 self.check.update(CheckMessage::Typing(std::mem::take(question)));
                 return self.of_check(CheckMessage::Ask);
             }
             CheckMessage::Ask => {
                 let question = self.check.question().trim().to_string();
-                return if question.is_empty() { Vec::new() } else { self.talk(question, true) };
+                return if question.is_empty() { Vec::new() } else { self.talk(question) };
             }
-            CheckMessage::SeeSent => {
-                let question = self.check.question().trim().to_string();
-                return self.talk(question, false);
-            }
+            CheckMessage::SeeSent => return self.update(Message::Go(Page::History)),
             CheckMessage::Copy => {
                 let text = self.check.pasted(&self.words);
                 return text.into_iter().map(|text| Order::Check(CheckOrder::Copy(text))).collect();
@@ -1908,13 +1932,18 @@ impl State {
         orders.into_iter().map(Order::Check).collect()
     }
 
-    /// The first time, the person reads what goes out and says yes.
-    fn talk(&mut self, question: String, sends: bool) -> Vec<Order> {
+    /// Whether something went to the AI from this PC: then the history has it.
+    pub fn has_sent(&self) -> bool {
+        self.entries.iter().any(|entry| entry.sent.is_some())
+    }
+
+    /// The first time, the person reads what kind of things go out and says yes.
+    fn talk(&mut self, question: String) -> Vec<Order> {
         let Some(text) = self.check.sent(&self.words, &question) else { return Vec::new() };
-        if sends && self.settings.ai == Some(true) {
+        if self.settings.ai == Some(true) {
             return vec![Order::Check(self.check.say(question, text, self.settings.model))];
         }
-        self.dialog = Some(Dialog::Sent { question, text, sends });
+        self.dialog = Some(Dialog::AskAi { question, text });
         Vec::new()
     }
 
@@ -2035,14 +2064,14 @@ impl State {
                 let orders = self.programs.update(ProgramMessage::Forget(copy));
                 self.do_programs(orders)
             }
-            Some(Dialog::Sent { question, text, sends: true }) => {
+            Some(Dialog::AskAi { question, text }) => {
                 self.settings.ai = Some(true);
                 let mut orders = self.save();
                 let say = self.check.say(question, text, self.settings.model);
                 orders.push(Order::Check(say));
                 orders
             }
-            Some(Dialog::Sent { sends: false, .. }) => Vec::new(),
+            Some(Dialog::Sent(_)) => Vec::new(),
             Some(_) => self.asked.take().map_or_else(Vec::new, |job| self.start(job)),
             None => Vec::new(),
         }

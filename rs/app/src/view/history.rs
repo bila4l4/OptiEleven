@@ -49,6 +49,7 @@ fn of_line(line: &Line) -> &'static str {
         ("gear", "Instalado" | "Actualizado" | "Desinstalado" | "Restos borrados") => "package",
         ("gear", "Empezada" | "Terminada") => "video_game",
         ("gear", "Cambiado") => "globe",
+        ("gear", "Enviado") => "chat",
         ("gear", "Aplicado" | "Deshecho") => "rocket",
         ("gear", _) => "hammer",
         (own, _) => own,
@@ -78,6 +79,14 @@ fn one(look: &Look, line: &Line) -> View {
             .vertical_alignment(VerticalAlignment::Center)
             .grid_column(1)
             .content(look.t("Deshacer"))
+            .into()
+    } else if let Some(sent) = &line.sent {
+        Button::new()
+            .on_click(look.does(Message::SeeSent(sent.clone())))
+            .automation_help_text(line.name.clone())
+            .vertical_alignment(VerticalAlignment::Center)
+            .grid_column(1)
+            .content(look.t("Ver detalles"))
             .into()
     } else {
         Border::new().into()

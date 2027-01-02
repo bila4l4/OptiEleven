@@ -150,6 +150,7 @@ impl Shelf {
                 ok: error.is_none(),
                 error: error.clone(),
                 changes: Vec::new(),
+                sent: None,
             });
         }
         let now = settings::read(&*self.sys, exe);

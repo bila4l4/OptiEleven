@@ -479,6 +479,12 @@ impl Place for ThisPc {
         History::open(&file(&folders.data), &[file(&folders.user)]).all()
     }
 
+    fn note(&mut self, entry: &Entry) {
+        if let Some(folders) = &self.folders {
+            History::open(&folders.user.join("history.jsonl"), &[]).add(entry);
+        }
+    }
+
     fn save(&mut self, settings: &Settings) {
         // a preference that cannot be kept is not worth a message: it counts until the window closes
         if let Some(folders) = &self.folders {

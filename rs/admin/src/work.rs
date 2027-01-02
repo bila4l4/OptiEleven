@@ -393,6 +393,7 @@ impl<S: System> Work<S> {
             ok: error.is_none(),
             error,
             changes,
+            sent: None,
         });
     }
 

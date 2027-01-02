@@ -47,6 +47,7 @@ pub enum CheckMessage {
     Ask,
     /// Enter, with what is written.
     Entered(String),
+    /// To the history, where each one is.
     SeeSent,
     /// The report, for the AI that the person already uses.
     Copy,

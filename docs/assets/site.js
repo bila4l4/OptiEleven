@@ -16,7 +16,7 @@
     chP2: 'Cada punto dice qué pasa y lleva su arreglo al lado. Pulsa una pieza para ver solo lo suyo. Nada cambia hasta que pulsas el botón.',
     checkAlt: 'La página Revisar y reparar: una cosa en riesgo, siete que pueden mejorar y dos que van bien, cada pieza del ordenador con su marca, un disco que está fallando con los pasos para arreglarlo, y la IA para preguntarle',
     aiH: 'Una IA gratis explica la revisión',
-    aiP: 'La revisión funciona sin ella. Si se lo pides, la IA cuenta el informe en palabras normales y responde a tus preguntas: 1 informe y 3 preguntas a la semana, gratis. Con tu propia clave de Claude no hay límite semanal, y Anthropic te cobra lo que uses. Ves el texto antes de que se envíe.',
+    aiP: 'La revisión funciona sin ella. Si se lo pides, la IA cuenta el informe en palabras normales y responde a tus preguntas: 1 informe y 3 preguntas a la semana, gratis. Con tu propia clave de Claude no hay límite semanal, y Anthropic te cobra lo que uses. En la app puedes ver lo que se envió.',
     aiLink: 'Leer lo que recibe la IA',
     aiLabel: 'Ejemplo: alguien pregunta por qué tarda tanto en arrancar el PC. La IA responde que tres programas se abren con Windows y dice dónde quitar uno',
     aiCan: 'Lo que puede hacer', aiC1: 'Leer el texto de la revisión', aiC2: 'Explicarlo en palabras normales', aiC3: 'Responder a tus preguntas',
