@@ -3,7 +3,7 @@ name: Store
 
 on:
   push:
-    paths: ['rs/app/**', 'rs/core/**', 'rs/reactor/**', 'rs/Cargo.*', 'OptiEleven/lang/**', 'build/Store.ps1', 'tests/Store.ps1', '.github/workflows/store.yml']
+    paths: ['rs/app/**', 'rs/core/**', 'rs/reactor/**', 'rs/tray/**', 'rs/bar/**', 'rs/Cargo.*', 'OptiEleven/lang/**', 'build/Store.ps1', 'tests/Store.ps1', '.github/workflows/store.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo clippy --manifest-path rs/Cargo.toml -p optieleven-app --all-targets --locked --features store,demo -- -D warnings
+      - run: cargo clippy --manifest-path rs/Cargo.toml -p optieleven-app -p optieleven-tray --all-targets --locked --features optieleven-app/store,optieleven-app/demo,optieleven-tray/store -- -D warnings
       - run: cargo test --manifest-path rs/Cargo.toml -p optieleven-app --locked --features store,demo --test store
       - run: cargo test --manifest-path rs/Cargo.toml -p optieleven-app --locked --features store,demo --lib -- areas edition
 

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use optieleven_core::files::answer::Defender;
 use optieleven_core::tools::running::Open;
 
+use crate::edition::STORE;
 use crate::icon::Icon;
 
 /// A program that is open, with its picture.
@@ -30,6 +31,13 @@ pub enum BoostTab {
 impl BoostTab {
     pub const ALL: [Self; 6] =
         [Self::Home, Self::Protect, Self::Space, Self::Apps, Self::Tools, Self::Play];
+
+    /// The ones of this edition: a session of game needs the administrator program.
+    pub fn here() -> &'static [Self] {
+        const IN_STORE: &[BoostTab] =
+            &[BoostTab::Home, BoostTab::Protect, BoostTab::Space, BoostTab::Apps, BoostTab::Tools];
+        if STORE { IN_STORE } else { &Self::ALL }
+    }
 
     /// In Spanish, like all the texts in the code.
     pub fn name(self) -> &'static str {
@@ -55,7 +63,7 @@ impl BoostTab {
     }
 
     pub fn named(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|tab| tab.word().eq_ignore_ascii_case(word))
+        Self::here().iter().copied().find(|tab| tab.word().eq_ignore_ascii_case(word))
     }
 
     /// Where the programs that are open are seen.

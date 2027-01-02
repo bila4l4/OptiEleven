@@ -84,7 +84,7 @@ Start-Sleep 5
 $root = $is::FromHandle($p.MainWindowHandle)
 
 # nothing of what this edition does not have, and no word about it
-$never = '(?i)optieleven\.(app|es)\b|releases|Administrator|restore point|Undo|Recommended|Uninstall|winget|Floating bar|Change DNS|Update by itself|Ask for permission|GitHub'
+$never = '(?i)optieleven\.(app|es)\b|releases|Administrator|restore point|Undo|Recommended|Uninstall|winget|Change DNS|Update by itself|Ask for permission|GitHub'
 foreach ($page in 'home', 'check', 'repair.net', 'repair.crashes', 'check.parts', 'clean.junk', 'clean.large', 'clean.same', 'clean.disk', 'games', 'tools', 'files', 'settings') {
     Invoke-CommandInDesktopPackage -PackageFamilyName $own.PackageFamilyName -AppId App -Command $program -Args "--page $page"
     Start-Sleep 6
@@ -113,8 +113,56 @@ if ($button) {
 
 $open = (Get-Process OptiEleven* | ForEach-Object Name | Select-Object -Unique) -join ', '
 Say "programs: $open"
-if ($open -ne 'OptiEleven') { $wrong += "programs: $open" }
-Stop-Process -Id $p.Id
+if ($open -ne 'OptiEleven, OptiEleven-Tray') { $wrong += "programs: $open" }
+
+# the icon beside the clock: its window, the meter, and that it opens with Windows only if the person wants it
+function Invoke-Switch([string]$Id) {
+    $one = Find-Part $Id
+    if (-not $one) { $script:wrong += "there is no switch $Id"; return }
+    $one.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep 4
+    $one.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+}
+Invoke-CommandInDesktopPackage -PackageFamilyName $own.PackageFamilyName -AppId App -Command $program -Args '--page settings'
+Start-Sleep 6
+foreach ($id in 'starts', 'bar', 'meter') {
+    $now = Invoke-Switch $id
+    Say "switch ${id}: $now"
+    if ($now -ne 'On') { $wrong += "switch $id" }
+}
+$task = Get-ItemProperty "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($own.PackageFamilyName)\OptiElevenIcon" -ErrorAction SilentlyContinue
+Say "opens with Windows: state $($task.State)"
+if ($task.State -ne 2) { $wrong += 'the task of Windows is not on' }
+Save-Picture 'bar-and-meter'
+$all = @(Get-CimInstance Win32_Process -Filter "Name like 'OptiEleven%'")
+Say "open: $(@($all | ForEach-Object { ($_.CommandLine -replace '.*\.exe"?\s*', '') + '/' + $_.Name }) -join ', ')"
+if (-not ($all.CommandLine -match '--meter')) { $wrong += 'the meter is not open' }
+Invoke-CommandInDesktopPackage -PackageFamilyName $own.PackageFamilyName -AppId App -Command $program -Args '--small'
+Start-Sleep 7
+$small = Get-CimInstance Win32_Process -Filter "Name = 'OptiEleven.exe'" | Where-Object CommandLine -match '--small' | Select-Object -First 1
+if ($small) {
+    $root = $is::FromHandle((Get-Process -Id $small.ProcessId).MainWindowHandle)
+    foreach ($part in 0..4) {
+        $list = (Find-Part 'parts').FindAll('Children', [Windows.Automation.Condition]::TrueCondition)
+        $list[$part].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Start-Sleep 3
+        $words = Get-Words
+        $words | Set-Content "$Result\small-$part.txt" -Encoding UTF8
+        Save-Picture "small-$part"
+        $bad = @($words -match $never)
+        Say "small window ${part}: $($words.Count) texts, $($list.Count) parts$(if ($bad) { ", and it says: $($bad -join ' | ')" })"
+        if ($bad -or $words.Count -lt 8 -or $list.Count -ne 5) { $wrong += "small window $part" }
+    }
+    $list[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep 2
+    (Find-Part 'free-memory').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep 8
+    Save-Picture 'freed'
+    $said = @(Get-Words) -match 'Recovered|no memory to recover|There was no' | Select-Object -First 1
+    Say "freed: $said"
+    if (-not $said) { $wrong += 'the memory was not freed' }
+} else { $wrong += 'there is no small window' }
+Get-Process OptiEleven* | Where-Object Path -like "$($own.InstallLocation)*" | Stop-Process
 Start-Sleep 2
 Remove-AppxPackage $own.PackageFullName
 if (Get-AppxPackage BLAD.OptiEleven) { $wrong += 'it is not removed' } else { Say 'removed' }

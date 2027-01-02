@@ -9,6 +9,10 @@ publish.workspace = true
 name = "OptiEleven-Tray"
 path = "src/main.rs"
 
+[features]
+# in the package of the Microsoft Store
+store = []
+
 [dependencies]
 optieleven-bar.workspace = true
 optieleven-core.workspace = true

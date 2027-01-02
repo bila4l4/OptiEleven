@@ -14,7 +14,9 @@ use std::time::Instant;
 use optieleven_bar::moment::{self, Moment};
 use optieleven_bar::{Bar, Button, Place, Said};
 use optieleven_core::folders::Folders;
-use optieleven_core::icon::{Screen, Wants, Watch, set_start, starts, startup_folder};
+use optieleven_core::icon::{
+    Screen, Wants, Watch, set_start, set_task, starts, startup_folder, task_starts,
+};
 use optieleven_core::install::removal::{QUIET, REMOVE, remove};
 use optieleven_core::install::{Ended, is_installed};
 use optieleven_core::live::memory;
@@ -40,6 +42,9 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use menu::Choice;
 use watch::Popups;
+
+/// The Store installs and removes it, and only the package sees a link to open with Windows.
+const STORE: bool = cfg!(feature = "store");
 
 /// What the icon sends to its window.
 const ICON: u32 = WM_APP + 1;
@@ -93,7 +98,7 @@ fn take_out(quiet: bool) {
 
 fn main() -> windows::core::Result<()> {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if words.first().is_some_and(|word| word == REMOVE) {
+    if !STORE && words.first().is_some_and(|word| word == REMOVE) {
         take_out(words.get(1).is_some_and(|word| word == QUIET));
         return Ok(());
     }
@@ -204,7 +209,11 @@ fn with(what: impl FnOnce(&mut Tray)) {
 
 /// The menu, and what the person chose in it.
 fn ask(window: HWND, x: i32, y: i32) {
-    let link = startup_folder().is_ok_and(|folder| starts(&system(), &folder));
+    let link = if STORE {
+        task_starts()
+    } else {
+        startup_folder().is_ok_and(|folder| starts(&system(), &folder))
+    };
     let mut lines = None;
     with(|tray| lines = Some((menu::lines(&tray.words, link), tray.words.right_to_left())));
     let Some((lines, right_to_left)) = lines else { return };
@@ -214,8 +223,12 @@ fn ask(window: HWND, x: i32, y: i32) {
         Some(Choice::Whole) => open(&[]),
         Some(Choice::Start) => {
             let program = std::env::current_exe().unwrap_or_default();
-            let done = startup_folder()
-                .and_then(|folder| set_start(&mut system(), &folder, &program, !link));
+            let done = if STORE {
+                set_task(!link)
+            } else {
+                startup_folder()
+                    .and_then(|folder| set_start(&mut system(), &folder, &program, !link))
+            };
             if let Err(e) = done {
                 with(|tray| {
                     let text = tray.words.t("No se pudo cambiar el inicio con Windows.");

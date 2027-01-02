@@ -1,6 +1,7 @@
 //! The page with the tools that Windows hides, the windows that open by themselves and the app that opens each thing.
 
 use optieleven_app::art::{of_kind, of_tool};
+use optieleven_app::edition::STORE;
 use optieleven_app::state::Message;
 use optieleven_app::this_pc::long_date;
 use optieleven_app::tools::{ToolMessage, ToolTab, Tools, day_and_hour, words};
@@ -85,12 +86,16 @@ pub fn bar(look: &Look) -> View {
 /// The one over the games, and while it is on, what it shows and where.
 pub fn meter(look: &Look) -> Vec<KeyedView> {
     let settings = look.state.settings();
-    let more = "FPS, gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes.";
+    let more = if STORE {
+        "Gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes."
+    } else {
+        "FPS, gráfica, procesador y memoria en una esquina. No toca el juego ni recibe clics. No se ve con pantalla completa exclusiva: usa ventana sin bordes."
+    };
     let on = work(look, ["speed", "Medidor sobre el juego", more], "meter", settings.meter, |on| {
         Message::Tools(ToolMessage::Meter(on))
     });
     let mut all = vec![KeyedView::new("meter", on)];
-    if settings.meter {
+    if settings.meter && !STORE {
         let more = "Los mide PresentMon, de Intel. Si un juego tiene antitrampas estricto, consulta antes sus normas.";
         let id = "meter-fps";
         let name = ["video_game", "Ver los FPS", more];
@@ -98,6 +103,8 @@ pub fn meter(look: &Look) -> Vec<KeyedView> {
             Message::Tools(ToolMessage::MeterFps(on))
         });
         all.push(KeyedView::new(id, fps));
+    }
+    if settings.meter {
         let names = Corner::ALL.map(|corner| look.t(corner.name())).to_vec();
         let now = Corner::ALL.iter().position(|corner| *corner == settings.meter_corner);
         let texts = ["Sitio del medidor", "En la pantalla principal."];

@@ -31,11 +31,11 @@ if (-not $runtime.Success) { throw 'the version of Windows App Runtime is not kn
 $major = $runtime.Groups[1].Value
 
 $env:RUSTFLAGS = '-C target-feature=+crt-static'
-& cargo build --manifest-path $cargo --locked --release --target-dir $target -p optieleven-app --features optieleven-app/store
+& cargo build --manifest-path $cargo --locked --release --target-dir $target -p optieleven-app -p optieleven-tray --features optieleven-app/store,optieleven-tray/store
 if ($LASTEXITCODE -ne 0) { throw 'cargo failed' }
 $built = Join-Path $target 'release'
 New-Item -ItemType Directory -Path $app, (Join-Path $app 'Assets'), (Join-Path $app 'licenses') | Out-Null
-Copy-Item -LiteralPath (Join-Path $built 'OptiEleven.exe') -Destination $app
+Copy-Item -LiteralPath (Join-Path $built 'OptiEleven.exe'), (Join-Path $built 'OptiEleven-Tray.exe') -Destination $app
 
 # the licenses of everything that goes inside
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE'), (Join-Path $root 'THIRD-PARTY.md') -Destination (Join-Path $app 'licenses')
@@ -67,7 +67,7 @@ $safe = @{}
 foreach ($pair in @{ Name = $Name; Publisher = $Publisher; PublisherName = $PublisherName }.GetEnumerator()) { $safe[$pair.Key] = [Security.SecurityElement]::Escape($pair.Value) }
 [IO.File]::WriteAllText((Join-Path $app 'AppxManifest.xml'), @"
 <?xml version="1.0" encoding="utf-8"?>
-<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap rescap">
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" IgnorableNamespaces="uap rescap desktop">
   <Identity Name="$($safe.Name)" Publisher="$($safe.Publisher)" Version="$version.0" ProcessorArchitecture="x64" />
   <Properties><DisplayName>OptiEleven</DisplayName><PublisherDisplayName>$($safe.PublisherName)</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
@@ -76,6 +76,9 @@ foreach ($pair in @{ Name = $Name; Publisher = $Publisher; PublisherName = $Publ
   <Applications>
     <Application Id="App" Executable="OptiEleven.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="OptiEleven" Description="Check your PC, free up space and see how your games will run" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="OptiEleven-Tray.exe" EntryPoint="Windows.FullTrustApplication"><desktop:StartupTask TaskId="OptiElevenIcon" Enabled="false" DisplayName="OptiEleven" /></desktop:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities><Capability Name="internetClient" /><rescap:Capability Name="runFullTrust" /></Capabilities>

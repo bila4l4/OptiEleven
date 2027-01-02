@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, MSG, SetTimer, WM_TIMER,
 };
 
+use crate::edition::STORE;
 use crate::this_pc::launch;
 
 /// What the administrator program tells, and when.
@@ -182,8 +183,8 @@ pub fn run(demo: bool) -> windows::core::Result<()> {
                 break;
             }
             meter.go(corner(kept.wants.meter_corner));
-            // the demo never opens the administrator program
-            match (kept.wants.meter_fps && !demo, &live) {
+            // the demo never opens the administrator program, and the edition of the Store has none
+            match (kept.wants.meter_fps && !demo && !STORE, &live) {
                 (true, None) => live = Some(Live::start()),
                 (false, Some(_)) => live = None,
                 (true, Some(one)) if one.is_to_repeat() => live = Some(Live::start()),

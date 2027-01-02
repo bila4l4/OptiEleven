@@ -69,7 +69,7 @@ pub fn page(look: &Look) -> View {
     parts.push(KeyedView::new("project", ours(look, page)));
     let own = part(look, "OptiEleven", together(parts));
     if STORE {
-        let all = (page_head(look), looks, internet, own);
+        let all = (page_head(look), looks, icon, internet, own);
         return StackPanel::new().spacing(16.0).children(all).into();
     }
     let advanced = part(look, "Avanzado", rows([details(look)]));
@@ -244,7 +244,11 @@ fn small(look: &Look) -> View {
         .automation_id("small")
         .on_click(look.does(Message::Tray(TrayMessage::Small)))
         .content(look.t("Abrir"));
-    let more = look.t("Se abre con un clic en el icono: memoria, sesión de juego, FPS y limpieza.");
+    let more = look.t(if STORE {
+        "Se abre con un clic en el icono: memoria, programas abiertos y limpieza."
+    } else {
+        "Se abre con un clic en el icono: memoria, sesión de juego, FPS y limpieza."
+    });
     line(look, "desktop", "Ventana pequeña", more, button)
 }
 

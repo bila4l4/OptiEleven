@@ -42,6 +42,7 @@ use optieleven_core::session::{self, App, Kept};
 use optieleven_core::time;
 
 use crate::boost::Running as OpenOne;
+use crate::edition::STORE;
 use crate::hands::{Hands, Opening};
 use crate::net::NetError;
 use crate::programs::{Installed, Origin};
@@ -257,12 +258,19 @@ impl Hands for RealHands {
     }
 
     fn starts(&self) -> bool {
+        if STORE {
+            return beside_clock::task_starts();
+        }
         startup_folder().is_ok_and(|folder| beside_clock::starts(&system(), &folder))
     }
 
     fn set_start(&self, on: bool) {
         // how it ends is seen when it is looked at again
-        if let (Ok(folder), Some(program)) = (startup_folder(), this_pc::beside(this_pc::TRAY)) {
+        if STORE {
+            let _ = beside_clock::set_task(on);
+        } else if let (Ok(folder), Some(program)) =
+            (startup_folder(), this_pc::beside(this_pc::TRAY))
+        {
             let _ = beside_clock::set_start(&mut system(), &folder, &program, on);
         }
     }

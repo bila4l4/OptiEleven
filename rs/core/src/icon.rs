@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use windows::ApplicationModel::{StartupTask, StartupTaskState};
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
@@ -186,6 +187,26 @@ pub fn set_start(sys: &mut dyn System, folder: &Path, program: &Path, on: bool) 
         }
         _ => Ok(()),
     }
+}
+
+/// What the package of the Microsoft Store has instead of the link, which only the package would see. Its manifest names it.
+const TASK: &str = "OptiElevenIcon";
+
+/// It opens with Windows, in the package of the Store.
+pub fn task_starts() -> bool {
+    let look = || StartupTask::GetAsync(&TASK.into())?.join()?.State();
+    look().is_ok_and(|now| {
+        now == StartupTaskState::Enabled || now == StartupTaskState::EnabledByPolicy
+    })
+}
+
+/// Windows keeps it off if the person turned it off in the Task Manager.
+pub fn set_task(on: bool) -> Result<()> {
+    let change = || {
+        let task = StartupTask::GetAsync(&TASK.into())?.join()?;
+        if on { task.RequestEnableAsync()?.join().map(|_| ()) } else { task.Disable() }
+    };
+    change().map_err(|e| Error { message: why(&e), code: Some(e.code().0) })
 }
 
 /// A shortcut to that program. `id`: the one of its button in the taskbar.

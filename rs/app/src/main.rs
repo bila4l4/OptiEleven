@@ -106,9 +106,11 @@ fn window(start: Start) -> ExitCode {
         ours::show_soon(title);
         return ExitCode::SUCCESS;
     }
-    if !start.demo && !STORE {
+    if !start.demo {
         this_pc::open_icon();
-        this_pc::settle();
+        if !STORE {
+            this_pc::settle();
+        }
     }
     if start.demo || this_pc::settings().accent == Accent::Ours {
         our_colour();

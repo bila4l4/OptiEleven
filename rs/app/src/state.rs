@@ -1419,7 +1419,7 @@ impl State {
             }
             // what was found goes first
             Page::Check => self.of_sheet(SheetMessage::Show(false)),
-            Page::Settings if STORE => Vec::new(),
+            Page::Settings if STORE => vec![Order::Hand(HandOrder::Tray(TrayWork::Look))],
             Page::Settings => vec![
                 Order::Hand(HandOrder::Tray(TrayWork::Look)),
                 Order::Hand(HandOrder::Update(UpdateWork::LookAround)),

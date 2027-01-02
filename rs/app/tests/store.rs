@@ -2,13 +2,15 @@
 #![cfg(all(feature = "demo", feature = "store"))]
 
 use optieleven_app::areas::Area;
+use optieleven_app::boost::BoostTab;
 use optieleven_app::check::{CheckMessage, CheckOrder};
 use optieleven_app::clean::CleanMessage;
 use optieleven_app::edition::report_of;
 use optieleven_app::guide::Goal;
 use optieleven_app::hands::HandOrder;
 use optieleven_app::home::Matter;
-use optieleven_app::state::{Dialog, Message, Order, Settings, State, Target};
+use optieleven_app::state::{Dialog, Message, Order, Page, Settings, State, Target};
+use optieleven_app::tray::TrayWork;
 use optieleven_app::updates::UpdateMessage;
 use optieleven_core::catalog::built_in;
 use optieleven_core::check::facts::{Antivirus, Facts};
@@ -96,7 +98,7 @@ fn the_search_only_finds_what_is_there() {
         for one in s.suggestions() {
             let Target::Spot(spot) = one.target else { panic!("{word}: {}", one.text) };
             assert!(places.contains(&spot), "{word}: {spot:?}");
-            let gone = ["DNS", "Barra flotante", "Icono", "Actualizarse", "permiso", "Perfil"];
+            let gone = ["DNS", "Actualizarse", "permiso", "Perfil"];
             assert!(!gone.iter().any(|gone| one.text.contains(gone)), "{word}: {}", one.text);
             found += 1;
         }
@@ -158,4 +160,18 @@ fn the_antivirus_is_turned_on_in_windows() {
     }));
     let orders = s.update(Message::Check(CheckMessage::Fix("antivirus".into())));
     assert!(matches!(orders[..], [Order::Check(CheckOrder::Open(Place::Security))]), "{orders:?}");
+}
+
+#[test]
+fn the_small_window_has_no_session_of_game() {
+    assert!(!BoostTab::here().contains(&BoostTab::Play));
+    assert_eq!(BoostTab::here().len(), BoostTab::ALL.len() - 1);
+    assert_eq!(BoostTab::named("play"), None);
+}
+
+#[test]
+fn settings_look_at_the_icon() {
+    let orders = state().update(Message::Go(Page::Settings));
+    let looks = |order: &Order| matches!(order, Order::Hand(HandOrder::Tray(TrayWork::Look)));
+    assert!(orders.iter().any(looks));
 }

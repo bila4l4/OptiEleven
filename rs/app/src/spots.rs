@@ -211,7 +211,10 @@ pub fn all() -> Vec<(&'static str, &'static str, Spot)> {
         // on these two pages there are also things that this edition does not have
         let gone = ["Servidores DNS", repair::words(Repair::Names)[0]];
         all.retain(|(name, _, spot)| {
-            Area::of(*spot).is_some() && *spot != In(Page::Settings) && !gone.contains(name)
+            let kept = ["Barra flotante", "Icono junto al reloj"].contains(name);
+            Area::of(*spot).is_some()
+                && (*spot != In(Page::Settings) || kept)
+                && !gone.contains(name)
         });
     }
     all

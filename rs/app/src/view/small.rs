@@ -2,6 +2,7 @@
 
 use optieleven_app::art;
 use optieleven_app::boost::{BoostMessage, BoostTab, Running, Scan, scan_words};
+use optieleven_app::edition::STORE;
 use optieleven_app::play::{Doing, PlayMessage};
 use optieleven_app::programs::ProgramTab;
 use optieleven_app::repair::RepairTab;
@@ -80,10 +81,10 @@ pub fn menu(look: &Look) -> View {
         .automation_id("parts")
         .automation_name(look.t("Apartados"))
         .selection_mode(ListViewSelectionMode::Single)
-        .selected_index(BoostTab::ALL.iter().position(|tab| *tab == look.state.boost().tab()))
-        .items(BoostTab::ALL.map(one))
+        .selected_index(BoostTab::here().iter().position(|tab| *tab == look.state.boost().tab()))
+        .items(BoostTab::here().iter().copied().map(one))
         .on_selection_changed(look.context.callback(|index: Option<usize>| {
-            let tab = index.and_then(|index| BoostTab::ALL.get(index));
+            let tab = index.and_then(|index| BoostTab::here().get(index));
             tab.map_or(Event::Nothing, |tab| Event::State(says(BoostMessage::Tab(*tab))))
         }));
     let settings = Button::new()
@@ -281,7 +282,15 @@ fn home(look: &Look, parts: &mut Vec<KeyedView>) {
             turns(
                 look,
                 "meter",
-                ["speed", "Medidor sobre el juego", "FPS, gráfica, procesador y memoria."],
+                [
+                    "speed",
+                    "Medidor sobre el juego",
+                    if STORE {
+                        "Gráfica, procesador y memoria."
+                    } else {
+                        "FPS, gráfica, procesador y memoria."
+                    },
+                ],
                 settings.meter,
                 |on| Message::Tools(ToolMessage::Meter(on)),
             ),
@@ -337,7 +346,9 @@ fn protect(look: &Look, parts: &mut Vec<KeyedView>) {
     let more =
         quiet(look.t(scan_words(scan))).automation_live_setting(AutomationLiveSetting::Polite);
     let row = line(drawing("shield", 30.0), look.t("Buscar virus"), more, end);
-    parts.push(group("scan", [KeyedView::new("scan", row)]));
+    if !STORE {
+        parts.push(group("scan", [KeyedView::new("scan", row)]));
+    }
     let ways = [
         (
             "file",
@@ -375,6 +386,9 @@ fn protect(look: &Look, parts: &mut Vec<KeyedView>) {
             at(Spot::Repair(RepairTab::Fix)),
         ),
     ];
+    // these need the administrator program
+    let ways =
+        ways.into_iter().filter(|(id, ..)| !STORE || !["popups", "defaults", "fix"].contains(id));
     parts.push(group("ways", ways.map(|(id, texts, does)| way(look, id, texts, does))));
 }
 
@@ -443,9 +457,14 @@ fn apps(look: &Look, parts: &mut Vec<KeyedView>) {
         (
             "startup",
             ["power", "Programas al iniciar", "Los que se abren con Windows."],
-            at(Spot::Optimize(Tab::Startup)),
+            if STORE {
+                Message::Open(Place::StartupApps)
+            } else {
+                at(Spot::Optimize(Tab::Startup))
+            },
         ),
     ];
+    let ways = ways.into_iter().filter(|(id, ..)| !STORE || *id == "startup");
     parts.push(group("ways", ways.map(|(id, texts, does)| way(look, id, texts, does))));
     let head = strong(look.t("Programas abiertos"))
         .automation_heading_level(AutomationHeadingLevel::Level2)

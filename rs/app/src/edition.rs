@@ -2,7 +2,7 @@
 //!
 //! What the Store installs cannot ask for administrator permission, and only itself sees what it writes in the
 //! registry: a setting of Windows would change nothing. So that edition does not show the settings, nor anything else
-//! that needs the administrator program, the icon beside the clock or our updater. `--features store` makes it.
+//! that needs the administrator program or our updater. `--features store` makes it.
 
 use optieleven_core::check::facts::Facts;
 use optieleven_core::check::rules::{Fix, Place, Report, report};
