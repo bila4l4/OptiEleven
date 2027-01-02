@@ -335,6 +335,8 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
         Push-Button $on
         [void](Find-Id 'session-start')
         Wait-For { -not (Test-Path $kept) } | Should -BeTrue
+        # it starts again, but not at once
+        [void](Wait-For { (Get-Service BITS).Status -eq $was })
         (Get-Service BITS).Status | Should -Be $was
     }
 
