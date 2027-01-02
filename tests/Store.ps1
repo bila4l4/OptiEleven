@@ -12,7 +12,7 @@ function Say([string]$Text) { $Text | Tee-Object $log -Append }
 
 # Microsoft signs the real one. This signature is only good on this runner
 $kit = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
-$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OptiEleven Trial' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=04064EBC-15E5-4B4B-A1A4-82FA07A6C9F9' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 $file = Join-Path $env:RUNNER_TEMP 'trial.cer'
 [void](Export-Certificate -Cert $cert -FilePath $file)
 [void](Import-Certificate -FilePath $file -CertStoreLocation Cert:\LocalMachine\TrustedPeople)
@@ -52,7 +52,7 @@ function Find-Part([string]$Id) { $root.FindFirst('Descendants', (New-Object Win
 
 $wrong = @()
 Add-AppxPackage $Package
-$own = Get-AppxPackage OptiEleven.Trial
+$own = Get-AppxPackage BLAD.OptiEleven
 Say "installed: $($own.PackageFullName) ($($own.Status))"
 $program = Join-Path $own.InstallLocation 'OptiEleven.exe'
 Start-Process explorer.exe "shell:AppsFolder\$($own.PackageFamilyName)!App"
@@ -98,6 +98,6 @@ if ($open -ne 'OptiEleven') { $wrong += "programs: $open" }
 Stop-Process -Id $p.Id
 Start-Sleep 2
 Remove-AppxPackage $own.PackageFullName
-if (Get-AppxPackage OptiEleven.Trial) { $wrong += 'it is not removed' } else { Say 'removed' }
+if (Get-AppxPackage BLAD.OptiEleven) { $wrong += 'it is not removed' } else { Say 'removed' }
 if ($wrong) { Say "WRONG: $($wrong -join '; ')"; exit 1 }
 Say 'all right'

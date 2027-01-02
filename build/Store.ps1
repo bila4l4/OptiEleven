@@ -3,14 +3,14 @@
   Builds the edition of the Microsoft Store (rs\app\src\edition.rs): one program in an MSIX package. It needs Rust and the SDK of Windows.
   It installs nothing and publishes nothing. The package is not signed: Microsoft signs it when the Store accepts it.
 
-  The name and the publisher are the ones that Partner Center gives when the name of the app is reserved.
+  The name and the publisher are the ones of OptiEleven in Partner Center (Product identity). They go in every package: they are not secret.
 
-  Usage:  powershell -ExecutionPolicy Bypass -File build\Store.ps1 -Name 1234Somebody.OptiEleven -Publisher CN=... -PublisherName "..." [-Dist dist]
+  Usage:  powershell -ExecutionPolicy Bypass -File build\Store.ps1 [-Dist dist]
 #>
 param(
-    [string]$Name = 'OptiEleven.Trial',
-    [string]$Publisher = 'CN=OptiEleven Trial',
-    [string]$PublisherName = 'OptiEleven Trial',
+    [string]$Name = 'BLAD.OptiEleven',
+    [string]$Publisher = 'CN=04064EBC-15E5-4B4B-A1A4-82FA07A6C9F9',
+    [string]$PublisherName = 'OptiEleven',
     [string]$Dist = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist')
 )
 $ErrorActionPreference = 'Stop'
