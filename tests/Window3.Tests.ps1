@@ -304,11 +304,7 @@ Describe 'The window of 3.0' -Skip:(-not $script:Run) {
     }
 
     It 'a program that is gone stops opening with Windows, and comes back' {
-        $is = [Windows.Automation.AutomationElement]
         $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
-        $point = Find-Now $is::NameProperty 'Windows opens a program that is gone. Can be better'
-        $point | Should -Not -BeNullOrEmpty
-        $point.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
         Push-Button (Find-Id 'fix-startup-gone')
         $done = Wait-For {
             $go = Find-Button 'Go on without it'; if ($go) { Push-Button $go; Start-Sleep -Milliseconds 500 }

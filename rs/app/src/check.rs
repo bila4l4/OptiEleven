@@ -37,7 +37,7 @@ pub enum CheckMessage {
     ShapeIs(Option<Shape>),
     /// A point has opened, or closed. Also the ones that the window closes by itself.
     Open(String, bool),
-    /// A part of the drawing.
+    /// One of the pieces: only its points are shown, and with the same one again, all of them.
     Pick(Part),
     /// The button of a point.
     Fix(String),
@@ -96,6 +96,16 @@ pub struct Talk {
     pub said: Option<Result<String, Trouble>>,
 }
 
+/// Where a point goes in the page, in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stand {
+    Risk,
+    Better,
+    /// It was one of the others, and not any more.
+    Fixed,
+    Fine,
+}
+
 const NOT_A_KEY: &str = "Eso no es una clave de Claude: empieza por sk-ant-.";
 const NOT_SAVED: &str = "No se ha podido guardar el cambio de la clave.";
 /// Where Claude gives the keys.
@@ -112,6 +122,8 @@ pub struct Check {
     private: Vec<String>,
     report: Option<Report>,
     opened: Option<String>,
+    /// Only what is of this piece is shown.
+    picked: Option<Part>,
     /// The report that the AI explains.
     explained: Option<Result<Answer, Trouble>>,
     explaining: bool,
@@ -143,6 +155,15 @@ impl Check {
 
     pub fn disks(&self) -> &[Disk] {
         self.facts.disks.as_deref().unwrap_or_default()
+    }
+
+    pub fn facts(&self) -> &Facts {
+        &self.facts
+    }
+
+    /// The piece whose points are the only ones shown.
+    pub fn picked(&self) -> Option<Part> {
+        self.picked
     }
 
     pub fn report(&self) -> Option<&Report> {
@@ -292,10 +313,13 @@ impl Check {
             CheckMessage::Open(key, false) => {
                 self.opened.take_if(|opened| *opened == key);
             }
+            CheckMessage::Pick(part) if self.picked == Some(part) => self.picked = None,
             CheckMessage::Pick(part) => {
                 let points = self.points();
                 let first = points.into_iter().find(|point| point.part == part);
-                self.opened = first.map(|point| point.key.clone()).or(self.opened.take());
+                if let Some(key) = first.map(|point| point.key.clone()) {
+                    (self.opened, self.picked) = (Some(key), Some(part));
+                }
             }
             CheckMessage::Typing(question) | CheckMessage::Entered(question) => {
                 let question: String = question.chars().take(QUESTION_MOST).collect();

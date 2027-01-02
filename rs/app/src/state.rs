@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::areas::Area;
 use crate::boost::{Boost, BoostMessage, BoostTab, BoostWork};
-use crate::check::{Check, CheckMessage, CheckOrder};
+use crate::check::{Check, CheckMessage, CheckOrder, Stand};
 use crate::clean::{Clean, CleanMessage, CleanOrder};
 use crate::files::{FileMessage, FileOrder, Files};
 use crate::games::{
@@ -870,6 +870,28 @@ impl State {
         let level =
             |point: &Point| if self.is_fixed(&point.key) { Level::Fine } else { point.level };
         points.map(level).min()
+    }
+
+    pub fn stand(&self, point: &Point) -> Stand {
+        match point.level {
+            Level::Fine => Stand::Fine,
+            _ if self.is_fixed(&point.key) => Stand::Fixed,
+            Level::Risk => Stand::Risk,
+            Level::Better => Stand::Better,
+        }
+    }
+
+    /// How many points are at risk, can be better and are fine now.
+    pub fn counts(&self) -> [usize; 3] {
+        let mut all = [0; 3];
+        for point in self.check.report().iter().flat_map(|report| &report.points) {
+            all[match self.stand(point) {
+                Stand::Risk => 0,
+                Stand::Better => 1,
+                Stand::Fixed | Stand::Fine => 2,
+            }] += 1;
+        }
+        all
     }
 
     pub fn is_fixed(&self, key: &str) -> bool {

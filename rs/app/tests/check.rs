@@ -2,7 +2,7 @@
 
 #![cfg(feature = "demo")]
 
-use optieleven_app::check::{Brain, CheckMessage as M, CheckOrder as O, Talk};
+use optieleven_app::check::{Brain, CheckMessage as M, CheckOrder as O, Stand, Talk};
 use optieleven_app::demo_check;
 use optieleven_app::state::{Dialog, Message, Order, Page, Settings, State, Tab};
 use optieleven_core::catalog::built_in;
@@ -128,6 +128,23 @@ fn one_open_at_a_time() {
     // a part that could not be read has none
     w.tell(M::Pick(Part::Disk(7)));
     assert_eq!(w.opened(), "ram-speed");
+    assert_eq!(w.state.check().picked(), Some(Part::Ram));
+}
+
+#[test]
+fn a_piece_shows_only_its_points_until_it_is_pressed_again() {
+    let mut w = Window::new();
+    w.start();
+    w.read(demo_check::facts());
+    assert_eq!(w.state.check().picked(), None);
+    w.tell(M::Pick(Part::Ram));
+    w.tell(M::Pick(Part::Gpu));
+    assert_eq!(w.state.check().picked(), Some(Part::Gpu));
+    w.tell(M::Pick(Part::Gpu));
+    assert_eq!(w.state.check().picked(), None);
+    w.tell(M::Pick(Part::Gpu));
+    w.start();
+    assert_eq!(w.state.check().picked(), None);
 }
 
 #[test]
@@ -196,7 +213,13 @@ fn a_dead_program_is_turned_off_and_comes_back() {
     let mut w = Window::checked();
     let id = "startup|user|Example";
     let ask = |off| Request::Startup { from: From::User, name: "Example".into(), off };
+    let [risk, better, fine] = w.state.counts();
+    assert_eq!(risk, 1);
     w.send(ask(true), id, Some(true), fix("startup-gone"));
+    assert_eq!(w.state.counts(), [risk, better - 1, fine + 1]);
+    let point = |key| *w.state.check().points().iter().find(|point| point.key == key).unwrap();
+    assert_eq!(w.state.stand(point("startup-gone")), Stand::Fixed);
+    assert_eq!(w.state.stand(point("disk-1")), Stand::Risk);
     assert!(w.state.is_fixed("startup-gone"));
     let notice = w.state.notice().unwrap();
     assert!(notice.text.contains("Example"), "{}", notice.text);
