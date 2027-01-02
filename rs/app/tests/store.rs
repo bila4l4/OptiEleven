@@ -8,7 +8,7 @@ use optieleven_app::edition::report_of;
 use optieleven_app::guide::Goal;
 use optieleven_app::hands::HandOrder;
 use optieleven_app::home::Matter;
-use optieleven_app::state::{Message, Order, Settings, State, Target};
+use optieleven_app::state::{Dialog, Message, Order, Settings, State, Target};
 use optieleven_app::updates::UpdateMessage;
 use optieleven_core::catalog::built_in;
 use optieleven_core::check::facts::{Antivirus, Facts};
@@ -30,6 +30,21 @@ fn our_updater_never_starts() {
     assert!(s.update(Message::Updates(UpdateMessage::Look)).is_empty());
     assert!(s.update(Message::Updates(UpdateMessage::Bring)).is_empty());
     assert!(s.updates().around().is_none());
+}
+
+#[test]
+fn what_went_to_the_ai_can_be_read() {
+    let mut s = state();
+    let mut all = Vec::new();
+    for text in ["the first", "the last"] {
+        let orders = s.update(Message::WentToAi { text: text.into(), went: true });
+        let [Order::Note(entry)] = &orders[..] else { panic!("{orders:?}") };
+        all.push(*entry.clone());
+        s.update(Message::HistoryRead(all.clone()));
+    }
+    assert!(s.has_sent());
+    assert!(s.update(Message::Check(CheckMessage::SeeSent)).is_empty());
+    assert!(matches!(s.dialog(), Some(Dialog::Sent(text)) if text == "the last"));
 }
 
 #[test]

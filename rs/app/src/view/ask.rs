@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use optieleven_app::check::{Brain, CheckMessage, Talk};
-use optieleven_app::state::Message;
+use optieleven_app::edition::STORE;
+use optieleven_app::state::{Message, OurPage};
 use optieleven_core::check::ai::Trouble;
 use windows_reactor::*;
 
@@ -130,19 +131,25 @@ fn small(look: &Look) -> View {
     }
     let wrong = text(look.t("La IA puede equivocarse. No cambia nada."));
     lines.push(KeyedView::new("wrong", wrong));
-    if !look.state.has_sent() {
-        return StackPanel::new().spacing(2.0).keyed_children(lines).into();
+    let link = |text: &str, message: Message| {
+        Button::new()
+            .style(ButtonStyle::TextLink)
+            .is_enabled(!check.is_busy())
+            .on_click(look.does(message))
+            // its letters start where the others do
+            .padding(Thickness::new(4.0, 2.0, 4.0, 3.0))
+            .margin(Thickness::new(-5.0, 0.0, 0.0, 0.0))
+            .content(TextBlock::new().text(look.t(text)).font_size(12.0))
+            .horizontal_alignment(HorizontalAlignment::Left)
+    };
+    if look.state.has_sent() {
+        let see = link("Ver lo que se envió", Message::Check(CheckMessage::SeeSent));
+        lines.push(KeyedView::new("see", see));
     }
-    let see = Button::new()
-        .style(ButtonStyle::TextLink)
-        .is_enabled(!check.is_busy())
-        .on_click(does(look, CheckMessage::SeeSent))
-        // its letters start where the others do
-        .padding(Thickness::new(4.0, 2.0, 4.0, 3.0))
-        .margin(Thickness::new(-5.0, 0.0, 0.0, 0.0))
-        .content(TextBlock::new().text(look.t("Ver lo que se envió")).font_size(12.0))
-        .horizontal_alignment(HorizontalAlignment::Left);
-    lines.push(KeyedView::new("see", see));
+    if STORE {
+        let bad = link("Avisar de una mala respuesta", Message::Browse(OurPage::BadAnswer));
+        lines.push(KeyedView::new("bad", bad));
+    }
     StackPanel::new().spacing(2.0).keyed_children(lines).into()
 }
 

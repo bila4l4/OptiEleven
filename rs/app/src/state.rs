@@ -412,6 +412,8 @@ pub enum OurPage {
     Opinions,
     Project,
     Privacy,
+    /// An answer of the AI that should not have been. The Store asks for it.
+    BadAnswer,
 }
 
 impl OurPage {
@@ -420,6 +422,9 @@ impl OurPage {
             Self::Opinions => "https://github.com/bila4l4/OptiEleven/discussions",
             Self::Project => "https://github.com/bila4l4/OptiEleven",
             Self::Privacy => "https://github.com/bila4l4/OptiEleven#privacy",
+            Self::BadAnswer => {
+                "https://github.com/bila4l4/OptiEleven/issues/new?template=bug_report.yml&title=AI%20answer"
+            }
         }
     }
 }
@@ -1899,6 +1904,12 @@ impl State {
             CheckMessage::Ask => {
                 let question = self.check.question().trim().to_string();
                 return if question.is_empty() { Vec::new() } else { self.talk(question) };
+            }
+            // there the history has no page
+            CheckMessage::SeeSent if STORE => {
+                let last = self.entries.iter().rev().find_map(|entry| entry.sent.clone());
+                self.dialog = last.map(Dialog::Sent);
+                return Vec::new();
             }
             CheckMessage::SeeSent => return self.update(Message::Go(Page::History)),
             CheckMessage::Copy => {

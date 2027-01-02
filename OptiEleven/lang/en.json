@@ -1769,6 +1769,8 @@
     "Enviar el informe a la IA": "Send the report to the AI",
     "Solo se envían la información técnica de tu PC y lo que preguntes. Tu nombre y tus datos personales, no.": "Only the technical information of your PC and what you ask are sent. Your name and your personal data are not.",
     "Podrás ver cada envío en Deshacer cambios.": "You can see each one in Undo changes.",
+    "Después podrás ver en esta página lo que se envió.": "Afterwards you can see on this page what was sent.",
+    "Avisar de una mala respuesta": "Report a bad answer",
     "Lo que se envió": "What was sent",
     "Ver lo que se envió": "See what was sent",
     "Informe para la IA": "Report for the AI",

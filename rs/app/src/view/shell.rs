@@ -674,7 +674,11 @@ fn dialog(look: &Look) -> ContentDialog {
                 let who = "Lo lee una IA de Cloudflare.";
                 parts.push(KeyedView::new("who", quiet(look.t(who))));
             }
-            let after = "Podrás ver cada envío en Deshacer cambios.";
+            let after = if STORE {
+                "Después podrás ver en esta página lo que se envió."
+            } else {
+                "Podrás ver cada envío en Deshacer cambios."
+            };
             parts.push(KeyedView::new("after", quiet(look.t(after))));
             base.title(look.t("Enviar el informe a la IA"))
                 .content(StackPanel::new().spacing(8.0).keyed_children(parts))

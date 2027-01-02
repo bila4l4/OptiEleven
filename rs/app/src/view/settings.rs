@@ -171,7 +171,9 @@ fn ours(look: &Look, page: OurPage) -> View {
         OurPage::Project => {
             ("code", "project", "Ver el proyecto en GitHub", "El código y las versiones.")
         }
-        OurPage::Privacy => ("lock", "privacy", "Privacidad", "Qué sale de tu PC y qué no."),
+        OurPage::Privacy | OurPage::BadAnswer => {
+            ("lock", "privacy", "Privacidad", "Qué sale de tu PC y qué no.")
+        }
     };
     let button = Button::new()
         .automation_id(id)
