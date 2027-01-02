@@ -50,6 +50,8 @@ fn does(look: &Look, message: CheckMessage) -> Callback<()> {
 
 // ---------- how the PC is
 
+/// In the order of `State::counts`.
+const LEVELS: [Level; 3] = [Level::Risk, Level::Better, Level::Fine];
 /// The side of the ring.
 const RING: f64 = 92.0;
 
@@ -135,23 +137,23 @@ fn picture(look: &Look) -> View {
         let text = middle(format!("{done}/{}", all.len())).font_size((side / 4.6).round());
         return place().children((track, full, text)).into();
     }
-    let [risk, better, fine] = look.state.counts();
-    if risk + better + fine == 0 {
+    let counts = look.state.counts();
+    if counts == [0; 3] {
         return place()
             .children((
                 art("heart_pulse", side * 0.72).horizontal_alignment(HorizontalAlignment::Center),
             ))
             .into();
     }
-    let inks = if look.dark {
-        ["#ff6b61", "#ffc94d", "#4fe0b0"]
-    } else {
-        ["#d13a2b", "#e0a11b", "#0b9a84"]
-    };
-    let svg = ring(&[(risk, inks[0]), (better, inks[1]), (fine, inks[2])]);
+    let inks = LEVELS.map(|level| {
+        let ink = color(level, look.dark);
+        format!("#{:02x}{:02x}{:02x}", ink.r, ink.g, ink.b)
+    });
+    let amounts: Vec<_> = counts.into_iter().zip(inks.iter().map(String::as_str)).collect();
+    let svg = ring(&amounts);
     let ring =
         Image::new().source_svg(EncodedImage::new(svg.into_bytes())).width(side).height(side);
-    let text: View = match risk + better {
+    let text: View = match counts[0] + counts[1] {
         0 => FontIcon::new()
             .glyph("\u{E73E}")
             .font_size((side / 3.0).round())
@@ -165,7 +167,7 @@ fn picture(look: &Look) -> View {
 
 /// How many of each kind, with the colour that they have in the ring.
 fn counts(look: &Look) -> View {
-    let all = [Level::Risk, Level::Better, Level::Fine].into_iter().zip(look.state.counts());
+    let all = LEVELS.into_iter().zip(look.state.counts());
     let all = all.filter(|(_, count)| *count > 0).map(|(level, count)| {
         let dot = Ellipse::new()
             .width(9.0)
@@ -355,11 +357,13 @@ fn point(look: &Look, point: &Point, stand: Stand, room: f64) -> View {
     };
     let name = point.title.of(state.words());
     let said: Vec<String> = point.text.iter().map(|part| part.of(state.words())).collect();
-    let mut texts = vec![
-        KeyedView::new("name", strong(name.clone())),
-        KeyedView::new("text", quiet(said.join(" "))),
-    ];
-    if let Some(why) = state.check().why(&point.key) {
+    let mut texts = vec![KeyedView::new("name", strong(name.clone()))];
+    // once it is fixed, what was said of it is not true any more
+    let is_fixed = stand == Stand::Fixed;
+    if !is_fixed {
+        texts.push(KeyedView::new("text", quiet(said.join(" "))));
+    }
+    if let Some(why) = state.check().why(&point.key).filter(|_| !is_fixed) {
         let who = art("magic_wand", 15.0)
             .vertical_alignment(VerticalAlignment::Top)
             .margin(Thickness::new(0.0, 2.0, 0.0, 0.0));
@@ -376,7 +380,7 @@ fn point(look: &Look, point: &Point, stand: Stand, room: f64) -> View {
         let problem = problem.automation_live_setting(AutomationLiveSetting::Assertive);
         texts.push(KeyedView::new("problem", problem));
     }
-    let fix = point.fix.as_ref().and_then(button).filter(|_| stand != Stand::Fixed);
+    let fix = point.fix.as_ref().and_then(button).filter(|_| !is_fixed);
     let fix = fix.map(|word| {
         let busy = row.is_some_and(|row| row.busy);
         let style = if level == Level::Risk { ButtonStyle::Accent } else { ButtonStyle::Default };
@@ -425,7 +429,7 @@ fn point(look: &Look, point: &Point, stand: Stand, room: f64) -> View {
             .content(grid)
             .into();
     };
-    let word = look.t(if stand == Stand::Fixed { "Arreglado" } else { pc::word(level) });
+    let word = look.t(pc::word(level));
     let steps = steps.iter().enumerate().map(|(i, step)| {
         KeyedView::new(i.to_string(), one_step(look, i + 1, step.of(state.words())))
     });

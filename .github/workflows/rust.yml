@@ -110,16 +110,16 @@ jobs:
           persist-credentials: false
       - name: Build the package
         shell: powershell
-        run: build\Build3.ps1 -Version v3.1.0 -Local -Dist (Join-Path $env:RUNNER_TEMP 'package')
+        run: build\Build3.ps1 -Version v3.2.0 -Local -Dist (Join-Path $env:RUNNER_TEMP 'package')
       # the public version before this one, to see its own updater bring this one
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v3.0.0
+          ref: v3.1.0
           path: before
           persist-credentials: false
-      - name: Build the package of 3.0.0
+      - name: Build the package of 3.1.0
         shell: powershell
-        run: before\build\Build3.ps1 -Version v3.0.0 -Local -Dist (Join-Path $env:RUNNER_TEMP 'before')
+        run: before\build\Build3.ps1 -Version v3.1.0 -Local -Dist (Join-Path $env:RUNNER_TEMP 'before')
       - name: Install, update and take it out
         shell: powershell
         run: |
@@ -146,9 +146,9 @@ jobs:
           persist-credentials: false
       - shell: powershell
         run: |
-          build\Build3.ps1 -Version v3.1.0 -Dist dist
+          build\Build3.ps1 -Version v3.2.0 -Dist dist
           # SignPath gives the zip back signed, and the installer is made again with it
-          build\Build3.ps1 -Version v3.1.0 -Dist dist -SetupOnly
+          build\Build3.ps1 -Version v3.2.0 -Dist dist -SetupOnly
           $sums = (Get-Content dist\SHA256SUMS.txt -Raw).Trim()
           $now = foreach ($f in 'OptiEleven.zip', 'OptiEleven-Setup.exe') { "$((Get-FileHash dist\$f).Hash.ToLower())  $f" }
           if ($sums -ne ($now -join "`n")) { throw 'SHA256SUMS.txt is not of these files' }

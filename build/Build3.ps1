@@ -5,7 +5,7 @@
 
   The zip has the shape that 2.9 expects when it updates: a folder OptiEleven with OptiEleven.ps1, version.txt and files.txt.
 
-  Usage:  powershell -ExecutionPolicy Bypass -File build\Build3.ps1 -Version v3.1.0 [-Dist dist]
+  Usage:  powershell -ExecutionPolicy Bypass -File build\Build3.ps1 -Version v3.2.0 [-Dist dist]
     -Local      only for tests\Install3.Tests.ps1: the programs look for new versions in C:\OptiEleven-releases, not on GitHub
     -From dir   no programs are built: packs that folder, without an installer (the tests make other versions with it)
     -SetupOnly  only the installer and the sums, of the zip that is in -Dist: SignPath signs the zip first

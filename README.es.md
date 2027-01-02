@@ -40,7 +40,7 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 | | |
 |---|---|
 | **Inicio** | Pregunta qué quieres hacer, con seis botones grandes: mi PC va lento, no me queda espacio, algo no funciona, quiero jugar mejor, programas, ¿es seguro este archivo? Si va lento, te guía en cuatro pasos. Debajo, lo más importante ahora, el procesador, la gráfica, la memoria y el disco en directo, y **Liberar memoria**. |
-| **Revisar y reparar** | Mira los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Un dibujo marca cada pieza: bien, puede ir mejor o en riesgo. Una IA puede explicar el resultado y responder preguntas. También DISM, SFC, revisión del disco, Windows Update, la Store y la red, DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego. |
+| **Revisar y reparar** | Mira los discos, el driver de la gráfica, la velocidad de la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Cada pieza lleva una marca: bien, puede ir mejor o en riesgo. Lo que no puede esperar va primero, con su arreglo al lado. Una IA puede explicar el resultado y responder preguntas. También DISM, SFC, revisión del disco, Windows Update, la Store y la red, DNS con un clic, prueba de velocidad, y por qué se cerró el PC o un juego. |
 | **Liberar espacio** | Archivos temporales, restos de actualizaciones y cachés, con su tamaño antes. También archivos grandes, repetidos y qué ocupa el disco. |
 | **Optimizar** | Los ajustes de Windows, 42 con los de jugar: rapidez, aspecto, privacidad y apps preinstaladas. **Recomendados** tiene los 20 seguros para casi todos los PC, con un botón para todos. Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. |
 | **Juegos** | Encuentra tus juegos de Steam, Epic y GOG y dice a qué calidad mueve tu PC cada uno. **Antes de jugar** cierra lo que elijas mientras juegas y lo devuelve al terminar. **Medir FPS** compara dos partidas y dice qué frena el juego. |
@@ -53,7 +53,7 @@ Web: **[optieleven.app](https://optieleven.app)** · [English](README.md) · Esp
 
 <table>
 <tr>
-<td><img src="docs/screenshots/check-es-light.webp" alt="Revisar y reparar: un dibujo del PC con un disco en riesgo y los pasos a seguir"></td>
+<td><img src="docs/screenshots/check-es-light.webp" alt="Revisar y reparar: cuántas cosas están en riesgo, pueden mejorar o van bien, cada pieza del PC, y un disco que falla con los pasos a seguir"></td>
 <td><img src="docs/screenshots/games-es-light.webp" alt="Juegos: las portadas, cada una con la calidad que mueve el PC"></td>
 <td><img src="docs/screenshots/tweaks-es-light.webp" alt="Optimizar: los ajustes recomendados, cada uno con su interruptor"></td>
 </tr>
@@ -123,7 +123,7 @@ OptiEleven cambia ajustes del sistema, así que lee antes qué hace cada uno. Es
 
 ### Política de firma de código
 
-Las versiones se construyen desde este repositorio con [GitHub Actions](.github/workflows/release.yml), y cada una publica su SHA256. Hemos pedido a [SignPath Foundation](https://signpath.org) la firma de código gratuita. Hasta que la aprueben, las versiones van **sin firmar** y Windows SmartScreen puede avisar. Después irán firmadas con: *Free code signing provided by SignPath.io, certificate by SignPath Foundation.*
+Las versiones se construyen desde este repositorio con [GitHub Actions](.github/workflows/release.yml), y cada una publica su SHA256. Por ahora las versiones van **sin firmar** y Windows SmartScreen puede avisar. Compara el SHA256 de tu archivo con el de la versión publicada.
 
 - Autores y revisores: [bila4l4](https://github.com/bila4l4)
 - Aprobadores: [bila4l4](https://github.com/bila4l4)

@@ -105,11 +105,11 @@
       <div class="grid">
         <div class="span-4 stack-4">
           <h2 id="check-h" data-t="chH">The check looks at the parts and at Windows</h2>
-          <p data-t="chP">It reads the disks, the graphics driver, the memory, the screen, the antivirus and the crashes of the last 30 days. Then it marks each part of the drawing: fine, can be better or at risk.</p>
-          <p class="muted" data-t="chP2">Open a point to see what happens and how to fix it. Nothing changes until you press the button.</p>
+          <p data-t="chP">It reads the disks, the graphics driver, the memory, the screen, the antivirus and the crashes of the last 30 days. Then it marks each part: fine, can be better or at risk. What cannot wait goes first.</p>
+          <p class="muted" data-t="chP2">Each point says what happens, with its fix beside it. Press a part to see only its points. Nothing changes until you press the button.</p>
         </div>
         <div class="span-8 start-5">
-          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/check-en-dark.webp"><img src="screenshots/check-en-light.webp" width="1350" height="1050" alt="The Check and repair page: a drawing of the computer with each part marked and, below, a disk that is failing with the steps to fix it" data-t-alt="checkAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
+          <picture class="shot"><source media="(prefers-color-scheme: dark)" srcset="screenshots/check-en-dark.webp"><img src="screenshots/check-en-light.webp" width="1350" height="1109" alt="The Check and repair page: one thing at risk, seven that can be better and two that are fine, each part of the computer with its mark, a disk that is failing with the steps to fix it, and the AI to ask about it" data-t-alt="checkAlt" loading="lazy" data-source="client" data-subject="the OptiEleven app"></picture>
         </div>
       </div>
     </div>
@@ -369,7 +369,7 @@
             <li data-t="in2">If the blue window appears, press More info and then Run anyway.</li>
             <li data-t="in3">Say yes to the administrator prompt. Windows asks only this once.</li>
           </ol>
-          <p class="t-small muted" data-t="inWhy">Windows shows that window for files without a paid signature. We have asked the SignPath Foundation for a free one.</p>
+          <p class="t-small muted" data-t="inWhy">Windows shows that window for files without a paid signature. OptiEleven does not have one yet.</p>
           <div class="cmd"><code id="cmd"><svg class="ic" aria-hidden="true"><use href="#i-terminal-window"/></svg>{{COMMAND}}</code><button id="copy" type="button"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span data-t="copy">Copy</span></button></div>
           <p class="t-small muted"><span data-t="inAlt">That line does the same from PowerShell and checks the SHA256.</span> <a class="link" href="https://github.com/bila4l4/OptiEleven/releases/latest" data-t="inZip">Get the zip</a></p>
         </div>
@@ -396,7 +396,7 @@
           <div class="faq__item"><h3 data-t="q2">Does OptiEleven send any data?</h3><p data-t="a2">It has no telemetry. It goes online for updates (GitHub, when you open the app), the programs you install and the connection tests. If you allow it, Steam and GOG receive the name of a game. With your key, VirusTotal receives the fingerprint of a file. When you ask the AI, it receives the report and your question, without your name, the name of the PC or your folders.</p></div>
           <div class="faq__item"><h3 data-t="q3">Can OptiEleven delete my files?</h3><p data-t="a3">Free up space deletes temporary files and update leftovers. Large files and duplicates are only shown: you choose, and they go to the Recycle Bin.</p></div>
           <div class="faq__item"><h3 data-t="q4">How do I uninstall OptiEleven?</h3><p data-t="a4">Settings, Apps, Installed apps, OptiEleven, Uninstall. Undo first, from Undo changes, the tweaks you want back: removing the app leaves them as they are.</p></div>
-          <div class="faq__item"><h3 data-t="q7">What is new in OptiEleven 3.1?</h3><p data-t="a7">A meter over your games, a new small window by the clock and an animation that says how much memory was freed. Version 3 opens in 0.3 seconds on the same computer, against 3.4 for version 2.9, and it updates by itself.</p></div>
+          <div class="faq__item"><h3 data-t="q7">What is new in OptiEleven 3.2?</h3><p data-t="a7">The PC check has a new page: how your PC is at a glance, each part with its mark, and the fix beside each point. 3.1 brought a meter over your games and a new small window by the clock. Version 3 opens in 0.3 seconds on the same computer, against 3.4 for version 2.9, and it updates by itself.</p></div>
           <div class="faq__item"><h3 data-t="q6">Can I read the OptiEleven code first?</h3><p data-t="a6">Yes. The whole project is on GitHub, written in Rust, and GitHub builds each version from that code.</p></div>
         </div>
       </div>

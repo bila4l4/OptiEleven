@@ -2,6 +2,12 @@
 
 What changed in each release. The full notes and downloads are on the [releases page](https://github.com/bila4l4/OptiEleven/releases).
 
+## 3.2.0 (2027-01-02)
+
+- **A new page for Check my PC.** A ring says at a glance how many things are at risk, can be better and are fine. What cannot wait goes first, and the button that fixes each thing is in its own line.
+- **Each part with what it is.** The processor, the memory, the graphics card, the disks, the screen and Windows, with their model and a mark. Press one to see only its points.
+- **Asking the AI is a talk now**, with two questions ready to press. What is sent to it is the same as before.
+
 ## 3.1.0 (2026-12-30)
 
 - **You see the memory that was freed.** Our logo comes in at the bottom of the desktop, opens and counts how much, and goes in about two seconds. It takes no clicks and never the keyboard, it is not shown over a game, and it stays still when Windows has its animations off.

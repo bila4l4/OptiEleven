@@ -23,10 +23,16 @@ pub fn pieces(disks: &[Disk]) -> Vec<Part> {
 
 /// The model of a processor or of a card, without the words that all of them have.
 fn short(name: &str) -> String {
-    const NOISE: [&str; 8] =
-        ["(R)", "(TM)", "(r)", "(tm)", "NVIDIA GeForce ", "AMD Radeon ", "AMD ", "Intel "];
-    let clean = NOISE.iter().fold(name.to_string(), |name, noise| name.replace(noise, ""));
-    let clean = clean.split(" CPU @").next().unwrap_or_default();
+    const MARKS: [&str; 4] = ["(R)", "(TM)", "(r)", "(tm)"];
+    const MAKERS: [&str; 4] = ["NVIDIA GeForce ", "AMD Radeon ", "AMD ", "Intel "];
+    // what comes after the model: its speed, the card that is inside it, or its number of factory
+    const ENDS: [&str; 4] = [" CPU @", " with ", " w/ ", " - "];
+    let full = MARKS.iter().fold(name.to_string(), |name, mark| name.replace(mark, ""));
+    let clean = MAKERS.iter().fold(full.clone(), |name, maker| name.replace(maker, ""));
+    // "AMD Radeon Graphics": without who makes it, nothing is left
+    let clean = if clean.trim() == "Graphics" { full } else { clean };
+    let clean =
+        ENDS.iter().fold(clean.as_str(), |name, end| name.split(end).next().unwrap_or(name));
     // "12th Gen Intel Core i5-12400F", "Ryzen 7 7800X3D 8-Core Processor"
     let clean = clean.split_once("th Gen ").map_or(clean, |(_, rest)| rest);
     let words = clean.split_whitespace();
@@ -125,6 +131,11 @@ mod tests {
             ("NVIDIA GeForce RTX 4070", "RTX 4070"),
             ("AMD Radeon(TM) RX 7800 XT", "RX 7800 XT"),
             ("Intel(R) UHD Graphics 770", "UHD Graphics 770"),
+            ("AMD Ryzen 7 5800H with Radeon Graphics", "Ryzen 7 5800H"),
+            ("AMD Ryzen AI 9 HX 370 w/ Radeon 890M", "Ryzen AI 9 HX 370"),
+            ("Snapdragon(R) X Elite - X1E80100 - Qualcomm(R) Oryon(TM) CPU", "Snapdragon X Elite"),
+            ("AMD Radeon(TM) Graphics", "AMD Radeon Graphics"),
+            ("Intel(R) Graphics", "Intel Graphics"),
             ("Something else", "Something else"),
         ] {
             assert_eq!(short(name), wanted);

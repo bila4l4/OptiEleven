@@ -45,7 +45,7 @@ To add a language, copy `lang/en.json` to a new file named with the language cod
 `build/Build3.ps1` makes the package, the same way on your PC and in CI. It needs Rust and an internet connection:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\Build3.ps1 -Version v3.1.0
+powershell -ExecutionPolicy Bypass -File build\Build3.ps1 -Version v3.2.0
 ```
 
 The version has to be the one in `rs/Cargo.toml`. It builds the programs, adds the libraries of the window, PresentMon and the licenses, and writes `dist/OptiEleven.zip`, `dist/OptiEleven-Setup.exe` (the same zip inside a small program) and `dist/SHA256SUMS.txt`. It installs nothing.
@@ -61,7 +61,7 @@ Signing is optional. With no secrets the build prints `signing skipped (no certi
 
 Optional: `SIGN_TIMESTAMP_URL`. Once releases are signed, the one-line command refuses an installer whose signature isn't valid.
 
-- **SignPath Foundation** (the one this project uses): free signing for open source, done by SignPath's service, not by `Sign.ps1`. On tags `v*` the workflow uploads the unsigned zip, sends a signing request and waits, then replaces the zip with the signed one, checks every signature and rewrites `SHA256SUMS.txt`. Set the secret `SIGNPATH_API_TOKEN` and the repository variable `SIGNPATH_ORGANIZATION_ID`. Optional variables: `SIGNPATH_PROJECT_SLUG` (default `OptiEleven`) and `SIGNPATH_SIGNING_POLICY` (default `release-signing`). The artifact configuration to paste into SignPath, with the slug `app3`, is in [.signpath/app3-configuration.xml](.signpath/app3-configuration.xml). The installer needs a second one, with the slug `setup`, from [.signpath/setup-configuration.xml](.signpath/setup-configuration.xml): it is built from the signed zip and signed in its own request.
+- **SignPath Foundation** (not in use yet: until then releases are unsigned): free signing for open source, done by SignPath's service, not by `Sign.ps1`. On tags `v*` the workflow uploads the unsigned zip, sends a signing request and waits, then replaces the zip with the signed one, checks every signature and rewrites `SHA256SUMS.txt`. Set the secret `SIGNPATH_API_TOKEN` and the repository variable `SIGNPATH_ORGANIZATION_ID`. Optional variables: `SIGNPATH_PROJECT_SLUG` (default `OptiEleven`) and `SIGNPATH_SIGNING_POLICY` (default `release-signing`). The artifact configuration to paste into SignPath, with the slug `app3`, is in [.signpath/app3-configuration.xml](.signpath/app3-configuration.xml). The installer needs a second one, with the slug `setup`, from [.signpath/setup-configuration.xml](.signpath/setup-configuration.xml): it is built from the signed zip and signed in its own request.
 
 If neither Azure nor SignPath is possible:
 

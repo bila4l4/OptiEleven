@@ -12,9 +12,9 @@
     fact: 'Gratis y de código abierto. Descarga de 29 MB para Windows 11.',
     deskLabel: 'Un escritorio de Windows con OptiEleven abierto en Inicio. Un clic en su icono junto al reloj abre una ventana pequeña; un botón libera memoria y el logo de OptiEleven dice cuánta',
     chH: 'La revisión mira las piezas y Windows',
-    chP: 'Lee los discos, el driver de la gráfica, la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Después marca cada pieza del dibujo: bien, puede ir mejor o en riesgo.',
-    chP2: 'Abre un punto para ver qué pasa y cómo se arregla. Nada cambia hasta que pulsas el botón.',
-    checkAlt: 'La página Revisar y reparar: un dibujo del ordenador con cada pieza marcada y, debajo, un disco que está fallando con los pasos para arreglarlo',
+    chP: 'Lee los discos, el driver de la gráfica, la memoria, la pantalla, el antivirus y los fallos de los últimos 30 días. Después marca cada pieza: bien, puede ir mejor o en riesgo. Lo que no puede esperar va primero.',
+    chP2: 'Cada punto dice qué pasa y lleva su arreglo al lado. Pulsa una pieza para ver solo lo suyo. Nada cambia hasta que pulsas el botón.',
+    checkAlt: 'La página Revisar y reparar: una cosa en riesgo, siete que pueden mejorar y dos que van bien, cada pieza del ordenador con su marca, un disco que está fallando con los pasos para arreglarlo, y la IA para preguntarle',
     aiH: 'Una IA gratis explica la revisión',
     aiP: 'La revisión funciona sin ella. Si se lo pides, la IA cuenta el informe en palabras normales y responde a tus preguntas: 1 informe y 3 preguntas a la semana, gratis. Con tu propia clave de Claude no hay límite semanal, y Anthropic te cobra lo que uses. Ves el texto antes de que se envíe.',
     aiLink: 'Leer lo que recibe la IA',
@@ -52,7 +52,7 @@
     c7h: 'Lee por qué se cerró tu PC', c7p: 'Pantallas azules, reinicios de golpe y errores de drivers y de disco de los últimos 30 días, en palabras normales.',
     c8h: 'Lleva tus programas a otro PC', c8p: 'Marca los que tienes y OptiEleven crea un archivo. Ábrelo en el PC nuevo y los instala todos.',
     inH: 'Un archivo instala OptiEleven', in1: 'Descarga OptiEleven-Setup.exe y ábrelo.', in2: 'Si sale la ventana azul, pulsa Más información y después Ejecutar de todas formas.', in3: 'Di que sí al permiso de administrador. Windows solo lo pide esta vez.',
-    inWhy: 'Windows enseña esa ventana con los archivos sin una firma de pago. Hemos pedido una gratis a la SignPath Foundation.',
+    inWhy: 'Windows enseña esa ventana con los archivos sin una firma de pago. OptiEleven todavía no tiene una.',
     inAlt: 'Esa línea hace lo mismo desde PowerShell y comprueba el SHA256.', inZip: 'Descargar el zip', copy: 'Copiar', copied: 'Copiado',
     smartLabel: 'El aviso de Windows. Primer clic: Más información. Segundo clic: Ejecutar de todas formas',
     fqH: 'Preguntas', fqP: '¿Algo más? Abre un issue en GitHub y se responde allí.', fqLink: 'Abrir un issue', repoSub: 'Código, versiones e issues en GitHub',
@@ -80,8 +80,8 @@
     appsAlt: 'El apartado Apps de la misma ventana: desinstalar, actualizar e instalar programas, y los que están abiertos con la memoria que usan y un botón para cerrar cada uno',
     twP2: 'Si una actualización de Windows cambia alguno, OptiEleven te lo enseña.',
     tweaksAlt: 'La página Optimizar: faltan 17 ajustes recomendados, un botón que los aplica todos y, debajo, cada ajuste con un dibujo y su interruptor',
-    q7: '¿Qué hay de nuevo en OptiEleven 3.1?',
-    a7: 'Un medidor encima de tus juegos, una ventana pequeña nueva junto al reloj y una animación que dice cuánta memoria se ha liberado. La versión 3 se abre en 0,3 segundos en el mismo ordenador, frente a los 3,4 de la 2.9, y se actualiza sola.'
+    q7: '¿Qué hay de nuevo en OptiEleven 3.2?',
+    a7: 'La revisión del PC tiene una página nueva: cómo está tu PC de un vistazo, cada pieza con su marca y el arreglo al lado de cada punto. La 3.1 trajo un medidor encima de tus juegos y una ventana pequeña nueva junto al reloj. La versión 3 se abre en 0,3 segundos en el mismo ordenador, frente a los 3,4 de la 2.9, y se actualiza sola.'
   };
   // what is drawn like the app, by its English text: the same words the app uses in Spanish
   var APP = {

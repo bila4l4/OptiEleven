@@ -40,7 +40,7 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 | | |
 |---|---|
 | **Home** | Asks what you want to do, with six big buttons: my PC is slow, I need space, something doesn't work, play better, programs, is this file safe. A slow PC gets a guide of four steps. Below, what matters most now, the processor, graphics card, memory and disk live, and **Free up memory**. |
-| **Check and repair** | Looks at the disks, the graphics driver, the speed of the memory, the screen, the antivirus and the crashes of the last 30 days. A drawing marks each part: fine, can be better or at risk. An AI can explain the result and answer questions. Also DISM, SFC, disk check, Windows Update, the Store and the network, DNS in one click, a speed test, and why the PC or a game closed. |
+| **Check and repair** | Looks at the disks, the graphics driver, the speed of the memory, the screen, the antivirus and the crashes of the last 30 days. Each part has a mark: fine, can be better or at risk. What cannot wait goes first, and the fix is beside it. An AI can explain the result and answer questions. Also DISM, SFC, disk check, Windows Update, the Store and the network, DNS in one click, a speed test, and why the PC or a game closed. |
 | **Free up space** | Temporary files, update leftovers and caches, with their size first. Also large files, duplicates and what fills the disk. |
 | **Optimize** | The Windows tweaks, 42 with the ones for gaming: speed, how Windows looks, privacy and preinstalled apps. **Recommended** has the 20 that are safe for almost every PC, with one button for all. If a Windows update changes one, OptiEleven shows it. |
 | **Gaming** | Finds your Steam, Epic and GOG games and says at what quality your PC can run each one. **Before you play** closes what you choose while you play and brings it back after. **Measure FPS** compares two runs and says what holds the game back. |
@@ -53,7 +53,7 @@ Website: **[optieleven.app](https://optieleven.app)** · English · [Español](R
 
 <table>
 <tr>
-<td><img src="docs/screenshots/check-en-light.webp" alt="Check and repair: a drawing of the PC with a disk at risk and the steps to follow"></td>
+<td><img src="docs/screenshots/check-en-light.webp" alt="Check and repair: how many things are at risk, can be better and are fine, each part of the PC, and a failing disk with the steps to follow"></td>
 <td><img src="docs/screenshots/games-en-light.webp" alt="Gaming: the covers of the games, each with the quality that the PC can run"></td>
 <td><img src="docs/screenshots/tweaks-en-light.webp" alt="Optimize: the recommended settings, each with its switch"></td>
 </tr>
@@ -125,7 +125,7 @@ OptiEleven changes system settings, so read what each one does first. This is wh
 
 ### Code signing policy
 
-Releases are built from this repository by [GitHub Actions](.github/workflows/release.yml), and each one has its SHA256. We have applied to [SignPath Foundation](https://signpath.org) for free code signing. Until it is approved, releases are **unsigned**, so Windows SmartScreen may warn. Once approved, they are signed with: *Free code signing provided by SignPath.io, certificate by SignPath Foundation.*
+Releases are built from this repository by [GitHub Actions](.github/workflows/release.yml), and each one has its SHA256. Releases are **unsigned** for now, so Windows SmartScreen may warn. Compare the SHA256 of your file with the one of the release.
 
 - Committers and reviewers: [bila4l4](https://github.com/bila4l4)
 - Approvers: [bila4l4](https://github.com/bila4l4)
