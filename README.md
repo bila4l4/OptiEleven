@@ -5,9 +5,10 @@
 # OptiEleven
 
 **A Windows 11 tune-up you can undo.**
+
 Say what you want: a faster PC, more space, something fixed or better games. One button checks your PC and says what can be better, and the tweaks can be undone.
 
-[![Download for Windows 11](https://img.shields.io/badge/Download-for_Windows_11-0d7a72?style=for-the-badge)](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)
+<a href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows_11-0d7a72?style=for-the-badge" height="44" alt="Download for Windows 11"></a>
 
 Or paste this in PowerShell:
 
@@ -55,6 +56,7 @@ Each part has a mark: fine, can be better or at risk. What cannot wait goes firs
 </td>
 </tr>
 <tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/games-en-dark.webp"><img src="docs/screenshots/games-en-light.webp" alt="Gaming: the covers of the games, each with the quality that the PC can run"></picture></td>
 <td>
 
 ### Play better
@@ -64,7 +66,6 @@ Finds your Steam, Epic and GOG games and says at what quality your PC can run ea
 **Before you play** closes what you choose while you play and brings it back after. **Measure FPS** compares two runs and says what holds the game back.
 
 </td>
-<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/games-en-dark.webp"><img src="docs/screenshots/games-en-light.webp" alt="Gaming: the covers of the games, each with the quality that the PC can run"></picture></td>
 </tr>
 <tr>
 <td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tweaks-en-dark.webp"><img src="docs/screenshots/tweaks-en-light.webp" alt="Optimize: the recommended settings, each with its switch"></picture></td>
@@ -79,6 +80,7 @@ If a Windows update changes one, OptiEleven shows it. **Undo changes** has each 
 </td>
 </tr>
 <tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/file-en-dark.webp"><img src="docs/screenshots/file-en-light.webp" alt="Check a file: a number, a word, and what Microsoft Defender, VirusTotal and the signature say"></picture></td>
 <td>
 
 ### Know if a file is safe
@@ -86,7 +88,6 @@ If a Windows update changes one, OptiEleven shows it. **Undo changes** has each 
 Asks Microsoft Defender and, with your free key, VirusTotal (about 70 antivirus engines), looks at who signed it, and gives you a number and a word.
 
 </td>
-<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/file-en-dark.webp"><img src="docs/screenshots/file-en-light.webp" alt="Check a file: a number, a word, and what Microsoft Defender, VirusTotal and the signature say"></picture></td>
 </tr>
 </table>
 

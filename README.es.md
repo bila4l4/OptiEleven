@@ -5,9 +5,10 @@
 # OptiEleven
 
 **Windows 11 a punto, con marcha atrás.**
+
 Di qué quieres: un PC más rápido, más espacio, arreglar algo o jugar mejor. Un botón revisa tu PC y dice qué puede mejorar, y los ajustes se pueden deshacer.
 
-[![Descargar para Windows 11](https://img.shields.io/badge/Descargar-para_Windows_11-0d7a72?style=for-the-badge)](https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe)
+<a href="https://github.com/bila4l4/OptiEleven/releases/latest/download/OptiEleven-Setup.exe"><img src="https://img.shields.io/badge/Descargar_para_Windows_11-0d7a72?style=for-the-badge" height="44" alt="Descargar para Windows 11"></a>
 
 O pega esto en PowerShell:
 
@@ -55,6 +56,7 @@ Cada pieza lleva una marca: bien, puede ir mejor o en riesgo. Lo que no puede es
 </td>
 </tr>
 <tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/games-es-dark.webp"><img src="docs/screenshots/games-es-light.webp" alt="Juegos: las portadas, cada una con la calidad que mueve el PC"></picture></td>
 <td>
 
 ### Juega mejor
@@ -64,7 +66,6 @@ Encuentra tus juegos de Steam, Epic y GOG y dice a qué calidad mueve tu PC cada
 **Antes de jugar** cierra lo que elijas mientras juegas y lo devuelve al terminar. **Medir FPS** compara dos partidas y dice qué frena el juego.
 
 </td>
-<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/games-es-dark.webp"><img src="docs/screenshots/games-es-light.webp" alt="Juegos: las portadas, cada una con la calidad que mueve el PC"></picture></td>
 </tr>
 <tr>
 <td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tweaks-es-dark.webp"><img src="docs/screenshots/tweaks-es-light.webp" alt="Optimizar: los ajustes recomendados, cada uno con su interruptor"></picture></td>
@@ -79,6 +80,7 @@ Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. **Desh
 </td>
 </tr>
 <tr>
+<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/file-es-dark.webp"><img src="docs/screenshots/file-es-light.webp" alt="Comprobar un archivo: un número, una palabra, y lo que dicen Microsoft Defender, VirusTotal y la firma"></picture></td>
 <td>
 
 ### Saber si un archivo es seguro
@@ -86,7 +88,6 @@ Si una actualización de Windows cambia alguno, OptiEleven te lo enseña. **Desh
 Pregunta a Microsoft Defender y, con tu clave gratis, a VirusTotal (unos 70 antivirus), mira quién lo firma y te da un número y una palabra.
 
 </td>
-<td width="56%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/file-es-dark.webp"><img src="docs/screenshots/file-es-light.webp" alt="Comprobar un archivo: un número, una palabra, y lo que dicen Microsoft Defender, VirusTotal y la firma"></picture></td>
 </tr>
 </table>
 
